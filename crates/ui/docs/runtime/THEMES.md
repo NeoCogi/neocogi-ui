@@ -204,12 +204,17 @@ catalog participates.
 The optional `skin.window_chrome` object is an asset-document recipe compiled directly into the
 IDL-generated `AssetChrome` transfer record. It accepts
 `title_alignment` (`leading` or `centered`), `minimized_content_height`, a `captions` object containing `close_side`,
-`minimize_side`, `maximize_side`, `vertical_spacing`, `minimum_extent`, `inner_spacing`, and
+`minimize_side`, `maximize_side`, `placement`, `edge_spacing`, `minimum_extent`, `inner_spacing`, and
 `show_without_activation`, and an optional `active_title_backdrop` containing `color` and
 `horizontal_padding`. Omitted fields produce the conventional generated `AssetChrome` values
 shared by compiler and runtime; there is no runtime-only chrome record to synchronize.
-`vertical_spacing` is the exact title-field clearance applied equally above and below every square
-caption button.
+`placement` defaults to `outer_equal`. In that mode `edge_spacing` is the desired clearance from
+the outer window top and selected side, and from the bottom of the title. The runtime accounts for
+the structural frame when sizing and placing square caption controls. It raises the effective
+clearance to at least the relevant frame thickness, and `minimum_extent` or a title too small to
+hold the control can prevent exact equality. `title_centered` retains the classic layout:
+`edge_spacing` title pixels above and below each caption, with caption banks flush to the title
+side. The bundled classic themes select `title_centered` to preserve their source artwork.
 
 Each theme is one self-contained document. The authoring library reads schema versions 1 and 2
 and writes version 2. Neither version has parent links, overlays, or merge rules;

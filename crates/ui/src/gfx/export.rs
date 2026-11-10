@@ -52,7 +52,7 @@ pub fn write_rust(data: &AssetData, destination: &Path) -> io::Result<()> {
     // accidentally couple generated source to private wrapper fields.
     writeln!(
         rust,
-        "            chrome: AssetChrome {{ title_alignment: TitleAlignment::{}, close_side: CaptionSide::{}, minimize_side: CaptionSide::{}, maximize_side: CaptionSide::{}, vertical_spacing: {}, minimum_extent: {}, inner_spacing: {}, show_without_activation: {}, minimized_content_height: {}, has_backdrop: {}, backdrop_rgba: {}, backdrop_padding: {} }},",
+        "            chrome: AssetChrome {{ title_alignment: TitleAlignment::{}, close_side: CaptionSide::{}, minimize_side: CaptionSide::{}, maximize_side: CaptionSide::{}, placement: CaptionPlacement::{}, edge_spacing: {}, minimum_extent: {}, inner_spacing: {}, show_without_activation: {}, minimized_content_height: {}, has_backdrop: {}, backdrop_rgba: {}, backdrop_padding: {} }},",
         if c.title_alignment == TitleAlignment::Leading {
             "Leading"
         } else {
@@ -61,7 +61,12 @@ pub fn write_rust(data: &AssetData, destination: &Path) -> io::Result<()> {
         side(c.close_side),
         side(c.minimize_side),
         side(c.maximize_side),
-        c.vertical_spacing,
+        if c.placement == CaptionPlacement::OuterEqual {
+            "OuterEqual"
+        } else {
+            "TitleCentered"
+        },
+        c.edge_spacing,
         c.minimum_extent,
         c.inner_spacing,
         c.show_without_activation,

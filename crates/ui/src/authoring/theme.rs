@@ -1321,6 +1321,17 @@ pub enum CaptionButtonSideDocument {
     Trailing,
 }
 
+/// JSON reference used to measure the clearance around square caption controls.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionPlacementDocument {
+    /// Align visible control bounds with the outer top, side, and title-bottom edges.
+    #[default]
+    OuterEqual,
+    /// Retain symmetric title-internal vertical spacing and edge-flush caption banks.
+    TitleCentered,
+}
+
 /// Asset-document fields controlling caption-button geometry and visibility.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1331,8 +1342,10 @@ pub struct CaptionButtonsDocument {
     pub minimize_side: CaptionButtonSideDocument,
     /// Edge used by the maximize or restore button.
     pub maximize_side: CaptionButtonSideDocument,
-    /// Title pixels retained above and below each square caption button.
-    pub vertical_spacing: i32,
+    /// Reference from which the caption edge clearance is measured.
+    pub placement: CaptionPlacementDocument,
+    /// Clearance in pixels from the selected reference.
+    pub edge_spacing: i32,
     /// Minimum square caption extent after applying the inset.
     pub minimum_extent: i32,
     /// Unstriped pixels between a caption bank and the title field.
@@ -1348,7 +1361,8 @@ impl Default for CaptionButtonsDocument {
             close_side: CaptionButtonSideDocument::Trailing,
             minimize_side: CaptionButtonSideDocument::Trailing,
             maximize_side: CaptionButtonSideDocument::Trailing,
-            vertical_spacing: 2,
+            placement: CaptionPlacementDocument::OuterEqual,
+            edge_spacing: 2,
             minimum_extent: 0,
             inner_spacing: 0,
             show_without_activation: true,
@@ -1397,7 +1411,11 @@ impl WindowChromeDocument {
             close_side: compile_caption_side(captions.close_side),
             minimize_side: compile_caption_side(captions.minimize_side),
             maximize_side: compile_caption_side(captions.maximize_side),
-            vertical_spacing: captions.vertical_spacing,
+            placement: match captions.placement {
+                CaptionPlacementDocument::OuterEqual => CaptionPlacement::OuterEqual,
+                CaptionPlacementDocument::TitleCentered => CaptionPlacement::TitleCentered,
+            },
+            edge_spacing: captions.edge_spacing,
             minimum_extent: captions.minimum_extent,
             inner_spacing: captions.inner_spacing,
             show_without_activation: u8::from(captions.show_without_activation),

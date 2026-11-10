@@ -41,7 +41,7 @@ use std::fmt;
 
 use crate::runtime::math::RectExt;
 use crate::runtime::render::Painter;
-use crate::runtime::{AssetChrome, AtlasHandle, CaptionSide, Dimensioni, Recti, Skin, TitleAlignment, WindowOption};
+use crate::runtime::{AssetChrome, AtlasHandle, CaptionPlacement, CaptionSide, Dimensioni, Recti, Skin, TitleAlignment, WindowOption};
 
 /// Decodes the canonical packed RGBA convention for transient root-chrome painting.
 fn packed_color(value: u32) -> crate::runtime::Color {
@@ -203,6 +203,19 @@ pub(super) enum RootFrameKind {
     Popup,
 }
 
+/// One derived caption recipe shared by minimum sizing and committed screen geometry.
+#[derive(Copy, Clone, Debug)]
+struct CaptionLayout {
+    /// Square control size after applying the recipe and title-height limit.
+    extent: i32,
+    /// Pixels between the title top and every caption control.
+    top_inset: i32,
+    /// Pixels between the title's leading side and its first caption bank.
+    leading_inset: i32,
+    /// Pixels between the title's trailing side and its first caption bank.
+    trailing_inset: i32,
+}
+
 impl RootFrameKind {
     /// Returns the structural client inset associated with this frame family.
     fn structural_insets(self, style: &Skin) -> crate::runtime::SliceInsets {
@@ -312,7 +325,7 @@ pub(super) fn root_chrome_geometry(
     if !options.intersects(WindowOption::NO_TITLE) {
         // The title minimum retains enough room for text, padding, and every enabled caption button.
         let close_count = i32::from(!options.intersects(WindowOption::NO_CLOSE));
-        let caption_extent = root_caption_extent(style.window_chrome(), title_height);
+        let caption = root_caption_layout(style.window_chrome(), title_height, frame);
         let enabled_buttons = [
             (RootCaptionButton::Close, close_count),
             (RootCaptionButton::Maximize, i32::from(options.intersects(WindowOption::MAXIMIZE_BUTTON))),
@@ -329,12 +342,16 @@ pub(super) fn root_chrome_geometry(
             .map(|(_, count)| *count)
             .sum::<i32>();
         let inner_spacing = style.window_chrome().inner_spacing.max(0);
-        let leading_width = caption_extent
-            .saturating_mul(leading_count)
-            .saturating_add(if leading_count > 0 { inner_spacing } else { 0 });
-        let trailing_width = caption_extent
-            .saturating_mul(trailing_count)
-            .saturating_add(if trailing_count > 0 { inner_spacing } else { 0 });
+        let leading_width = caption.extent.saturating_mul(leading_count).saturating_add(if leading_count > 0 {
+            inner_spacing.saturating_add(caption.leading_inset)
+        } else {
+            0
+        });
+        let trailing_width = caption.extent.saturating_mul(trailing_count).saturating_add(if trailing_count > 0 {
+            inner_spacing.saturating_add(caption.trailing_inset)
+        } else {
+            0
+        });
         let caption_width = match style.window_chrome().title_alignment {
             TitleAlignment::Leading => leading_width.saturating_add(trailing_width),
             TitleAlignment::Centered => {
@@ -382,12 +399,13 @@ pub(super) fn root_chrome_geometry(
     let title =
         (!options.intersects(WindowOption::NO_TITLE)).then(|| Recti::new(client.x, client.y, client.width.max(0), title_height.min(client.height.max(0))));
     let (close, maximize, minimize) = if let Some(title) = title {
-        let extent = root_caption_extent(style.window_chrome(), title.height).min(title.height.max(0));
-        let button_y = title.y.saturating_add(title.height.saturating_sub(extent).max(0) / 2);
+        let caption = root_caption_layout(style.window_chrome(), title.height, frame);
+        let extent = caption.extent;
+        let button_y = title.y.saturating_add(caption.top_inset);
         // Allocate buttons in one stable semantic order. Each field independently selects its bank,
         // allowing recipes beyond the two built-in presets without adding manager mode branches.
-        let mut leading_x = title.x;
-        let mut trailing_x = title.x.saturating_add(title.width);
+        let mut leading_x = title.x.saturating_add(caption.leading_inset.min(title.width));
+        let mut trailing_x = title.x.saturating_add(title.width.saturating_sub(caption.trailing_inset.min(title.width)));
         let mut allocate = |button| match caption_side(style.window_chrome(), button) {
             CaptionSide::Leading => allocate_leading_caption(&mut leading_x, trailing_x, button_y, extent),
             CaptionSide::Trailing => allocate_trailing_caption(leading_x, button_y, extent, &mut trailing_x),
@@ -480,12 +498,41 @@ fn caption_side(chrome: &AssetChrome, button: RootCaptionButton) -> CaptionSide 
     }
 }
 
-/// Returns the square caption-control extent described by the active data recipe.
-fn root_caption_extent(chrome: &AssetChrome, title_height: i32) -> i32 {
-    // Normalize authored negative values at consumption, then apply both independent recipe limits
-    // without recognizing a named platform mode.
-    let vertical_extent = chrome.vertical_spacing.max(0).saturating_mul(2);
-    title_height.max(0).saturating_sub(vertical_extent).max(chrome.minimum_extent.max(0))
+/// Resolves the selected edge reference once for both caption bank sizing and placement.
+fn root_caption_layout(chrome: &AssetChrome, title_height: i32, frame: crate::runtime::SliceInsets) -> CaptionLayout {
+    let height = title_height.max(0);
+    let spacing = chrome.edge_spacing.max(0);
+    let minimum = chrome.minimum_extent.max(0);
+    match chrome.placement {
+        CaptionPlacement::TitleCentered => {
+            let extent = height.saturating_sub(spacing.saturating_mul(2)).max(minimum).min(height);
+            CaptionLayout {
+                extent,
+                top_inset: height.saturating_sub(extent) / 2,
+                leading_inset: 0,
+                trailing_inset: 0,
+            }
+        }
+        CaptionPlacement::OuterEqual => {
+            // The top and side frame cells already separate captions from the outer window edge.
+            // Raise insufficient authored clearance to the thickest relevant frame edge so the
+            // control stays inside the title; a minimum extent can still limit exact equality.
+            let clearance = spacing.max(frame.top).max(frame.left).max(frame.right);
+            let extent = height
+                .saturating_add(frame.top)
+                .saturating_sub(clearance.saturating_mul(2))
+                .max(minimum)
+                .min(height);
+            let top_inset = clearance.saturating_sub(frame.top).min(height.saturating_sub(extent));
+            CaptionLayout {
+                extent,
+                top_inset,
+                leading_inset: clearance.saturating_sub(frame.left),
+                trailing_inset: clearance.saturating_sub(frame.right),
+            }
+        }
+        _ => unreachable!("canonical validation accepts only declared caption placements"),
+    }
 }
 
 /// Removes one square caption allocation from the remaining leading title span.
@@ -993,11 +1040,12 @@ mod tests {
 
     /// Verifies an unnamed mixed recipe drives geometry without a platform-layout branch.
     #[test]
-    fn independent_caption_recipe_fields_support_mixed_banks_and_vertical_spacing() {
+    fn independent_caption_recipe_fields_support_mixed_banks_and_edge_spacing() {
         let atlas = crate::runtime::test_support::test_atlas();
         let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        skin.window_chrome_mut().placement = CaptionPlacement::TitleCentered;
         skin.window_chrome_mut().maximize_side = CaptionSide::Leading;
-        skin.window_chrome_mut().vertical_spacing = 2;
+        skin.window_chrome_mut().edge_spacing = 2;
         skin.window_chrome_mut().minimum_extent = 2;
         let geometry = root_chrome_geometry(
             Recti::new(10, 20, 180, 110),
@@ -1024,5 +1072,90 @@ mod tests {
             title.y.saturating_add(title.height).saturating_sub(maximize.y.saturating_add(maximize.height)),
             2
         );
+    }
+
+    /// The flat default uses one outer-edge clearance for every visible side of its controls.
+    #[test]
+    fn default_captions_have_equal_outer_top_side_and_title_bottom_clearance() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let skin = crate::runtime::test_support::test_skin(&atlas);
+        let outer = Recti::new(10, 20, 180, 110);
+        let geometry = root_chrome_geometry(
+            outer,
+            Dimensioni::new(20, 20),
+            None,
+            "buttons",
+            WindowOption::FRAME | WindowOption::MAXIMIZE_BUTTON | WindowOption::MINIMIZE_BUTTON,
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        let title = geometry.title.unwrap();
+        let close = geometry.close.unwrap();
+        let maximize = geometry.maximize.unwrap();
+        let minimize = geometry.minimize.unwrap();
+        assert_eq!(title.height, 24);
+        assert_eq!(close.width, 21);
+        assert_eq!(close.height, 21);
+        assert_eq!(close.y - outer.y, 2);
+        assert_eq!(outer.x + outer.width - close.x - close.width, 2);
+        assert_eq!(title.y + title.height - close.y - close.height, 2);
+        assert_eq!(maximize.x + maximize.width, close.x);
+        assert_eq!(minimize.x + minimize.width, maximize.x);
+        for button in [maximize, minimize] {
+            assert_eq!((button.y, button.width, button.height), (close.y, close.width, close.height));
+        }
+        assert_eq!(
+            geometry.hit_test(crate::runtime::Vec2i::new(close.x, close.y)),
+            Some(RootChromePart::Caption(RootCaptionButton::Close))
+        );
+    }
+
+    /// Outer clearance uses structural frame edges; unframed and asymmetric frames stay exact.
+    #[test]
+    fn outer_caption_clearance_tracks_frame_insets_and_both_caption_banks() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        let outer = Recti::new(10, 20, 180, 110);
+        let unframed = root_chrome_geometry(
+            outer,
+            Dimensioni::new(20, 20),
+            None,
+            "unframed",
+            WindowOption::empty(),
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        let unframed_close = unframed.close.unwrap();
+        assert_eq!((unframed_close.width, unframed_close.y - outer.y), (20, 2));
+        assert_eq!(outer.x + outer.width - unframed_close.x - unframed_close.width, 2);
+        assert_eq!(
+            unframed.title.unwrap().y + unframed.title.unwrap().height - unframed_close.y - unframed_close.height,
+            2
+        );
+
+        skin.metrics_mut().window_border = crate::runtime::SliceInsets { left: 3, top: 2, right: 4, bottom: 1 };
+        skin.window_chrome_mut().edge_spacing = 5;
+        skin.window_chrome_mut().maximize_side = CaptionSide::Leading;
+        let framed = root_chrome_geometry(
+            outer,
+            Dimensioni::new(20, 20),
+            None,
+            "asymmetric",
+            WindowOption::FRAME | WindowOption::MAXIMIZE_BUTTON,
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        let title = framed.title.unwrap();
+        let close = framed.close.unwrap();
+        let maximize = framed.maximize.unwrap();
+        assert_eq!((close.width, close.height, maximize.width, maximize.height), (16, 16, 16, 16));
+        assert_eq!(close.y - outer.y, 5);
+        assert_eq!(maximize.y - outer.y, 5);
+        assert_eq!(outer.x + outer.width - close.x - close.width, 5);
+        assert_eq!(maximize.x - outer.x, 5);
+        assert_eq!(title.y + title.height - close.y - close.height, 5);
     }
 }

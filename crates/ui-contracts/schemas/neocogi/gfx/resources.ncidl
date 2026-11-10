@@ -237,6 +237,15 @@ struct AssetMetrics {
     }
 
 #[version(1)]
+/// Reference used to measure caption clearance around a title.
+    enum CaptionPlacement: u8 {
+        /// Give the outer top, side, and title-bottom edges equal clearance.
+        OuterEqual = 0,
+        /// Center captions in the title and leave their bank flush with its side.
+        TitleCentered = 1,
+    }
+
+#[version(1)]
 /// Complete caption and title geometry; boolean fields accept only zero or one.
 struct AssetChrome {
     /// Leading or centered title placement.
@@ -247,8 +256,10 @@ struct AssetChrome {
     minimize_side: CaptionSide,
     /// Leading or trailing maximize button bank.
     maximize_side: CaptionSide,
-    /// Pixels above and below square captions.
-    vertical_spacing: i32,
+    /// Edge reference used by every caption bank.
+    placement: CaptionPlacement,
+    /// Pixels of clearance from the selected edge reference.
+    edge_spacing: i32,
     /// Minimum caption extent.
     minimum_extent: i32,
     /// Gap between title and nonempty caption banks.

@@ -183,7 +183,8 @@
     },
     "window_chrome": {
       "captions": {
-        "vertical_spacing": 0
+        "placement": "title_centered",
+        "edge_spacing": 0
       },
       "minimized_content_height": 2
     }

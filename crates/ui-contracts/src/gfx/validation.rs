@@ -135,10 +135,11 @@ impl AssetTables {
             || [chrome.close_side, chrome.minimize_side, chrome.maximize_side]
                 .iter()
                 .any(|side| !matches!(*side, CaptionSide::Leading | CaptionSide::Trailing))
+            || !matches!(chrome.placement, CaptionPlacement::OuterEqual | CaptionPlacement::TitleCentered)
             || chrome.show_without_activation > 1
             || chrome.has_backdrop > 1
             || [
-                chrome.vertical_spacing,
+                chrome.edge_spacing,
                 chrome.minimum_extent,
                 chrome.inner_spacing,
                 chrome.minimized_content_height,

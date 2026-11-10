@@ -210,10 +210,11 @@
     "window_chrome": {
       "title_alignment": "centered",
       "captions": {
+        "placement": "title_centered",
         "close_side": "leading",
         "minimize_side": "trailing",
         "maximize_side": "trailing",
-        "vertical_spacing": 3,
+        "edge_spacing": 3,
         "minimum_extent": 1,
         "inner_spacing": 4,
         "show_without_activation": false

@@ -39,8 +39,9 @@ pub mod prelude {
     };
     pub use crate::support::math::{expand_rect, rect, vec2};
     pub use crate::support::theme::{
-        AssetChrome, AssetMetrics, CaptionSide, ChromeRole, ChromeState, Color, ControlRole, ControlState, FlatPalette, FontRef, FontRole, FrameRole, IconRef,
-        IconRole, MenuRole, MenuState, PointerState, ResourceCatalog, Skin, SkinBundle, SurfaceRole, SurfaceState, TitleAlignment, Visual, color,
+        AssetChrome, AssetMetrics, CaptionPlacement, CaptionSide, ChromeRole, ChromeState, Color, ControlRole, ControlState, FlatPalette, FontRef, FontRole,
+        FrameRole, IconRef, IconRole, MenuRole, MenuState, PointerState, ResourceCatalog, Skin, SkinBundle, SurfaceRole, SurfaceState, TitleAlignment, Visual,
+        color,
     };
     pub use rs_math3d::{
         Box3f, Color4b, CrossProduct, Dimension, Dimensioni, RealVector, Mat4f, Quat, Quatf, Rect, Recti, Vec2f, Vec2i, Vec3f, Vec4f, Vector, Vector3, color4b,
@@ -59,8 +60,9 @@ pub use interaction::{Change, KeyboardAction, KeyboardBehavior, WidgetOption};
 pub use widget_context::{WidgetPaintCtx, WidgetUpdateCtx};
 pub use widget_input::UiInputEvent;
 pub use theme::{
-    AssetChrome, AssetMetrics, CaptionSide, ChromeRole, ChromeState, Color, ControlRole, ControlState, FlatPalette, FontRef, FontRole, FrameRole, IconRef,
-    IconRole, MenuRole, MenuState, PointerState, ResourceCatalog, Skin, SkinBundle, SurfaceRole, SurfaceState, TitleAlignment, Visual, color,
+    AssetChrome, AssetMetrics, CaptionPlacement, CaptionSide, ChromeRole, ChromeState, Color, ControlRole, ControlState, FlatPalette, FontRef, FontRole,
+    FrameRole, IconRef, IconRole, MenuRole, MenuState, PointerState, ResourceCatalog, Skin, SkinBundle, SurfaceRole, SurfaceState, TitleAlignment, Visual,
+    color,
 };
 #[allow(unused_imports)]
 pub(crate) use rs_math3d::{Color4b, Dimensioni, Recti, Vec2f, Vec2i, Vec4f};

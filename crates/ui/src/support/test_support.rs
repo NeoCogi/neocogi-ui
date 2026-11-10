@@ -108,7 +108,8 @@ pub fn classic_mac_chrome(backdrop: crate::support::Color) -> crate::support::As
     chrome.close_side = crate::support::CaptionSide::Leading;
     chrome.minimize_side = crate::support::CaptionSide::Trailing;
     chrome.maximize_side = crate::support::CaptionSide::Trailing;
-    chrome.vertical_spacing = 3;
+    chrome.placement = crate::support::CaptionPlacement::TitleCentered;
+    chrome.edge_spacing = 3;
     chrome.minimum_extent = 1;
     chrome.inner_spacing = 4;
     chrome.show_without_activation = 0;

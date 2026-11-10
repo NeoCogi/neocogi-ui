@@ -506,7 +506,8 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.name(), "Windows 95");
     assert_eq!(images, 11, "each shared PNG path must be baked exactly once");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
-    assert_eq!(loaded.bundle().skin().window_chrome().vertical_spacing, 2);
+    assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 2);
+    assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
     let atlas = loaded.bundle().atlas();
     assert_eq!((atlas.width(), atlas.height()), (512, 256));
     assert_eq!(
@@ -544,7 +545,8 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
     assert_eq!(loaded.name(), "Windows 3.11 for Workgroups");
     assert_eq!(images, 12, "only referenced role-state artwork is baked into the theme atlas");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
-    assert_eq!(loaded.bundle().skin().window_chrome().vertical_spacing, 0);
+    assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 0);
+    assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
     assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (23, 23, 23, 23));
     let border = loaded.bundle().skin().metrics().window_border;
@@ -695,7 +697,8 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
-    assert_eq!(chrome.vertical_spacing, 3);
+    assert_eq!(chrome.edge_spacing, 3);
+    assert_eq!(chrome.placement, CaptionPlacement::TitleCentered);
     assert_eq!(chrome.inner_spacing, 4);
     assert_eq!(chrome.minimized_content_height, 2);
     assert_eq!(chrome.show_without_activation, 0);

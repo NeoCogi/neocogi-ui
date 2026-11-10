@@ -160,7 +160,8 @@ pub fn data() -> AssetData {
                 close_side: CaptionSide::Trailing,
                 minimize_side: CaptionSide::Leading,
                 maximize_side: CaptionSide::Trailing,
-                vertical_spacing: 3,
+                placement: CaptionPlacement::TitleCentered,
+                edge_spacing: 3,
                 minimum_extent: 11,
                 inner_spacing: 4,
                 show_without_activation: 1,
@@ -242,7 +243,8 @@ pub fn snapshot(data: &AssetData) -> Vec<u8> {
     put(
         &mut out,
         &[
-            c.vertical_spacing as i64,
+            if c.placement == CaptionPlacement::OuterEqual { 0 } else { 1 },
+            c.edge_spacing as i64,
             c.minimum_extent as i64,
             c.inner_spacing as i64,
             c.show_without_activation as i64,
