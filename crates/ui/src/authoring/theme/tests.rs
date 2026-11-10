@@ -80,6 +80,22 @@ fn test_atlas() -> AssetData {
     data
 }
 
+/// A wire enum can carry any byte, so admission must reject undeclared caption policies.
+#[test]
+fn caption_placement_and_spacing_are_validated_before_bundle_publication() {
+    let mut data = test_atlas();
+    data.tables.chrome.placement = 2u8.into();
+    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+
+    data.tables.chrome.placement = CaptionPlacement::OuterEqual;
+    data.tables.chrome.edge_spacing = -1;
+    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+
+    data.tables.chrome.edge_spacing = 2;
+    data.tables.chrome.placement = CaptionPlacement::TitleCentered;
+    assert_eq!(data.validate(), Ok(()));
+}
+
 /// Iterates generated visual fields only to compare complete producer output in tests.
 fn appearance_visuals(tables: &AssetTables) -> impl Iterator<Item = &AssetVisual> {
     let surfaces = tables.surfaces.iter().flat_map(|values| [&values.normal, &values.disabled]);

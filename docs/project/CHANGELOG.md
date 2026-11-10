@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Align default flat window caption controls to equal outer top, side and
+  title-bottom clearance, accounting for the structural frame. Preserve the
+  bundled classic themes' title-centered bitmap geometry through an explicit
+  caption placement recipe.
+
 ## 0.2.0
 
 - Promote the coordinated contracts, static UI and UI dylib release to stable

@@ -1062,7 +1062,7 @@ mod tests {
         let close = geometry.close.expect("the default trailing close button must exist");
 
         // No built-in preset uses this combination: maximize consumes the leading edge while close
-        // remains trailing, and both use the independently configured vertical spacing.
+        // remains trailing, and both use the independently configured title clearance.
         assert_eq!(maximize.x, title.x);
         assert_eq!(close.x.saturating_add(close.width), title.x.saturating_add(title.width));
         assert_eq!(maximize.width, title.height.saturating_sub(4));
@@ -1157,5 +1157,53 @@ mod tests {
         assert_eq!(outer.x + outer.width - close.x - close.width, 5);
         assert_eq!(maximize.x - outer.x, 5);
         assert_eq!(title.y + title.height - close.y - close.height, 5);
+    }
+
+    /// A thick frame raises effective clearance, and a cramped title never lets controls escape.
+    #[test]
+    fn outer_caption_clearance_respects_frame_and_minimum_extent_limits() {
+        let mut chrome = neocogi_ui_contracts::appearance::default_chrome();
+        chrome.edge_spacing = 0;
+        let frame = crate::runtime::SliceInsets { left: 3, top: 1, right: 4, bottom: 0 };
+        let ordinary = root_caption_layout(&chrome, 24, frame);
+        assert_eq!(
+            (ordinary.extent, ordinary.top_inset, ordinary.leading_inset, ordinary.trailing_inset),
+            (17, 3, 1, 0)
+        );
+        assert_eq!(frame.top + ordinary.top_inset, 4);
+        assert_eq!(frame.left + ordinary.leading_inset, 4);
+        assert_eq!(frame.right + ordinary.trailing_inset, 4);
+        assert_eq!(24 - ordinary.top_inset - ordinary.extent, 4);
+
+        chrome.minimum_extent = 10;
+        let cramped = root_caption_layout(&chrome, 3, frame);
+        assert_eq!((cramped.extent, cramped.top_inset), (3, 0));
+        assert!(cramped.top_inset + cramped.extent <= 3);
+    }
+
+    /// The classic Mac recipe keeps its deliberately sized bitmap face and title-internal gaps.
+    #[test]
+    fn classic_mac_caption_stays_title_centered_with_fourteen_pixel_face() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        skin.metrics_mut().title_height = 20;
+        skin.metrics_mut().window_border = crate::runtime::SliceInsets { left: 6, top: 2, right: 6, bottom: 6 };
+        *skin.window_chrome_mut() = crate::runtime::test_support::classic_mac_chrome(crate::runtime::Color { r: 0, g: 0, b: 0, a: 255 });
+        let geometry = root_chrome_geometry(
+            Recti::new(10, 20, 180, 110),
+            Dimensioni::new(20, 20),
+            None,
+            "Classic",
+            WindowOption::FRAME,
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        let title = geometry.title.unwrap();
+        let close = geometry.close.unwrap();
+        assert_eq!((close.width, close.height), (14, 14));
+        assert_eq!(close.x, title.x);
+        assert_eq!(close.y - title.y, 3);
+        assert_eq!(title.y + title.height - close.y - close.height, 3);
     }
 }
