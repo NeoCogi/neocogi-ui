@@ -291,6 +291,12 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
     {
         return Err(NC_E_INVALID_ARG);
     }
+    if !matches!(
+        metrics.scrollbar_mode,
+        ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional
+    ) {
+        return Err(NC_E_INVALID_ARG);
+    }
     Ok(())
 }
 

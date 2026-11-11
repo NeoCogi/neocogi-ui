@@ -85,6 +85,7 @@ impl Default for AssetMetrics {
             title_height: 24,
             window_border: Insets::uniform(1),
             scrollbar_size: 12,
+            scrollbar_mode: ScrollbarMode::Plain,
             thumb_size: 8,
         }
     }

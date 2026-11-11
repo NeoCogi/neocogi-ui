@@ -214,6 +214,16 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
     write_insets(out, value.window_border)?;
     out.write_all(b",")?;
     write!(out, "scrollbar_size: {},", value.scrollbar_size)?;
+    write!(
+        out,
+        "scrollbar_mode: ScrollbarMode::{},",
+        match value.scrollbar_mode {
+            ScrollbarMode::Plain => "Plain",
+            ScrollbarMode::EndButtonsFixed => "EndButtonsFixed",
+            ScrollbarMode::EndButtonsProportional => "EndButtonsProportional",
+            _ => unreachable!("validated scrollbar mode"),
+        }
+    )?;
     write!(out, "thumb_size: {},", value.thumb_size)?;
     out.write_all(b"}")
 }

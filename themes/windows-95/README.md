@@ -22,3 +22,5 @@ destination insets stay role-specific so focus artwork does not reflow a control
 The minimize button keeps the window visible with a two-pixel-high application-content strip,
 configured explicitly by this theme.
 Caption buttons retain two pixels of the active title field both above and below their faces.
+Scrollbars reserve a sixteen-pixel arrow button at each end while their scroll box stays
+proportional to the visible content fraction.

@@ -524,6 +524,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
+    assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsProportional);
     let atlas = loaded.bundle().atlas();
     assert_eq!((atlas.width(), atlas.height()), (512, 256));
     assert_eq!(
@@ -563,6 +564,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 0);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
+    assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsFixed);
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
     assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (23, 23, 23, 23));
     let border = loaded.bundle().skin().metrics().window_border;
@@ -719,6 +721,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(chrome.minimized_content_height, 2);
     assert_eq!(chrome.show_without_activation, 0);
     assert_eq!(loaded.bundle().skin().metrics().title_height, 20);
+    assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsFixed);
     for (role, expected_size) in [
         (FontRole::Body, 12),
         (FontRole::Small, 10),

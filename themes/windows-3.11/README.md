@@ -37,3 +37,5 @@ transformed.
 The minimize button keeps the window visible with a two-pixel-high application-content strip,
 configured explicitly by this theme.
 Caption buttons use no extra title-field spacing above or below their faces in either title state.
+The scrollbar recipe reserves a sixteen-pixel arrow button at each end and keeps its scroll box
+sixteen pixels long. The shared scrollbar geometry applies this to popup lists and standalone bars.

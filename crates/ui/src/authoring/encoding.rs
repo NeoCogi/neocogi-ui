@@ -5,14 +5,36 @@
 //! representation is introduced into the contracts.
 
 use std::collections::BTreeMap;
-use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets};
+use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets, ScrollbarMode};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::de::Error as _;
 use serde::ser::{SerializeMap, Error as _};
 use crate::authoring::role_keys::DocumentKey;
 
 /// Encodes one color in the existing four-channel JSON array notation.
 pub(super) fn color<S: Serializer>(value: &Color, serializer: S) -> Result<S::Ok, S::Error> {
     [value.r, value.g, value.b, value.a].serialize(serializer)
+}
+
+/// Encodes one closed scrollbar layout as a stable theme token.
+fn scrollbar_mode<S: Serializer>(mode: &ScrollbarMode, serializer: S) -> Result<S::Ok, S::Error> {
+    let token = match *mode {
+        ScrollbarMode::Plain => "plain",
+        ScrollbarMode::EndButtonsFixed => "end_buttons_fixed",
+        ScrollbarMode::EndButtonsProportional => "end_buttons_proportional",
+        _ => return Err(S::Error::custom("invalid scrollbar mode")),
+    };
+    serializer.serialize_str(token)
+}
+
+/// Admits only declared scrollbar layouts while parsing theme JSON.
+fn read_scrollbar_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ScrollbarMode, D::Error> {
+    match String::deserialize(deserializer)?.as_str() {
+        "plain" => Ok(ScrollbarMode::Plain),
+        "end_buttons_fixed" => Ok(ScrollbarMode::EndButtonsFixed),
+        "end_buttons_proportional" => Ok(ScrollbarMode::EndButtonsProportional),
+        _ => Err(D::Error::custom("unknown scrollbar mode")),
+    }
 }
 
 /// Preserves an absent content/tint override instead of manufacturing a default.
@@ -106,6 +128,9 @@ struct MetricsJson {
     window_border: Insets,
     /// Scrollbar transverse size.
     scrollbar_size: i32,
+    /// Closed scrollbar layout shared by both axes.
+    #[serde(serialize_with = "scrollbar_mode", deserialize_with = "read_scrollbar_mode")]
+    scrollbar_mode: ScrollbarMode,
     /// Minimum scrollbar and slider thumb size.
     thumb_size: i32,
 }

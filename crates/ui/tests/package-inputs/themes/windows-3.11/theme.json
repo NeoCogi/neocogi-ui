@@ -45,6 +45,7 @@
         "bottom": 4
       },
       "scrollbar_size": 16,
+      "scrollbar_mode": "end_buttons_fixed",
       "thumb_size": 16
     },
     "fallback_frame_insets": {

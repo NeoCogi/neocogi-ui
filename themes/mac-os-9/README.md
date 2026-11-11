@@ -50,3 +50,5 @@ span containing the outer edge, the title's two-pixel side rails, and the title/
 but only two above the integrated title. The active title source is 8x20 pixels with a two-pixel fixed
 bottom span, so its bands repeat across the title allocation while its shadow and black lower rule
 remain continuous beneath the centered label backdrop.
+Scrollbars reserve a sixteen-pixel arrow button at each end and use the traditional square scroll
+box. Proportional Mac OS 8.5/9 scroll boxes remain possible by selecting the alternate thumb policy.

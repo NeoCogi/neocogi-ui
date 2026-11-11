@@ -183,6 +183,7 @@ The optional `skin.metrics` object compiles into the generated `AssetMetrics` re
 - `title_height`
 - `window_border` (`left`, `top`, `right`, and `bottom` structural edge thicknesses)
 - `scrollbar_size`
+- `scrollbar_mode` (`plain`, `end_buttons_fixed`, or `end_buttons_proportional`; end buttons are square and use `scrollbar_size`)
 - `thumb_size`
 
 The optional `skin.fallback_frame_insets` value supplies `left`, `top`, `right`, and `bottom`

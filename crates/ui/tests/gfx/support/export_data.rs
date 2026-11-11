@@ -153,6 +153,7 @@ pub fn data() -> AssetData {
                 title_height: 23,
                 window_border: Insets { left: 3, top: 1, right: 4, bottom: 2 },
                 scrollbar_size: 9,
+                scrollbar_mode: ScrollbarMode::Plain,
                 thumb_size: 6,
             },
             chrome: AssetChrome {
@@ -218,7 +219,7 @@ pub fn snapshot(data: &AssetData) -> Vec<u8> {
     insets(&mut out, m.window_content_insets);
     put(&mut out, &[m.spacing as i64, m.indent as i64, m.title_height as i64]);
     insets(&mut out, m.window_border);
-    put(&mut out, &[m.scrollbar_size as i64, m.thumb_size as i64]);
+    put(&mut out, &[m.scrollbar_size as i64, u8::from(m.scrollbar_mode) as i64, m.thumb_size as i64]);
     let c = tables.chrome;
     put(
         &mut out,

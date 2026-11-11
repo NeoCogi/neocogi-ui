@@ -194,6 +194,19 @@ struct Insets {
     bottom: i32,
 }
 
+/// Complete scrollbar arrangement selected by a theme for both axes.
+#[version(1)]
+#[dense]
+#[names(snake_case)]
+enum ScrollbarMode: u8 {
+    /// Uninterrupted shaft with a proportional scroll box.
+    Plain = 0,
+    /// One arrow at each end and a fixed square scroll box.
+    EndButtonsFixed = 1,
+    /// One arrow at each end and a proportional scroll box.
+    EndButtonsProportional = 2,
+}
+
 #[version(1)]
 /// Complete scalar layout recipe; installation rejects negative dimensions.
 #[persistence(default)]
@@ -214,6 +227,8 @@ struct AssetMetrics {
     window_border: Insets,
     /// Scrollbar transverse size.
     scrollbar_size: i32,
+    /// Arrangement shared by vertical and horizontal scrollbars.
+    scrollbar_mode: ScrollbarMode,
     /// Minimum scrollbar and slider thumb size.
     thumb_size: i32,
 }

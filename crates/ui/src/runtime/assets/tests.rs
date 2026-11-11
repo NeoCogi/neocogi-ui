@@ -575,6 +575,11 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
         compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
         NC_E_INVALID_ARG
     );
+    // A foreign bundle can carry an undeclared wire discriminant; table validation rejects it
+    // before a theme is published. Native COM arguments reject malformed enums even earlier.
+    let mut invalid_bundle = export_imported_data(&original, original.bundle()).unwrap();
+    invalid_bundle.tables.metrics.scrollbar_mode = 255u8.into();
+    assert_eq!(invalid_bundle.validate(), Err(NC_E_INVALID_ARG));
     // An invalid discriminant exists only in foreign wire storage. Exercise
     // the actual provider thunk before it can dispatch a native PaletteEdit.
     let mut invalid = neocogi_com::encode_inline(&PaletteEdit::Preserve).unwrap();
