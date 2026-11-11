@@ -1387,7 +1387,7 @@ pub struct CaptionButtonsDocument {
     pub minimum_extent: i32,
     /// Unstriped pixels between a caption bank and the title field.
     pub inner_spacing: i32,
-    /// Whether caption controls remain visible without window activation.
+    /// Whether caption controls and the resize grip remain visible without window activation.
     pub show_without_activation: bool,
 }
 

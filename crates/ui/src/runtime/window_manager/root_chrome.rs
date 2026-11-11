@@ -779,6 +779,13 @@ pub(super) fn record_root_overlay(
     // resize controls and cannot enter the chrome family.
     let chrome_active = active && enabled;
     let chrome_state = ChromeState::from_window(enabled, chrome_active);
+    // The theme's activation visibility policy applies to caption faces and the resize grip,
+    // including untitled windows. Pointer states still select the visible control's artwork.
+    let controls_visible = match style.window_chrome().show_without_activation {
+        0 => chrome_active,
+        1 => true,
+        _ => unreachable!("canonical validation accepts only boolean chrome flags"),
+    };
     if options.intersects(WindowOption::FRAME) {
         // The semantic surface already filled the root before application content. Draw only the
         // frame's eight decorative cells here so its image center can never become a hidden second
@@ -836,12 +843,7 @@ pub(super) fn record_root_overlay(
             }
             painter.with_clip(text, |painter| painter.text(title_font, name, position, color))?;
         }
-        let captions_visible = match style.window_chrome().show_without_activation {
-            0 => chrome_active,
-            1 => true,
-            _ => unreachable!("canonical validation accepts only boolean chrome flags"),
-        };
-        if captions_visible {
+        if controls_visible {
             // The activation-specific recipe flag controls presentation and matches pointer hit
             // testing without overloading the interaction state used to paint the button itself.
             for button in [RootCaptionButton::Minimize, RootCaptionButton::Maximize, RootCaptionButton::Close] {
@@ -851,7 +853,10 @@ pub(super) fn record_root_overlay(
             }
         }
     }
-    if enabled && let Some(grip) = geometry.resize_grip.filter(|resize| resize.width > 0 && resize.height > 0) {
+    if enabled
+        && controls_visible
+        && let Some(grip) = geometry.resize_grip.filter(|resize| resize.width > 0 && resize.height > 0)
+    {
         // A disabled window exposes no resize action, so omit its grip instead of inventing a
         // disabled rectangle when a classic theme deliberately uses transparent normal artwork.
         let state = ControlState::Enabled(visual.part_pointer_state(RootChromePart::Resize(RootResizeAxis::Both)));
@@ -956,6 +961,81 @@ mod tests {
             maximized: false,
         };
         assert_eq!(width_pressed.part_pointer_state(right), PointerState::Pressed);
+    }
+
+    /// Inactive Mac-style roots retain their plain frame while hiding the grip. Themes that show
+    /// controls without activation keep their grip; availability and pointer artwork stay separate.
+    #[test]
+    fn resize_grip_obeys_window_control_activation_visibility() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut style = crate::runtime::test_support::test_skin(&atlas);
+        let part = RootChromePart::Resize(RootResizeAxis::Both);
+        let grip = Recti::new(54, 34, 20, 20);
+        let geometry = RootChromeGeometry {
+            resize_grip: Some(grip),
+            ..RootChromeGeometry::default()
+        };
+        let states = [(PointerState::Normal, 17), (PointerState::Hovered, 31), (PointerState::Pressed, 47)];
+        for (pointer, shade) in states {
+            let state = ControlState::Enabled(pointer);
+            let mut appearance = style.control(ControlRole::ResizeGrip, state);
+            appearance.patch = crate::runtime::NinePatch::solid(crate::runtime::color(shade, shade, shade, 255));
+            style.set_control(ControlRole::ResizeGrip, state, appearance);
+        }
+        for show_inactive in [false, true] {
+            style.window_chrome_mut().show_without_activation = u8::from(show_inactive);
+            for active in [false, true] {
+                for enabled in [false, true] {
+                    for (pointer, shade) in states {
+                        let visual = RootChromeVisualState {
+                            hovered: (pointer != PointerState::Normal).then_some(part),
+                            interaction: if pointer == PointerState::Pressed {
+                                RootInteraction::Resizing(RootResizeAxis::Both)
+                            } else {
+                                RootInteraction::None
+                            },
+                            maximized: false,
+                        };
+                        let mut display_list = crate::runtime::render::DisplayList::default();
+                        record_root_overlay(
+                            &mut display_list,
+                            Recti::new(0, 0, 120, 100),
+                            Recti::new(0, 0, 80, 60),
+                            WindowOption::FRAME,
+                            "",
+                            geometry,
+                            &style,
+                            &atlas,
+                            RootFrameKind::Window,
+                            active,
+                            enabled,
+                            visual,
+                        )
+                        .unwrap();
+                        let patches = display_list.debug_nine_patches();
+                        let visible = enabled && (active || show_inactive);
+                        assert_eq!(
+                            patches.len(),
+                            1 + usize::from(visible),
+                            "active={active}, enabled={enabled}, show_inactive={show_inactive}"
+                        );
+                        // The window frame is always recorded, including when the grip is hidden.
+                        assert!(!patches[0].2.center_visible);
+                        if visible {
+                            let (rect, _, patch) = patches[1];
+                            assert_eq!((rect.x, rect.y, rect.width, rect.height), (54, 34, 20, 20));
+                            let crate::runtime::NinePatchContent::Flat { cells } = patch.content else {
+                                panic!("test grip is a solid patch")
+                            };
+                            let crate::runtime::NinePatchCell::Color { color } = cells.center else {
+                                panic!("test grip has a colored center")
+                            };
+                            assert_eq!((color.r, color.g, color.b, color.a), (shade, shade, shade, 255));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Verifies caption symbols use the control content color instead of a second appearance role.

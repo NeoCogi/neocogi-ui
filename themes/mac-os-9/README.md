@@ -5,7 +5,9 @@ typed appearance catalog. Active windows use centered labels over interrupted ho
 stripes, a blank leading close box, compact trailing zoom and windowshade boxes (left to right), and a four-pixel
 unstriped field between each caption bank and the stripes. Minimizing preserves the window and
 reduces its application-content height to the theme's configured two pixels. Windows
-without activation use a pale title and frame state without caption boxes. The surrounding chrome
+without activation use a pale title and frame state without caption boxes or resize-grip artwork.
+The existing `show_without_activation` setting controls both, leaving a plain inactive corner.
+The surrounding chrome
 uses one continuous geometry: a two-pixel top edge, a twenty-pixel title band delimited by the
 directional black/white and gray/black side rails, a shared horizontal junction, and only then the
 six-layer vertical body frame. Thirteen-pixel metallic caption faces in fourteen-pixel allocations,

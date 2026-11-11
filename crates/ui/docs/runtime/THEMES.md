@@ -333,6 +333,11 @@ complete visible affordance. Frame patches contribute only their eight outer cel
 never a second background source. `surface.window` fills the complete root below that decoration,
 including transparent frame pixels and any space exposed by `window_content_insets`.
 
+`skin.window_chrome.captions.show_without_activation` also controls resize-grip visibility.
+When false, inactive windows paint their ordinary frame without caption faces or grip artwork;
+active enabled windows retain each control's pointer state. Disabled windows omit the grip.
+This presentation policy does not change the window's resize regions or application content.
+
 `skin.window_content_insets` is a separate four-edge inset around the application body. Root
 geometry applies it after the frame, title, and menu bar have been allocated, so it never narrows
 the menubar and never changes ordinary widget padding. The Windows 3.11 theme uses a two-pixel
