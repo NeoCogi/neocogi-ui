@@ -11,6 +11,9 @@ pub use neocogi_ui_contracts::*;
 /// Canonical definitions, typed clients, portable values and build-support ownership.
 pub use neocogi_ui_contracts as contracts;
 
+/// Bounded native S-expression parsing and writing with Serde support.
+pub mod sexp;
+
 /// Strict theme authoring and compilation through explicitly supplied graphics capabilities.
 #[cfg(feature = "authoring")]
 pub mod authoring;
