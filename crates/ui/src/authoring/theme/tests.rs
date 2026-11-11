@@ -1020,8 +1020,8 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let content = loaded.bundle().skin().metrics().window_content_insets;
     assert_eq!(
         (content.left, content.top, content.right, content.bottom),
-        (0, 0, 0, 0),
-        "Platinum windows expose their complete application body below root chrome"
+        (4, 4, 4, 4),
+        "ordinary Platinum windows separate their controls from the inner frame on all sides"
     );
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
     assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (6, 22, 6, 6));

@@ -133,6 +133,9 @@ surface and two actual scrollbar children. `Standalone` layout retains its own p
 `WindowContent` uses its window's frame and reserves the grow-box corner when the theme provides
 an overlapping resize grip. Either axis stops before that corner, including when only one scrollbar
 is present. The mode is explicit per scroll area; nested areas can retain their panel frames.
+Use `WindowOptions::NO_PADDING` on the containing window when its `WindowContent` scroll area
+owns the content margin. The scroll area's padding then separates its widgets from the border
+while the scrollbar tracks remain against the window frame.
 Small typed state capabilities are shared only where
 distinct roles must coordinate. A combo header and its compact choice-menu popup use one
 runtime-private state allocation for shared UTF-8 text, generated preorder entries, optional stable

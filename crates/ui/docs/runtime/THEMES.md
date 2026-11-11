@@ -348,7 +348,7 @@ This presentation policy does not change the window's resize regions or applicat
 `skin.window_content_insets` is a separate four-edge inset around the application body. Root
 geometry applies it after the frame, title, and menu bar have been allocated, so it never narrows
 the menubar and never changes ordinary widget padding. The Windows 3.11 theme uses a two-pixel
-margin; the other bundled classic themes use zero, and the default flat Skin retains five pixels.
+margin, Mac OS 9 uses four pixels, Windows 95 uses zero, and the default flat Skin retains five pixels.
 `WindowOption::NO_PADDING` overrides the metric with zero for an individual root.
 
 Application-authored widget popup windows use the `menu.popup` appearance for both their structural

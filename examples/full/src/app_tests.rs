@@ -601,6 +601,11 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
         render_frame(&host, size).await?;
         state = app.state();
         assert_eq!(state.ui.assets()?.metrics()?, theme.load(crate::host_runtime(), base.as_com_ref())?.metrics()?);
+        assert_eq!(
+            state.demo.snapshot()?.options.contains(WindowOptions::NO_PADDING),
+            theme == Theme::MacOs9,
+            "the window-filling scroll area owns the Mac content padding without insetting its scrollbars"
+        );
         for (choice, item) in &state.themes {
             assert_eq!(item.mark()?, MenuMark::Radio { selected: *choice == theme });
         }

@@ -17,8 +17,13 @@ on the right and bottom, joining the gray window corner without a white seam and
 frame's black outer outline intact. The complete corner is a two-axis resize target, including when
 the window has no scrollbars. A window-filling scroll area uses `WindowContent` layout: its own
 panel frame is omitted, and either scrollbar stops before the grow box. Nested scroll areas use
-their independent frames. Popup menus use a crisp one-pixel
-black perimeter, a directional inner bevel, and black selections with white text.
+their independent frames.
+
+Ordinary window content has a four-pixel margin on every side. A window-filling scroll area uses
+`WindowOptions::NO_PADDING` on its window and supplies its own four-pixel viewport padding, so
+the scrollbars and grow box keep their shared frame edges.
+Popup menus use a crisp one-pixel black perimeter, a directional inner bevel, and black selections
+with white text.
 Each caption face retains three title pixels above and below it.
 Both frame states retain all six body-border pixels. Active frames use a black inner keyline,
 white and gray bevel layers, a gray outer shade, and a single black outline. Inactive frames use

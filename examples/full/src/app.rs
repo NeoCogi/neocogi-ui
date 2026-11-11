@@ -297,6 +297,14 @@ impl State {
             Theme::MacOs9 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::WindowContent,
             Theme::Default | Theme::Windows311 | Theme::Windows95 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::Standalone,
         })?;
+        // A window-filling scroll area owns its content padding; its bars must still reach the
+        // frame. Ordinary windows use the theme's separate application-content inset.
+        let options = self.demo.snapshot()?.options;
+        self.demo.set_options(if selected == Theme::MacOs9 {
+            options | WindowOptions::NO_PADDING
+        } else {
+            WindowOptions::from_raw(options.raw() & !WindowOptions::NO_PADDING.raw())
+        })?;
         for (theme, item) in &self.themes {
             item.set_mark(MenuMark::Radio { selected: *theme == selected })?;
         }
