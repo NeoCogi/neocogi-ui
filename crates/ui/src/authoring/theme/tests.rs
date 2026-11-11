@@ -643,6 +643,40 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     }
 }
 
+/// The Windows 3.11 combo field stays white while its dropdown button keeps button states.
+#[test]
+fn bundled_windows_311_combo_separates_field_from_indicator() {
+    let (loaded, _) = install_bundled_theme("themes/windows-3.11/theme.json");
+    let style = loaded.bundle().skin();
+    assert_eq!(style.metrics().combo_indicator_width, 17);
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ] {
+        let field = style.control(ControlRole::Combo, state).patch;
+        let input = style.control(ControlRole::TextInput, state).patch;
+        let indicator = style.control(ControlRole::ComboIndicator, state).patch;
+        let button = style.control(ControlRole::Button, state).patch;
+        assert_eq!((field.insets.left, field.insets.top, field.insets.right, field.insets.bottom), (2, 2, 2, 2));
+        let (neocogi_ui::support::NinePatchContent::Image { image: field_image }, neocogi_ui::support::NinePatchContent::Image { image: input_image }) =
+            (field.content, input.content)
+        else {
+            panic!("combo and input fields use the bundled recessed artwork");
+        };
+        let (neocogi_ui::support::NinePatchContent::Image { image: indicator_image }, neocogi_ui::support::NinePatchContent::Image { image: button_image }) =
+            (indicator.content, button.content)
+        else {
+            panic!("the unauthored combo indicator reuses the button artwork");
+        };
+        assert_eq!(field_image.icon, input_image.icon);
+        assert_eq!(indicator_image.icon, button_image.icon);
+    }
+}
+
 /// Verifies the earlier Windows theme keeps its period title colors inside black frames.
 #[test]
 fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {

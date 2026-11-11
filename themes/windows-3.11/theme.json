@@ -46,7 +46,8 @@
       },
       "scrollbar_size": 16,
       "scrollbar_mode": "end_buttons_fixed",
-      "thumb_size": 16
+      "thumb_size": 16,
+      "combo_indicator_width": 17
     },
     "fallback_frame_insets": {
       "left": 1,
@@ -642,45 +643,45 @@
       },
       "combo": {
         "insets": {
-          "left": 3,
-          "top": 3,
-          "right": 3,
-          "bottom": 3
+          "left": 2,
+          "top": 2,
+          "right": 2,
+          "bottom": 2
         },
         "enabled": {
           "normal": {
             "patch": {
               "type": "image",
-              "path": "raised.png",
+              "path": "recessed.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "raised-hovered.png",
+              "path": "recessed.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "pressed.png",
+              "path": "recessed.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           }
@@ -689,36 +690,36 @@
           "normal": {
             "patch": {
               "type": "image",
-              "path": "focused.png",
+              "path": "recessed-focused.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "focused.png",
+              "path": "recessed-focused.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "pressed-focused.png",
+              "path": "recessed-focused.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           }
@@ -726,13 +727,19 @@
         "disabled": {
           "patch": {
             "type": "image",
-            "path": "disabled.png",
+            "path": "recessed.png",
             "source_insets": {
-              "left": 3,
-              "top": 3,
-              "right": 3,
-              "bottom": 3
-            }
+              "left": 2,
+              "top": 2,
+              "right": 2,
+              "bottom": 2
+            },
+            "tint": [
+              184,
+              184,
+              184,
+              255
+            ]
           }
         }
       },

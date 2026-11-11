@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give Windows 3.11 combo boxes a compact white field and a full-width gray dropdown button,
+  with the field and button retaining their own interaction states.
 - Give combo dropdown indicators their own theme appearance and width. Existing themes retain
   their ordinary button face and dropdown glyph until they author the dedicated role.
 - Replace the Mac OS 9 active caption face and marks with pixel-matched Help Center
