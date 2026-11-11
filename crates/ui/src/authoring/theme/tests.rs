@@ -543,6 +543,27 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
         loaded.bundle().skin().chrome(ChromeRole::DialogFrame, ChromeState::Active).patch.content,
         neocogi_ui::support::NinePatchContent::Image { .. }
     ));
+    // Caption marks sit on gray button faces, so they use control black rather than white title
+    // text. The disabled mark uses the palette's gray disabled control text.
+    for role in [
+        ControlRole::CloseButton,
+        ControlRole::MinimizeButton,
+        ControlRole::MaximizeButton,
+        ControlRole::RestoreButton,
+    ] {
+        for state in [
+            ControlState::Enabled(PointerState::Normal),
+            ControlState::Enabled(PointerState::Hovered),
+            ControlState::Enabled(PointerState::Pressed),
+        ] {
+            let color = loaded.bundle().skin().control(role, state).content_color;
+            assert_eq!((color.r, color.g, color.b, color.a), (0, 0, 0, 255));
+        }
+        let color = loaded.bundle().skin().control(role, ControlState::Disabled).content_color;
+        assert_eq!((color.r, color.g, color.b, color.a), (128, 128, 128, 255));
+    }
+    let title_color = loaded.bundle().skin().chrome(ChromeRole::Title, ChromeState::Active).content_color;
+    assert_eq!((title_color.r, title_color.g, title_color.b, title_color.a), (255, 255, 255, 255));
     for state in [ControlState::Focused(PointerState::Normal), ControlState::Focused(PointerState::Hovered)] {
         let disclosure = loaded.bundle().skin().control(ControlRole::Item, state).patch;
         assert!(matches!(

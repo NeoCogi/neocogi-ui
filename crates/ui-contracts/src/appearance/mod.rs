@@ -199,18 +199,14 @@ fn flat_control_visual(frame_insets: Insets, palette: &FlatPalette, role: Contro
         },
         _ => unreachable!("flat styles iterate only known control roles"),
     };
-    // Content-color selection is separate from patch grouping because item selection and caption
-    // symbols have explicit contrast policies that ordinary controls do not share.
+    // Content-color selection is separate from patch grouping because item selection has its own
+    // contrast policy. Caption symbols belong to button faces, not the title text behind them.
     let content_color = match role {
         ControlRole::Item => match state {
             ControlState::Disabled => palette.disabled_foreground,
             ControlState::Enabled(PointerState::Normal) => palette.text,
             ControlState::Enabled(PointerState::Hovered | PointerState::Pressed)
             | ControlState::Focused(PointerState::Normal | PointerState::Hovered | PointerState::Pressed) => palette.selection_foreground,
-        },
-        ControlRole::CloseButton | ControlRole::MinimizeButton | ControlRole::MaximizeButton | ControlRole::RestoreButton => match state {
-            ControlState::Disabled => palette.disabled_title_foreground,
-            ControlState::Enabled(_) | ControlState::Focused(_) => palette.title_foreground,
         },
         _ => match state {
             ControlState::Disabled => palette.disabled_foreground,
@@ -219,6 +215,52 @@ fn flat_control_visual(frame_insets: Insets, palette: &FlatPalette, role: Contro
     };
     patch.content_color = rgba(content_color);
     patch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Caption glyphs use button text colors in every control state while title labels retain
+    /// their independent title colors. Image-backed themes may still override either visual.
+    #[test]
+    fn caption_glyphs_follow_control_text_without_recoloring_titles() {
+        let mut palette = FlatPalette::default();
+        palette.text = Color { r: 10, g: 20, b: 30, a: 255 };
+        palette.disabled_foreground = Color { r: 40, g: 50, b: 60, a: 255 };
+        palette.title_foreground = Color { r: 200, g: 210, b: 220, a: 255 };
+        palette.disabled_title_foreground = Color { r: 230, g: 240, b: 250, a: 255 };
+
+        for role in [
+            ControlRole::CloseButton,
+            ControlRole::MinimizeButton,
+            ControlRole::MaximizeButton,
+            ControlRole::RestoreButton,
+        ] {
+            for state in [
+                ControlState::Enabled(PointerState::Normal),
+                ControlState::Enabled(PointerState::Hovered),
+                ControlState::Enabled(PointerState::Pressed),
+                ControlState::Focused(PointerState::Normal),
+                ControlState::Focused(PointerState::Hovered),
+                ControlState::Focused(PointerState::Pressed),
+            ] {
+                assert_eq!(flat_control_visual(Insets::default(), &palette, role, state).content_color, rgba(palette.text));
+            }
+            assert_eq!(
+                flat_control_visual(Insets::default(), &palette, role, ControlState::Disabled).content_color,
+                rgba(palette.disabled_foreground)
+            );
+        }
+        assert_eq!(
+            flat_chrome_visual(Insets::default(), &palette, ChromeRole::Title, ChromeState::Active).content_color,
+            rgba(palette.title_foreground)
+        );
+        assert_eq!(
+            flat_chrome_visual(Insets::default(), &palette, ChromeRole::Title, ChromeState::Disabled).content_color,
+            rgba(palette.disabled_title_foreground)
+        );
+    }
 }
 
 /// Resolves one menu surface or entry from the menu-specific state domain.
