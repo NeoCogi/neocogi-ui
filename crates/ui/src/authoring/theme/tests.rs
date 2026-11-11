@@ -977,6 +977,18 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(chrome.inner_spacing, 4);
     assert_eq!(chrome.minimized_content_height, 2);
     assert_eq!(chrome.show_without_activation, 0);
+    assert_eq!((chrome.shadow_offset.x, chrome.shadow_offset.y), (1, 1));
+    for state in [ChromeState::Base, ChromeState::Active, ChromeState::Disabled] {
+        let shadow = loaded.bundle().skin().chrome(ChromeRole::WindowShadow, state).patch;
+        let neocogi_ui::support::NinePatchContent::Flat { cells } = shadow.content else {
+            panic!("Mac shadow is independent flat artwork")
+        };
+        match state {
+            ChromeState::Active => assert!(matches!(cells.center,
+                neocogi_ui::support::NinePatchCell::Color { color } if (color.r, color.g, color.b, color.a) == (0, 0, 0, 255))),
+            ChromeState::Base | ChromeState::Disabled => assert!(matches!(cells.center, neocogi_ui::support::NinePatchCell::Empty)),
+        }
+    }
     assert_eq!(loaded.bundle().skin().metrics().title_height, 20);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::TrailingButtonsProportional);
     assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 20);
@@ -1012,12 +1024,12 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         "Platinum windows expose their complete application body below root chrome"
     );
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
-    assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (6, 22, 7, 7));
+    assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (6, 22, 6, 6));
     let border = loaded.bundle().skin().metrics().window_border;
     assert_eq!(
         (border.left, border.top, border.right, border.bottom),
-        (6, 2, 6, 6),
-        "the title begins below the two-pixel top edge while the remaining edges retain the six-layer frame"
+        (6, 2, 5, 5),
+        "the full six-layer trailing frame shares its inner keyline with the client; the shadow stays outside"
     );
     let active_title = loaded.bundle().skin().chrome(ChromeRole::Title, ChromeState::Active).patch;
     let neocogi_ui::support::NinePatchContent::Image { image: active_title_image } = active_title.content else {
@@ -1049,7 +1061,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         panic!("Mac OS 9 active frame must use baked title-and-body artwork");
     };
     let active_frame_size = loaded.bundle().atlas().get_icon_size(active_frame_image.icon);
-    assert_eq!((active_frame_size.width, active_frame_size.height), (14, 30));
+    assert_eq!((active_frame_size.width, active_frame_size.height), (13, 29));
     // Push buttons and checkboxes deliberately own different source geometry. Verifying their
     // baked sizes prevents later theme edits from collapsing both controls back onto the same
     // generic frame merely because both expose the same typed interaction states.

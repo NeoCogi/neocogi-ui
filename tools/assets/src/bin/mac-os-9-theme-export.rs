@@ -115,7 +115,7 @@ const COMBO_INDICATOR_ROWS: [&[u8; 20]; 16] = [
     b"23322222222222222221",
 ];
 /// Twenty-pixel Platinum grow box, including its top/left keyline and the gray inner frame
-/// continuation on the right/bottom. The outer two black frame pixels remain in window art.
+/// continuation on the right/bottom. The black frame outline and external shadow are separate.
 /// Digits: 0=black, 1=white, 2=204, 3=153, 4=119, 5=170.
 const GROWBOX_ROWS: [&[u8; 20]; 20] = [
     b"00000000000000001223",
@@ -166,20 +166,19 @@ const WINDOW_TITLE_HEIGHT: i32 = 20;
 const WINDOW_TITLE_RAIL: i32 = 2;
 /// Fixed width of the leading body-frame cell.
 const WINDOW_FRAME_EDGE: i32 = 6;
-/// Trailing cells include the black inner keyline and both outer shadow pixels. The inner
-/// keyline shares the last client pixel with scrollbars and the grow box.
-const WINDOW_TRAILING_FRAME_EDGE: i32 = 7;
-/// Stretchable body-side row followed by the seven fixed bottom rows of period Platinum windows.
+/// Trailing cells contain the complete six-pixel frame, ending at its single black outline.
+/// The shadow is painted outside this image; the inner keyline shares the last client pixel.
+const WINDOW_TRAILING_FRAME_EDGE: i32 = 6;
+/// Stretchable body-side row followed by the six fixed bottom rows of period Platinum windows.
 /// Digits are 0=black, 1=153, 2=204, 3=white; the stretch row has black inner and outer keylines.
-const WINDOW_BODY_ROWS: [&[u8; 14]; 8] = [
-    b"03221020322100",
-    b"03221000322100",
-    b"03222333322100",
-    b"03222222222100",
-    b"03222222222100",
-    b"02111111111100",
-    b"00000000000000",
-    b"33000000000000",
+const WINDOW_BODY_ROWS: [&[u8; 13]; 7] = [
+    b"0322102032210",
+    b"0322100032210",
+    b"0322233332210",
+    b"0322222222210",
+    b"0322222222210",
+    b"0211111111110",
+    b"0000000000000",
 ];
 
 /// Mutable row-major bitmap used only while exporting one PNG source image.
@@ -531,7 +530,7 @@ fn window_frame(active: bool) -> Bitmap {
     let mut bitmap = Bitmap::new(width as u32, height as u32, title_fill);
 
     // Draw the complete body perimeter first. The single row after `title_bottom` supplies the
-    // vertically stretchable side cells, and the final seven rows retain the fixed lower corners.
+    // vertically stretchable side cells, and the final six rows retain the fixed lower corners.
     let layers = if active {
         [BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK]
     } else {
@@ -550,9 +549,8 @@ fn window_frame(active: bool) -> Bitmap {
         }
         bitmap.vertical(0, WINDOW_FRAME_TOP, title_bottom - 2, BLACK);
         bitmap.vertical(1, 1, title_bottom - 2, WHITE);
-        bitmap.set(width - 3, 1, CAPTION_FACE);
-        bitmap.vertical(width - 3, WINDOW_FRAME_TOP, title_bottom - 2, FRAME_SHADOW);
-        bitmap.vertical(width - 2, 1, title_bottom - 2, BLACK);
+        bitmap.set(width - 2, 1, CAPTION_FACE);
+        bitmap.vertical(width - 2, WINDOW_FRAME_TOP, title_bottom - 2, FRAME_SHADOW);
         bitmap.vertical(width - 1, WINDOW_FRAME_TOP, title_bottom - 2, BLACK);
 
         // The shadow rule reaches into each fixed corner without cutting across either outer rail.
@@ -561,13 +559,12 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.horizontal(4, 7, title_bottom - 2, FRAME_SHADOW);
         bitmap.set(0, title_bottom - 2, BLACK);
         bitmap.set(1, title_bottom - 2, WHITE);
-        bitmap.set(width - 3, title_bottom - 2, FRAME_SHADOW);
-        bitmap.set(width - 2, title_bottom - 2, BLACK);
+        bitmap.set(width - 2, title_bottom - 2, FRAME_SHADOW);
         bitmap.set(width - 1, title_bottom - 2, BLACK);
 
         // The black lower rule occupies the stretchable center while both fixed corners transition
         // to the ordinary six-layer body profile on the same row.
-        let junction = grayscale_rows(&[b"03221000322100"], &[0, 153, 204, 255]);
+        let junction = grayscale_rows(&[WINDOW_BODY_ROWS[1]], &[0, 153, 204, 255]);
         for x in 0..width {
             let index = x as usize * 4;
             bitmap.set(x, title_bottom - 1, junction.pixels[index..index + 4].try_into().unwrap());
@@ -583,8 +580,8 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, INACTIVE_EDGE);
     }
     // The lower perimeter is identical in active and inactive windows. This source row remains
-    // stretchable vertically; the next seven rows preserve both native bottom corners and the
-    // three-layer bottom rule without scaling any of their fixed pixels.
+    // stretchable vertically; the next six rows preserve the complete frame corners. The external
+    // shadow is not baked into either activation state's source image.
     let body = grayscale_rows(&WINDOW_BODY_ROWS, &[0, 153, 204, 255]);
     for y in 0..body.height as i32 {
         for x in 0..body.width as i32 {
@@ -951,57 +948,54 @@ mod tests {
     #[test]
     fn window_title_band_retains_platinum_side_rails_and_body_transitions() {
         let active = window_frame(true);
-        assert_eq!((active.width, active.height), (14, 30));
+        assert_eq!((active.width, active.height), (13, 29));
         assert_eq!(pixel(&active, 11, 1), CAPTION_FACE);
         for y in WINDOW_FRAME_TOP..=WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT - 2 {
             assert_eq!(pixel(&active, 0, y), BLACK);
             assert_eq!(pixel(&active, 1, y), WHITE);
             assert_eq!(pixel(&active, 11, y), FRAME_SHADOW);
             assert_eq!(pixel(&active, 12, y), BLACK);
-            assert_eq!(pixel(&active, 13, y), BLACK);
         }
         assert_eq!(
             (0..6).map(|x| pixel(&active, x, 20)).collect::<Vec<_>>(),
             vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, FRAME_SHADOW]
         );
         assert_eq!(
-            (7..14).map(|x| pixel(&active, x, 20)).collect::<Vec<_>>(),
-            vec![FRAME_SHADOW, CAPTION_FACE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK, BLACK]
+            (7..13).map(|x| pixel(&active, x, 20)).collect::<Vec<_>>(),
+            vec![FRAME_SHADOW, CAPTION_FACE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK]
         );
         let body_side = vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK];
         assert_eq!((0..6).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), body_side);
-        let trailing_side = vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK, BLACK];
-        assert_eq!((7..14).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), trailing_side);
+        let trailing_side = vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK];
+        assert_eq!((7..13).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), trailing_side);
         assert_eq!(pixel(&active, WINDOW_FRAME_EDGE, 21), BLACK);
         for active in [true, false] {
             let frame = window_frame(active);
-            assert_eq!((7..14).map(|x| pixel(&frame, x, 22)).collect::<Vec<_>>(), trailing_side);
+            assert_eq!((7..13).map(|x| pixel(&frame, x, 22)).collect::<Vec<_>>(), trailing_side);
         }
 
         let inactive = window_frame(false);
         for y in WINDOW_FRAME_TOP..=WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT - 2 {
             assert_eq!(pixel(&inactive, 0, y), INACTIVE_EDGE);
-            assert_eq!(pixel(&inactive, 13, y), INACTIVE_EDGE);
+            assert_eq!(pixel(&inactive, 12, y), INACTIVE_EDGE);
         }
         assert_eq!(pixel(&inactive, WINDOW_FRAME_EDGE, 21), INACTIVE_EDGE);
     }
 
     #[test]
-    fn both_window_bottom_corners_keep_the_native_asymmetric_profile() {
+    fn window_bottom_corners_keep_full_frame_without_baked_shadow() {
         for active in [true, false] {
             let frame = window_frame(active);
             let bottom = frame.height as i32 - WINDOW_TRAILING_FRAME_EDGE;
-            let row = |y| (0..14).map(|x| pixel(&frame, x, y)[0]).collect::<Vec<_>>();
-            assert_eq!(row(bottom), [0, 255, 204, 204, 153, 0, 0, 0, 255, 204, 204, 153, 0, 0]);
-            assert_eq!(row(bottom + 1), [0, 255, 204, 204, 204, 255, 255, 255, 255, 204, 204, 153, 0, 0]);
-            assert_eq!(row(bottom + 4), [0, 204, 153, 153, 153, 153, 153, 153, 153, 153, 153, 153, 0, 0]);
-            assert_eq!(row(bottom + 5), [0; 14]);
-            assert_eq!(row(bottom + 6), [255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            let row = |y| (0..13).map(|x| pixel(&frame, x, y)[0]).collect::<Vec<_>>();
+            assert_eq!(row(bottom), [0, 255, 204, 204, 153, 0, 0, 0, 255, 204, 204, 153, 0]);
+            assert_eq!(row(bottom + 1), [0, 255, 204, 204, 204, 255, 255, 255, 255, 204, 204, 153, 0]);
+            assert_eq!(row(bottom + 4), [0, 204, 153, 153, 153, 153, 153, 153, 153, 153, 153, 153, 0]);
+            assert_eq!(row(bottom + 5), [0; 13]);
             assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
             assert_eq!(pixel(&frame, 11, bottom - 1), FRAME_SHADOW);
             assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
-            assert_eq!(pixel(&frame, 13, bottom - 1), BLACK);
-            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 0, 255, 204, 204, 153, 0, 0]);
+            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 0, 255, 204, 204, 153, 0]);
         }
     }
 
@@ -1047,7 +1041,7 @@ mod tests {
 
     /// Compose the real fixed border cells and grow-box source at their window-relative positions.
     /// The inner keylines must meet the notch at both ends without a white gap, while the two
-    /// outside black shadow pixels remain continuous.
+    /// frame outline remains continuous; the drop shadow is painted outside that outline.
     #[test]
     fn grow_box_joins_both_window_inner_keylines() {
         let frame = window_frame(true);
@@ -1055,29 +1049,29 @@ mod tests {
         let mut corner = Bitmap::new(32, 32, WHITE);
         for y in 0..32 {
             for x in 0..32 {
-                if x >= 25 || y >= 25 {
-                    let source_x = if x >= 25 { frame.width as i32 - 7 + x - 25 } else { 6 };
-                    let source_y = if y >= 25 { frame.height as i32 - 7 + y - 25 } else { 22 };
+                if x >= 26 || y >= 26 {
+                    let source_x = if x >= 26 { frame.width as i32 - 6 + x - 26 } else { 6 };
+                    let source_y = if y >= 26 { frame.height as i32 - 6 + y - 26 } else { 22 };
                     corner.set(x, y, pixel(&frame, source_x, source_y));
                 }
             }
         }
-        // A six-pixel structural inset and sixteen-pixel grow box place its twenty-pixel
-        // integrated artwork twenty-two pixels before the outer right and bottom edges.
+        // The five-pixel structural inset shares the inner keyline of the six-pixel frame.
+        // Twenty-pixel grow-box art ends just before the black outline, leaving every frame layer.
         for y in 0..20 {
             for x in 0..20 {
-                corner.set(10 + x, 10 + y, pixel(&grip, x, y));
+                corner.set(11 + x, 11 + y, pixel(&grip, x, y));
             }
         }
-        for (x, y) in [(25, 9), (25, 10), (9, 25), (10, 25)] {
+        for (x, y) in [(26, 10), (26, 11), (10, 26), (11, 26)] {
             assert_eq!(pixel(&corner, x, y), BLACK, "disconnected inner border at ({x}, {y})");
         }
         for coordinate in 0..32 {
-            for shadow in [30, 31] {
-                assert_eq!(pixel(&corner, shadow, coordinate), BLACK);
-                assert_eq!(pixel(&corner, coordinate, shadow), BLACK);
-            }
+            assert_eq!(pixel(&corner, 31, coordinate), BLACK);
+            assert_eq!(pixel(&corner, coordinate, 31), BLACK);
         }
+        assert_eq!(pixel(&corner, 30, 10), FRAME_SHADOW, "outer shade must not be replaced by the drop shadow");
+        assert_eq!(pixel(&corner, 10, 30), FRAME_SHADOW, "bottom shade must remain inside the outline");
     }
 
     #[test]

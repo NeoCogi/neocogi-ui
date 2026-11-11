@@ -13,21 +13,20 @@ directional black/white and gray/black side rails, a shared horizontal junction,
 six-layer vertical body frame. Thirteen-pixel metallic caption faces in fourteen-pixel allocations,
 sixteen-pixel scrollbars, and
 a twenty-pixel grow box complete the window decoration. Its artwork covers four inner frame pixels
-on the right and bottom, joining the gray window corner without a white seam while leaving the two
-outer black shadow pixels intact. The complete corner is a two-axis resize target, including when
+on the right and bottom, joining the gray window corner without a white seam and leaving the
+frame's black outer outline intact. The complete corner is a two-axis resize target, including when
 the window has no scrollbars. A window-filling scroll area uses `WindowContent` layout: its own
 panel frame is omitted, and either scrollbar stops before the grow box. Nested scroll areas use
 their independent frames. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
-The window frame's lower seven rows and side rails follow the unscaled Help Center,
-Finder, and Appearance captures: both body edges start with a black inner keyline followed by
-white and gray layers, a gray shadow, and a black outer keyline. The active title rail uses the
-reference's 204-gray field and 153-gray shadow. Its bottom rule has a gray transition, a
-dark shadow row, and two black rows, with the lower-left outside pixels left white.
-The seven-pixel right and bottom artwork cells include the inner keyline shared with the last
-client pixel. This joins the grow box to both borders; the structural window inset remains six
-pixels on those edges.
+Both frame states retain all six body-border pixels: a black inner keyline, white and gray
+bevel layers, a gray outer shade, and a single black outline. `chrome.window_shadow` adds a black
+shadow at `shadow_offset: { "x": 1, "y": 1 }` only for active windows. This shadow sits outside the
+complete frame and is transparent for inactive and disabled windows, rather than replacing chrome
+pixels. The six-pixel right and bottom artwork cells share their inner keyline with the last
+client pixel; their structural inset is five pixels. This keeps the grow box and scrollbars joined
+to the full border. The active title rail retains the reference's 204-gray field and 153-gray shade.
 The title label centers within the eighteen drawable rows above the two-row separator.
 Each source PNG includes one neutral spacing column inside its caption bank so nine-patch
 renders the embedded mark at its authored width.

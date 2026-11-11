@@ -67,8 +67,8 @@
       "window_border": {
         "left": 6,
         "top": 2,
-        "right": 6,
-        "bottom": 6
+        "right": 5,
+        "bottom": 5
       },
       "scrollbar_size": 16,
       "scrollbar_mode": "trailing_buttons_proportional",
@@ -212,6 +212,7 @@
     },
     "window_chrome": {
       "title_alignment": "centered",
+      "shadow_offset": { "x": 1, "y": 1 },
       "captions": {
         "placement": "title_centered",
         "close_side": "leading",
@@ -1718,12 +1719,17 @@
       }
     },
     "chrome": {
+      "window_shadow": {
+        "active": {
+          "patch": { "type": "solid", "color": [0, 0, 0, 255] }
+        }
+      },
       "window_frame": {
         "insets": {
           "left": 6,
           "top": 22,
-          "right": 7,
-          "bottom": 7
+          "right": 6,
+          "bottom": 6
         },
         "base": {
           "patch": {
@@ -1732,8 +1738,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 7,
-              "bottom": 7
+              "right": 6,
+              "bottom": 6
             }
           }
         },
@@ -1744,8 +1750,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 7,
-              "bottom": 7
+              "right": 6,
+              "bottom": 6
             }
           }
         },
@@ -1756,8 +1762,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 7,
-              "bottom": 7
+              "right": 6,
+              "bottom": 6
             }
           }
         }
