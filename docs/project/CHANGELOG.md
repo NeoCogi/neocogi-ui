@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replace the Mac OS 9 active caption face and marks with pixel-matched Help Center
+  reference geometry, including the L-shaped zoom divider and full-width windowshade bars.
 - Center window title text within the title patch's drawable rows. Mac OS 9 labels move
   one pixel above their two-row separator; Windows 95 and 3.11 labels stay in place.
 - Keep Mac OS 9 caption marks at their authored pixel width by supplying a full

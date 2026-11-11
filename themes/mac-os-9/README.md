@@ -16,8 +16,9 @@ Each caption face retains three title pixels above and below it.
 The title label centers within the eighteen drawable rows above the two-row separator.
 Each source PNG includes one neutral spacing column inside its caption bank so nine-patch
 renders the embedded mark at its authored width.
-Its raised bevel keeps an upper-left light source, while the interior carries the darker diagonal
-band and pale lower-right reflection visible in period Mac OS 9 captures. Each caption role has
+Its normal face and mark pixels follow the unscaled [Mac OS 9 Help Center screenshot](https://guidebookgallery.org/pics/gui/system/features/help/macos90-1-1.png):
+the zoom divider shares the outer box's top and left edges, and windowshade has two full-width bars.
+The interior carries the darker diagonal band and pale lower-right reflection. Each caption role has
 normal, pressed, and darkened disabled artwork; hovered and focused controls reuse the normal face.
 
 Controls use seventeen-pixel chamfered push-button sources, dedicated thirteen-pixel checkbox

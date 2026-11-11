@@ -68,6 +68,27 @@ const SCROLL_ARROW_FACE: Pixel = [221, 221, 221, 255];
 const SCROLL_ARROW_SHADOW: Pixel = [187, 187, 187, 255];
 /// Neutral caption-box surround from the active Mac OS 9 title.
 const CAPTION_FACE: Pixel = [204, 204, 204, 255];
+/// Near-black keyline and symbols sampled from the unscaled Help Center reference.
+const CAPTION_INK: Pixel = [34, 34, 34, 255];
+/// Thirteen source pixels per row of the blank Help Center close face, from top to bottom.
+/// Digits index its nine grayscale steps: 0=34, 1=136, ... 8=255. Zoom and windowshade add
+/// only their black marks to this same face, so every shared bevel pixel stays identical.
+const CAPTION_REFERENCE_FACE: [&[u8; 13]; 14] = [
+    b"1111111111115",
+    b"1000000000008",
+    b"1085555555508",
+    b"1052233445108",
+    b"1052334455108",
+    b"1053344556108",
+    b"1053445566108",
+    b"1054455667108",
+    b"1054556677108",
+    b"1055566778108",
+    b"1051111111108",
+    b"1000000000008",
+    b"5888888888888",
+    b"5555555555555",
+];
 /// Gray diagonal band used only inside active caption faces.
 const CAPTION_BAND: Pixel = [153, 153, 153, 255];
 /// Dimmed caption face and band shown when a window control is unavailable.
@@ -510,7 +531,7 @@ fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
     bitmap.vertical(0, 0, 11, SHADOW);
     bitmap.horizontal(0, 11, 12, WHITE);
     bitmap.vertical(12, 0, 12, WHITE);
-    bitmap.outline(1, BLACK);
+    bitmap.outline(1, CAPTION_INK);
     let upper = if disabled {
         SHADOW
     } else if pressed {
@@ -557,6 +578,28 @@ fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
         }
     }
 
+    if matches!(treatment, CaptionTreatment::Normal) {
+        // The user's Help Center crop has native one-pixel steps. Reconstruct the blank face
+        // exactly; the synthetic diagonal and bevel above remain for pressed/disabled states.
+        for (y, row) in CAPTION_REFERENCE_FACE.iter().enumerate() {
+            for (x, shade) in row.iter().enumerate() {
+                let level = match *shade {
+                    b'0' => 34,
+                    b'1' => 136,
+                    b'2' => 153,
+                    b'3' => 170,
+                    b'4' => 187,
+                    b'5' => 204,
+                    b'6' => 221,
+                    b'7' => 238,
+                    b'8' => 255,
+                    _ => unreachable!("the authored caption face uses only its declared shades"),
+                };
+                bitmap.set(x as i32, y as i32, [level, level, level, 255]);
+            }
+        }
+    }
+
     let offset = i32::from(pressed);
     match mark {
         CaptionMark::Close => {
@@ -564,14 +607,13 @@ fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
             // state supplies meaning; the beveled face itself is the complete mark.
         }
         CaptionMark::WindowShade => {
-            bitmap.horizontal(3 + offset, 8 + offset, 5 + offset, BLACK);
-            bitmap.horizontal(3 + offset, 8 + offset, 8 + offset, BLACK);
+            bitmap.horizontal(2 + offset, 10 + offset, 5 + offset, CAPTION_INK);
+            bitmap.horizontal(2 + offset, 10 + offset, 7 + offset, CAPTION_INK);
         }
         CaptionMark::Zoom => {
-            bitmap.horizontal(3 + offset, 8 + offset, 3 + offset, BLACK);
-            bitmap.vertical(3 + offset, 3 + offset, 8 + offset, BLACK);
-            bitmap.vertical(8 + offset, 3 + offset, 8 + offset, BLACK);
-            bitmap.horizontal(3 + offset, 8 + offset, 8 + offset, BLACK);
+            // The outer face supplies the other two sides of the overlapping zoom windows.
+            bitmap.vertical(7 + offset, 2 + offset, 7 + offset, CAPTION_INK);
+            bitmap.horizontal(2 + offset, 7 + offset, 7 + offset, CAPTION_INK);
         }
         CaptionMark::Restore => {
             bitmap.horizontal(7 + offset, 7 + offset, 3 + offset, BLACK);
@@ -584,7 +626,7 @@ fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
     // nine-patch expand its center column and fatten the embedded marks. Retain the period face
     // at its authored width and put one neutral spacing pixel on the inner side of each bank.
     let left_padding = i32::from(!matches!(mark, CaptionMark::Close));
-    let mut padded = Bitmap::new(14, 14, FACE);
+    let mut padded = Bitmap::new(14, 14, CAPTION_FACE);
     for y in 0..14 {
         for x in 0..13 {
             let index = ((y * 13 + x) * 4) as usize;
@@ -825,9 +867,10 @@ mod tests {
     #[test]
     fn raised_caption_light_and_accent_scroll_indicator_follow_platinum_roles() {
         let close = caption_button(CaptionMark::Close, CaptionTreatment::Normal);
-        assert_eq!(pixel(&close, 3, 3), CAPTION_FACE);
-        assert_eq!(pixel(&close, 9, 9), SCROLL_DISABLED_TRACK);
-        assert_eq!(pixel(&close, 1, 6), BLACK, "the close box retains its black keyline");
+        assert_eq!(pixel(&close, 0, 0), [136, 136, 136, 255]);
+        assert_eq!(pixel(&close, 3, 3), CAPTION_BAND);
+        assert_eq!(pixel(&close, 9, 9), WHITE);
+        assert_eq!(pixel(&close, 1, 6), CAPTION_INK, "the close box retains its reference keyline");
 
         let neutral_button = raised_control(ControlTreatment::Raised);
         let thumb = scrollbar_thumb(false);
@@ -858,12 +901,12 @@ mod tests {
             let offset = i32::from(!matches!(mark, CaptionMark::Close));
             assert_eq!(normal.width, 14);
             assert_eq!(normal.height, 14);
-            assert_eq!(pixel(&normal, 1 + offset, 6), BLACK);
-            assert_eq!(pixel(&disabled, 1 + offset, 6), BLACK);
-            assert_eq!(pixel(&normal, 9 + offset, 3), SHADOW);
+            assert_eq!(pixel(&normal, 1 + offset, 6), CAPTION_INK);
+            assert_eq!(pixel(&disabled, 1 + offset, 6), CAPTION_INK);
+            assert_eq!(pixel(&normal, 9 + offset, 3), CAPTION_FACE);
             assert_eq!(pixel(&pressed, 9 + offset, 3), PRESSED_FACE);
             assert_eq!(pixel(&disabled, 9 + offset, 3), CAPTION_DISABLED_FACE);
-            assert_eq!(pixel(&normal, if offset == 0 { 13 } else { 0 }, 6), FACE);
+            assert_eq!(pixel(&normal, if offset == 0 { 13 } else { 0 }, 6), CAPTION_FACE);
             assert_ne!(normal.pixels, pressed.pixels);
             assert_ne!(normal.pixels, disabled.pixels);
         }
@@ -872,12 +915,18 @@ mod tests {
     #[test]
     fn zoom_and_windowshade_marks_keep_their_period_shapes() {
         let zoom = caption_button(CaptionMark::Zoom, CaptionTreatment::Normal);
-        for (x, y) in [(4, 3), (9, 3), (4, 8), (9, 8)] {
-            assert_eq!(pixel(&zoom, x, y), BLACK);
+        for y in 2..=7 {
+            assert_eq!(pixel(&zoom, 8, y), CAPTION_INK);
         }
+        for x in 3..=8 {
+            assert_eq!(pixel(&zoom, x, 7), CAPTION_INK);
+        }
+        assert_ne!(pixel(&zoom, 4, 3), CAPTION_INK, "zoom uses the face as the other two sides of its L");
         let shade = caption_button(CaptionMark::WindowShade, CaptionTreatment::Normal);
-        assert_eq!(pixel(&shade, 6, 5), BLACK);
-        assert_eq!(pixel(&shade, 6, 8), BLACK);
-        assert_ne!(pixel(&shade, 6, 6), BLACK);
+        for x in 3..=11 {
+            assert_eq!(pixel(&shade, x, 5), CAPTION_INK);
+            assert_eq!(pixel(&shade, x, 7), CAPTION_INK);
+        }
+        assert_ne!(pixel(&shade, 6, 6), CAPTION_INK);
     }
 }
