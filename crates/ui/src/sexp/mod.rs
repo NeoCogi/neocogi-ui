@@ -22,6 +22,9 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+/// Validated S-expression transport for plugin design descriptors.
+pub mod catalog;
+
 mod de;
 mod parse;
 mod ser;

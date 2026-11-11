@@ -914,6 +914,7 @@ name = "neocogi-example-ui-extension"
 version = "0.2.0"
 dependencies = [
  "neocogi-com",
+ "neocogi-ui",
  "neocogi-ui-contracts",
  "neocogi-ui-samples",
 ]

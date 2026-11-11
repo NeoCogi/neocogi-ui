@@ -1,4 +1,4 @@
-//! Canonical getter ancestry must survive local generic projections and catalog transport.
+//! Canonical getter ancestry must survive local generic projections and catalog metadata.
 #[path = "package-inputs/com_dependencies.rs"]
 mod com_dependencies;
 #[path = "support/event_support.rs"]
@@ -12,7 +12,7 @@ fn module(path: &str, source: &str) -> Module {
 }
 
 /// Compiles independent local projections, calls their real exclusive COM getters,
-/// and admits/round-trips the same generated event metadata through the catalog.
+/// and admits the same generated event metadata through the catalog validator.
 #[test]
 fn shared_plain_and_generic_ancestors_publish_getters_once() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();

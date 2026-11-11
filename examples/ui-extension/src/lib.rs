@@ -327,7 +327,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         }
         let manifest = DesignWidgetManifest::from_source("example.counter", settings::Settings::default().encode()?, &CounterAbi::EVENT_SOURCE)
             .map_err(|_| NC_E_INVALID_ARG)?;
-        let bytes = manifest.encode().map_err(|_| NC_E_INVALID_ARG)?;
+        let bytes = neocogi_ui::sexp::catalog::encode(&manifest).map_err(|_| NC_E_INVALID_ARG)?;
         let required = u32::try_from(bytes.len()).map_err(|_| NC_E_INVALID_ARG)?;
         if output.capacity() >= bytes.len() {
             output.extend_from_slice(&bytes)?;

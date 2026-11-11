@@ -32,8 +32,11 @@ explicit diagnostics while avoiding their retention by ordinary projections.
 `create_editor`. The descriptor uses the
 [authoritative design schema](../../crates/ui-contracts/src/design/mod.rs), including bounded
 opaque NCB defaults and the logical event graph. Field expressions admit at most
-32 logical nodes including the leaf, so every event/struct/enum envelope fits
-the guarded JSON decoder. UI document revision 7 stores:
+32 logical nodes including the leaf. Descriptor revision 13 is encoded and decoded by
+`neocogi_ui::sexp::catalog::{encode, decode}` within 64 KiB; both directions apply the
+contracts crate's semantic validator. The contracts crate owns metadata, not its text codec.
+Plugins using the catalog codec depend on `neocogi-ui` without runtime features. JSON descriptors
+are rejected. The guarded S-expression decoder separately bounds syntax depth and node count. UI document revision 7 stores:
 
 ```rust
 WidgetSpec::Custom {
@@ -120,7 +123,7 @@ explicit close state, event port or runtime settings attachment is introduced.
 The complete document's ordinary binary policy still applies, including the outer
 persistence envelope and each settings byte as a collection element/value. The
 64 KiB settings ceiling does not override a smaller remaining document budget.
-Catalog JSON has its separate 64 KiB limit; byte-array expansion counts toward it.
+Catalog S-expression text has its separate 64 KiB limit; byte-list expansion counts toward it.
 
 The designer creates a replacement preview rather than deserializing into an
 already mounted widget. That preserves the constructor validation boundary and

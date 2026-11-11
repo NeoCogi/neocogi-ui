@@ -53,3 +53,13 @@ the same byte ceiling. Display text is escaped as it streams rather than first m
 Failed calls expose no partial document. Custom Serde implementations remain responsible for
 their own allocation behavior and termination. Hash-map iteration order is the producer's policy;
 use ordered maps for deterministic source.
+
+## Plugin catalogs
+
+`sexp::catalog::encode` and `decode` are the validated text boundary for
+`neocogi_ui_contracts::design::DesignWidgetManifest` revision 13. They enforce the existing 64 KiB
+complete descriptor ceiling and call the contracts-owned graph, identity, Rust-path and settings
+validator in both directions. Metadata types stay in contracts, which never depends on UI.
+Plugin providers can link the UI crate without runtime features to use this codec. Catalog
+length-query/copy and replace-on-success registry publication remain unchanged. Old JSON payloads
+are rejected; opaque plugin-owned settings remain their separately versioned NCB bytes.

@@ -1,6 +1,6 @@
 //! Owned authoring metadata copied from generated IDL or a plugin COM catalog.
 //!
-//! The JSON encoding is a versioned payload of `IDesignWidgetCatalog::describe`.
+//! The UI crate owns S-expression encoding for the versioned payload of `IDesignWidgetCatalog::describe`.
 //! It crosses COM as bytes, then is parsed and validated before the designer
 //! exposes a widget kind or calls its generic constructor. Rust static pointers
 //! and descriptor references never cross the plugin boundary.
@@ -48,13 +48,12 @@ pub fn decode_settings<T: ComDeserialize>(bytes: &[u8]) -> Result<T, String> {
     neocogi_com::binary::from_slice_with_limits(bytes, settings_limits()).map_err(|error| error.to_string())
 }
 
-/// Revision 12 describes concrete COM event interfaces and their read-only getters.
+/// Revision 13 uses S-expression transport for concrete COM event interfaces and getters.
 /// Provider-owned NCB settings retain their independent schema.
-pub const DESIGN_DESCRIPTOR_VERSION: u32 = 12;
+pub const DESIGN_DESCRIPTOR_VERSION: u32 = 13;
 
 /// Maximum logical expression nodes along a field path, including its leaf.
-/// Array's tagged tuple encoding uses two JSON containers per wrapper; 32 nodes
-/// leave every complete event/struct/enum envelope inside the guarded JSON parser.
+/// The UI text codec separately bounds syntax depth; this limits logical type complexity.
 pub const MAX_DESIGN_EXPRESSION_NODES: usize = 32;
 
 /// Owned structural field expression copied through the COM design catalog.
@@ -357,25 +356,6 @@ impl DesignWidgetManifest {
         validate_value_graph(&self.interface.values, &self.interface.events).map_err(|error| format!("Widget {:?}: {error}", self.kind))?;
         Ok(())
     }
-
-    /// Serializes a validated descriptor for one synchronous COM catalog read.
-    pub fn encode(&self) -> Result<Vec<u8>, String> {
-        // Validate recursive type expressions before entering serde's recursive
-        // traversal. Then reject oversize output without materializing a buffer.
-        self.validate()?;
-        bounded_json::encoded_len(self, MAX_DESIGN_DESCRIPTOR_BYTES, bounded_json::Format::Compact)?;
-        bounded_json::to_vec(self, MAX_DESIGN_DESCRIPTOR_BYTES, bounded_json::Format::Compact)
-    }
-
-    /// Decodes one bounded, owned descriptor copied through COM.
-    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        if bytes.len() > MAX_DESIGN_DESCRIPTOR_BYTES {
-            return Err("Design widget descriptor exceeds byte limit".into());
-        }
-        let manifest: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
-        manifest.validate()?;
-        Ok(manifest)
-    }
 }
 
 /// Checks canonical logical names without accepting source-code fragments.
@@ -515,7 +495,7 @@ mod tests {
 
     /// Every admitted shape fits the entire wire envelope; named graph traversal stays separate.
     #[test]
-    fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec() {
+    fn expression_admission_bounds_complete_envelopes() {
         for nodes in 1..=70 {
             for form in 0..3 {
                 let mut expression = DesignValueType::Scalar("u32".into());
@@ -544,17 +524,10 @@ mod tests {
                         }
                         _ => unreachable!(),
                     }
-                    let unguarded = serde_json::to_vec(&manifest).unwrap();
                     if nodes <= MAX_DESIGN_EXPRESSION_NODES {
-                        let bytes = manifest.encode().unwrap();
-                        assert_eq!(
-                            DesignWidgetManifest::decode(&bytes).unwrap(),
-                            manifest,
-                            "nodes={nodes} form={form} envelope={envelope}"
-                        );
+                        manifest.validate().unwrap();
                     } else {
-                        assert!(manifest.encode().is_err());
-                        assert!(DesignWidgetManifest::decode(&unguarded).is_err());
+                        assert!(manifest.validate().is_err());
                     }
                 }
             }
@@ -563,17 +536,13 @@ mod tests {
 
     /// Transport, display and catalog validation must retain weak field ownership.
     #[test]
-    fn weak_capability_metadata_round_trips_without_becoming_a_strong_object() {
+    fn weak_capability_metadata_retains_its_ownership() {
         let weak = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakObject("example.Service"));
         assert_eq!(weak.to_string(), "WeakComPtr<example.Service>");
         assert_ne!(weak, DesignValueType::Object("example.Service".into()));
-        let json = serde_json::to_string(&weak).unwrap();
-        assert_eq!(serde_json::from_str::<DesignValueType>(&json).unwrap(), weak);
         let widget = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
         assert_eq!(widget.to_string(), "WeakComBox<example.Widget>");
         assert_ne!(widget, DesignValueType::WeakObject("example.Widget".into()));
-        let json = serde_json::to_string(&widget).unwrap();
-        assert_eq!(serde_json::from_str::<DesignValueType>(&json).unwrap(), widget);
         let mut manifest = counter_manifest();
         let DesignShape::Enum(variants) = &mut manifest.interface.values[0].shape else {
             panic!("event enum")
@@ -638,25 +607,24 @@ mod tests {
                 6 => manifest.interface.events[0].fields[0].ty = DesignValueType::Named("example.Missing".into()),
                 _ => unreachable!(),
             }
-            assert!(manifest.encode().is_err(), "corruption {corrupt}");
-            assert!(DesignWidgetManifest::decode(&serde_json::to_vec(&manifest).unwrap()).is_err());
+            assert!(manifest.validate().is_err(), "corruption {corrupt}");
         }
     }
 
     /// A copied catalog description retains typed metadata and checks defaults.
     #[test]
-    fn manifest_round_trip_and_validation_guard_generated_bindings() {
+    fn manifest_validation_guards_generated_bindings() {
         let manifest = counter_manifest();
-        assert_eq!(DesignWidgetManifest::decode(&manifest.encode().unwrap()).unwrap(), manifest);
+        manifest.validate().unwrap();
         let mut invalid = manifest.clone();
         invalid.version += 1;
-        assert!(invalid.encode().is_err());
+        assert!(invalid.validate().is_err());
         invalid = manifest.clone();
         invalid.interface.rust_abi = "example_contracts::CounterAbi; panic!()".into();
-        assert!(invalid.encode().is_err());
+        assert!(invalid.validate().is_err());
         invalid = manifest.clone();
         invalid.defaults.resize(MAX_SETTINGS_BYTES + 1, 0);
-        assert!(invalid.encode().is_err());
+        assert!(invalid.validate().is_err());
     }
     /// Producers and COM consumers must apply the same complete binding-path grammar.
     #[test]
@@ -665,7 +633,7 @@ mod tests {
             let mut manifest = counter_manifest();
             manifest.interface.rust_abi = format!("{prefix}::CounterAbi");
             manifest.interface.values[0].rust_type = format!("{prefix}::CounterEvent");
-            assert_eq!(DesignWidgetManifest::decode(&manifest.encode().unwrap()).unwrap(), manifest);
+            manifest.validate().unwrap();
         }
         for path in [
             "api::type::Event",
@@ -689,12 +657,8 @@ mod tests {
                     true => manifest.interface.rust_abi = path.into(),
                     false => manifest.interface.values[0].rust_type = path.into(),
                 }
-                let error = manifest.encode().unwrap_err();
+                let error = manifest.validate().unwrap_err();
                 assert!(error.contains("example.counter") && error.contains(field) && error.contains(&reason), "{error}");
-                // An external producer can bypass encode, so decoding must enforce
-                // the identical rule on structurally valid, owned JSON storage.
-                let forged = serde_json::to_vec(&manifest).unwrap();
-                assert_eq!(DesignWidgetManifest::decode(&forged).unwrap_err(), error);
             }
         }
     }
@@ -721,8 +685,6 @@ mod tests {
             }]),
         };
         assert!(validate_value_graph(std::slice::from_ref(&tree), &[]).is_ok());
-        let encoded = serde_json::to_vec(&tree).unwrap();
-        assert_eq!(serde_json::from_slice::<DesignType>(&encoded).unwrap(), tree);
         let mut invalid = tree.clone();
         let DesignShape::Struct(fields) = &mut invalid.shape else { unreachable!() };
         fields[0].ty = DesignValueType::Named("example.OptionalTree".into());
@@ -790,14 +752,5 @@ mod tests {
         excessive.push(0);
         assert!(decode_settings::<String>(&excessive).is_err());
         assert!(decode_settings::<bool>(&[2]).is_err());
-    }
-
-    /// Catalog JSON has its own output ceiling, including expansion of opaque bytes.
-    #[test]
-    fn oversized_descriptor_is_rejected_before_output_materialization() {
-        let mut manifest = counter_manifest();
-        manifest.defaults = vec![255; MAX_DESIGN_DESCRIPTOR_BYTES];
-        assert!(manifest.encode().is_err());
-        assert!(DesignWidgetManifest::decode(&serde_json::to_vec(&manifest).unwrap()).is_err());
     }
 }

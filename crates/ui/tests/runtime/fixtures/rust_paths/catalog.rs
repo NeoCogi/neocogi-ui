@@ -9,7 +9,7 @@ use path_contracts::r#type::CounterAbi;
 /// Exposes one owned descriptor through generated COM method thunks.
 #[com_object(interfaces(neocogi_ui::document::contracts::IDesignWidgetCatalog))]
 struct Catalog {
-    /// JSON bytes can deliberately bypass producer validation in negative tests.
+    /// S-expression bytes can deliberately bypass producer validation in negative tests.
     bytes: Vec<u8>,
 }
 impl IDesignWidgetCatalog for Catalog {
@@ -43,7 +43,7 @@ impl IDesignWidgetCatalog for Catalog {
 /// Owns the catalog object for the registry's ordinary COM discovery call.
 fn register(registry: &mut CustomWidgetRegistry, manifest: &DesignWidgetManifest) -> Result<(), String> {
     let catalog = Catalog::from_value(Catalog {
-        bytes: serde_json::to_vec(manifest).unwrap(),
+        bytes: neocogi_ui::sexp::to_vec(manifest).unwrap(),
     });
     registry.register_catalog(catalog.query::<IDesignWidgetCatalogAbi>().unwrap())
 }

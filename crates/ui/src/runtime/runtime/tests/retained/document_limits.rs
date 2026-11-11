@@ -1,7 +1,7 @@
 //! Admission tests use the real loader, generated catalog calls and allocation counters.
-use neocogi_ui::UiEventSource;
 use super::*;
-use neocogi_ui::document::{*, design::DesignWidgetManifest};
+use neocogi_ui::UiEventSource;
+use neocogi_ui::document::{design::DesignWidgetManifest, *};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -107,9 +107,11 @@ fn catalog_description_count_must_match_the_initialized_bytes() {
             ui: fixture.ui.clone(),
             calls: calls.clone(),
             entries: vec![CatalogEntry {
-                bytes: contract_manifest(if accepted { "count.valid" } else { "count.invalid" }, CatalogProduct::Button)
-                    .encode()
-                    .unwrap(),
+                bytes: crate::sexp::catalog::encode(&contract_manifest(
+                    if accepted { "count.valid" } else { "count.invalid" },
+                    CatalogProduct::Button,
+                ))
+                .unwrap(),
                 product: CatalogProduct::Button,
             }],
         });
@@ -141,7 +143,7 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: original.encode().unwrap(),
+            bytes: crate::sexp::catalog::encode(&original).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
@@ -163,18 +165,26 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         unreachable!()
     };
     fields[0].ty = DesignValueType::Array(Box::new(ty), 1);
-    assert!(invalid.encode().is_err());
+    assert!(crate::sexp::catalog::encode(&invalid).is_err());
     let failing = ContractCatalog::from_value(ContractCatalog {
         extra_count: 0,
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: deepest.encode().unwrap(),
+                bytes: crate::sexp::catalog::encode(&deepest).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
-                bytes: design::bounded_json::to_vec(&invalid, design::MAX_DESIGN_DESCRIPTOR_BYTES, design::bounded_json::Format::Compact).unwrap(),
+                bytes: crate::sexp::to_vec_with_limits(
+                    &invalid,
+                    crate::sexp::Limits {
+                        max_bytes: design::MAX_DESIGN_DESCRIPTOR_BYTES,
+                        ..Default::default()
+                    },
+                    crate::sexp::Format::Compact,
+                )
+                .unwrap(),
                 product: CatalogProduct::Button,
             },
         ],
@@ -187,7 +197,7 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: deepest.encode().unwrap(),
+            bytes: crate::sexp::catalog::encode(&deepest).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
@@ -208,11 +218,11 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: contract_manifest("contract.button", CatalogProduct::Button).encode().unwrap(),
+                bytes: crate::sexp::catalog::encode(&contract_manifest("contract.button", CatalogProduct::Button)).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
-                bytes: contract_manifest("contract.silent", CatalogProduct::Text).encode().unwrap(),
+                bytes: crate::sexp::catalog::encode(&contract_manifest("contract.silent", CatalogProduct::Text)).unwrap(),
                 product: CatalogProduct::Text,
             },
         ],
@@ -347,7 +357,7 @@ fn catalog_loader(ui: &Ui) -> (Loader, Document, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
     let catalog = BudgetCatalog::from_value(BudgetCatalog {
         ui: ui.clone(),
-        description: manifest.encode().unwrap(),
+        description: neocogi_ui::sexp::catalog::encode(&manifest).unwrap(),
         calls: calls.clone(),
     });
     let mut registry = CustomWidgetRegistry::new();

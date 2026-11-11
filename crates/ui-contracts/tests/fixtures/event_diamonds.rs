@@ -168,7 +168,7 @@ mod tests {
             assert_eq!(event.fields[0].ty, DesignValueType::Named("proof.contracts.Detail".into()));
         }
         assert!(manifest.interface.values.iter().any(|value| value.qualified_name == "proof.contracts.Detail"));
-        assert_eq!(DesignWidgetManifest::decode(&manifest.encode().unwrap()).unwrap(), manifest);
+        manifest.validate().unwrap();
     }
 
     /// Event ownership and cached projections are identical across generic branches.

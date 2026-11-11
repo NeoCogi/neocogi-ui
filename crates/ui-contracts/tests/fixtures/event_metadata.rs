@@ -13,7 +13,7 @@ fn publication_is_separate_from_abi_and_merges_event_only_values() {
     assert_eq!(manifest.interface.events[0].fields[0].name, "value");
     assert_eq!(manifest.interface.values.len(), 2);
     assert!(manifest.interface.values.iter().any(|value| value.qualified_name == "proof.admission.Detail"));
-    assert_eq!(neocogi_ui_contracts::design::DesignWidgetManifest::decode(&manifest.encode().unwrap()).unwrap(), manifest);
+    manifest.validate().unwrap();
     let silent = EventSourceMetadata { interface: &SourceAbi::IDL_INTERFACE, events: &[] };
     let silent = neocogi_ui_contracts::design::DesignWidgetManifest::from_source("proof.source", vec![], &silent).unwrap();
     assert_eq!(silent.interface.iid, manifest.interface.iid);

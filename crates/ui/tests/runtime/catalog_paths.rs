@@ -40,7 +40,7 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
     fs::write(
         directory.join("contracts/Cargo.toml"),
         format!(
-            "[package]\nname='path-contracts'\nversion='0.0.0'\nedition='2024'\n{dependencies}serde_json='1'\n[build-dependencies]\n{}",
+            "[package]\nname='path-contracts'\nversion='0.0.0'\nedition='2024'\n{dependencies}[build-dependencies]\n{}",
             com_dependencies::dependency("neocogi-idl", &[]),
         ),
     )
