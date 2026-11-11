@@ -1,7 +1,7 @@
 # Windows 95 example theme
 
 This bundled theme translates the compact rectangular controls, gray raised and recessed bevels,
-navy active-window accent, muted base title, and square resize treatment associated with
+navy active-window accent, muted base title, and plain window corners associated with
 Windows 95 into neocogi-ui's typed appearance roles. Its JSON deliberately supplies PNGs for
 disabled controls and for normal, hovered, and pressed pointer states nested beneath enabled and
 focused controls while
@@ -17,10 +17,10 @@ The caption clearance was cross-checked against Figure 6.1 of Microsoft's
 [1995 Windows Interface Guidelines](https://www.aoisnow.net/blog/wp-content/uploads/2019/10/Microsoft_WindowsGuidelines.pdf).
 
 `skin.metrics.window_border` reserves four structural pixels on every side. Its right and bottom
-values define the four-pixel one-axis resize hit regions, while `skin.metrics.scrollbar_size` makes
-the painted bottom-right `resize-grip.png` target sixteen pixels square. The raised and recessed
-assets use independent two- or three-pixel source slices;
-destination insets stay role-specific so focus artwork does not reflow a control.
+values define the four-pixel one-axis resize hit regions. All resize-grip appearance states are
+transparent: the window uses its ordinary frame corner without drawing an interior grip. The
+raised and recessed assets use independent two- or three-pixel source slices; destination insets
+stay role-specific so focus artwork does not reflow a control.
 The minimize button keeps the window visible with a two-pixel-high application-content strip,
 configured explicitly by this theme.
 Caption buttons retain two pixels of the active title field both above and below their faces.

@@ -591,7 +591,7 @@ fn combo_indicator_artwork_is_independent_of_button_states() {
 fn bundled_windows_95_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/windows-95/theme.json");
     assert_eq!(loaded.name(), "Windows 95");
-    assert_eq!(images, 11, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 10, "each shared PNG path must be baked exactly once");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
@@ -625,6 +625,35 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
         assert_eq!(indicator_image.icon, button_image.icon);
         assert_eq!(arrow.patch.insets.left, button.patch.insets.left);
         assert_eq!(arrow.content_color.r, button.content_color.r);
+    }
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ] {
+        let patch = loaded.bundle().skin().control(ControlRole::ResizeGrip, state).patch;
+        let neocogi_ui::support::NinePatchContent::Flat { cells } = patch.content else {
+            panic!("Win95 has no resize-grip artwork");
+        };
+        assert!(
+            [
+                cells.top_left,
+                cells.top,
+                cells.top_right,
+                cells.left,
+                cells.center,
+                cells.right,
+                cells.bottom_left,
+                cells.bottom,
+                cells.bottom_right
+            ]
+            .iter()
+            .all(|cell| matches!(cell, neocogi_ui::support::NinePatchCell::Empty))
+        );
     }
     let atlas = loaded.bundle().atlas();
     assert_eq!((atlas.width(), atlas.height()), (512, 256));

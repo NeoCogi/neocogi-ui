@@ -205,10 +205,16 @@
       "resize_grip": {
         "insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 },
         "enabled": {
-          "normal": { "patch": { "type": "image", "path": "resize-grip.png", "source_insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 } } },
-          "hovered": { "patch": { "type": "image", "path": "resize-grip.png", "source_insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 }, "tint": [224, 224, 255, 255] } },
-          "pressed": { "patch": { "type": "image", "path": "resize-grip.png", "source_insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 }, "tint": [192, 192, 224, 255] } } },
-        "focused": {}
+          "normal": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } },
+          "hovered": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } },
+          "pressed": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } }
+        },
+        "focused": {
+          "normal": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } },
+          "hovered": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } },
+          "pressed": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } }
+        },
+        "disabled": { "patch": { "type": "solid", "color": [0, 0, 0, 0] } }
       }
     },
     "menu": {
