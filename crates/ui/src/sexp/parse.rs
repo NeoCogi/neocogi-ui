@@ -2,7 +2,7 @@
 use super::{Error, Limits, Location};
 use std::{borrow::Cow, collections::BTreeSet};
 
-/// One source expression, consumed by the Serde decoder rather than retained in application state.
+/// One source expression, borrowed by the Serde decoder and dropped with its temporary tree.
 pub(super) struct Node<'a> {
     /// Concrete syntax value with borrowed unescaped text.
     pub kind: Kind<'a>,

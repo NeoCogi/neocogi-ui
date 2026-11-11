@@ -19,6 +19,10 @@
 //!
 //! Syntax is independent of UI validation and live object ownership. No JSON translation,
 //! evaluator, symbol interning, reflective registry, or runtime capability encoding is involved.
+//! Typed Serde reads dispatch directly to their corresponding syntax kinds; named records use
+//! associations rather than positional lists. Self-describing reads remain available to Serde's
+//! tagged and untagged buffering. Decoding borrows one temporary syntax tree, while returned
+//! borrows refer only to the caller's unescaped source text.
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -128,8 +132,10 @@ pub fn from_slice<'de, T: Deserialize<'de>>(source: &'de [u8]) -> Result<T, Erro
     from_slice_with_limits(source, Limits::default())
 }
 /// Decodes with explicit budgets before parsing or allocating the syntax tree.
+/// The tree is borrowed during decoding and dropped once here; returned values own escaped text.
 pub fn from_slice_with_limits<'de, T: Deserialize<'de>>(source: &'de [u8], limits: Limits) -> Result<T, Error> {
-    T::deserialize(parse::parse(source, limits)?)
+    let syntax = parse::parse(source, limits)?;
+    T::deserialize(&syntax)
 }
 /// Encodes compact text under the default limits.
 pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
