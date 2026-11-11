@@ -186,6 +186,13 @@ The optional `skin.metrics` object compiles into the generated `AssetMetrics` re
 - `scrollbar_mode` (`plain`, `end_buttons_fixed`, or `end_buttons_proportional`; end buttons are square and use `scrollbar_size`)
 - `thumb_size`
 
+`plain` keeps the existing uninterrupted, proportional shaft and centers the thumb on a shaft
+click. Both `end_buttons_*` modes reserve one square arrow at each end of either axis; arrow clicks
+advance one owner-defined step and shaft clicks advance one viewport page. `end_buttons_fixed`
+keeps a scrollable thumb at `thumb_size`, while `end_buttons_proportional` grows it with the visible
+fraction and still respects `thumb_size` as its minimum. A non-scrollable range fills the remaining
+shaft with an inert thumb in either mode.
+
 The optional `skin.fallback_frame_insets` value supplies `left`, `top`, `right`, and `bottom`
 destination geometry while constructing flat fallback patches. The optional `skin.palette` object
 is the concrete `FlatPalette` and accepts RGBA byte arrays under these keys:

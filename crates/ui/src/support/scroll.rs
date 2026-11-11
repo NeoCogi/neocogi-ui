@@ -3,7 +3,59 @@
 //! Screen tracks use i32 rectangles; full content and offsets use i64. Translation
 //! into a visible viewport must precede narrowing cumulative menu coordinates.
 
-use crate::support::{ControlRole, Recti, Vec2i, WidgetPaintCtx};
+use crate::support::{AssetMetrics, ControlRole, ControlState, PointerState, Recti, Vec2i, WidgetPaintCtx};
+use crate::support::math::RectExt;
+use crate::abi::core::ScrollbarMode;
+
+/// Immutable scrollbar sizing policy copied from one validated theme revision.
+#[derive(Copy, Clone, Debug)]
+pub struct ScrollbarStyle {
+    /// Smallest (or fixed) scroll-box length along the movement axis.
+    min_thumb_len: i32,
+    /// Closed theme layout controlling button presence and scroll-box sizing.
+    mode: ScrollbarMode,
+}
+
+impl Default for ScrollbarStyle {
+    /// Keeps custom and empty styles on the uninterrupted proportional shaft.
+    fn default() -> Self {
+        Self {
+            min_thumb_len: 0,
+            mode: ScrollbarMode::Plain,
+        }
+    }
+}
+
+impl ScrollbarStyle {
+    /// Captures the three layout inputs that must agree during measurement, hit testing, and paint.
+    pub fn from_metrics(metrics: &AssetMetrics) -> Self {
+        Self {
+            min_thumb_len: metrics.thumb_size.max(0),
+            mode: metrics.scrollbar_mode,
+        }
+    }
+
+    /// Creates an explicit style for isolated scrollbar geometry callers.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) const fn new(min_thumb_len: i32, mode: ScrollbarMode) -> Self {
+        Self { min_thumb_len, mode }
+    }
+}
+
+/// Mutually exclusive hit regions returned by shared scrollbar geometry.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ScrollbarPart {
+    /// The arrow toward the minimum content offset.
+    StartButton,
+    /// The arrow toward the maximum content offset.
+    EndButton,
+    /// The movable scroll box.
+    Thumb,
+    /// Track portion before the scroll box.
+    TrackBefore,
+    /// Track portion after the scroll box.
+    TrackAfter,
+}
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 /// Axis selector used by shared scrollbar geometry helpers.
@@ -59,7 +111,7 @@ impl ScrollbarAxis {
     }
 }
 
-/// Complete mapping between one scrollbar track and one content axis.
+/// Complete mapping between one scrollbar allocation and one content axis.
 ///
 /// `thumb`, [`Self::drag_delta`], and [`Self::centered_offset`] all use the same scroll range and
 /// thumb travel. Keeping those values together is important when the minimum thumb length is
@@ -68,14 +120,24 @@ impl ScrollbarAxis {
 pub struct ScrollbarGeometry {
     /// Axis used to select rectangle and pointer components.
     axis: ScrollbarAxis,
-    /// Complete local track rectangle.
+    /// Complete local allocation, including optional arrow buttons.
+    bounds: Recti,
+    /// Scrollable shaft between optional arrow buttons.
     track: Recti,
+    /// Optional arrow button toward the minimum offset.
+    start_button: Option<Recti>,
+    /// Optional arrow button toward the maximum offset.
+    end_button: Option<Recti>,
     /// Proportional, minimum-bounded thumb rectangle inside `track`.
     thumb: Recti,
     /// Largest valid content offset.
     max_offset: i64,
     /// Number of pixels through which the thumb can move.
     thumb_travel: i32,
+    /// Visible content length used for page clicks.
+    view_len: i64,
+    /// Whether a track click moves one page instead of centering the thumb.
+    page_track: bool,
 }
 
 /// Multiplies before dividing in a wider domain and clamps the signed result to one coordinate.
@@ -88,9 +150,30 @@ fn scaled_ratio(value: i64, numerator: i64, denominator: i64) -> i64 {
 
 impl ScrollbarGeometry {
     /// Resolves one track and thumb for the supplied visible/content lengths and offset.
-    pub fn new(axis: ScrollbarAxis, track: Recti, view_len: impl Into<i64>, content_len: impl Into<i64>, offset: impl Into<i64>, min_thumb_len: i32) -> Self {
+    pub fn new(
+        axis: ScrollbarAxis,
+        bounds: Recti,
+        view_len: impl Into<i64>,
+        content_len: impl Into<i64>,
+        offset: impl Into<i64>,
+        style: ScrollbarStyle,
+    ) -> Self {
         // Normalize every external length once so later mapping functions operate on valid ranges.
-        let track_len = axis.rect_len(track).max(0);
+        let bounds_len = axis.rect_len(bounds).max(0);
+        // Short allocations keep both arrows equally sized and leave any remaining shaft between them.
+        let cross_len = match axis {
+            ScrollbarAxis::Vertical => bounds.width,
+            ScrollbarAxis::Horizontal => bounds.height,
+        };
+        let button_len = match style.mode {
+            ScrollbarMode::Plain => 0,
+            ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional => cross_len.max(0).min(bounds_len / 2),
+            _ => unreachable!("validated scrollbar mode"),
+        };
+        let start_button = (button_len > 0).then(|| axis.with_len(bounds, button_len));
+        let end_button = (button_len > 0).then(|| axis.with_len(axis.translate(bounds, bounds_len - button_len), button_len));
+        let track = axis.with_len(axis.translate(bounds, button_len), bounds_len - button_len * 2);
+        let track_len = axis.rect_len(track);
         let view_len = view_len.into().max(0);
         let content_len = content_len.into().max(0);
         let offset = offset.into();
@@ -103,7 +186,11 @@ impl ScrollbarGeometry {
         } else {
             track_len
         };
-        let thumb_len = proportional.max(min_thumb_len.max(0)).min(track_len);
+        let thumb_len = if style.mode == ScrollbarMode::EndButtonsFixed && max_offset > 0 {
+            style.min_thumb_len.max(0).min(track_len)
+        } else {
+            proportional.max(style.min_thumb_len.max(0)).min(track_len)
+        };
         // thumb_travel = track_length - thumb_length.
         let thumb_travel = track_len.saturating_sub(thumb_len).max(0);
         // Map clamped content offset into thumb travel using the same integer ratio inverted by drag.
@@ -117,10 +204,15 @@ impl ScrollbarGeometry {
 
         Self {
             axis,
+            bounds,
             track,
+            start_button,
+            end_button,
             thumb,
             max_offset,
             thumb_travel,
+            view_len,
+            page_track: style.mode != ScrollbarMode::Plain,
         }
     }
 
@@ -129,14 +221,79 @@ impl ScrollbarGeometry {
         self.max_offset
     }
 
-    /// Returns the full scrollbar track.
+    /// Returns the shaft between any reserved arrow buttons.
     pub fn track(self) -> Recti {
         self.track
+    }
+
+    /// Returns the complete painted and hittable allocation.
+    pub fn bounds(self) -> Recti {
+        self.bounds
+    }
+
+    /// Returns the minimum-offset arrow button when this style reserves one.
+    pub fn start_button(self) -> Option<Recti> {
+        self.start_button
+    }
+
+    /// Returns the maximum-offset arrow button when this style reserves one.
+    pub fn end_button(self) -> Option<Recti> {
+        self.end_button
     }
 
     /// Returns the painted and hit-tested thumb rectangle.
     pub fn thumb(self) -> Recti {
         self.thumb
+    }
+
+    /// Classifies a pointer once so every consumer uses the same non-overlapping hit regions.
+    pub fn part_at(self, pointer: Vec2i) -> Option<ScrollbarPart> {
+        if !self.bounds.contains_point(pointer) {
+            return None;
+        }
+        if self.start_button.is_some_and(|rect| rect.contains_point(pointer)) {
+            return Some(ScrollbarPart::StartButton);
+        }
+        if self.end_button.is_some_and(|rect| rect.contains_point(pointer)) {
+            return Some(ScrollbarPart::EndButton);
+        }
+        if self.thumb.contains_point(pointer) {
+            return Some(ScrollbarPart::Thumb);
+        }
+        if self.track.contains_point(pointer) {
+            return Some(if self.axis.point(pointer) < self.axis.origin(self.thumb) {
+                ScrollbarPart::TrackBefore
+            } else {
+                ScrollbarPart::TrackAfter
+            });
+        }
+        None
+    }
+
+    /// Resolves a single arrow click, clamping the caller's semantic step to the content range.
+    pub fn arrow_offset(self, part: ScrollbarPart, current: i64, step: i64) -> i64 {
+        let movement = match part {
+            ScrollbarPart::StartButton => -step.max(1),
+            ScrollbarPart::EndButton => step.max(1),
+            ScrollbarPart::Thumb | ScrollbarPart::TrackBefore | ScrollbarPart::TrackAfter => 0,
+        };
+        current.saturating_add(movement).clamp(0, self.max_offset)
+    }
+
+    /// Applies the theme's shaft-click policy without letting arrows or the thumb act as track.
+    pub fn track_offset(self, part: ScrollbarPart, pointer: Vec2i, current: i64) -> i64 {
+        if !matches!(part, ScrollbarPart::TrackBefore | ScrollbarPart::TrackAfter) {
+            return current.clamp(0, self.max_offset);
+        }
+        if !self.page_track {
+            return self.centered_offset(pointer);
+        }
+        let page = self.view_len.max(1);
+        match part {
+            ScrollbarPart::TrackBefore => current.saturating_sub(page).clamp(0, self.max_offset),
+            ScrollbarPart::TrackAfter => current.saturating_add(page).clamp(0, self.max_offset),
+            ScrollbarPart::StartButton | ScrollbarPart::EndButton | ScrollbarPart::Thumb => unreachable!(),
+        }
     }
 
     /// Converts pointer movement into the exactly inverse content-offset movement.
@@ -171,10 +328,72 @@ pub fn scrollbar_max_scroll(content_len: i64, view_len: i64) -> i64 {
     content_len.max(0).saturating_sub(view_len.max(0)).max(0)
 }
 
-/// Paints the shared track and thumb using the caller's phase-local clip and state.
-pub fn paint_scrollbar(ctx: &mut WidgetPaintCtx<'_>, geometry: ScrollbarGeometry) {
-    let _ = ctx.draw_control(ControlRole::ScrollbarTrack, geometry.track());
-    let _ = ctx.draw_control(ControlRole::ScrollbarThumb, geometry.thumb());
+/// Paints the shared shaft, thumb, and optional arrow buttons in the caller's clip.
+///
+/// `pressed` belongs to the pointer owner, so only the physical part under that lease receives
+/// pressed artwork. A menu-row capture must not depress every scrollbar child.
+pub fn paint_scrollbar(ctx: &mut WidgetPaintCtx<'_>, geometry: ScrollbarGeometry, pressed: Option<ScrollbarPart>) {
+    let base = ctx.control_state();
+    let _ = ctx.draw_control_state(ControlRole::ScrollbarTrack, child_state(base, false), geometry.track());
+    let _ = ctx.draw_control_state(
+        ControlRole::ScrollbarThumb,
+        child_state(base, pressed == Some(ScrollbarPart::Thumb)),
+        geometry.thumb(),
+    );
+    if let Some(button) = geometry.start_button() {
+        let state = child_state(base, pressed == Some(ScrollbarPart::StartButton));
+        let content = ctx.draw_control_state(ControlRole::Button, state, button).unwrap_or(button);
+        paint_arrow(ctx, geometry.axis, content, true, ctx.skin().control(ControlRole::Button, state).content_color);
+    }
+    if let Some(button) = geometry.end_button() {
+        let state = child_state(base, pressed == Some(ScrollbarPart::EndButton));
+        let content = ctx.draw_control_state(ControlRole::Button, state, button).unwrap_or(button);
+        paint_arrow(ctx, geometry.axis, content, false, ctx.skin().control(ControlRole::Button, state).content_color);
+    }
+}
+
+/// Preserves disabled and focus ownership while assigning pressed artwork to one child only.
+fn child_state(base: ControlState, pressed: bool) -> ControlState {
+    let pointer = if pressed {
+        PointerState::Pressed
+    } else {
+        match base {
+            ControlState::Enabled(PointerState::Hovered) | ControlState::Focused(PointerState::Hovered) => PointerState::Hovered,
+            ControlState::Enabled(_) | ControlState::Focused(_) | ControlState::Disabled => PointerState::Normal,
+        }
+    };
+    match base {
+        ControlState::Disabled => ControlState::Disabled,
+        ControlState::Enabled(_) => ControlState::Enabled(pointer),
+        ControlState::Focused(_) => ControlState::Focused(pointer),
+    }
+}
+
+/// Paints one centered four-row pixel arrow inside a themed button's content rectangle.
+fn paint_arrow(ctx: &mut WidgetPaintCtx<'_>, axis: ScrollbarAxis, content: Recti, toward_start: bool, color: crate::support::Color) {
+    let cross_len = match axis {
+        ScrollbarAxis::Vertical => content.width,
+        ScrollbarAxis::Horizontal => content.height,
+    };
+    let levels = 4.min(axis.rect_len(content).max(0)).min(cross_len.max(0).saturating_add(1) / 2);
+    for index in 0..levels {
+        let span = 2 * if toward_start { index } else { levels - index - 1 } + 1;
+        let pixel = match axis {
+            ScrollbarAxis::Vertical => Recti::new(
+                content.x.saturating_add((content.width - span) / 2),
+                content.y.saturating_add((content.height - levels) / 2).saturating_add(index),
+                span,
+                1,
+            ),
+            ScrollbarAxis::Horizontal => Recti::new(
+                content.x.saturating_add((content.width - levels) / 2).saturating_add(index),
+                content.y.saturating_add((content.height - span) / 2),
+                1,
+                span,
+            ),
+        };
+        ctx.draw_rect(pixel, color);
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -186,10 +405,24 @@ mod tests {
     fn wide_content_endpoints_and_inverse() {
         let content = 65_536_i64 * 40_000;
         let track = Recti::new(10, 20, 12, 400);
-        let start = ScrollbarGeometry::new(ScrollbarAxis::Vertical, track, 400_000, content, 0, 16);
+        let start = ScrollbarGeometry::new(
+            ScrollbarAxis::Vertical,
+            track,
+            400_000,
+            content,
+            0,
+            ScrollbarStyle::new(16, ScrollbarMode::Plain),
+        );
         assert_eq!(start.thumb().y, 20);
         assert_eq!(start.max_offset(), content - 400_000);
-        let end = ScrollbarGeometry::new(ScrollbarAxis::Vertical, track, 400_000, content, start.max_offset(), 16);
+        let end = ScrollbarGeometry::new(
+            ScrollbarAxis::Vertical,
+            track,
+            400_000,
+            content,
+            start.max_offset(),
+            ScrollbarStyle::new(16, ScrollbarMode::Plain),
+        );
         assert_eq!(end.thumb().y + end.thumb().height, 420);
         assert_eq!(end.centered_offset(Vec2i::new(10, 420)), end.max_offset());
         assert_eq!(end.drag_delta(Vec2i::new(0, 384)), end.max_offset());
@@ -199,10 +432,24 @@ mod tests {
     /// The widest admitted content and pointer multiplication cannot overflow.
     #[test]
     fn wide_products_and_empty_tracks_are_total() {
-        let full = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, Recti::new(0, 0, 100, 8), 10, i64::MAX, 0, 1);
+        let full = ScrollbarGeometry::new(
+            ScrollbarAxis::Horizontal,
+            Recti::new(0, 0, 100, 8),
+            10,
+            i64::MAX,
+            0,
+            ScrollbarStyle::new(1, ScrollbarMode::Plain),
+        );
         assert_eq!(full.drag_delta(Vec2i::new(i32::MAX, 0)), i64::MAX);
         for extent in [0, -1] {
-            let empty = ScrollbarGeometry::new(ScrollbarAxis::Vertical, Recti::new(0, 0, 8, extent), 0, i64::MAX, 0, 20);
+            let empty = ScrollbarGeometry::new(
+                ScrollbarAxis::Vertical,
+                Recti::new(0, 0, 8, extent),
+                0,
+                i64::MAX,
+                0,
+                ScrollbarStyle::new(20, ScrollbarMode::Plain),
+            );
             assert_eq!(empty.drag_delta(Vec2i::new(0, i32::MAX)), 0);
             assert_eq!(empty.centered_offset(Vec2i::new(0, i32::MAX)), 0);
         }
@@ -213,10 +460,105 @@ mod tests {
     #[test]
     fn oversized_viewport_has_a_full_inert_thumb() {
         let track = Recti::new(4, 6, 100, 8);
-        let geometry = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, track, i64::MAX, 1, 0, 1);
+        let geometry = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, track, i64::MAX, 1, 0, ScrollbarStyle::new(1, ScrollbarMode::Plain));
         let thumb = geometry.thumb();
         assert_eq!((thumb.x, thumb.y, thumb.width, thumb.height), (4, 6, 100, 8));
         assert_eq!(geometry.max_offset(), 0);
         assert_eq!(geometry.centered_offset(Vec2i::new(90, 6)), 0);
+    }
+
+    /// Both axis orientations reserve equal end buttons, a bounded shaft, and a movable square box.
+    #[test]
+    fn fixed_end_buttons_partition_both_axes_and_hit_without_overlap() {
+        for (axis, bounds, start, end, before, after, delta) in [
+            (
+                ScrollbarAxis::Vertical,
+                Recti::new(2, 4, 16, 100),
+                Vec2i::new(10, 12),
+                Vec2i::new(10, 96),
+                Vec2i::new(10, 30),
+                Vec2i::new(10, 72),
+                Vec2i::new(0, 26),
+            ),
+            (
+                ScrollbarAxis::Horizontal,
+                Recti::new(4, 2, 100, 16),
+                Vec2i::new(12, 10),
+                Vec2i::new(96, 10),
+                Vec2i::new(30, 10),
+                Vec2i::new(72, 10),
+                Vec2i::new(26, 0),
+            ),
+        ] {
+            let bar = ScrollbarGeometry::new(axis, bounds, 20, 200, 90, ScrollbarStyle::new(16, ScrollbarMode::EndButtonsFixed));
+            assert_eq!(bar.part_at(start), Some(ScrollbarPart::StartButton));
+            assert_eq!(bar.part_at(end), Some(ScrollbarPart::EndButton));
+            assert_eq!(bar.part_at(before), Some(ScrollbarPart::TrackBefore));
+            assert_eq!(bar.part_at(after), Some(ScrollbarPart::TrackAfter));
+            assert_eq!(axis.rect_len(bar.thumb()), 16);
+            assert_eq!(axis.rect_len(bar.track()), 68);
+            assert_eq!(bar.drag_delta(delta), 90);
+            assert_eq!(bar.arrow_offset(ScrollbarPart::StartButton, 90, 20), 70);
+            assert_eq!(bar.arrow_offset(ScrollbarPart::EndButton, 90, 20), 110);
+            assert_eq!(bar.track_offset(ScrollbarPart::TrackBefore, before, 90), 70);
+            assert_eq!(bar.track_offset(ScrollbarPart::TrackAfter, after, 90), 110);
+            assert_eq!(bar.part_at(Vec2i::new(-1, -1)), None);
+        }
+    }
+
+    /// The Windows 95 mode retains proportional sizing and plain custom themes retain old clicks.
+    #[test]
+    fn proportional_end_buttons_and_plain_track_have_distinct_policies() {
+        let bounds = Recti::new(0, 0, 100, 16);
+        let classic = ScrollbarGeometry::new(
+            ScrollbarAxis::Horizontal,
+            bounds,
+            25,
+            100,
+            0,
+            ScrollbarStyle::new(16, ScrollbarMode::EndButtonsProportional),
+        );
+        assert_eq!(classic.thumb().width, 17);
+        assert_eq!(classic.start_button().unwrap().width, 16);
+        assert_eq!(classic.end_button().unwrap().x, 84);
+        let plain = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, bounds, 25, 100, 0, ScrollbarStyle::new(16, ScrollbarMode::Plain));
+        assert_eq!(plain.thumb().width, 25);
+        assert!(plain.start_button().is_none());
+        let pointer = Vec2i::new(80, 8);
+        assert_eq!(plain.track_offset(ScrollbarPart::TrackAfter, pointer, 0), plain.centered_offset(pointer));
+        assert_eq!(classic.track_offset(ScrollbarPart::TrackAfter, pointer, 0), 25);
+    }
+
+    /// Tiny allocations cannot overlap or overflow even when both buttons consume the full axis.
+    #[test]
+    fn short_classic_bar_has_two_bounded_buttons_and_no_drag_travel() {
+        let bounds = Recti::new(3, 7, 16, 9);
+        let bar = ScrollbarGeometry::new(
+            ScrollbarAxis::Vertical,
+            bounds,
+            1,
+            100,
+            0,
+            ScrollbarStyle::new(16, ScrollbarMode::EndButtonsFixed),
+        );
+        assert_eq!(bar.start_button().unwrap().height, 4);
+        assert_eq!(bar.end_button().unwrap().y, 12);
+        assert_eq!(bar.track().height, 1);
+        assert_eq!(bar.drag_delta(Vec2i::new(0, 500)), 0);
+        assert_eq!(bar.arrow_offset(ScrollbarPart::EndButton, 0, 5), 5);
+    }
+
+    /// A captured menu row or sibling button must not press every scrollbar part.
+    #[test]
+    fn child_visual_state_keeps_focus_and_isolates_the_pressed_part() {
+        assert_eq!(
+            child_state(ControlState::Enabled(PointerState::Pressed), false),
+            ControlState::Enabled(PointerState::Normal)
+        );
+        assert_eq!(
+            child_state(ControlState::Focused(PointerState::Pressed), true),
+            ControlState::Focused(PointerState::Pressed)
+        );
+        assert_eq!(child_state(ControlState::Disabled, true), ControlState::Disabled);
     }
 }

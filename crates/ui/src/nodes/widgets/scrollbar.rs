@@ -54,13 +54,13 @@
 //!
 //! The widget owns range state, input, events, and paint while its parent remains responsible for
 //! allocating the track. Shared geometry keeps paint, dragging, and track clicks consistent.
-use crate::nodes::math::{clamp_i64_to_i32, RectExt};
+use crate::nodes::math::clamp_i64_to_i32;
 use crate::nodes::{Dimensioni, MouseButton, Recti, UiInputEvent, Widget, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx};
 #[cfg(all(test, feature = "test-support"))]
 use crate::nodes::Vec2i;
 
 pub use neocogi_ui::support::scroll::ScrollbarAxis;
-use neocogi_ui::support::scroll::{ScrollbarGeometry, paint_scrollbar};
+use neocogi_ui::support::scroll::{ScrollbarGeometry, ScrollbarPart, ScrollbarStyle, paint_scrollbar};
 
 /// Returns the bounded node scrollbar's largest valid offset.
 pub(crate) fn scrollbar_max_scroll(content_len: i32, view_len: i32) -> i32 {
@@ -115,6 +115,22 @@ pub struct Scrollbar {
     axis: ScrollbarAxis,
     /// One authoritative range/offset allocation, also shared by composed scroll layout when present.
     pub(crate) axis_state: std::rc::Rc<ScrollAxisState>,
+    /// Physical thumb lease; track and arrow presses never become drags.
+    gesture: ScrollbarGesture,
+}
+
+/// The only gesture that converts captured pointer movement into a scroll offset.
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum ScrollbarGesture {
+    /// No thumb drag is active.
+    #[default]
+    None,
+    /// A left press began on the movable scroll box.
+    Thumb,
+    /// A left press began on the minimum-offset arrow.
+    StartButton,
+    /// A left press began on the maximum-offset arrow.
+    EndButton,
 }
 
 /// Coherent copied values shared by a real scrollbar and its co-packaged scroll layout.
@@ -188,6 +204,7 @@ impl Scrollbar {
             runtime,
             axis: parameters.axis,
             axis_state,
+            gesture: ScrollbarGesture::None,
         }
     }
 }
@@ -238,11 +255,11 @@ impl Scrollbar {
     }
 
     /// Resolves track and thumb geometry from the current allocation and style-owned minimum.
-    fn geometry(&self, track: Recti, min_thumb_len: i32) -> ScrollbarGeometry {
+    fn geometry(&self, track: Recti, style: ScrollbarStyle) -> ScrollbarGeometry {
         // The retained node allocation is the standalone widget's authoritative track. Range and
         // offset remain semantic state, so no containing layout must write widget-local rectangles.
         let values = self.axis_state.values.get();
-        ScrollbarGeometry::new(self.axis, track, values.viewport, values.content, values.offset, min_thumb_len)
+        ScrollbarGeometry::new(self.axis, track, values.viewport, values.content, values.offset, style)
     }
 }
 
@@ -251,17 +268,32 @@ impl Widget for Scrollbar {
     fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
         // Resolve one geometry snapshot from this widget's local allocation so hit testing and drag
         // conversion use the exact same track and thumb for the complete event.
-        let geometry = self.geometry(ctx.local_rect(), ctx.skin().metrics().thumb_size.max(0));
+        let geometry = self.geometry(ctx.local_rect(), ScrollbarStyle::from_metrics(ctx.skin().metrics()));
         let previous = self.offset();
         match input {
-            Some(UiInputEvent::MouseDown { pos, button }) if button.intersects(MouseButton::LEFT) && geometry.track().contains_point(*pos) => {
-                // Clicking outside the thumb recenters it. Runtime capture established for this
-                // press supplies the complete drag lease through `ctx.active()` below.
-                if !geometry.thumb().contains_point(*pos) {
-                    self.axis_state.request_offset(clamp_i64_to_i32(geometry.centered_offset(*pos)));
+            Some(UiInputEvent::MouseDown { pos, button }) if button.intersects(MouseButton::LEFT) => {
+                self.gesture = ScrollbarGesture::None;
+                if let Some(part) = geometry.part_at(*pos) {
+                    match part {
+                        ScrollbarPart::Thumb => self.gesture = ScrollbarGesture::Thumb,
+                        ScrollbarPart::StartButton | ScrollbarPart::EndButton => {
+                            self.gesture = if part == ScrollbarPart::StartButton {
+                                ScrollbarGesture::StartButton
+                            } else {
+                                ScrollbarGesture::EndButton
+                            };
+                            let step = i64::from(ctx.skin().metrics().scrollbar_size.max(1));
+                            self.axis_state
+                                .request_offset(clamp_i64_to_i32(geometry.arrow_offset(part, i64::from(previous), step)));
+                        }
+                        ScrollbarPart::TrackBefore | ScrollbarPart::TrackAfter => {
+                            self.axis_state
+                                .request_offset(clamp_i64_to_i32(geometry.track_offset(part, *pos, i64::from(previous))));
+                        }
+                    }
                 }
             }
-            Some(UiInputEvent::MouseDrag { delta, .. }) if ctx.active() => {
+            Some(UiInputEvent::MouseDrag { delta, .. }) if ctx.active() && self.gesture == ScrollbarGesture::Thumb => {
                 // Only the router-owned capture recipient is active. This continues beyond
                 // the track rectangle without retaining a second widget-local capture flag.
                 // offset = clamp(previous_offset + drag_delta, 0, maximum_offset).
@@ -271,6 +303,8 @@ impl Widget for Scrollbar {
                         .clamp(0, self.max_offset()),
                 );
             }
+            Some(UiInputEvent::MouseUp { button, .. }) if button.intersects(MouseButton::LEFT) => self.gesture = ScrollbarGesture::None,
+            Some(UiInputEvent::Cancel) => self.gesture = ScrollbarGesture::None,
             _ => {}
         }
         if self.offset() != previous {
@@ -286,13 +320,19 @@ impl Widget for Scrollbar {
         Ok(crate::nodes::Change::from(self.offset() != previous))
     }
 
-    /// Paints the track and proportional thumb inside the complete local allocation.
+    /// Paints the themed shaft, scroll box, and optional end arrows inside the local allocation.
     fn paint(&self, ctx: &mut WidgetPaintCtx<'_>) {
         // Rebuild geometry from the paint allocation and the same semantic range used by update.
         // Hidden composite children never reach this phase, while mounted zero-range bars display a
-        // full-length thumb that communicates the absence of overflow.
-        let geometry = self.geometry(ctx.local_rect(), ctx.skin().metrics().thumb_size.max(0));
-        paint_scrollbar(ctx, geometry);
+        // shaft-filling thumb that communicates the absence of overflow.
+        let geometry = self.geometry(ctx.local_rect(), ScrollbarStyle::from_metrics(ctx.skin().metrics()));
+        let pressed = match self.gesture {
+            ScrollbarGesture::None => None,
+            ScrollbarGesture::Thumb => Some(ScrollbarPart::Thumb),
+            ScrollbarGesture::StartButton => Some(ScrollbarPart::StartButton),
+            ScrollbarGesture::EndButton => Some(ScrollbarPart::EndButton),
+        };
+        paint_scrollbar(ctx, geometry, pressed);
     }
 }
 
@@ -347,20 +387,41 @@ mod tests {
     #[test]
     fn minimum_thumb_drag_uses_the_same_inverse_range_as_paint() {
         let track = Recti::new(10, 20, 8, 100);
-        let geometry = ScrollbarGeometry::new(ScrollbarAxis::Vertical, track, 20, 200, 90, 40);
+        let geometry = ScrollbarGeometry::new(
+            ScrollbarAxis::Vertical,
+            track,
+            20,
+            200,
+            90,
+            ScrollbarStyle::new(40, neocogi_ui::abi::core::ScrollbarMode::Plain),
+        );
 
         let thumb = geometry.thumb();
         assert_eq!((thumb.x, thumb.y, thumb.width, thumb.height), (10, 50, 8, 40));
         assert_eq!(geometry.drag_delta(Vec2i::new(0, 30)), 90);
 
-        let moved = ScrollbarGeometry::new(ScrollbarAxis::Vertical, track, 20, 200, 180, 40);
+        let moved = ScrollbarGeometry::new(
+            ScrollbarAxis::Vertical,
+            track,
+            20,
+            200,
+            180,
+            ScrollbarStyle::new(40, neocogi_ui::abi::core::ScrollbarMode::Plain),
+        );
         assert_eq!(moved.thumb().y, geometry.thumb().y + 30);
     }
 
     #[test]
     fn centered_track_click_clamps_to_both_ends() {
         let track = Recti::new(4, 6, 100, 8);
-        let geometry = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, track, 25, 100, 0, 20);
+        let geometry = ScrollbarGeometry::new(
+            ScrollbarAxis::Horizontal,
+            track,
+            25,
+            100,
+            0,
+            ScrollbarStyle::new(20, neocogi_ui::abi::core::ScrollbarMode::Plain),
+        );
 
         assert_eq!(geometry.centered_offset(Vec2i::new(-100, 8)), 0);
         assert_eq!(geometry.centered_offset(Vec2i::new(104, 8)), 75);
@@ -375,7 +436,14 @@ mod tests {
         let content_len = i32::MAX;
         let max_offset = scrollbar_max_scroll(content_len, view_len);
         let offset = max_offset / 2;
-        let geometry = ScrollbarGeometry::new(ScrollbarAxis::Horizontal, track, view_len, content_len, offset, 8);
+        let geometry = ScrollbarGeometry::new(
+            ScrollbarAxis::Horizontal,
+            track,
+            view_len,
+            content_len,
+            offset,
+            ScrollbarStyle::new(8, neocogi_ui::abi::core::ScrollbarMode::Plain),
+        );
         let thumb = geometry.thumb();
 
         assert_eq!(thumb.width, 8);

@@ -38,7 +38,7 @@
 use std::fmt;
 
 use neocogi_ui::support::text_layout::content_height;
-use neocogi_ui::support::scroll::{ScrollbarAxis, ScrollbarGeometry, paint_scrollbar, scrollbar_max_scroll};
+use neocogi_ui::support::scroll::{ScrollbarAxis, ScrollbarGeometry, ScrollbarPart, ScrollbarStyle, paint_scrollbar, scrollbar_max_scroll};
 use crate::runtime::math::clamp_i64_to_i32;
 use crate::runtime::math::RectExt;
 use crate::runtime::{
@@ -439,6 +439,8 @@ enum MenuCapture {
         /// Full content offset at the beginning of this physical drag.
         offset: i64,
     },
+    /// One arrow button owns pressed artwork through release without becoming a thumb drag.
+    ScrollbarButton(ScrollbarPart),
 }
 
 /// Shared output of menu measurement, hit testing, anchoring, and paint geometry.
@@ -454,10 +456,10 @@ struct MenuSurfaceLayout {
     intrinsic_row_width: i32,
     /// Popup panel chrome measured in the same style revision as the rows.
     insets: crate::runtime::SliceInsets,
-    /// Cross-axis track width, reserved only for actual overflow.
+    /// Cross-axis scrollbar width, reserved only for actual overflow.
     scrollbar_width: i32,
-    /// Smallest usable thumb length in this style.
-    min_thumb: i32,
+    /// Arrow and scroll-box policy captured with the measured row geometry.
+    scroll_style: ScrollbarStyle,
 }
 
 /// Manager-owned concrete presentation for one complete menu bar or popup.
@@ -689,7 +691,7 @@ impl MenuSurface {
                 body_height,
                 self.content_height(),
                 self.offset_y,
-                self.geometry.min_thumb,
+                self.geometry.scroll_style,
             )
         });
         // A changed track/range invalidates this physical drag. The forest observes
@@ -1034,14 +1036,26 @@ impl MenuSurface {
         }
         if let Some(bar) = self.scrollbar
             && inside
-            && bar.track().contains_point(local)
+            && bar.bounds().contains_point(local)
         {
             self.hovered_slot = None;
             if matches!(input, UiInputEvent::MouseDown { button, .. } if button.intersects(MouseButton::LEFT)) {
-                if !bar.thumb().contains_point(local) {
-                    self.set_offset(bar.centered_offset(local));
+                if let Some(part) = bar.part_at(local) {
+                    match part {
+                        ScrollbarPart::StartButton | ScrollbarPart::EndButton => {
+                            let step = i64::from(self.geometry.slots.first().map_or(1, |row| row.height.max(1)));
+                            self.set_offset(bar.arrow_offset(part, self.offset_y, step));
+                            self.capture = MenuCapture::ScrollbarButton(part);
+                        }
+                        ScrollbarPart::Thumb => self.capture = MenuCapture::Scrollbar { start: local, offset: self.offset_y },
+                        ScrollbarPart::TrackBefore | ScrollbarPart::TrackAfter => {
+                            self.set_offset(bar.track_offset(part, local, self.offset_y));
+                            self.capture = MenuCapture::Row;
+                        }
+                    }
                 }
-                self.capture = MenuCapture::Scrollbar { start: local, offset: self.offset_y };
+            } else if matches!(input, UiInputEvent::MouseUp { button, .. } if button.intersects(MouseButton::LEFT)) {
+                self.capture = MenuCapture::None;
             }
             return MenuRoute::handled(None);
         }
@@ -1196,7 +1210,12 @@ impl MenuSurface {
             }
         });
         if let Some(bar) = self.scrollbar {
-            paint_scrollbar(&mut ctx, bar);
+            let pressed = match self.capture {
+                MenuCapture::Scrollbar { .. } => Some(ScrollbarPart::Thumb),
+                MenuCapture::ScrollbarButton(part) => Some(part),
+                MenuCapture::None | MenuCapture::Row => None,
+            };
+            paint_scrollbar(&mut ctx, bar, pressed);
         }
         ctx.finish()
     }
@@ -1399,7 +1418,7 @@ fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slots:
         intrinsic_row_width: row_width,
         insets: panel_insets,
         scrollbar_width: style.metrics().scrollbar_size.max(0),
-        min_thumb: style.metrics().thumb_size.max(0),
+        scroll_style: ScrollbarStyle::from_metrics(style.metrics()),
     }
 }
 

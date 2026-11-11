@@ -214,6 +214,41 @@ fn choice_viewports_bound_rows_without_truncating_the_model() {
     }
 }
 
+/// End buttons scroll one choice row and a shaft click pages without submitting a choice.
+#[test]
+fn classic_choice_scrollbar_routes_arrows_and_track_without_row_activation() {
+    let atlas = test_atlas();
+    let mut style = test_skin(&atlas);
+    style.metrics_mut().scrollbar_mode = neocogi_ui::abi::core::ScrollbarMode::EndButtonsFixed;
+    style.metrics_mut().scrollbar_size = 16;
+    style.metrics_mut().thumb_size = 16;
+    let rows = (0..30).map(|id| MenuSlot::Choice { id, label: "a".into(), enabled: true }).collect();
+    let mut menu = MenuSurface::choices(rows, None);
+    menu.set_visible_limit(8);
+    let size = menu.measure(&style, &atlas);
+    menu.layout(Recti::new(20, 30, 120, size.height), Recti::new(0, 0, 400, 400));
+    let bar = menu.scrollbar.expect("overflow reserves a scrollbar");
+    let end = bar.end_button().expect("classic style reserves a down arrow");
+    let press = Vec2i::new(20 + end.x + 1, 30 + end.y + 1);
+    assert!(
+        menu.route_pointer(&UiInputEvent::MouseDown { pos: press, button: MouseButton::LEFT }, false)
+            .handled
+    );
+    let row_height = i64::from(menu.geometry.slots[0].height);
+    assert_eq!(menu.offset_y, row_height);
+    assert!(menu.take_choice_submission().is_none());
+    menu.route_pointer(&UiInputEvent::MouseUp { pos: press, button: MouseButton::LEFT }, false);
+    assert!(!menu.has_capture());
+
+    menu.layout(Recti::new(20, 30, 120, size.height), Recti::new(0, 0, 400, 400));
+    let bar = menu.scrollbar.unwrap();
+    let after = Vec2i::new(20 + bar.track().x + 1, 30 + bar.thumb().y + bar.thumb().height + 1);
+    assert_eq!(bar.part_at(Vec2i::new(after.x - 20, after.y - 30)), Some(ScrollbarPart::TrackAfter));
+    menu.route_pointer(&UiInputEvent::MouseDown { pos: after, button: MouseButton::LEFT }, false);
+    assert_eq!(menu.offset_y, row_height.saturating_add(i64::from(menu.viewport.height)));
+    assert!(menu.take_choice_submission().is_none());
+}
+
 /// Variable command rows and uniform choice rows both preserve full aggregate coordinates.
 #[test]
 fn huge_menu_rows_stay_distinct_until_screen_translation() {
