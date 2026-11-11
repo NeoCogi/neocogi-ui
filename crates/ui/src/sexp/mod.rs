@@ -74,8 +74,16 @@ pub struct Location {
 }
 
 /// A syntax, type, admission, or allocation error; failed encodes return no partial document.
+/// The diagnostic is boxed so every generated Serde result carries only one error pointer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Error {
+    /// Owned only on failure; successful decoding never allocates diagnostic storage.
+    detail: Box<Diagnostic>,
+}
+
+/// Failure details kept outside the result values carried through typed visitors.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Diagnostic {
     /// Explanation independent of where the failure was observed.
     message: String,
     /// Source position, absent for serialization and custom errors not yet attached to a value.
@@ -84,28 +92,30 @@ pub struct Error {
 impl Error {
     /// Creates an unlocated diagnostic at an internal or Serde boundary.
     fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), location: None }
+        Self {
+            detail: Box::new(Diagnostic { message: message.into(), location: None }),
+        }
     }
     /// Retains the innermost available position when propagating through enclosing values.
     fn at(mut self, location: Location) -> Self {
-        if self.location.is_none() {
-            self.location = Some(location);
+        if self.detail.location.is_none() {
+            self.detail.location = Some(location);
         }
         self
     }
     /// Borrows the explanation without formatted location text.
     pub fn message(&self) -> &str {
-        &self.message
+        &self.detail.message
     }
     /// Returns the offending expression's start when parsing or decoding supplied a location.
     pub fn location(&self) -> Option<Location> {
-        self.location
+        self.detail.location
     }
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)?;
-        if let Some(location) = self.location {
+        f.write_str(&self.detail.message)?;
+        if let Some(location) = self.detail.location {
             write!(f, " at line {}, column {} (byte {})", location.line, location.column, location.offset)?;
         }
         Ok(())

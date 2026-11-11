@@ -141,6 +141,16 @@ fn decoded_values_borrow_only_the_callers_source() {
 }
 
 #[test]
+fn error_propagation_preserves_the_innermost_diagnostic() {
+    let error = from_str::<Vec<Vec<u8>>>("((0)\n (256))").unwrap_err();
+    assert_eq!(error.location(), Some(Location { offset: 7, line: 2, column: 3 }));
+    assert!(error.message().contains("256"));
+    let snapshot = error.clone();
+    assert_eq!(snapshot, error);
+    assert_eq!(snapshot.to_string(), error.to_string());
+    assert!(error.to_string().ends_with("at line 2, column 3 (byte 7)"));
+}
+#[test]
 fn byte_depth_and_node_limits_are_symmetric() {
     let value = vec!["\0\"é"; 3];
     for format in [Format::Compact, Format::Pretty] {
