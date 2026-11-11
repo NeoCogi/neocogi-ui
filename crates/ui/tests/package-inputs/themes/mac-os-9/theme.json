@@ -1720,6 +1720,11 @@
       }
     },
     "chrome": {
+      "window_scroll_corner": {
+        "insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 },
+        "base": { "patch": { "type": "image", "path": "scroll-corner-inactive.png" } },
+        "disabled": { "patch": { "type": "image", "path": "scroll-corner-inactive.png" } }
+      },
       "window_shadow": {
         "active": {
           "patch": { "type": "solid", "color": [0, 0, 0, 255] }

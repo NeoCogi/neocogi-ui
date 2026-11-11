@@ -245,3 +245,10 @@ impl Default for WindowLayoutContext {
         }
     }
 }
+
+impl Default for ScrollbarPresence {
+    /// No child participates before the scrolling composition's first layout commit.
+    fn default() -> Self {
+        Self::None
+    }
+}

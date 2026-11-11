@@ -729,6 +729,15 @@ fn window_scroll_layout_follows_skin_and_actual_resize_availability() {
                 let allocations = children.committed_allocations();
                 let view = allocations[0];
                 let info = scroll.info().unwrap();
+                assert_eq!(
+                    info.visible_scrollbars,
+                    match (horizontal, vertical) {
+                        (false, false) => ScrollbarPresence::None,
+                        (true, false) => ScrollbarPresence::Horizontal,
+                        (false, true) => ScrollbarPresence::Vertical,
+                        (true, true) => ScrollbarPresence::Both,
+                    }
+                );
                 assert_eq!((info.maximum.x > 0, info.maximum.y > 0), (horizontal, vertical));
                 if integrated {
                     assert_eq!((view.x, view.y), (3, 5));
@@ -784,6 +793,75 @@ fn integrated_window_scrolling_keeps_nested_scroll_frames_and_control_padding() 
     let view = children.committed_allocations()[0];
     assert_eq!((view.x, view.y), (12, 12), "nested panel retains its 1 px frame plus 11 px control padding");
     window.close().unwrap();
+}
+
+/// Real layout, activation, and renderer vertices must agree when scrolling content gains or
+/// loses bars. Inactive roots without bars must never retain a flat corner from an earlier frame.
+#[test]
+fn inactive_window_scroll_corner_tracks_live_bar_presence_through_rendering() {
+    let atlas = crate::runtime::test_support::test_atlas();
+    let mut skin = crate::runtime::test_support::test_skin(&atlas);
+    skin.metrics_mut().window_scroll_layout = WindowScrollLayout::Integrated;
+    skin.metrics_mut().window_border = crate::runtime::SliceInsets::uniform(6);
+    skin.metrics_mut().resize_grip_frame_overlap = 4;
+    skin.window_chrome_mut().show_without_activation = 0;
+    let corner_color = crate::runtime::color(23, 67, 177, 255);
+    crate::runtime::test_support::replace_chrome_patch(
+        &mut skin,
+        ChromeRole::WindowScrollCorner,
+        crate::runtime::ChromeState::Base,
+        crate::runtime::NinePatch::solid(corner_color),
+    );
+    let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
+    let runtime = crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let content = ui.widgets().text_block("", TextWrapping::None).unwrap();
+    let mut text = content.handle();
+    let owner = ui.widgets().scroll_area(content, true).unwrap();
+    let mut scroll = owner.handle();
+    let window = ui.window("scrolling", Rect { x: 20, y: 20, width: 200, height: 150 }, owner).unwrap();
+    window.set_options(WindowOptions::FRAME | WindowOptions::NO_TITLE).unwrap();
+    let peer = ui
+        .window("selected peer", Rect { x: 300, y: 20, width: 150, height: 150 }, button(&runtime))
+        .unwrap();
+    let (renderer, probe) = renderer();
+    for (horizontal, vertical, enabled) in [
+        (false, false, true),
+        (false, true, true),
+        (true, false, true),
+        (true, true, true),
+        (false, true, false),
+        (false, true, true),
+        (false, false, true),
+    ] {
+        let line = if horizontal { "width".repeat(100) } else { "row".into() };
+        text.set_text(&if vertical { format!("{line}\n").repeat(80) } else { line }).unwrap();
+        scroll.set_enabled(enabled).unwrap();
+        for (position, inactive) in [(Point { x: 350, y: 70 }, true), (Point { x: 40, y: 50 }, false)] {
+            for event in [
+                UiInput::Pointer(position),
+                UiInput::Down { position, buttons: 1 },
+                UiInput::Up { position, buttons: 1 },
+            ] {
+                ui.input(event, "").unwrap();
+            }
+            ui.update(SIZE).unwrap();
+            runtime.render(SIZE, renderer.as_com_ref()).unwrap();
+            let presence = scroll.info().unwrap().visible_scrollbars;
+            let colored_corner = probe
+                .vertices
+                .borrow()
+                .iter()
+                .any(|vertex| vertex.rgba == u32::from_le_bytes([23, 67, 177, 255]));
+            assert_eq!(
+                colored_corner,
+                inactive && presence != ScrollbarPresence::None,
+                "inactive={inactive}, horizontal={horizontal}, vertical={vertical}, enabled={enabled}, presence={presence:?}"
+            );
+        }
+    }
+    window.close().unwrap();
+    peer.close().unwrap();
 }
 
 /// Nested wheel routing consumes movable inner scrolling and bubbles only after its range is exhausted.

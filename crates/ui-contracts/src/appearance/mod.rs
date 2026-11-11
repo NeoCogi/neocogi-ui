@@ -336,7 +336,7 @@ fn flat_chrome_visual(frame_insets: Insets, palette: &FlatPalette, role: ChromeR
             ChromeState::Active => solid(palette.window_active),
             ChromeState::Disabled => solid(palette.title_background),
         },
-        ChromeRole::WindowShadow => solid(Color { r: 0, g: 0, b: 0, a: 0 }),
+        ChromeRole::WindowShadow | ChromeRole::WindowScrollCorner => solid(Color { r: 0, g: 0, b: 0, a: 0 }),
         _ => unreachable!("flat styles iterate only known chrome roles"),
     };
     let content_color = match (role, state) {

@@ -280,13 +280,20 @@ impl ScrollModel {
     pub(crate) fn com_info(&self) -> neocogi_ui::abi::core::ScrollInfo {
         let requested = self.offset();
         let maximum = self.maximum();
-        let viewport = self.geometry.get().viewport;
+        let geometry = self.geometry.get();
+        let viewport = geometry.viewport;
         neocogi_ui::abi::core::ScrollInfo {
             requested: neocogi_ui::abi::core::Point { x: requested.x, y: requested.y },
             maximum: neocogi_ui::abi::core::Point { x: maximum.x, y: maximum.y },
             viewport: neocogi_ui::abi::core::Size {
                 width: viewport.width,
                 height: viewport.height,
+            },
+            visible_scrollbars: match (geometry.horizontal.is_some(), geometry.vertical.is_some()) {
+                (false, false) => neocogi_ui::abi::core::ScrollbarPresence::None,
+                (true, false) => neocogi_ui::abi::core::ScrollbarPresence::Horizontal,
+                (false, true) => neocogi_ui::abi::core::ScrollbarPresence::Vertical,
+                (true, true) => neocogi_ui::abi::core::ScrollbarPresence::Both,
             },
             enabled: self.enabled.get(),
         }

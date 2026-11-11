@@ -46,6 +46,13 @@ pub(crate) struct ComNode {
 }
 
 impl ComNode {
+    /// Reads committed scrolling under an observational guard, so a foreign getter cannot mutate
+    /// widgets or topology between content placement and window-chrome publication.
+    pub(crate) fn scroll_info(&self) -> Result<Option<ScrollInfo>, NcStatus> {
+        let _phase = Observation::begin(&self.services.state);
+        self.scrolling.as_ref().map(|scrolling| scrolling.info()).transpose()
+    }
+
     /// Rejects recursive destruction before a thread-local topology edit commits.
     /// This inspects the existing borrow word and authoritative child collection;
     /// no second lifetime flag, ownership graph, or provider callback is needed.

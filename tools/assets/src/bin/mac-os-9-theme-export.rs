@@ -343,6 +343,7 @@ fn export_theme(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         ("checkbox-pressed-focused.png", checkbox_control(ControlTreatment::PressedFocused)),
         ("checkbox-disabled.png", checkbox_control(ControlTreatment::Disabled)),
         ("resize-grip.png", resize_grip()),
+        ("scroll-corner-inactive.png", inactive_scroll_corner()),
         ("title-active.png", title_strip(true)),
         ("title-normal.png", title_strip(false)),
         ("window-frame-active.png", window_frame(true)),
@@ -942,6 +943,15 @@ fn resize_grip() -> Bitmap {
     grayscale_rows(&GROWBOX_ROWS, &[0, 255, 204, 153, 119, 170])
 }
 
+/// Flat inactive corner for a scrolling window: retain its muted inner keyline and frame join,
+/// with no diagonal resize marks or active bevel. Non-scrolling windows use their ordinary frame.
+fn inactive_scroll_corner() -> Bitmap {
+    let mut bitmap = Bitmap::new(20, 20, INACTIVE_FACE);
+    bitmap.horizontal(0, 15, 0, INACTIVE_EDGE);
+    bitmap.vertical(0, 0, 15, INACTIVE_EDGE);
+    bitmap
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1052,6 +1062,27 @@ mod tests {
         assert_eq!(pixel(&disabled_arrow, 8, 8), SCROLL_DISABLED_TRACK);
         assert_eq!(pixel(&disabled_arrow, 0, 8), BLACK);
         assert_ne!(pixel(&arrow, 8, 8), pixel(&disabled_arrow, 8, 8));
+    }
+
+    /// Inactive scrolling windows keep a flat face and muted keylines without active grip marks.
+    #[test]
+    fn inactive_scroll_corner_is_flat_and_joins_the_inactive_frame() {
+        let corner = inactive_scroll_corner();
+        assert_eq!((corner.width, corner.height), (20, 20));
+        for y in 1..20 {
+            for x in 1..20 {
+                assert_eq!(pixel(&corner, x, y), INACTIVE_FACE);
+            }
+        }
+        for position in 0..16 {
+            assert_eq!(pixel(&corner, position, 0), INACTIVE_EDGE);
+            assert_eq!(pixel(&corner, 0, position), INACTIVE_EDGE);
+        }
+        assert_eq!(pixel(&corner, 16, 0), INACTIVE_FACE);
+        assert_eq!(pixel(&corner, 0, 16), INACTIVE_FACE);
+        let frame = window_frame(false);
+        assert_eq!(pixel(&corner, 15, 0), pixel(&frame, 7, 22));
+        assert_eq!(pixel(&corner, 0, 15), pixel(&frame, 6, 23));
     }
 
     /// The grow box covers the inner frame but leaves its outside black shadow untouched.

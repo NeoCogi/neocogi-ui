@@ -140,7 +140,11 @@ viewport margins without changing window options or widget flags.
 The resolved context crosses the expiring `ILayoutService` scope only for that direct root.
 Nested scroll areas and scrolling controls keep their own frames and control padding. Theme
 changes recompute this context automatically; applications do not configure individual scroll
-areas, match theme names, or retain a list of participating windows.
+areas, match theme names, or retain a list of participating windows. `ScrollInfo.visible_scrollbars`
+reports the actual participating axis children, including responsive and disabled transitions. The
+window uses this committed observation to paint its stateful `window_scroll_corner` chrome role
+only while at least one window scrollbar and a resize corner exist. Inactive Mac windows then show
+a flat corner; inactive windows without bars retain their ordinary frame.
 Small typed state capabilities are shared only where
 distinct roles must coordinate. A combo header and its compact choice-menu popup use one
 runtime-private state allocation for shared UTF-8 text, generated preorder entries, optional stable

@@ -191,6 +191,8 @@ pub(super) struct RootChromeGeometry {
     pub(super) resize_corner: Option<Recti>,
     /// Artwork allocation inside the corner hit area; may cover authored inner frame pixels.
     pub(super) resize_grip: Option<Recti>,
+    /// Actual scrollbar visibility committed by the integrated window content root.
+    pub(super) window_scrollbars: neocogi_ui::abi::core::ScrollbarPresence,
     /// Smallest valid outer size under the current chrome policy.
     pub(super) minimum_outer: Dimensioni,
     /// Intrinsic outer size produced from a measured application child.
@@ -512,6 +514,7 @@ pub(super) fn root_chrome_geometry(
         resize_bottom,
         resize_corner,
         resize_grip,
+        window_scrollbars: neocogi_ui::abi::core::ScrollbarPresence::None,
         minimum_outer,
         intrinsic_outer,
     }
@@ -868,6 +871,14 @@ pub(super) fn record_root_overlay(
             }
         }
     }
+    if geometry.window_scrollbars != neocogi_ui::abi::core::ScrollbarPresence::None
+        && let Some(corner) = geometry.resize_grip.filter(|rect| rect.width > 0 && rect.height > 0)
+    {
+        // A scrolling window owns this corner even while activation hides its grip marks.
+        // The skin supplies inactive/disabled artwork; absent roles remain transparent.
+        let patch = style.chrome(ChromeRole::WindowScrollCorner, chrome_state).patch;
+        let _ = crate::runtime::ui_node::frame::paint_internal_frame(&mut painter, corner, patch)?;
+    }
     if enabled
         && controls_visible
         && let Some(grip) = geometry.resize_grip.filter(|resize| resize.width > 0 && resize.height > 0)
@@ -1058,7 +1069,7 @@ mod tests {
         assert_eq!(width_pressed.part_pointer_state(right), PointerState::Pressed);
     }
 
-    /// Inactive Mac-style roots retain their plain frame while hiding the grip. Themes that show
+    /// Inactive roots without window scrollbars retain their plain frame while hiding the grip. Themes that show
     /// controls without activation keep their grip; availability and pointer artwork stay separate.
     #[test]
     fn resize_grip_obeys_window_control_activation_visibility() {
@@ -1126,6 +1137,84 @@ mod tests {
                                 panic!("test grip has a colored center")
                             };
                             assert_eq!((color.r, color.g, color.b, color.a), (shade, shade, shade, 255));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Corner ownership follows real bar presence independently of activation and resize marks.
+    #[test]
+    fn window_scroll_corner_uses_chrome_state_only_while_bars_and_corner_exist() {
+        use neocogi_ui::abi::core::ScrollbarPresence;
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut style = crate::runtime::test_support::test_skin(&atlas);
+        style.window_chrome_mut().show_without_activation = 0;
+        for (state, shade) in [(ChromeState::Base, 17), (ChromeState::Active, 31), (ChromeState::Disabled, 47)] {
+            crate::runtime::test_support::replace_chrome_patch(
+                &mut style,
+                ChromeRole::WindowScrollCorner,
+                state,
+                crate::runtime::NinePatch::solid(crate::runtime::color(shade, shade, shade, 255)),
+            );
+        }
+        let mut grip = style.control(ControlRole::ResizeGrip, ControlState::Enabled(PointerState::Normal));
+        grip.patch = crate::runtime::NinePatch::solid(crate::runtime::color(61, 61, 61, 255));
+        style.set_control(ControlRole::ResizeGrip, ControlState::Enabled(PointerState::Normal), grip);
+        for presence in [
+            ScrollbarPresence::None,
+            ScrollbarPresence::Horizontal,
+            ScrollbarPresence::Vertical,
+            ScrollbarPresence::Both,
+        ] {
+            for active in [false, true] {
+                for enabled in [false, true] {
+                    for resizable in [false, true] {
+                        let geometry = RootChromeGeometry {
+                            window_scrollbars: presence,
+                            resize_grip: resizable.then_some(Recti::new(54, 34, 20, 20)),
+                            ..RootChromeGeometry::default()
+                        };
+                        let mut list = crate::runtime::render::DisplayList::default();
+                        record_root_overlay(
+                            &mut list,
+                            Recti::new(0, 0, 120, 100),
+                            Recti::new(0, 0, 80, 60),
+                            WindowOption::FRAME,
+                            "",
+                            geometry,
+                            &style,
+                            &atlas,
+                            RootFrameKind::Window,
+                            active,
+                            enabled,
+                            RootChromeVisualState::idle(),
+                        )
+                        .unwrap();
+                        let corner_visible = resizable && presence != ScrollbarPresence::None;
+                        let grip_visible = resizable && active && enabled;
+                        let patches = list.debug_nine_patches();
+                        assert_eq!(patches.len(), 1 + usize::from(corner_visible) + usize::from(grip_visible));
+                        if corner_visible {
+                            let (rect, _, patch) = patches[1];
+                            assert_eq!((rect.x, rect.y, rect.width, rect.height), (54, 34, 20, 20));
+                            let crate::runtime::NinePatchContent::Flat { cells } = patch.content else {
+                                panic!("flat corner")
+                            };
+                            let crate::runtime::NinePatchCell::Color { color } = cells.center else {
+                                panic!("colored corner")
+                            };
+                            assert_eq!(
+                                color.r,
+                                if !enabled {
+                                    47
+                                } else if active {
+                                    31
+                                } else {
+                                    17
+                                }
+                            );
                         }
                     }
                 }

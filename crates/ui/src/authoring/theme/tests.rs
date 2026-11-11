@@ -967,7 +967,7 @@ fn bundled_mac_os_9_combo_uses_native_paired_arrow_artwork() {
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
-    assert_eq!(images, 44, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 45, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
@@ -989,6 +989,24 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
             ChromeState::Base | ChromeState::Disabled => assert!(matches!(cells.center, neocogi_ui::support::NinePatchCell::Empty)),
         }
     }
+    let mut flat_corner_icon = None;
+    for state in [ChromeState::Base, ChromeState::Disabled] {
+        let patch = loaded.bundle().skin().chrome(ChromeRole::WindowScrollCorner, state).patch;
+        let neocogi_ui::support::NinePatchContent::Image { image } = patch.content else {
+            panic!("inactive scrolling windows have a flat corner asset");
+        };
+        let size = loaded.bundle().atlas().get_icon_size(image.icon);
+        assert_eq!((size.width, size.height), (20, 20));
+        if let Some(icon) = flat_corner_icon {
+            assert_eq!(icon, image.icon);
+        }
+        flat_corner_icon = Some(image.icon);
+    }
+    let active_corner = loaded.bundle().skin().chrome(ChromeRole::WindowScrollCorner, ChromeState::Active).patch;
+    let neocogi_ui::support::NinePatchContent::Flat { cells } = active_corner.content else {
+        panic!("selected resize controls supply their own artwork");
+    };
+    assert!(matches!(cells.center, neocogi_ui::support::NinePatchCell::Empty));
     assert_eq!(loaded.bundle().skin().metrics().title_height, 20);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::TrailingButtonsProportional);
     assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 20);

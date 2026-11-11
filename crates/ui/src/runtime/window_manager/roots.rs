@@ -340,7 +340,23 @@ impl Surface {
             // paint, and hit testing subsequently read the MenuSurface's matching committed rect.
             bar.layout(rect, clip);
         }
-        self.body.layout(style, atlas, self.geometry.body, clip)
+        self.body.layout(style, atlas, self.geometry.body, clip)?;
+        if integrated && let SurfaceBody::Widgets { root, .. } = &self.body {
+            // The same completed layout determines bar visibility and corner painting. A range
+            // alone is insufficient: disabled or tiny compositions can have no visible bars.
+            let presence = root.data.scroll_info()?.expect("integrated roots have IScrolling").visible_scrollbars;
+            if !matches!(
+                presence,
+                neocogi_ui::abi::core::ScrollbarPresence::None
+                    | neocogi_ui::abi::core::ScrollbarPresence::Horizontal
+                    | neocogi_ui::abi::core::ScrollbarPresence::Vertical
+                    | neocogi_ui::abi::core::ScrollbarPresence::Both
+            ) {
+                return Err(neocogi_com::NC_E_INVALID_ARG);
+            }
+            self.geometry.window_scrollbars = presence;
+        }
+        Ok(())
     }
 
     /// Measures popup content at its permitted width, then fits and commits one outer allocation.

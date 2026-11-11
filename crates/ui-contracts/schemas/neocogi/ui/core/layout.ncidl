@@ -205,6 +205,19 @@ interface IContainer: IWidget {
 }
 
 #[version(1)]
+/// Scrollbar children participating in the most recently committed scrolling layout.
+enum ScrollbarPresence: u8 {
+    /// No scrollbar child is visible.
+    None = 0,
+    /// Only the horizontal scrollbar is visible.
+    Horizontal = 1,
+    /// Only the vertical scrollbar is visible.
+    Vertical = 2,
+    /// Both scrollbar children are visible.
+    Both = 3,
+}
+
+#[version(1)]
 /// Coherent scrolling observation; requested offsets are clamped against new content during placement.
 struct ScrollInfo {
     /// Actual nonnegative offset requests shared with the scrollbar widgets.
@@ -213,6 +226,8 @@ struct ScrollInfo {
     maximum: Point,
     /// Most recently committed content viewport, excluding padding and visible bars.
     viewport: Size,
+    /// Actual visible scrollbar children; independent of requested offsets and activation.
+    visible_scrollbars: ScrollbarPresence,
     /// Whether wheel input and responsive scrollbar participation are enabled.
     enabled: bool,
 }

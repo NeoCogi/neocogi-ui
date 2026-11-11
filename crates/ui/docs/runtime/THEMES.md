@@ -166,6 +166,9 @@ role's destination `insets`.
 scrolling window-content root to the window frame, moves content insets inside its viewport,
 and reserves the actual resize corner. Runtime context keeps nested scroll areas independent;
 applications need no per-widget layout flags. The live Skin Metrics editor exposes this policy.
+`appearances.chrome.window_scroll_corner` supplies optional base, active, and disabled corner
+artwork. It is transparent by default and painted only for visible window scrollbars with a resize
+corner, independently of the caption/grip activation-visibility setting.
 
 `insets` controls destination layout and stretching. `source_insets` divides the PNG and defaults to
 the role's destination insets. Source insets must be nonnegative. If opposing

@@ -148,6 +148,7 @@ pub fn data() -> AssetData {
                 default_cell_width: 31,
                 padding: 2,
                 window_content_insets: Insets { left: 1, top: 2, right: 3, bottom: 4 },
+                window_scroll_layout: WindowScrollLayout::Integrated,
                 spacing: 3,
                 indent: 7,
                 title_height: 23,
@@ -221,6 +222,7 @@ pub fn snapshot(data: &AssetData) -> Vec<u8> {
     let m = tables.metrics;
     put(&mut out, &[m.default_cell_width as i64, m.padding as i64]);
     insets(&mut out, m.window_content_insets);
+    put(&mut out, &[i64::from(m.window_scroll_layout.raw())]);
     put(&mut out, &[m.spacing as i64, m.indent as i64, m.title_height as i64]);
     insets(&mut out, m.window_border);
     put(&mut out, &[m.scrollbar_size as i64, u8::from(m.scrollbar_mode) as i64, m.thumb_size as i64]);

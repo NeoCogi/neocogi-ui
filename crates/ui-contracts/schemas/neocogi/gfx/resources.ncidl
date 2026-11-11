@@ -145,6 +145,8 @@ enum ChromeRole: u8 {
     Title = 2,
     /// Window or dialog shadow painted behind the surface at its configured offset.
     WindowShadow = 3,
+    /// State-dependent corner beneath window scrollbars, painted only when a bar is visible.
+    WindowScrollCorner = 4,
 }
 
 #[version(1)]
