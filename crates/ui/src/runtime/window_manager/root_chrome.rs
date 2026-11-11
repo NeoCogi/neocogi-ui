@@ -741,17 +741,32 @@ fn root_background_patch(style: &Skin, frame_kind: RootFrameKind, enabled: bool)
     patch.with_insets(crate::runtime::SliceInsets::ZERO)
 }
 
-/// Records the semantic root surface that must appear behind application content and chrome.
+/// Records the optional external shadow, then the root surface behind content and chrome.
 pub(super) fn record_root_background(
     display_list: &mut crate::runtime::render::DisplayList,
     viewport: Recti,
     rect: Recti,
+    options: WindowOption,
     style: &Skin,
     frame_kind: RootFrameKind,
+    active: bool,
     enabled: bool,
 ) -> Result<(), neocogi_com::NcStatus> {
     // Chrome uses a screen-space painter because it is outside the retained application tree.
     let mut painter = Painter::screen_space(display_list, viewport);
+    // A shadow belongs behind the complete surface. Its translated rectangle may extend past
+    // the window while remaining clipped to the inherited viewport; layout and input keep rect.
+    // Zero displacement is the opt-out for themes that do not request an external decoration.
+    let offset = style.window_chrome().shadow_offset;
+    if options.intersects(WindowOption::FRAME) && frame_kind != RootFrameKind::Popup && (offset.x != 0 || offset.y != 0) {
+        let shadow = style
+            .chrome(ChromeRole::WindowShadow, ChromeState::from_window(enabled, active && enabled))
+            .patch;
+        painter.nine_patch(
+            Recti::new(rect.x.saturating_add(offset.x), rect.y.saturating_add(offset.y), rect.width, rect.height),
+            shadow,
+        )?;
+    }
     // Pointer interaction and activation belong to chrome, not the application background.
     // Explicit root disabling is the only transition that selects another surface state.
     let _ = crate::runtime::ui_node::frame::paint_internal_frame(&mut painter, rect, root_background_patch(style, frame_kind, enabled))?;
@@ -934,6 +949,86 @@ mod tests {
     //! Focused interaction-state tests for manager-owned chrome roles.
 
     use super::*;
+
+    /// A shadow is a stateful paint operation below the surface, independent of the frame's
+    /// layout and resize hit regions. Unframed roots, popups, and zero offsets opt out.
+    #[test]
+    fn window_shadow_uses_activation_and_paints_outside_unchanged_geometry() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut style = crate::runtime::test_support::test_skin(&atlas);
+        let outer = Recti::new(20, 30, 80, 60);
+        let viewport = Recti::new(0, 0, 200, 140);
+        let record = |style: &Skin, kind, options, active, enabled| {
+            let mut list = crate::runtime::render::DisplayList::default();
+            record_root_background(&mut list, viewport, outer, options, style, kind, active, enabled).unwrap();
+            list.debug_nine_patches()
+        };
+        let bounds = |rect: Recti| (rect.x, rect.y, rect.width, rect.height);
+        assert_eq!(record(&style, RootFrameKind::Window, WindowOption::FRAME, true, true).len(), 1);
+        for state in [ChromeState::Base, ChromeState::Active, ChromeState::Disabled] {
+            let crate::runtime::NinePatchContent::Flat { cells } = style.chrome(ChromeRole::WindowShadow, state).patch.content else {
+                panic!("default shadow must be transparent flat artwork")
+            };
+            assert!(matches!(cells.center, crate::runtime::NinePatchCell::Empty));
+        }
+        let geometry_for = |style: &Skin| {
+            root_chrome_geometry(
+                outer,
+                Dimensioni::new(10, 10),
+                None,
+                "",
+                WindowOption::FRAME,
+                RootFrameKind::Window,
+                style,
+                &atlas,
+            )
+        };
+        let before = geometry_for(&style);
+        style.window_chrome_mut().shadow_offset = neocogi_ui::Point { x: 1, y: -1 };
+        for (state, shade) in [(ChromeState::Base, 17), (ChromeState::Active, 31), (ChromeState::Disabled, 47)] {
+            crate::runtime::test_support::replace_chrome_patch(
+                &mut style,
+                ChromeRole::WindowShadow,
+                state,
+                crate::runtime::NinePatch::solid(crate::runtime::color(shade, shade, shade, 255)),
+            );
+        }
+        for kind in [RootFrameKind::Window, RootFrameKind::Dialog] {
+            for active in [false, true] {
+                for enabled in [false, true] {
+                    let patches = record(&style, kind, WindowOption::FRAME, active, enabled);
+                    assert_eq!(patches.len(), 2);
+                    assert_eq!(bounds(patches[0].0), (21, 29, 80, 60));
+                    assert_eq!(bounds(patches[0].1), bounds(viewport), "shadow must not be clipped to the window itself");
+                    assert_eq!(bounds(patches[1].0), bounds(outer), "surface follows the shadow at its original allocation");
+                    let crate::runtime::NinePatchContent::Flat { cells } = patches[0].2.content else {
+                        panic!("test shadow is flat")
+                    };
+                    let crate::runtime::NinePatchCell::Color { color } = cells.center else {
+                        panic!("test shadow has a visible center")
+                    };
+                    assert_eq!(
+                        color.r,
+                        if !enabled {
+                            47
+                        } else if active {
+                            31
+                        } else {
+                            17
+                        }
+                    );
+                }
+            }
+        }
+        let after = geometry_for(&style);
+        assert_eq!(bounds(before.client), bounds(after.client));
+        assert_eq!(bounds(before.body), bounds(after.body));
+        assert_eq!(before.resize_right.map(bounds), after.resize_right.map(bounds));
+        assert_eq!(before.resize_bottom.map(bounds), after.resize_bottom.map(bounds));
+        assert_eq!(before.resize_corner.map(bounds), after.resize_corner.map(bounds));
+        assert_eq!(record(&style, RootFrameKind::Window, WindowOption::NONE, true, true).len(), 1);
+        assert_eq!(record(&style, RootFrameKind::Popup, WindowOption::FRAME, true, true).len(), 1);
+    }
 
     /// Verifies caption and resize capture select pressed art only over the originating region.
     #[test]

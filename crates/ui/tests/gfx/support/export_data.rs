@@ -173,6 +173,7 @@ pub fn data() -> AssetData {
                 has_backdrop: 1,
                 backdrop_rgba: 0x3322117f,
                 backdrop_padding: 2,
+                shadow_offset: Point { x: -2, y: 3 },
             },
             surfaces: surfaces.into(),
             controls: controls.into(),
@@ -256,6 +257,8 @@ pub fn snapshot(data: &AssetData) -> Vec<u8> {
             c.has_backdrop as i64,
             c.backdrop_rgba as i64,
             c.backdrop_padding as i64,
+            c.shadow_offset.x as i64,
+            c.shadow_offset.y as i64,
         ],
     );
     put(&mut out, &[tables.surfaces.len() as i64]);

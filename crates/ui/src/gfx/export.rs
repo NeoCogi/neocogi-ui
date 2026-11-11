@@ -52,7 +52,7 @@ pub fn write_rust(data: &AssetData, destination: &Path) -> io::Result<()> {
     // accidentally couple generated source to private wrapper fields.
     writeln!(
         rust,
-        "            chrome: AssetChrome {{ title_alignment: TitleAlignment::{}, close_side: CaptionSide::{}, minimize_side: CaptionSide::{}, maximize_side: CaptionSide::{}, bank_order: CaptionBankOrder::{}, placement: CaptionPlacement::{}, edge_spacing: {}, minimum_extent: {}, inner_spacing: {}, show_without_activation: {}, minimized_content_height: {}, has_backdrop: {}, backdrop_rgba: {}, backdrop_padding: {} }},",
+        "            chrome: AssetChrome {{ title_alignment: TitleAlignment::{}, close_side: CaptionSide::{}, minimize_side: CaptionSide::{}, maximize_side: CaptionSide::{}, bank_order: CaptionBankOrder::{}, placement: CaptionPlacement::{}, edge_spacing: {}, minimum_extent: {}, inner_spacing: {}, show_without_activation: {}, minimized_content_height: {}, has_backdrop: {}, backdrop_rgba: {}, backdrop_padding: {}, shadow_offset: Point {{ x: {}, y: {} }} }},",
         if c.title_alignment == TitleAlignment::Leading {
             "Leading"
         } else {
@@ -78,7 +78,9 @@ pub fn write_rust(data: &AssetData, destination: &Path) -> io::Result<()> {
         c.minimized_content_height,
         c.has_backdrop,
         c.backdrop_rgba,
-        c.backdrop_padding
+        c.backdrop_padding,
+        c.shadow_offset.x,
+        c.shadow_offset.y
     )?;
     rust.write_all(b"            surfaces: Cow::Owned(vec![")?;
     for value in data.tables.surfaces.iter() {

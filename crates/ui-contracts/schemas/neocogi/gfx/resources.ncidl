@@ -143,6 +143,8 @@ enum ChromeRole: u8 {
     DialogFrame = 1,
     /// Window title patch and semantic-content color.
     Title = 2,
+    /// Window or dialog shadow painted behind the surface at its configured offset.
+    WindowShadow = 3,
 }
 
 #[version(1)]
@@ -280,7 +282,7 @@ struct AssetMetrics {
     }
 
 #[version(1)]
-/// Complete caption and title geometry; boolean fields accept only zero or one.
+/// Manager-owned window decoration geometry; boolean fields accept only zero or one.
 struct AssetChrome {
     /// Leading or centered title placement.
     title_alignment: TitleAlignment,
@@ -310,6 +312,9 @@ struct AssetChrome {
     backdrop_rgba: u32,
     /// Additional pixels on each side of backdrop text.
     backdrop_padding: i32,
+    /// Signed pixel displacement of the window-shadow patch; zero suppresses shadow recording.
+    /// This changes paint only, never layout, hit regions, or the window's outer rectangle.
+    shadow_offset: Point,
 }
 
 #[version(1)]

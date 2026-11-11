@@ -385,6 +385,40 @@ fn solid_patch_compiles_without_rebuilding_the_atlas() {
     ));
 }
 
+/// Shadow offsets and appearance states survive JSON persistence and real bundle publication.
+#[test]
+fn window_shadow_recipe_preserves_offset_and_inactive_transparency() {
+    let document = ThemeDocument::from_bytes(
+        Path::new("theme.json"),
+        br#"{
+        "schema_version": 2,
+        "name": "Outside shadow",
+        "skin": { "window_chrome": { "shadow_offset": { "x": -2, "y": 3 } } },
+        "appearances": { "chrome": { "window_shadow": {
+            "active": { "patch": { "type": "solid", "color": [0, 0, 0, 255] } }
+        } } }
+    }"#,
+    )
+    .unwrap();
+    assert_eq!(
+        ThemeDocument::from_bytes(Path::new("theme.json"), &document.to_bytes().unwrap()).unwrap(),
+        document
+    );
+    let loaded = TestTheme::new(install_definition(document, &test_atlas()));
+    let style = loaded.bundle().skin();
+    let offset = style.window_chrome().shadow_offset;
+    assert_eq!((offset.x, offset.y), (-2, 3));
+    for state in [ChromeState::Base, ChromeState::Active, ChromeState::Disabled] {
+        let neocogi_ui::support::NinePatchContent::Flat { cells } = style.chrome(ChromeRole::WindowShadow, state).patch.content else {
+            panic!("shadow recipe uses a flat patch")
+        };
+        match state {
+            ChromeState::Active => assert!(matches!(cells.center, neocogi_ui::support::NinePatchCell::Color { color } if color.a == 255 && color.r == 0)),
+            ChromeState::Base | ChromeState::Disabled => assert!(matches!(cells.center, neocogi_ui::support::NinePatchCell::Empty)),
+        }
+    }
+}
+
 /// Verifies image-only data cannot exist beside or inside the wrong patch alternative.
 #[test]
 fn patch_variants_reject_meaningless_field_combinations() {

@@ -5,7 +5,7 @@
 //! representation is introduced into the contracts.
 
 use std::collections::BTreeMap;
-use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets, ScrollbarMode};
+use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets, Point, ScrollbarMode};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde::de::Error as _;
 use serde::ser::{SerializeMap, Error as _};
@@ -14,6 +14,26 @@ use crate::authoring::role_keys::DocumentKey;
 /// Encodes one color in the existing four-channel JSON array notation.
 pub(super) fn color<S: Serializer>(value: &Color, serializer: S) -> Result<S::Ok, S::Error> {
     [value.r, value.g, value.b, value.a].serialize(serializer)
+}
+
+/// Encodes the generated signed pixel point without retaining a second geometry value.
+pub(super) fn point<S: Serializer>(value: &Point, serializer: S) -> Result<S::Ok, S::Error> {
+    PointJson::serialize(value, serializer)
+}
+
+/// Decodes a window-shadow offset as named signed pixel components.
+pub(super) fn read_point<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Point, D::Error> {
+    PointJson::deserialize(deserializer)
+}
+
+/// Concrete file-format adapter for the platform-owned integer point.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Point", deny_unknown_fields)]
+struct PointJson {
+    /// Horizontal displacement in pixels.
+    x: i32,
+    /// Vertical displacement in pixels.
+    y: i32,
 }
 
 /// Encodes one closed scrollbar layout as a stable theme token.

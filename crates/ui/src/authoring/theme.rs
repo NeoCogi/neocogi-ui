@@ -1422,7 +1422,7 @@ pub struct TitleBackdropDocument {
     pub horizontal_padding: i32,
 }
 
-/// Asset-owned title and caption syntax compiled to [`AssetChrome`].
+/// Asset-owned window-decoration syntax compiled to [`AssetChrome`].
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WindowChromeDocument {
@@ -1434,6 +1434,12 @@ pub struct WindowChromeDocument {
     pub minimized_content_height: i32,
     /// Optional active-title field painted behind measured text.
     pub active_title_backdrop: Option<TitleBackdropDocument>,
+    /// Paint-only displacement of the optional shadow behind windows and dialogs.
+    #[serde(
+        serialize_with = "crate::authoring::encoding::point",
+        deserialize_with = "crate::authoring::encoding::read_point"
+    )]
+    pub shadow_offset: Point,
 }
 
 impl WindowChromeDocument {
@@ -1465,6 +1471,7 @@ impl WindowChromeDocument {
             has_backdrop: u8::from(self.active_title_backdrop.is_some()),
             backdrop_rgba: self.active_title_backdrop.map_or(0, |value| rgba(value.color)),
             backdrop_padding: self.active_title_backdrop.map_or(0, |value| value.horizontal_padding),
+            shadow_offset: self.shadow_offset,
         }
     }
 }
@@ -1477,6 +1484,7 @@ impl Default for WindowChromeDocument {
             captions: CaptionButtonsDocument::default(),
             minimized_content_height: 2,
             active_title_backdrop: None,
+            shadow_offset: Point { x: 0, y: 0 },
         }
     }
 }

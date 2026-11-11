@@ -211,7 +211,7 @@ catalog participates.
 
 The optional `skin.window_chrome` object is an asset-document recipe compiled directly into the
 IDL-generated `AssetChrome` transfer record. It accepts
-`title_alignment` (`leading` or `centered`), `minimized_content_height`, a `captions` object containing `close_side`,
+`title_alignment` (`leading` or `centered`), `minimized_content_height`, `shadow_offset` (`x`/`y` signed pixels), a `captions` object containing `close_side`,
 `minimize_side`, `maximize_side`, `placement`, `edge_spacing`, `minimum_extent`, `inner_spacing`, and
 `show_without_activation`, and an optional `active_title_backdrop` containing `color` and
 `horizontal_padding`. Omitted fields produce the conventional generated `AssetChrome` values
@@ -279,7 +279,7 @@ vocabulary:
   `slider_thumb`, `scrollbar_track`, `scrollbar_thumb`, `close_button`, `minimize_button`,
   `maximize_button`, `restore_button`, `resize_grip`
 - `menu`: `bar`, `title`, `popup`, `item`
-- `chrome`: `window_frame`, `dialog_frame`, `title`
+- `chrome`: `window_frame`, `dialog_frame`, `title`, `window_shadow`
 
 Category qualification makes local names such as `control.item` and `menu.item` unambiguous while
 keeping widget implementation types out of the loader. Unknown categories, role names, and fields
@@ -332,6 +332,13 @@ input, but themes may leave `control.resize_grip` transparent when the frame cor
 complete visible affordance. Frame patches contribute only their eight outer cells; their center is
 never a second background source. `surface.window` fills the complete root below that decoration,
 including transparent frame pixels and any space exposed by `window_content_insets`.
+
+`chrome.window_shadow` is an optional appearance painted behind a framed window or dialog at
+`skin.window_chrome.shadow_offset`. It follows the usual base, active, and disabled chrome states,
+and defaults to transparent. A zero offset records no shadow. Displacement affects painting only:
+the shadow can extend outside the full frame, remains clipped to the inherited viewport, and
+never reserves client space, changes the outer window rectangle, or captures input. Popup shadows
+remain part of their separate popup appearance.
 
 `skin.window_chrome.captions.show_without_activation` also controls resize-grip visibility.
 When false, inactive windows paint their ordinary frame without caption faces or grip artwork;

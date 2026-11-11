@@ -80,7 +80,7 @@ fn flat_pointer_visuals(insets: Insets, palette: &FlatPalette, role: ControlRole
     }
 }
 
-/// Returns the conventional caption geometry in its checked transfer form.
+/// Returns the conventional manager-owned decoration policy in its checked transfer form.
 pub fn default_chrome() -> AssetChrome {
     // Keep builder output identical to the default JSON document without
     // constructing a runtime-only skin representation in this plugin.
@@ -99,6 +99,7 @@ pub fn default_chrome() -> AssetChrome {
         has_backdrop: 0,
         backdrop_rgba: 0,
         backdrop_padding: 0,
+        shadow_offset: Point { x: 0, y: 0 },
     }
 }
 
@@ -335,6 +336,7 @@ fn flat_chrome_visual(frame_insets: Insets, palette: &FlatPalette, role: ChromeR
             ChromeState::Active => solid(palette.window_active),
             ChromeState::Disabled => solid(palette.title_background),
         },
+        ChromeRole::WindowShadow => solid(Color { r: 0, g: 0, b: 0, a: 0 }),
         _ => unreachable!("flat styles iterate only known chrome roles"),
     };
     let content_color = match (role, state) {
