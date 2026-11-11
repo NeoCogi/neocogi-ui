@@ -139,6 +139,17 @@ const WINDOW_TITLE_HEIGHT: i32 = 20;
 const WINDOW_TITLE_RAIL: i32 = 2;
 /// Fixed width of each layered body-frame side and bottom cell.
 const WINDOW_FRAME_EDGE: i32 = 6;
+/// Stretchable body-side row followed by the six fixed bottom rows of period Platinum windows.
+/// Digits are 0=black, 1=153, 2=204, 3=white; the right side has two black edge pixels.
+const WINDOW_BODY_ROWS: [&[u8; 13]; 7] = [
+    b"0322102222100",
+    b"0322233222100",
+    b"0322222222100",
+    b"0322222222100",
+    b"0211111111100",
+    b"0000000000000",
+    b"3300000000000",
+];
 
 /// Mutable row-major bitmap used only while exporting one PNG source image.
 struct Bitmap {
@@ -526,11 +537,6 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, BLACK);
         bitmap.set(WINDOW_FRAME_EDGE + 2, title_bottom - 1, WHITE);
         bitmap.set(width - 2, title_bottom - 1, SHADOW);
-
-        // Platinum9 authors both body-side strips in the same left-to-right color order. Correct
-        // the stretchable right cell left by the symmetric outline helper.
-        bitmap.set(WINDOW_FRAME_EDGE + 2, title_bottom, WHITE);
-        bitmap.set(width - 2, title_bottom, SHADOW);
     } else {
         for y in WINDOW_FRAME_TOP..title_bottom - 1 {
             bitmap.horizontal(1, width - 2, y, INACTIVE_FACE);
@@ -540,6 +546,16 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.vertical(0, WINDOW_FRAME_TOP, title_bottom - 2, INACTIVE_EDGE);
         bitmap.vertical(width - 1, WINDOW_FRAME_TOP, title_bottom - 2, INACTIVE_EDGE);
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, INACTIVE_EDGE);
+    }
+    // The lower perimeter is identical in active and inactive windows. This source row remains
+    // stretchable vertically; the next six rows preserve both native bottom corners and the
+    // three-layer bottom rule without scaling any of their fixed pixels.
+    let body = grayscale_rows(&WINDOW_BODY_ROWS, &[0, 153, 204, 255]);
+    for y in 0..body.height as i32 {
+        for x in 0..body.width as i32 {
+            let index = ((y * body.width as i32 + x) * 4) as usize;
+            bitmap.set(x, title_bottom + y, body.pixels[index..index + 4].try_into().unwrap());
+        }
     }
     bitmap
 }
@@ -936,6 +952,22 @@ mod tests {
             assert_eq!(pixel(&inactive, 12, y), INACTIVE_EDGE);
         }
         assert_eq!(pixel(&inactive, WINDOW_FRAME_EDGE, 21), INACTIVE_EDGE);
+    }
+
+    #[test]
+    fn both_window_bottom_corners_keep_the_native_asymmetric_profile() {
+        for active in [true, false] {
+            let frame = window_frame(active);
+            let bottom = frame.height as i32 - 6;
+            let row = |y| (0..13).map(|x| pixel(&frame, x, y)[0]).collect::<Vec<_>>();
+            assert_eq!(row(bottom), [0, 255, 204, 204, 204, 255, 255, 204, 204, 204, 153, 0, 0]);
+            assert_eq!(row(bottom + 3), [0, 204, 153, 153, 153, 153, 153, 153, 153, 153, 153, 0, 0]);
+            assert_eq!(row(bottom + 4), [0; 13]);
+            assert_eq!(row(bottom + 5), [255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
+            assert_eq!(pixel(&frame, 11, bottom - 1), BLACK);
+            assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
+        }
     }
 
     #[test]
