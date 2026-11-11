@@ -579,14 +579,21 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.vertical(width - 1, WINDOW_FRAME_TOP, title_bottom - 2, INACTIVE_EDGE);
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, INACTIVE_EDGE);
     }
-    // The lower perimeter is identical in active and inactive windows. This source row remains
-    // stretchable vertically; the next six rows preserve the complete frame corners. The external
-    // shadow is not baked into either activation state's source image.
+    // Both states share the border geometry. The inactive body must retain the same full-RGBA
+    // face and outline as its title rail; copying the active grayscale colors here creates a
+    // visible seam at the title/body junction. The shadow remains outside both source images.
     let body = grayscale_rows(&WINDOW_BODY_ROWS, &[0, 153, 204, 255]);
     for y in 0..body.height as i32 {
         for x in 0..body.width as i32 {
             let index = ((y * body.width as i32 + x) * 4) as usize;
-            bitmap.set(x, title_bottom + y, body.pixels[index..index + 4].try_into().unwrap());
+            let pixel = if active {
+                body.pixels[index..index + 4].try_into().unwrap()
+            } else if WINDOW_BODY_ROWS[y as usize][x as usize] == b'0' {
+                INACTIVE_EDGE
+            } else {
+                INACTIVE_FACE
+            };
+            bitmap.set(x, title_bottom + y, pixel);
         }
     }
     bitmap
@@ -969,10 +976,7 @@ mod tests {
         let trailing_side = vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK];
         assert_eq!((7..13).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), trailing_side);
         assert_eq!(pixel(&active, WINDOW_FRAME_EDGE, 21), BLACK);
-        for active in [true, false] {
-            let frame = window_frame(active);
-            assert_eq!((7..13).map(|x| pixel(&frame, x, 22)).collect::<Vec<_>>(), trailing_side);
-        }
+        assert_eq!((7..13).map(|x| pixel(&active, x, 22)).collect::<Vec<_>>(), trailing_side);
 
         let inactive = window_frame(false);
         for y in WINDOW_FRAME_TOP..=WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT - 2 {
@@ -984,18 +988,41 @@ mod tests {
 
     #[test]
     fn window_bottom_corners_keep_full_frame_without_baked_shadow() {
-        for active in [true, false] {
-            let frame = window_frame(active);
-            let bottom = frame.height as i32 - WINDOW_TRAILING_FRAME_EDGE;
-            let row = |y| (0..13).map(|x| pixel(&frame, x, y)[0]).collect::<Vec<_>>();
-            assert_eq!(row(bottom), [0, 255, 204, 204, 153, 0, 0, 0, 255, 204, 204, 153, 0]);
-            assert_eq!(row(bottom + 1), [0, 255, 204, 204, 204, 255, 255, 255, 255, 204, 204, 153, 0]);
-            assert_eq!(row(bottom + 4), [0, 204, 153, 153, 153, 153, 153, 153, 153, 153, 153, 153, 0]);
-            assert_eq!(row(bottom + 5), [0; 13]);
-            assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
-            assert_eq!(pixel(&frame, 11, bottom - 1), FRAME_SHADOW);
-            assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
-            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 0, 255, 204, 204, 153, 0]);
+        let frame = window_frame(true);
+        let bottom = frame.height as i32 - WINDOW_TRAILING_FRAME_EDGE;
+        let row = |y| (0..13).map(|x| pixel(&frame, x, y)[0]).collect::<Vec<_>>();
+        assert_eq!(row(bottom), [0, 255, 204, 204, 153, 0, 0, 0, 255, 204, 204, 153, 0]);
+        assert_eq!(row(bottom + 1), [0, 255, 204, 204, 204, 255, 255, 255, 255, 204, 204, 153, 0]);
+        assert_eq!(row(bottom + 4), [0, 204, 153, 153, 153, 153, 153, 153, 153, 153, 153, 153, 0]);
+        assert_eq!(row(bottom + 5), [0; 13]);
+        assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
+        assert_eq!(pixel(&frame, 11, bottom - 1), FRAME_SHADOW);
+        assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
+        assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 0, 255, 204, 204, 153, 0]);
+    }
+
+    /// Inactive rails cannot switch to the active black/white/gray palette below the title.
+    /// Compare full RGBA values because the inactive face has slightly unequal RGB channels.
+    #[test]
+    fn inactive_title_and_body_borders_share_one_continuous_palette() {
+        let frame = window_frame(false);
+        for y in 0..frame.height as i32 {
+            for x in 0..frame.width as i32 {
+                let color = pixel(&frame, x, y);
+                assert!(
+                    color == INACTIVE_FACE || color == INACTIVE_EDGE,
+                    "unexpected inactive color at ({x}, {y}): {color:?}"
+                );
+            }
+        }
+        for x in [0, 1, 2, 3, 4, 8, 9, 10, 11, 12] {
+            assert_eq!(pixel(&frame, x, 20), pixel(&frame, x, 22), "rail changes color below title at column {x}");
+        }
+        for x in [0, 5, 7, 12] {
+            assert_eq!(pixel(&frame, x, 22), INACTIVE_EDGE);
+        }
+        for x in [1, 2, 3, 4, 8, 9, 10, 11] {
+            assert_eq!(pixel(&frame, x, 22), INACTIVE_FACE);
         }
     }
 

@@ -20,8 +20,10 @@ panel frame is omitted, and either scrollbar stops before the grow box. Nested s
 their independent frames. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
-Both frame states retain all six body-border pixels: a black inner keyline, white and gray
-bevel layers, a gray outer shade, and a single black outline. `chrome.window_shadow` adds a black
+Both frame states retain all six body-border pixels. Active frames use a black inner keyline,
+white and gray bevel layers, a gray outer shade, and a single black outline. Inactive frames use
+the title's pale fill and muted outline throughout their side and bottom borders, with no switch
+to the active palette below the title. `chrome.window_shadow` adds a black
 shadow at `shadow_offset: { "x": 1, "y": 1 }` only for active windows. This shadow sits outside the
 complete frame and is transparent for inactive and disabled windows, rather than replacing chrome
 pixels. The six-pixel right and bottom artwork cells share their inner keyline with the last
