@@ -72,7 +72,12 @@ interface IChoiceMenu {
     /// Copies one leaf label in preorder; an out-of-range ordinal is rejected.
     fn choice_label(&self, ordinal: u64) -> Result<ComPtr<INcString>>;
     /// Atomically replaces the complete hierarchy and optional selection after validating both.
-    fn replace(&mut self, menu_text: &[u8], entries: &[ChoiceMenuEntry], selection: ChoiceSelection) -> Result<()>;
+    fn replace(
+        &mut self,
+        menu_text: &[u8],
+        entries: &[ChoiceMenuEntry],
+        selection: ChoiceSelection
+    ) -> Result<()>;
     /// Silently changes the committed selection; an unknown identity is rejected.
     fn set_selection(&mut self, selection: ChoiceSelection) -> Result<()>;
     /// Requests preferred-below placement from the complete trigger border box; may flip above.
@@ -139,5 +144,10 @@ interface IMenus {
     /// Installs a bar once on a live window; validates owner, declaration shape and prior attachment before transfer.
     fn attach_bar(&self, window: &IWindow, menu: &IMenuBuilder) -> Result<()>;
     /// Creates an ordinary hidden popup from one root declaration, including all its nested menus.
-    fn create_popup(&self, window: &IWindow, menu: &IMenuBuilder, events: &EventBinding) -> Result<ComPtr<IPopup>>;
+    fn create_popup(
+        &self,
+        window: &IWindow,
+        menu: &IMenuBuilder,
+        events: &EventBinding
+    ) -> Result<ComPtr<IPopup>>;
 }

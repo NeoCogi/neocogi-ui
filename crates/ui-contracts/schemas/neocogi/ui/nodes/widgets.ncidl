@@ -1,4 +1,38 @@
 #[version(1)]
+/// Constructible button interface with only its shared widget and leaf-layout protocols separated.
+interface Button: IWidget + ILeafLayout {
+    /// Replaces the complete UTF-8 label; the logical input offset must be zero.
+    fn set_label(&mut self, label: &[u8]) -> Result<()>;
+
+    /// Returns the current label as an independently owned immutable string object.
+    fn label(&self) -> Result<ComPtr<INcString>>;
+
+    /// Selects a semantic font role and invalidates measurement only when it differs.
+    fn set_font_role(&mut self, role: FontRole) -> Result<()>;
+
+    /// Resolves an exact named font in the current host bundle before committing.
+    fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
+
+    /// Selects a semantic icon or removes it while retaining the label.
+    fn set_icon_role(&mut self, icon: ContentIcon) -> Result<()>;
+
+    /// Resolves an exact named icon in the current host bundle before committing.
+    fn set_named_icon(&mut self, name: &[u8]) -> Result<()>;
+
+    /// Returns the interaction states that fill an unframed button's center.
+    fn fill_states(&self) -> Result<FillStates>;
+
+    /// Replaces the validated paint-only center-fill mask.
+    fn set_fill_states(&mut self, states: FillStates) -> Result<()>;
+
+    /// Installs a positive-sized renderer-owned image, optionally fitted to width.
+    fn set_image(&mut self, image: &ITexture, fit_width: bool) -> Result<()>;
+
+    /// Removes image content while retaining the current label and font.
+    fn clear_image(&mut self) -> Result<()>;
+}
+
+#[version(1)]
 /// Constructible single-line editor whose complete concrete API is the class contract.
 interface Textbox: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 snapshot.
@@ -13,7 +47,6 @@ interface Textbox: IWidget + ILeafLayout {
     fn set_font_role(&mut self, role: FontRole) -> Result<()>;
     /// Resolves an exact named font in the current host bundle before committing.
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -36,7 +69,6 @@ interface TextBlock: IWidget + ILeafLayout {
 #[version(1)]
 /// Constructible boolean control with no redundant Checkbox-only interface.
 interface Checkbox: IWidget + ILeafLayout {
-
     /// Returns the current boolean value.
     fn checked(&self) -> Result<bool>;
     /// Replaces the value without publishing user interaction or dirtying geometry.
@@ -49,7 +81,6 @@ interface Checkbox: IWidget + ILeafLayout {
     fn set_font_role(&mut self, role: FontRole) -> Result<()>;
     /// Resolves an exact named font in the current host bundle before committing.
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -91,7 +122,6 @@ interface Slider: IWidget + ILeafLayout {
     fn set_font_role(&mut self, role: FontRole) -> Result<()>;
     /// Resolves an exact named font in the current host bundle before committing.
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -107,7 +137,6 @@ interface Number: IWidget + ILeafLayout {
     fn set_font_role(&mut self, role: FontRole) -> Result<()>;
     /// Resolves an exact named font in the current host bundle before committing.
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -142,7 +171,6 @@ interface ListItem: IWidget + ILeafLayout {
     fn set_icon_role(&mut self, icon: ContentIcon) -> Result<()>;
     /// Resolves an exact named icon before replacing the existing selection.
     fn set_named_icon(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -160,17 +188,16 @@ interface ListBox: IWidget + ILeafLayout {
     fn set_image(&mut self, image: &ITexture, fit_width: bool) -> Result<()>;
     /// Removes image content while retaining the current label and font.
     fn clear_image(&mut self) -> Result<()>;
-
 }
 
 #[version(1)]
 /// Scrollbar orientation, fixed for the lifetime of one control.
-    enum ScrollAxis: u8 {
-        /// Left-to-right scrolling and horizontal thumb movement.
-        Horizontal = 0,
-        /// Top-to-bottom scrolling and vertical thumb movement.
-        Vertical = 1,
-    }
+enum ScrollAxis: u8 {
+    /// Left-to-right scrolling and horizontal thumb movement.
+    Horizontal = 0,
+    /// Top-to-bottom scrolling and vertical thumb movement.
+    Vertical = 1,
+}
 
 #[version(1)]
 /// Copied scrollbar range; lengths are nonnegative and offset is clamped.
@@ -188,38 +215,36 @@ struct ScrollRange {
 #[version(1)]
 /// Constructible scrollbar with its concrete editing and event surface in one class contract.
 interface Scrollbar: IWidget + ILeafLayout {
-
     /// Returns a coherent copied range snapshot.
     fn range(&self) -> Result<ScrollRange>;
     /// Replaces nonnegative lengths together and clamps the existing offset.
     fn set_lengths(&mut self, viewport: i32, content: i32) -> Result<()>;
     /// Clamps a requested offset to the current range without publishing user input.
     fn set_offset(&mut self, offset: i32) -> Result<()>;
-
 }
 
 #[version(1)]
 /// Optional semantic icon selected in the widget's own resource bundle.
-    enum ContentIcon: u8 {
-        /// Remove the adjacent icon.
-        None = 0,
-        /// Close affordance.
-        Close = 1,
-        /// Collapsed disclosure affordance.
-        Expand = 2,
-        /// Expanded disclosure affordance.
-        Collapse = 3,
-        /// Checked value marker.
-        Check = 4,
-        /// Dropdown affordance.
-        ExpandDown = 5,
-        /// Open folder.
-        OpenFolder = 6,
-        /// Closed folder.
-        ClosedFolder = 7,
-        /// Regular file.
-        File = 8,
-    }
+enum ContentIcon: u8 {
+    /// Remove the adjacent icon.
+    None = 0,
+    /// Close affordance.
+    Close = 1,
+    /// Collapsed disclosure affordance.
+    Expand = 2,
+    /// Expanded disclosure affordance.
+    Collapse = 3,
+    /// Checked value marker.
+    Check = 4,
+    /// Dropdown affordance.
+    ExpandDown = 5,
+    /// Open folder.
+    OpenFolder = 6,
+    /// Closed folder.
+    ClosedFolder = 7,
+    /// Regular file.
+    File = 8,
+}
 
 #[version(1)]
 /// Interaction states in which an unframed button fills its center.
@@ -255,7 +280,6 @@ interface TextArea: IWidget + IContainerLayout + IScrolling + IWidgetDispatcher 
     fn set_font_role(&mut self, role: FontRole) -> Result<()>;
     /// Resolves an exact named font in the current host bundle before committing.
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -274,7 +298,12 @@ interface Combo: IWidget + ILeafLayout + IWidgetDispatcher {
     /// Copies one exact leaf label in preorder; an out-of-range ordinal is rejected.
     fn choice_label(&self, ordinal: u64) -> Result<ComPtr<INcString>>;
     /// Atomically replaces the complete preorder menu and optional selection after validating both.
-    fn replace_menu(&mut self, menu_text: &[u8], entries: &[ChoiceMenuEntry], selection: ChoiceSelection) -> Result<()>;
+    fn replace_menu(
+        &mut self,
+        menu_text: &[u8],
+        entries: &[ChoiceMenuEntry],
+        selection: ChoiceSelection
+    ) -> Result<()>;
     /// Silently replaces the committed optional selection; an unknown leaf identity is rejected.
     fn set_selection(&mut self, selection: ChoiceSelection) -> Result<()>;
     /// Returns the fallback rendered when the committed selection is `None`.

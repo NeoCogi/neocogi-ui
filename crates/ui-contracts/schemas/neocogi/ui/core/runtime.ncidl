@@ -1,180 +1,29 @@
 #[version(1)]
-/// Scoped facade which appends typed operations to the runtime's current frame paint context.
-interface IPainter {
-    /// Reserves an ordered graphics contribution rooted in the committed visible client area.
-    /// Finish or cancel the returned view before paint returns or another view begins. The root
-    /// uses trusted layout geometry; caller-supplied scope values cannot enlarge it. A retained
-    /// view expires on every paint return. Resource ownership remains with the granted domain.
-    fn begin_render_view(&mut self, scope: PaintScope, resources: &IRenderResources) -> Result<ComBox<IRenderView>>;
-    /// Records bounded integer pixel endpoints and a nonnegative integer width; zero draws nothing.
-    fn stroke_line(&mut self, scope: PaintScope, from: Point, to: Point, width: i32, rgba: u32) -> Result<()>;
-    /// Explicit fractional input, checked and rounded once to the UI fixed-point grid.
-    fn stroke_line_f32(&mut self, scope: PaintScope, from: PaintPoint, to: PaintPoint, width: f32, rgba: u32) -> Result<()>;
-    /// Records bounded integer pixel points; fewer than three points draw nothing.
-    fn fill_polygon(&mut self, scope: PaintScope, points: &[Point], rgba: u32) -> Result<()>;
-    /// Explicit fractional polygon input, using the same checked fixed-point tessellator.
-    fn fill_polygon_f32(&mut self, scope: PaintScope, points: &[PaintPoint], rgba: u32) -> Result<()>;
-    /// Records solid triangles in widget-local coordinates. The complete input starts at offset zero,
-    /// has a multiple of three vertices and bounded finite fractional UI positions. Atlas mapping belongs
-    /// to the UI implementation and follows the currently installed resource revision.
-    fn colored_triangles(&mut self, scope: PaintScope, vertices: &[ColoredVertex]) -> Result<()>;
-    /// Records complete atlas triangles in local coordinates; offset is zero,
-    /// length is divisible by three. Positions enter bounded fixed UI geometry; UVs remain finite floats.
-    fn triangles(&mut self, scope: PaintScope, vertices: &[RenderVertex]) -> Result<()>;
-    /// Retains an immutable renderer-owned RGBA texture and draws its normalized source region in local coordinates.
-    /// Negative extents are invalid; zero extents draw nothing. Ownership is validated before GPU execution.
-    fn texture(&mut self, scope: PaintScope, rect: Rect, source: TextureRegion, rgba: u32, texture: &ITexture) -> Result<()>;
-    /// Records a fill only while this exact invocation remains active.
-    fn fill(&mut self, scope: PaintScope, rect: Rect, rgba: u32) -> Result<()>;
-    /// Records UTF-8 text with the current body font and button content style.
-    fn text(&mut self, scope: PaintScope, rect: Rect, text: &[u8]) -> Result<()>;
-    /// Resolves and records one semantic surface or control frame, returning its usable interior.
-    /// `center_only` removes destination insets without changing the selected artwork.
-    fn frame(&mut self, scope: PaintScope, rect: Rect, role: WidgetFrame, state: WidgetVisualState, center_only: bool) -> Result<Rect>;
-    /// Records one atlas icon selected by its slot in the current immutable asset bundle.
-    fn icon(&mut self, scope: PaintScope, icon: PaintIcon, rect: Rect, rgba: u32) -> Result<()>;
-    /// Records one UTF-8 text run at an explicit local baseline-aligned position.
-    fn text_run(&mut self, scope: PaintScope, font: PaintFont, position: Point, rgba: u32, text: &[u8]) -> Result<()>;
-}
-
-#[version(1)]
-/// Common widget capability; factories return one ComBox owner, containers consume it,
-/// and application observers use WeakComBox. Owner removal rejects new calls;
-/// admitted calls finish before provider destruction. There is no widget close method.
-interface IWidget {
-    /// Returns the allocating runtime's identity service, which owns no tree.
-    fn host(&self) -> Result<ComPtr<IWidgetHost>>;
-    /// Claims the only tree attachment; a second call fails without changing state.
-    fn mount(&mut self) -> Result<()>;
-
-    /// Returns effective frame, focus and input policy, including behavior-derived flags.
-    /// This observation is not requested configuration and must not be written back as such.
-    fn properties(&self) -> Result<WidgetProperties>;
-    /// Returns current requested configuration, initialized by the concrete constructor.
-    /// Excludes behavior-derived flags from properties(); safe to use as the baseline
-    /// for explicit authoring edits. Setters change this value; it is not a saved
-    /// copy of construction defaults. Uses the same readable-lifetime checks as properties.
-    fn requested_flags(&self) -> Result<WidgetOptions>;
-    /// Replaces all current requested flags; unspecified flags are cleared.
-    /// Rejects unknown bits and forbidden mutations before changing state. A real change
-    /// records sticky geometry invalidation; an identical replacement preserves that marker.
-    fn replace_flags(&mut self, flags: WidgetOptions) -> Result<()>;
-    /// Sets selected bits in the widget's current requested flags, preserving all other bits.
-    /// Uses the same validation, lifetime and invalidation contract as replace_flags.
-    /// Never captures effective flags or restores construction-time settings.
-    fn set_flags(&mut self, flags: WidgetOptions) -> Result<()>;
-    /// Clears selected bits in the widget's current requested flags, preserving all other bits.
-    /// Rejects unknown mask bits even when they would clear nothing. Clearing absent bits
-    /// is a no-op and must not erase an earlier pending geometry change.
-    fn clear_flags(&mut self, flags: WidgetOptions) -> Result<()>;
-    /// Processes one router-owned snapshot; the text argument is UTF-8 only for Text events.
-    /// Runtime dispatch scopes the current event origin for this synchronous call.
-    /// Return CHANGED for every modification to measurement or child placement inputs.
-    fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, text: &[u8]) -> Result<GeometryChange>;
-
-    /// Drains sticky geometry invalidation recorded by programmatic setters.
-    /// Every provider must also notify host.mark_geometry_changed for mutations of
-    /// measurement, placement or routing policy, including hidden and unmounted values.
-    /// Conservatively signal before a fallible commit or after an admitted commit;
-    /// a post-commit failure must retain both the sticky marker and notification.
-    /// Pre-commit rejection may leave a harmless notification but no sticky mutation.
-    /// NoChange must preserve earlier markers. A truthful Changed update result is
-    /// additionally notified by the runtime; independent setters cannot rely on polling.
-    fn take_change(&mut self) -> Result<GeometryChange>;
-    /// Records this widget's visual output within a validated paint invocation.
-    fn paint(&mut self, scope: PaintScope, state: WidgetPaint, painter: &IPainter) -> Result<()>;
-}
-
-#[version(1)]
-/// Optional private receiver/model behavior on the same exclusive widget allocation.
-/// Passive widgets must not expose this capability. Its weak projection shares the widget's
-/// lifetime and mutable gate. The runtime retains projections only on owned nodes and in
-/// transient descendant-first update snapshots; no callback runs under a traversal borrow.
-interface IWidgetDispatcher {
-    /// Attempts at most one private message. False means idle; true charges the shared
-    /// bounded update budget and reconsiders descendant work. Handler errors propagate
-    /// unchanged and leave later messages queued. Topology changes require recollection
-    /// even when the handler reports false. Removed receivers are never entered.
-    /// The runtime scopes this composite as origin while its handler posts public events.
-    fn dispatch_next(&mut self) -> Result<bool>;
-}
-
-#[version(1)]
-/// Ordered child access, independent of concrete container layout policy.
-interface IChildren {
-    /// Returns the current number of direct children.
-    fn child_count(&self) -> Result<u32>;
-    /// Returns a cached weak observer to one direct child; it cannot transfer or retain ownership.
-    fn child(&self, index: u32) -> Result<WeakComBox<IWidget>>;
-}
-
-#[version(1)]
-/// Immutable resource view shared for a complete layout transaction.
-interface ITextMetrics {
-    /// Measures a UTF-8 button label, including theme padding.
-    fn button_size(&self, text: &[u8]) -> Result<Size>;
-}
-
-#[version(1)]
-/// Whether an axis has a finite measurement maximum.
-    enum LimitKind: u8 {
-        /// Extent is a nonnegative maximum; zero remains a real bound.
-        Finite = 0,
-        /// Preferred size is requested without a finite maximum; extent must be zero.
-        Unbounded = 1,
-    }
-
-#[version(1)]
-/// Copied axis constraint; the tag distinguishes zero from unbounded space.
-struct AxisLimit {
-    /// Explicit finite/unbounded interpretation.
-    kind: LimitKind,
-    /// Nonnegative bound for FINITE, zero for UNBOUNDED.
-    extent: i32,
-}
-
-#[version(1)]
-/// Independent horizontal and vertical measurement constraints.
-struct LayoutLimits {
-    /// Available horizontal space.
-    width: AxisLimit,
-    /// Available vertical space.
-    height: AxisLimit,
-}
-
-#[version(1)]
-/// Preferred-size capability for a leaf; measurement may refresh private resource caches.
-interface ILeafLayout {
-    /// Computes preferred dimensions from explicit finite/unbounded axis constraints.
-    fn measure(&mut self, bounds: LayoutLimits, metrics: &ITextMetrics) -> Result<Size>;
-}
-
-#[version(1)]
 /// Visibility intent or effective surface visibility, as documented by the operation.
-    enum Visibility: u8 {
-        /// Excluded from rendering and input.
-        Hidden = 0,
-        /// Eligible when structural and modal owner policy also permits it.
-        Visible = 1,
-    }
+enum Visibility: u8 {
+    /// Excluded from rendering and input.
+    Hidden = 0,
+    /// Eligible when structural and modal owner policy also permits it.
+    Visible = 1,
+}
 
 #[version(1)]
 /// How a parent clips its structural child windows.
-    enum ChildClip: u8 {
-        /// Inherit the ancestor/viewport clip without narrowing to the parent's body.
-        None = 0,
-        /// Clip complete child surfaces to the parent's application content area.
-        Content = 1,
-    }
+enum ChildClip: u8 {
+    /// Inherit the ancestor/viewport clip without narrowing to the parent's body.
+    None = 0,
+    /// Clip complete child surfaces to the parent's application content area.
+    Content = 1,
+}
 
 #[version(1)]
 /// Structural layer category for a window or dialog.
-    enum LayerKind: u8 {
-        /// An independent or inherited application layer in 0..=15.
-        Fixed = 0,
-        /// Dedicated modal band above all application layers; number is zero.
-        Modal = 1,
-    }
+enum LayerKind: u8 {
+    /// An independent or inherited application layer in 0..=15.
+    Fixed = 0,
+    /// Dedicated modal band above all application layers; number is zero.
+    Modal = 1,
+}
 
 #[version(1)]
 /// Explicit fixed or manager-controlled modal stacking band.
@@ -281,7 +130,13 @@ interface IWindowManager {
         title: &[u8],
         root: ComBox<IWidget>, events: &EventBinding) -> Result<ComPtr<IPopup>>;
     /// Mounts one previously unmounted root and creates its logical window.
-    fn create_window(&self, title: &[u8], rect: Rect, root: ComBox<IWidget>, events: &EventBinding) -> Result<ComPtr<IWindow>>;
+    fn create_window(
+        &self,
+        title: &[u8],
+        rect: Rect,
+        root: ComBox<IWidget>,
+        events: &EventBinding
+    ) -> Result<ComPtr<IWindow>>;
 }
 
 #[version(1)]
@@ -298,7 +153,11 @@ interface UiRuntime: IInputSink + IWindowManager + IMenus + IChoiceMenus {
     /// The report owns this binding's original status/text; callers rebuild all pre-release peers together.
     /// Host authority is never exposed through widget services. Install before native rendering;
     /// replacement during painting rejects with Busy. Failure preserves the previous binding.
-    fn set_render_host_result(&mut self, host: &IRenderHost, surface: &IRenderSurface) -> Result<ComPtr<IRenderOutcome>>;
+    fn set_render_host_result(
+        &mut self,
+        host: &IRenderHost,
+        surface: &IRenderSurface
+    ) -> Result<ComPtr<IRenderOutcome>>;
 
     /// Returns the core construction authority without exposing a concrete nodes factory.
     fn construction_host(&self) -> Result<ComPtr<IConstructionHost>>;

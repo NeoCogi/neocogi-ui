@@ -28,11 +28,22 @@ interface IDesignWidgetCatalog {
     /// Constructs a widget from bounded provider-owned NCB settings. The provider
     /// validates its private schema/revision and receiver before allocating a widget.
     /// Settings and editor snapshots share the 64 KiB ui-design NCB policy.
-    fn create_widget(&self, index: u32, host: &IWidgetHost, settings: &[u8], events: &EventBinding) -> Result<ComBox<IWidget>>;
+    fn create_widget(
+        &self,
+        index: u32,
+        host: &IWidgetHost,
+        settings: &[u8],
+        events: &EventBinding
+    ) -> Result<ComBox<IWidget>>;
     /// Opens a fresh draft using the editor runtime's ordinary control factory.
     /// Return NOINTERFACE only when this kind deliberately has no settings editor.
     /// Other failures leave the host's accepted document and preview unchanged.
-    fn create_editor(&self, index: u32, widgets: &UiFactory, settings: &[u8]) -> Result<ComBox<IDesignSettingsEditor>>;
+    fn create_editor(
+        &self,
+        index: u32,
+        widgets: &UiFactory,
+        settings: &[u8]
+    ) -> Result<ComBox<IDesignSettingsEditor>>;
 }
 
 #[version(1)]

@@ -43,16 +43,16 @@ enum ChildCrossSize: u8 {
 
 #[version(1)]
 /// Main axis and leading edge, without independent potentially inconsistent flags.
-    enum FlowDirection: u8 {
-        /// Horizontal sequence starting at the left edge.
-        LeftToRight = 0,
-        /// Horizontal sequence starting at the right edge.
-        RightToLeft = 1,
-        /// Vertical sequence starting at the top edge.
-        TopToBottom = 2,
-        /// Vertical sequence starting at the bottom edge.
-        BottomToTop = 3,
-    }
+enum FlowDirection: u8 {
+    /// Horizontal sequence starting at the left edge.
+    LeftToRight = 0,
+    /// Horizontal sequence starting at the right edge.
+    RightToLeft = 1,
+    /// Vertical sequence starting at the top edge.
+    TopToBottom = 2,
+    /// Vertical sequence starting at the bottom edge.
+    BottomToTop = 3,
+}
 
 #[version(1)]
 /// Linear-owned relationship stored beside one direct child.
@@ -202,12 +202,12 @@ interface ScrollArea: IWidget + IContainerLayout + IScrolling {
 
 #[version(1)]
 /// Immutable disclosure presentation; expansion and child ownership use one shared policy.
-    enum DisclosureStyle: u8 {
-        /// Full framed header above the body.
-        Header = 0,
-        /// Compact tree row with an indented body.
-        Tree = 1,
-    }
+enum DisclosureStyle: u8 {
+    /// Full framed header above the body.
+    Header = 0,
+    /// Compact tree row with an indented body.
+    Tree = 1,
+}
 
 #[version(1)]
 /// Constructible fixed header/body composition exposing its actual editable child objects.

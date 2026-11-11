@@ -77,20 +77,20 @@ struct WidgetUpdate {
 
 #[version(1)]
 /// Shared semantic keyboard/pointer action resolved by the runtime's routing rules.
-    enum WidgetAction: u8 {
-        /// No semantic action was requested.
-        None = 0,
-        /// Invoke the primary command.
-        Activate = 1,
-        /// Move one step toward the lower value.
-        Decrease = 2,
-        /// Move one step toward the higher value.
-        Increase = 3,
-        /// Reveal a hierarchical branch or popup.
-        Expand = 4,
-        /// Hide a hierarchical branch or popup.
-        Collapse = 5,
-    }
+enum WidgetAction: u8 {
+    /// No semantic action was requested.
+    None = 0,
+    /// Invoke the primary command.
+    Activate = 1,
+    /// Move one step toward the lower value.
+    Decrease = 2,
+    /// Move one step toward the higher value.
+    Increase = 3,
+    /// Reveal a hierarchical branch or popup.
+    Expand = 4,
+    /// Hide a hierarchical branch or popup.
+    Collapse = 5,
+}
 
 #[version(1)]
 /// Presentation of a lexical file selection; the application validates existence and replacement policy.
@@ -110,14 +110,20 @@ interface IFileDialog {
     /// Returns the actual stable modal window capability for ordinary lifecycle and geometry operations.
     fn window(&self) -> Result<ComPtr<IWindow>>;
     /// Reads and validates a complete native directory before changing request state or showing the modal.
-    fn open(&mut self, title: &[u8], rect: Rect, directory: &INativePath, mode: FileDialogMode, filename: &INativePath) -> Result<()>;
+    fn open(
+        &mut self,
+        title: &[u8],
+        rect: Rect,
+        directory: &INativePath,
+        mode: FileDialogMode,
+        filename: &INativePath
+    ) -> Result<()>;
     /// Reports whether a request is active; hidden/idle is distinct from permanently closed.
     fn active(&self) -> Result<bool>;
     /// Cancels one active request and hides its reusable modal; idle cancellation returns false.
     fn cancel(&mut self) -> Result<bool>;
     /// Copies the latest failed directory-read diagnostic without replacing the previous valid listing.
     fn diagnostic(&self) -> Result<ComPtr<INcString>>;
-
 }
 
 #[version(1)]

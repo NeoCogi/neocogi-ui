@@ -1,0 +1,42 @@
+#[version(1)]
+/// Scrollbar children participating in the most recently committed scrolling layout.
+enum ScrollbarPresence: u8 {
+    /// No scrollbar child is visible.
+    None = 0,
+    /// Only the horizontal scrollbar is visible.
+    Horizontal = 1,
+    /// Only the vertical scrollbar is visible.
+    Vertical = 2,
+    /// Both scrollbar children are visible.
+    Both = 3,
+}
+
+#[version(1)]
+/// Coherent scrolling observation; requested offsets are clamped against new content during placement.
+struct ScrollInfo {
+    /// Actual nonnegative offset requests shared with the scrollbar widgets.
+    requested: Point,
+    /// Maximum offsets for the most recently installed scrollbar ranges.
+    maximum: Point,
+    /// Most recently committed content viewport, excluding padding and visible bars.
+    viewport: Size,
+    /// Actual visible scrollbar children; independent of requested offsets and activation.
+    visible_scrollbars: ScrollbarPresence,
+    /// Whether wheel input and responsive scrollbar participation are enabled.
+    enabled: bool,
+}
+
+#[version(1)]
+/// Shared scroll policy; this capability cannot replace the fixed content of a composed editor.
+interface IScrolling: IWidget {
+    /// Returns one coherent request/range/viewport observation without a parent-widget backpointer.
+    fn info(&self) -> Result<ScrollInfo>;
+    /// Requests nonnegative offsets; next placement clamps against freshly measured content.
+    fn set_offset(&mut self, offset: Point) -> Result<()>;
+    /// Enables or disables wheel input and both structural scrollbar children.
+    fn set_enabled(&mut self, enabled: bool) -> Result<()>;
+    /// Requests the next measured vertical end while preserving the horizontal request.
+    fn scroll_to_end(&mut self) -> Result<()>;
+    /// Requests the nearest offsets that reveal a nonnegative content-local rectangle.
+    fn reveal(&mut self, rect: Rect) -> Result<()>;
+}

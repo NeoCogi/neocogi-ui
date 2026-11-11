@@ -1,4 +1,3 @@
-
 #[version(1)]
 /// Activation occurrence shared by buttons, list items and menu commands.
 /// The envelope supplies exact source identity; display labels are not event data.

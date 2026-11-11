@@ -72,7 +72,11 @@ interface GfxCompositor: IGfxDiagnostics {
     /// Bind private graphics authority and prepare the current atlas before replacing this session.
     /// Color/resource writes and image import are enabled; all depth and clear permissions are denied.
     /// The host and factories remain private. The report owns this operation's original status/text.
-    fn bind_render_host_result(&mut self, host: &IRenderHost, surface: &IRenderSurface) -> Result<ComPtr<IRenderOutcome>>;
+    fn bind_render_host_result(
+        &mut self,
+        host: &IRenderHost,
+        surface: &IRenderSurface
+    ) -> Result<ComPtr<IRenderOutcome>>;
     /// Takes a sealed generic graphics contribution at its reserved painter-order position.
     /// The renderer authenticates its private provenance before acquiring the native frame.
     fn render_view(&mut self, block: ComBox<IRenderViewBlock>) -> Result<()>;
@@ -93,7 +97,14 @@ interface GfxCompositor: IGfxDiagnostics {
     fn icon(&mut self, clip: Rect, icon: u32, destination: Rect, rgba: u32) -> Result<()>;
     /// Retains and appends one renderer-owned texture with normalized source coordinates.
     /// CPU reservation failure appends neither its quad nor its batch and retains no additional texture owner.
-    fn texture(&mut self, clip: Rect, destination: Rect, source: TextureRegion, rgba: u32, texture: &ITexture) -> Result<()>;
+    fn texture(
+        &mut self,
+        clip: Rect,
+        destination: Rect,
+        source: TextureRegion,
+        rgba: u32,
+        texture: &ITexture
+    ) -> Result<()>;
     /// Submits the complete frame once and clears retained resource capabilities on every result.
     /// The report retains the original lowering/native failure after device and frame cleanup.
     fn submit_result(&mut self, renderer: &IRenderer) -> Result<ComPtr<IRenderOutcome>>;

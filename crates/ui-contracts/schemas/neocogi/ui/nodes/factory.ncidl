@@ -1,50 +1,29 @@
 #[version(1)]
-/// Constructible button interface with only its shared widget and leaf-layout protocols separated.
-interface Button: IWidget + ILeafLayout {
-
-    /// Replaces the complete UTF-8 label; the logical input offset must be zero.
-    fn set_label(&mut self, label: &[u8]) -> Result<()>;
-
-    /// Returns the current label as an independently owned immutable string object.
-    fn label(&self) -> Result<ComPtr<INcString>>;
-
-    /// Selects a semantic font role and invalidates measurement only when it differs.
-    fn set_font_role(&mut self, role: FontRole) -> Result<()>;
-
-    /// Resolves an exact named font in the current host bundle before committing.
-    fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
-
-    /// Selects a semantic icon or removes it while retaining the label.
-    fn set_icon_role(&mut self, icon: ContentIcon) -> Result<()>;
-
-    /// Resolves an exact named icon in the current host bundle before committing.
-    fn set_named_icon(&mut self, name: &[u8]) -> Result<()>;
-
-    /// Returns the interaction states that fill an unframed button's center.
-    fn fill_states(&self) -> Result<FillStates>;
-
-    /// Replaces the validated paint-only center-fill mask.
-    fn set_fill_states(&mut self, states: FillStates) -> Result<()>;
-
-    /// Installs a positive-sized renderer-owned image, optionally fitted to width.
-    fn set_image(&mut self, image: &ITexture, fit_width: bool) -> Result<()>;
-
-    /// Removes image content while retaining the current label and font.
-    fn clear_image(&mut self) -> Result<()>;
-}
-
-#[version(1)]
 /// Runtime-bound construction shorthand over concrete built-in node contracts and compositions.
 interface UiFactory: IConstructionHost + IFileDialogs {
-
     /// Creates a fixed scrolling multiline editor; CRLF and CR normalize to LF and the cursor starts at the end.
-    fn create_text_area(&self, text: &[u8], wrapping: TextWrapping, scrolling: bool, events: &EventBinding) -> Result<ComBox<TextArea>>;
+    fn create_text_area(
+        &self,
+        text: &[u8],
+        wrapping: TextWrapping,
+        scrolling: bool,
+        events: &EventBinding
+    ) -> Result<ComBox<TextArea>>;
     /// Creates an empty disclosure with a real text header and editable vertical Linear body.
-    fn create_disclosure(&self, label: &[u8], style: DisclosureStyle, expanded: bool) -> Result<ComBox<Disclosure>>;
+    fn create_disclosure(
+        &self,
+        label: &[u8],
+        style: DisclosureStyle,
+        expanded: bool
+    ) -> Result<ComBox<Disclosure>>;
     /// Creates a framed scroll composite around one unmounted content object; generic options can subsequently change its frame.
     fn create_scroll_area(&self, content: ComBox<IWidget>, enabled: bool) -> Result<ComBox<ScrollArea>>;
     /// Creates specialized window scrolling content; rejected if attached inside another widget or a popup.
-    fn create_window_scroll_area(&self, content: ComBox<IWidget>, enabled: bool) -> Result<ComBox<WindowScrollArea>>;
+    fn create_window_scroll_area(
+        &self,
+        content: ComBox<IWidget>,
+        enabled: bool
+    ) -> Result<ComBox<WindowScrollArea>>;
     /// Creates an empty directional container after validating its complete initial policy.
     fn create_linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<ComBox<Linear>>;
     /// Creates an empty split view; panes attach through its validated two-child editor.

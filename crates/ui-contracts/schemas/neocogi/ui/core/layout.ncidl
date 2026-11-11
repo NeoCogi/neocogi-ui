@@ -1,99 +1,4 @@
 #[version(1)]
-/// Common widget option bits; parent-child sizing rules belong to container edges.
-bitenum WidgetOptions: u16 {
-    /// No optional frame or routing override.
-    NONE = 0,
-    /// Centers content within its allocation.
-    ALIGN_CENTER = 1,
-    /// Aligns content with the right edge.
-    ALIGN_RIGHT = 2,
-    /// Makes only this surface inert; enabled descendants may still receive input.
-    NO_INTERACT = 4,
-    /// Consumes hovered wheel input.
-    GRAB_SCROLL = 32,
-    /// Requests the theme-owned outer frame for the widget's semantic role.
-    FRAME = 512,
-}
-
-#[version(1)]
-/// Semantic outer-frame role; concrete theme resources stay in the runtime.
-    enum WidgetFrame: u8 {
-        /// Generic appearance in the runtime theme.
-        Generic = 0,
-        /// Button appearance in the runtime theme.
-        Button = 1,
-        /// Checkbox appearance in the runtime theme.
-        Checkbox = 2,
-        /// Text input appearance in the runtime theme.
-        TextInput = 3,
-        /// Item appearance in the runtime theme.
-        Item = 4,
-        /// Combo appearance in the runtime theme.
-        Combo = 5,
-        /// Slider track appearance in the runtime theme.
-        SliderTrack = 6,
-        /// Slider thumb appearance in the runtime theme.
-        SliderThumb = 7,
-        /// Scrollbar track appearance in the runtime theme.
-        ScrollbarTrack = 8,
-        /// Scrollbar thumb appearance in the runtime theme.
-        ScrollbarThumb = 9,
-        /// Close button appearance in the runtime theme.
-        CloseButton = 10,
-        /// Minimize button appearance in the runtime theme.
-        MinimizeButton = 11,
-        /// Maximize button appearance in the runtime theme.
-        MaximizeButton = 12,
-        /// Restore button appearance in the runtime theme.
-        RestoreButton = 13,
-        /// Resize grip appearance in the runtime theme.
-        ResizeGrip = 14,
-        /// Window appearance in the runtime theme.
-        Window = 15,
-        /// Panel appearance in the runtime theme.
-        Panel = 16,
-        /// Scrollbar arrow appearance in the runtime theme, for either axis.
-        ScrollbarArrow = 17,
-        /// Combo dropdown indicator appearance in the runtime theme.
-        ComboIndicator = 18,
-    }
-
-#[version(1)]
-/// Current common widget policy, cached only within a synchronized runtime transaction.
-struct WidgetProperties {
-    /// Current frame and pointer-routing options.
-    options: WidgetOptions,
-    /// Keyboard capability bits matching the runtime's shared mapping: focus=1,
-    /// Tab=2, Enter=4, Space=8, horizontal=16, vertical=32, hierarchy=64,
-    /// popup=128, committed text=256, embedded keyboard scope=512.
-    /// A focused embedded scope receives Tab/menu/window keys; Ctrl+Tab leaves it.
-    keyboard: u16,
-    /// Semantic role used when FRAME is enabled.
-    frame: WidgetFrame,
-}
-
-#[version(1)]
-/// Copied, observational paint state; contains no borrowed runtime storage.
-struct WidgetPaint {
-    /// Content allocation in local coordinates, starting at zero.
-    rect: Rect,
-    /// Effective content-local clip.
-    clip: Rect,
-    /// Whether the containing surface permits interaction.
-    enabled: bool,
-    /// Pointer hover state for theme selection.
-    hovered: bool,
-    /// Keyboard focus state for theme selection.
-    focused: bool,
-    /// Current click transition for theme selection.
-    clicked: bool,
-    /// Active pointer interaction state.
-    active: bool,
-    /// Whether the logical window owns activation.
-    window_active: bool,
-}
-
-#[version(1)]
 /// Non-reused authority for one synchronous container measurement or placement.
 struct LayoutScope {
     /// Zero is never active; retaining a service does not extend this invocation.
@@ -102,14 +7,14 @@ struct LayoutScope {
 
 #[version(1)]
 /// Parent-authored participation, independent of a child's semantic options.
-    enum LayoutParticipation: u8 {
-        /// Update, paint and input are enabled.
-        Active = 0,
-        /// Update and paint remain enabled; the entire subtree rejects input.
-        Disabled = 1,
-        /// Ownership remains; ordinary update, paint and input skip this subtree.
-        Hidden = 2,
-    }
+enum LayoutParticipation: u8 {
+    /// Update, paint and input are enabled.
+    Active = 0,
+    /// Update and paint remain enabled; the entire subtree rejects input.
+    Disabled = 1,
+    /// Ownership remains; ordinary update, paint and input skip this subtree.
+    Hidden = 2,
+}
 
 #[version(1)]
 /// Complete copied parent layout output, published only after a successful placement.
@@ -177,7 +82,6 @@ interface IChildrenEditor {
     fn remove(&self, index: u32) -> Result<()>;
     /// Drops all child owners while leaving this collection open for new content.
     fn clear(&self) -> Result<()>;
-
 }
 
 #[version(1)]
@@ -192,62 +96,51 @@ interface IContainer: IWidget {
 }
 
 #[version(1)]
-/// Scrollbar children participating in the most recently committed scrolling layout.
-enum ScrollbarPresence: u8 {
-    /// No scrollbar child is visible.
-    None = 0,
-    /// Only the horizontal scrollbar is visible.
-    Horizontal = 1,
-    /// Only the vertical scrollbar is visible.
-    Vertical = 2,
-    /// Both scrollbar children are visible.
-    Both = 3,
+/// Ordered child access, independent of concrete container layout policy.
+interface IChildren {
+    /// Returns the current number of direct children.
+    fn child_count(&self) -> Result<u32>;
+    /// Returns a cached weak observer to one direct child; it cannot transfer or retain ownership.
+    fn child(&self, index: u32) -> Result<WeakComBox<IWidget>>;
 }
 
 #[version(1)]
-/// Coherent scrolling observation; requested offsets are clamped against new content during placement.
-struct ScrollInfo {
-    /// Actual nonnegative offset requests shared with the scrollbar widgets.
-    requested: Point,
-    /// Maximum offsets for the most recently installed scrollbar ranges.
-    maximum: Point,
-    /// Most recently committed content viewport, excluding padding and visible bars.
-    viewport: Size,
-    /// Actual visible scrollbar children; independent of requested offsets and activation.
-    visible_scrollbars: ScrollbarPresence,
-    /// Whether wheel input and responsive scrollbar participation are enabled.
-    enabled: bool,
+/// Immutable resource view shared for a complete layout transaction.
+interface ITextMetrics {
+    /// Measures a UTF-8 button label, including theme padding.
+    fn button_size(&self, text: &[u8]) -> Result<Size>;
 }
 
 #[version(1)]
-/// Shared scroll policy; this capability cannot replace the fixed content of a composed editor.
-interface IScrolling: IWidget {
-    /// Returns one coherent request/range/viewport observation without a parent-widget backpointer.
-    fn info(&self) -> Result<ScrollInfo>;
-    /// Requests nonnegative offsets; next placement clamps against freshly measured content.
-    fn set_offset(&mut self, offset: Point) -> Result<()>;
-    /// Enables or disables wheel input and both structural scrollbar children.
-    fn set_enabled(&mut self, enabled: bool) -> Result<()>;
-    /// Requests the next measured vertical end while preserving the horizontal request.
-    fn scroll_to_end(&mut self) -> Result<()>;
-    /// Requests the nearest offsets that reveal a nonnegative content-local rectangle.
-    fn reveal(&mut self, rect: Rect) -> Result<()>;
+/// Whether an axis has a finite measurement maximum.
+enum LimitKind: u8 {
+    /// Extent is a nonnegative maximum; zero remains a real bound.
+    Finite = 0,
+    /// Preferred size is requested without a finite maximum; extent must be zero.
+    Unbounded = 1,
 }
 
 #[version(1)]
-/// Shared whole-text editing inherited by text controls and labelled list entries.
-interface ITextContent: IWidget {
-    /// Returns an independently owned immutable UTF-8 snapshot.
-    fn text(&self) -> Result<ComPtr<INcString>>;
-    /// Replaces complete UTF-8 text at offset zero, applying the control's line policy.
-    fn set_text(&mut self, text: &[u8]) -> Result<()>;
+/// Copied axis constraint; the tag distinguishes zero from unbounded space.
+struct AxisLimit {
+    /// Explicit finite/unbounded interpretation.
+    kind: LimitKind,
+    /// Nonnegative bound for FINITE, zero for UNBOUNDED.
+    extent: i32,
 }
 
 #[version(1)]
-/// Common byte-cursor editing on the same allocation as the text/widget bases.
-interface ITextEditor: ITextContent {
-    /// Returns the byte offset at a Unicode scalar boundary, independent of glyph width.
-    fn cursor(&self) -> Result<u64>;
-    /// Clamps to the preceding Unicode scalar boundary and the current text length.
-    fn set_cursor(&mut self, cursor: u64) -> Result<()>;
+/// Independent horizontal and vertical measurement constraints.
+struct LayoutLimits {
+    /// Available horizontal space.
+    width: AxisLimit,
+    /// Available vertical space.
+    height: AxisLimit,
+}
+
+#[version(1)]
+/// Preferred-size capability for a leaf; measurement may refresh private resource caches.
+interface ILeafLayout {
+    /// Computes preferred dimensions from explicit finite/unbounded axis constraints.
+    fn measure(&mut self, bounds: LayoutLimits, metrics: &ITextMetrics) -> Result<Size>;
 }

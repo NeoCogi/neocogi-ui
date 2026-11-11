@@ -19,5 +19,10 @@ enum PaletteEdit: u8 {
 interface StyleCompiler: ISkinDiagnostics {
     /// Derives a complete immutable revision in the base catalog without installing it.
     /// Preserve retains artwork; Flat recompiles every appearance from one concrete palette.
-    fn derive_style(&self, base: &IAssetBundle, metrics: AssetMetrics, palette: PaletteEdit) -> Result<ComPtr<IAssetBundle>>;
+    fn derive_style(
+        &self,
+        base: &IAssetBundle,
+        metrics: AssetMetrics,
+        palette: PaletteEdit
+    ) -> Result<ComPtr<IAssetBundle>>;
 }

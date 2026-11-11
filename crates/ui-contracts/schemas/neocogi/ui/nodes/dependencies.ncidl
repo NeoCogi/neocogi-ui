@@ -1,14 +1,12 @@
-use neocogi.ui.core::EventBinding;
 extern neocogi.ui.core;
 extern neocogi.renderer;
 extern neocogi.gfx;
-use neocogi.ui.core::IWindowContentLayout;
 
 use neocogi.ui.core::{
-    IActivatedEvent, ITextChangedEvent, ITextSubmittedEvent, IChoiceChangedEvent, ChoiceMenuEntry, ChoiceSelection, IChildren,
-    IConstructionHost, IContainerLayout, IFileDialogs, ILeafLayout, IScrolling,
-    ITextContent, IWidget, IWidgetDispatcher, IWidgetHost, IWindow, ScrollInfo,
-    TextWrapping, UiRuntime,
+    EventBinding, IWindowContentLayout, IActivatedEvent, ITextChangedEvent, ITextSubmittedEvent,
+    IChoiceChangedEvent, ChoiceMenuEntry, ChoiceSelection, IChildren, IConstructionHost, IContainerLayout,
+    IFileDialogs, ILeafLayout, IScrolling, ITextContent, IWidget, IWidgetDispatcher, IWidgetHost, IWindow,
+    ScrollInfo, TextWrapping, UiRuntime,
 };
 use neocogi.renderer::{ITexture, Rect, Size};
-use neocogi.gfx::FontRole;
+use neocogi.gfx::{FontRole};

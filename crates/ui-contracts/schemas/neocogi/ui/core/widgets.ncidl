@@ -1,14 +1,109 @@
 #[version(1)]
+/// Common widget option bits; parent-child sizing rules belong to container edges.
+bitenum WidgetOptions: u16 {
+    /// No optional frame or routing override.
+    NONE = 0,
+    /// Centers content within its allocation.
+    ALIGN_CENTER = 1,
+    /// Aligns content with the right edge.
+    ALIGN_RIGHT = 2,
+    /// Makes only this surface inert; enabled descendants may still receive input.
+    NO_INTERACT = 4,
+    /// Consumes hovered wheel input.
+    GRAB_SCROLL = 32,
+    /// Requests the theme-owned outer frame for the widget's semantic role.
+    FRAME = 512,
+}
+
+#[version(1)]
+/// Semantic outer-frame role; concrete theme resources stay in the runtime.
+enum WidgetFrame: u8 {
+    /// Generic appearance in the runtime theme.
+    Generic = 0,
+    /// Button appearance in the runtime theme.
+    Button = 1,
+    /// Checkbox appearance in the runtime theme.
+    Checkbox = 2,
+    /// Text input appearance in the runtime theme.
+    TextInput = 3,
+    /// Item appearance in the runtime theme.
+    Item = 4,
+    /// Combo appearance in the runtime theme.
+    Combo = 5,
+    /// Slider track appearance in the runtime theme.
+    SliderTrack = 6,
+    /// Slider thumb appearance in the runtime theme.
+    SliderThumb = 7,
+    /// Scrollbar track appearance in the runtime theme.
+    ScrollbarTrack = 8,
+    /// Scrollbar thumb appearance in the runtime theme.
+    ScrollbarThumb = 9,
+    /// Close button appearance in the runtime theme.
+    CloseButton = 10,
+    /// Minimize button appearance in the runtime theme.
+    MinimizeButton = 11,
+    /// Maximize button appearance in the runtime theme.
+    MaximizeButton = 12,
+    /// Restore button appearance in the runtime theme.
+    RestoreButton = 13,
+    /// Resize grip appearance in the runtime theme.
+    ResizeGrip = 14,
+    /// Window appearance in the runtime theme.
+    Window = 15,
+    /// Panel appearance in the runtime theme.
+    Panel = 16,
+    /// Scrollbar arrow appearance in the runtime theme, for either axis.
+    ScrollbarArrow = 17,
+    /// Combo dropdown indicator appearance in the runtime theme.
+    ComboIndicator = 18,
+}
+
+#[version(1)]
+/// Current common widget policy, cached only within a synchronized runtime transaction.
+struct WidgetProperties {
+    /// Current frame and pointer-routing options.
+    options: WidgetOptions,
+    /// Keyboard capability bits matching the runtime's shared mapping: focus=1,
+    /// Tab=2, Enter=4, Space=8, horizontal=16, vertical=32, hierarchy=64,
+    /// popup=128, committed text=256, embedded keyboard scope=512.
+    /// A focused embedded scope receives Tab/menu/window keys; Ctrl+Tab leaves it.
+    keyboard: u16,
+    /// Semantic role used when FRAME is enabled.
+    frame: WidgetFrame,
+}
+
+#[version(1)]
+/// Copied, observational paint state; contains no borrowed runtime storage.
+struct WidgetPaint {
+    /// Content allocation in local coordinates, starting at zero.
+    rect: Rect,
+    /// Effective content-local clip.
+    clip: Rect,
+    /// Whether the containing surface permits interaction.
+    enabled: bool,
+    /// Pointer hover state for theme selection.
+    hovered: bool,
+    /// Keyboard focus state for theme selection.
+    focused: bool,
+    /// Current click transition for theme selection.
+    clicked: bool,
+    /// Active pointer interaction state.
+    active: bool,
+    /// Whether the logical window owns activation.
+    window_active: bool,
+}
+
+#[version(1)]
 /// Concrete multiline wrapping policy shared by display and editing controls.
-    enum TextWrapping: u8 {
-        /// Preserve explicit line breaks without inserting visual breaks.
-        None = 0,
-        /// Break at ASCII spaces, retaining an oversized word as one visual span.
-        Word = 1,
-        /// Prefer ASCII spaces; split oversized words at UTF-8 character boundaries.
-        /// A single glyph wider than the available width remains indivisible.
-        WordOrCharacter = 2,
-    }
+enum TextWrapping: u8 {
+    /// Preserve explicit line breaks without inserting visual breaks.
+    None = 0,
+    /// Break at ASCII spaces, retaining an oversized word as one visual span.
+    Word = 1,
+    /// Prefer ASCII spaces; split oversized words at UTF-8 character boundaries.
+    /// A single glyph wider than the available width remains indivisible.
+    WordOrCharacter = 2,
+}
 
 #[version(1)]
 /// Optional typography capability on concrete text-bearing widget objects.
@@ -27,4 +122,84 @@ interface IMultilineEditor: ITextEditor {
     fn wrapping(&self) -> Result<TextWrapping>;
     /// Changes wrapping and schedules both geometry refresh and caret reveal.
     fn set_wrapping(&mut self, wrapping: TextWrapping) -> Result<()>;
+}
+
+#[version(1)]
+/// Shared whole-text editing inherited by text controls and labelled list entries.
+interface ITextContent: IWidget {
+    /// Returns an independently owned immutable UTF-8 snapshot.
+    fn text(&self) -> Result<ComPtr<INcString>>;
+    /// Replaces complete UTF-8 text at offset zero, applying the control's line policy.
+    fn set_text(&mut self, text: &[u8]) -> Result<()>;
+}
+
+#[version(1)]
+/// Common byte-cursor editing on the same allocation as the text/widget bases.
+interface ITextEditor: ITextContent {
+    /// Returns the byte offset at a Unicode scalar boundary, independent of glyph width.
+    fn cursor(&self) -> Result<u64>;
+    /// Clamps to the preceding Unicode scalar boundary and the current text length.
+    fn set_cursor(&mut self, cursor: u64) -> Result<()>;
+}
+
+#[version(1)]
+/// Common widget capability; factories return one ComBox owner, containers consume it,
+/// and application observers use WeakComBox. Owner removal rejects new calls;
+/// admitted calls finish before provider destruction. There is no widget close method.
+interface IWidget {
+    /// Returns the allocating runtime's identity service, which owns no tree.
+    fn host(&self) -> Result<ComPtr<IWidgetHost>>;
+    /// Claims the only tree attachment; a second call fails without changing state.
+    fn mount(&mut self) -> Result<()>;
+
+    /// Returns effective frame, focus and input policy, including behavior-derived flags.
+    /// This observation is not requested configuration and must not be written back as such.
+    fn properties(&self) -> Result<WidgetProperties>;
+    /// Returns current requested configuration, initialized by the concrete constructor.
+    /// Excludes behavior-derived flags from properties(); safe to use as the baseline
+    /// for explicit authoring edits. Setters change this value; it is not a saved
+    /// copy of construction defaults. Uses the same readable-lifetime checks as properties.
+    fn requested_flags(&self) -> Result<WidgetOptions>;
+    /// Replaces all current requested flags; unspecified flags are cleared.
+    /// Rejects unknown bits and forbidden mutations before changing state. A real change
+    /// records sticky geometry invalidation; an identical replacement preserves that marker.
+    fn replace_flags(&mut self, flags: WidgetOptions) -> Result<()>;
+    /// Sets selected bits in the widget's current requested flags, preserving all other bits.
+    /// Uses the same validation, lifetime and invalidation contract as replace_flags.
+    /// Never captures effective flags or restores construction-time settings.
+    fn set_flags(&mut self, flags: WidgetOptions) -> Result<()>;
+    /// Clears selected bits in the widget's current requested flags, preserving all other bits.
+    /// Rejects unknown mask bits even when they would clear nothing. Clearing absent bits
+    /// is a no-op and must not erase an earlier pending geometry change.
+    fn clear_flags(&mut self, flags: WidgetOptions) -> Result<()>;
+    /// Processes one router-owned snapshot; the text argument is UTF-8 only for Text events.
+    /// Runtime dispatch scopes the current event origin for this synchronous call.
+    /// Return CHANGED for every modification to measurement or child placement inputs.
+    fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, text: &[u8]) -> Result<GeometryChange>;
+
+    /// Drains sticky geometry invalidation recorded by programmatic setters.
+    /// Every provider must also notify host.mark_geometry_changed for mutations of
+    /// measurement, placement or routing policy, including hidden and unmounted values.
+    /// Conservatively signal before a fallible commit or after an admitted commit;
+    /// a post-commit failure must retain both the sticky marker and notification.
+    /// Pre-commit rejection may leave a harmless notification but no sticky mutation.
+    /// NoChange must preserve earlier markers. A truthful Changed update result is
+    /// additionally notified by the runtime; independent setters cannot rely on polling.
+    fn take_change(&mut self) -> Result<GeometryChange>;
+    /// Records this widget's visual output within a validated paint invocation.
+    fn paint(&mut self, scope: PaintScope, state: WidgetPaint, painter: &IPainter) -> Result<()>;
+}
+
+#[version(1)]
+/// Optional private receiver/model behavior on the same exclusive widget allocation.
+/// Passive widgets must not expose this capability. Its weak projection shares the widget's
+/// lifetime and mutable gate. The runtime retains projections only on owned nodes and in
+/// transient descendant-first update snapshots; no callback runs under a traversal borrow.
+interface IWidgetDispatcher {
+    /// Attempts at most one private message. False means idle; true charges the shared
+    /// bounded update budget and reconsiders descendant work. Handler errors propagate
+    /// unchanged and leave later messages queued. Topology changes require recollection
+    /// even when the handler reports false. Removed receivers are never entered.
+    /// The runtime scopes this composite as origin while its handler posts public events.
+    fn dispatch_next(&mut self) -> Result<bool>;
 }

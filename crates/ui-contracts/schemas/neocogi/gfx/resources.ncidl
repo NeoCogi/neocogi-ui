@@ -220,7 +220,7 @@ enum ScrollbarMode: u8 {
 #[version(1)]
 #[dense]
 #[names(snake_case)]
-/// Skin policy for a scrolling widget mounted directly as window content.
+/// Skin policy for specialized scrolling window content.
 enum WindowScrollLayout: u8 {
     /// Retain the widget's own frame inside the window's content margins.
     Independent = 0,
@@ -262,39 +262,39 @@ struct AssetMetrics {
 
 #[version(1)]
 /// Window title placement within the available caption geometry.
-    enum TitleAlignment: u8 {
-        /// Start at the leading edge.
-        Leading = 0,
-        /// Center within the title, reserving symmetric caption banks.
-        Centered = 1,
-    }
+enum TitleAlignment: u8 {
+    /// Start at the leading edge.
+    Leading = 0,
+    /// Center within the title, reserving symmetric caption banks.
+    Centered = 1,
+}
 
 #[version(1)]
 /// Caption bank containing one window control.
-    enum CaptionSide: u8 {
-        /// Place in the leading bank.
-        Leading = 0,
-        /// Place in the trailing bank.
-        Trailing = 1,
-    }
+enum CaptionSide: u8 {
+    /// Place in the leading bank.
+    Leading = 0,
+    /// Place in the trailing bank.
+    Trailing = 1,
+}
 
 #[version(1)]
 /// Reference used to measure caption clearance around a title.
-    enum CaptionPlacement: u8 {
-        /// Give the outer top, side, and title-bottom edges equal clearance.
-        OuterEqual = 0,
-        /// Center captions in the title and keep outer side clearance at least as large as the top.
-        TitleCentered = 1,
-    }
+enum CaptionPlacement: u8 {
+    /// Give the outer top, side, and title-bottom edges equal clearance.
+    OuterEqual = 0,
+    /// Center captions in the title and keep outer side clearance at least as large as the top.
+    TitleCentered = 1,
+}
 
 #[version(1)]
 /// Order of maximize and minimize controls, allocated from each bank's outer edge inward.
-    enum CaptionBankOrder: u8 {
-        /// Allocate maximize before minimize, the conventional Windows order.
-        MaximizeThenMinimize = 0,
-        /// Allocate minimize before maximize, the classic Mac order.
-        MinimizeThenMaximize = 1,
-    }
+enum CaptionBankOrder: u8 {
+    /// Allocate maximize before minimize, the conventional Windows order.
+    MaximizeThenMinimize = 0,
+    /// Allocate minimize before maximize, the classic Mac order.
+    MinimizeThenMaximize = 1,
+}
 
 #[version(1)]
 /// Manager-owned window decoration geometry; boolean fields accept only zero or one.

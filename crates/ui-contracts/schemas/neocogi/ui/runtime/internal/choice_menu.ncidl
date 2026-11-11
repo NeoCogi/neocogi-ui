@@ -44,10 +44,10 @@ interface IChoiceMenuState {
     fn choice_label(&self, ordinal: u64) -> Result<ComPtr<INcString>>;
     /// Atomically replaces every label and the explicit optional selection.
     fn replace_menu(
-    &mut self,
-    menu_text: &[u8],
-    entries: &[neocogi::ui::core::ChoiceMenuEntry],
-    selection: neocogi::ui::core::ChoiceSelection,
+        &mut self,
+        menu_text: &[u8],
+        entries: &[neocogi::ui::core::ChoiceMenuEntry],
+        selection: neocogi::ui::core::ChoiceSelection,
     ) -> Result<bool>;
     /// Silently replaces the optional committed selection without clamping.
     fn set_selection(&mut self, selection: neocogi::ui::core::ChoiceSelection) -> Result<bool>;

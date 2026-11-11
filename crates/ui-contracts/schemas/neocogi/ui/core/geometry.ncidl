@@ -1,11 +1,11 @@
 #[version(1)]
 /// Whether preferred measurement or child placement inputs changed.
-    enum GeometryChange: u8 {
-        /// Preferred measurement and placement inputs are unchanged.
-        NoChange = 0,
-        /// Preferred measurement or placement inputs changed and must be invalidated.
-        Changed = 1,
-    }
+enum GeometryChange: u8 {
+    /// Preferred measurement and placement inputs are unchanged.
+    NoChange = 0,
+    /// Preferred measurement or placement inputs changed and must be invalidated.
+    Changed = 1,
+}
 
 #[version(1)]
 /// Active paint invocation plus a caller-narrowable local clip, checked by the runtime paint context.
@@ -19,22 +19,22 @@ struct PaintScope {
 
 #[version(1)]
 /// Closed visual state used when the runtime resolves a semantic widget frame.
-    enum WidgetVisualState: u8 {
-        /// Disabled surface or control.
-        Disabled = 0,
-        /// Enabled surface or unfocused control without pointer interaction.
-        Normal = 1,
-        /// Enabled unfocused control under the pointer.
-        Hovered = 2,
-        /// Enabled unfocused control actively pressed under the pointer.
-        Pressed = 3,
-        /// Focused control without pointer interaction.
-        Focused = 4,
-        /// Focused control under the pointer.
-        FocusedHovered = 5,
-        /// Focused control actively pressed under the pointer.
-        FocusedPressed = 6,
-    }
+enum WidgetVisualState: u8 {
+    /// Disabled surface or control.
+    Disabled = 0,
+    /// Enabled surface or unfocused control without pointer interaction.
+    Normal = 1,
+    /// Enabled unfocused control under the pointer.
+    Hovered = 2,
+    /// Enabled unfocused control actively pressed under the pointer.
+    Pressed = 3,
+    /// Focused control without pointer interaction.
+    Focused = 4,
+    /// Focused control under the pointer.
+    FocusedHovered = 5,
+    /// Focused control actively pressed under the pointer.
+    FocusedPressed = 6,
+}
 
 #[version(1)]
 /// Bundle-local font slot selected from the exact asset revision used for this paint call.
