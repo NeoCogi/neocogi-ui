@@ -234,17 +234,51 @@ pub fn text_block_size(lines: &[TextLine], line_height: i32) -> Dimensioni {
 
 /// Computes the top-left text position for a single-line control.
 pub fn control_text_position_with_font(style: &Skin, atlas: &AtlasHandle, font: FontId, text: &str, rect: Recti, opt: WidgetOption) -> Vec2i {
+    let padding = style.metrics().padding.max(0);
+    text_position_with_padding(
+        atlas,
+        font,
+        text,
+        rect,
+        opt,
+        crate::support::SliceInsets {
+            left: padding,
+            top: 0,
+            right: padding,
+            bottom: 0,
+        },
+    )
+}
+
+/// Aligns one text line with explicit four-edge padding rather than global control padding.
+///
+/// Callers measure with these same insets. Oversized padding never produces a negative line area;
+/// clipping remains owned by the painter so tiny allocations cannot spill into adjacent widgets.
+pub fn text_position_with_padding(
+    atlas: &AtlasHandle,
+    font: FontId,
+    text: &str,
+    rect: Recti,
+    opt: WidgetOption,
+    padding: crate::support::SliceInsets,
+) -> Vec2i {
+    let padding = padding.normalized();
     let tsize = atlas.get_text_size(font, text);
-    let padding = style.metrics().padding;
     let line_height = atlas.get_font_height(font) as i32;
     let baseline = atlas.get_font_baseline(font);
-    let y = baseline_aligned_top(rect, line_height, baseline);
+    let vertical = Recti::new(
+        rect.x,
+        rect.y.saturating_add(padding.top),
+        rect.width,
+        rect.height.saturating_sub(padding.vertical_extent()).max(0),
+    );
+    let y = baseline_aligned_top(vertical, line_height, baseline);
     let x = if opt.intersects(WidgetOption::ALIGN_CENTER) {
-        i64::from(rect.x) + (i64::from(rect.width) - i64::from(tsize.width)) / 2
+        i64::from(rect.x) + (i64::from(rect.width) + i64::from(padding.left) - i64::from(padding.right) - i64::from(tsize.width)) / 2
     } else if opt.intersects(WidgetOption::ALIGN_RIGHT) {
-        i64::from(rect.x) + i64::from(rect.width) - i64::from(tsize.width) - i64::from(padding)
+        i64::from(rect.x) + i64::from(rect.width) - i64::from(tsize.width) - i64::from(padding.right)
     } else {
-        i64::from(rect.x) + i64::from(padding)
+        i64::from(rect.x) + i64::from(padding.left)
     };
     vec2(clamp_i64_to_i32(x), y)
 }
@@ -293,6 +327,37 @@ mod tests {
     //! Boundary tests for shared text measurement and wrapping arithmetic.
 
     use super::*;
+
+    /// Asymmetric padding moves text consistently in all alignments without changing font metrics.
+    #[test]
+    fn explicit_text_padding_uses_each_edge_and_keeps_global_padding_independent() {
+        let atlas = crate::support::test_support::test_atlas();
+        let mut style = crate::support::test_support::test_skin(&atlas);
+        style.metrics_mut().padding = 13;
+        let font = style.resolve_font_role(&atlas, crate::support::FontRole::Body);
+        let rect = Recti::new(10, 20, 100, 30);
+        let padding = crate::support::SliceInsets { left: 3, top: 2, right: 7, bottom: 6 };
+        let width = atlas.get_text_size(font, "aa").width;
+        for (option, x) in [
+            (WidgetOption::NONE, 13),
+            (WidgetOption::ALIGN_RIGHT, 103 - width),
+            (WidgetOption::ALIGN_CENTER, 10 + (96 - width) / 2),
+        ] {
+            let pos = text_position_with_padding(&atlas, font, "aa", rect, option, padding);
+            assert_eq!((pos.x, pos.y), (x, 28));
+        }
+        let old = control_text_position_with_font(&style, &atlas, font, "aa", rect, WidgetOption::NONE);
+        assert_eq!((old.x, old.y), (23, 30));
+        let tiny = text_position_with_padding(
+            &atlas,
+            font,
+            "aa",
+            Recti::new(i32::MAX, i32::MAX, 1, 1),
+            WidgetOption::NONE,
+            crate::support::SliceInsets::uniform(i32::MAX),
+        );
+        assert_eq!(tiny.x, i32::MAX);
+    }
 
     /// Builds canonical signed/overhanging metrics without changing glyph source bounds.
     fn metric_atlas(metrics: impl Fn(char) -> (i32, i32)) -> AtlasHandle {

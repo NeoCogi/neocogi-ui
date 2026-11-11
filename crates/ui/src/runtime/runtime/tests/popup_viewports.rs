@@ -15,8 +15,15 @@ impl PopupFixture {
     fn new(line_height: usize) -> Self {
         let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", line_height)]);
         data.tables.metrics.padding = 2;
+        data.tables.metrics.combo_padding = crate::runtime::SliceInsets { left: 2, top: 1, right: 2, bottom: 1 };
+        data.tables.metrics.combo_row_padding = data.tables.metrics.combo_padding;
         data.tables.metrics.scrollbar_size = 12;
         data.tables.metrics.thumb_size = 8;
+        Self::from_data(data)
+    }
+
+    /// Installs deliberately distinct appearance tables through the same public asset boundary.
+    fn from_data(data: neocogi_ui_contracts::gfx::AssetData) -> Self {
         let source = data.into_bundle().unwrap();
         let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
         let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
@@ -446,4 +453,33 @@ fn invalidated_scrollbar_capture_consumes_the_release_tail() {
             "fresh gestures route normally after revocation"
         );
     }
+}
+
+/// A choice panel owns its complete background, including intentionally transparent pixels.
+#[test]
+fn choice_popup_never_receives_an_underlying_command_menu_fill() {
+    use neocogi_ui_contracts::gfx::abi::{AssetPatch, MenuRole};
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    let magenta = u32::from_le_bytes([255, 0, 255, 255]);
+    let flat = |rgba| AssetPatch::Flat {
+        top_left: rgba,
+        top: rgba,
+        top_right: rgba,
+        left: rgba,
+        center: rgba,
+        right: rgba,
+        bottom_left: rgba,
+        bottom: rgba,
+        bottom_right: rgba,
+    };
+    data.tables.menus.to_mut()[MenuRole::Popup.raw() as usize].normal.patch = flat(magenta);
+    data.tables.menus.to_mut()[MenuRole::ChoicePopup.raw() as usize].normal.patch = flat(0);
+    let fixture = PopupFixture::from_data(data);
+    let owner = fixture.owner();
+    let mut menu = fixture.choices(&owner, 2);
+    menu.show_at(Rect { x: 100, y: 100, width: 120, height: 24 }).unwrap();
+    fixture.ui.update(SIZE).unwrap();
+    let (renderer, probe) = renderer();
+    fixture.ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    assert!(!probe.vertices.borrow().iter().any(|vertex| vertex.rgba == magenta));
 }

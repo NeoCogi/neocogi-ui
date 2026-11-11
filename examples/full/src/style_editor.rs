@@ -141,10 +141,28 @@ pub(super) enum Metric {
     ContentRight,
     /// Window content inset above its lower frame.
     ContentBottom,
+    /// Combo button width, in pixels.
+    ComboIndicator,
+    /// Combo text left, in pixels.
+    ComboLeft,
+    /// Combo text top, in pixels.
+    ComboTop,
+    /// Combo text right, in pixels.
+    ComboRight,
+    /// Combo text bottom, in pixels.
+    ComboBottom,
+    /// Choice text left, in pixels.
+    ComboRowLeft,
+    /// Choice text top, in pixels.
+    ComboRowTop,
+    /// Choice text right, in pixels.
+    ComboRowRight,
+    /// Choice text bottom, in pixels.
+    ComboRowBottom,
 }
 impl Metric {
-    /// Keeps existing controls first, followed by the four independently editable content edges.
-    const ALL: [Self; 9] = [
+    /// Presents global, window-content, and combo-specific geometry in that order.
+    const ALL: [Self; 18] = [
         Self::Padding,
         Self::Spacing,
         Self::Title,
@@ -154,6 +172,15 @@ impl Metric {
         Self::ContentTop,
         Self::ContentRight,
         Self::ContentBottom,
+        Self::ComboIndicator,
+        Self::ComboLeft,
+        Self::ComboTop,
+        Self::ComboRight,
+        Self::ComboBottom,
+        Self::ComboRowLeft,
+        Self::ComboRowTop,
+        Self::ComboRowRight,
+        Self::ComboRowBottom,
     ];
     /// Pairs each metric's display label with its slider's upper pixel bound.
     fn presentation(self) -> (&'static str, f32) {
@@ -167,6 +194,15 @@ impl Metric {
             Self::ContentTop => ("Content top", 16.),
             Self::ContentRight => ("Content right", 16.),
             Self::ContentBottom => ("Content bottom", 16.),
+            Self::ComboIndicator => ("Combo button width", 128.),
+            Self::ComboLeft => ("Combo text left", 16.),
+            Self::ComboTop => ("Combo text top", 16.),
+            Self::ComboRight => ("Combo text right", 16.),
+            Self::ComboBottom => ("Combo text bottom", 16.),
+            Self::ComboRowLeft => ("Choice text left", 16.),
+            Self::ComboRowTop => ("Choice text top", 16.),
+            Self::ComboRowRight => ("Choice text right", 16.),
+            Self::ComboRowBottom => ("Choice text bottom", 16.),
         }
     }
     /// Selects the exact shared metric field; the wire record is also the authoring value.
@@ -181,6 +217,15 @@ impl Metric {
             Self::ContentTop => &mut metrics.window_content_insets.top,
             Self::ContentRight => &mut metrics.window_content_insets.right,
             Self::ContentBottom => &mut metrics.window_content_insets.bottom,
+            Self::ComboIndicator => &mut metrics.combo_indicator_width,
+            Self::ComboLeft => &mut metrics.combo_padding.left,
+            Self::ComboTop => &mut metrics.combo_padding.top,
+            Self::ComboRight => &mut metrics.combo_padding.right,
+            Self::ComboBottom => &mut metrics.combo_padding.bottom,
+            Self::ComboRowLeft => &mut metrics.combo_row_padding.left,
+            Self::ComboRowTop => &mut metrics.combo_row_padding.top,
+            Self::ComboRowRight => &mut metrics.combo_row_padding.right,
+            Self::ComboRowBottom => &mut metrics.combo_row_padding.bottom,
         }
     }
 }
@@ -265,7 +310,7 @@ impl StyleEditor {
             let (name, high) = metric.presentation();
             let mut line = row(ui)?;
             let control = slider(ui, *metric.value(&mut metrics) as f32, high, events_tx, NumericTarget::Metric(metric))?;
-            append(&mut line, label(ui, name)?, LayoutTrack::Fixed { extent: 100 })?;
+            append(&mut line, label(ui, name)?, LayoutTrack::Fixed { extent: 128 })?;
             let handle = control.handle();
             append(&mut line, control, LayoutTrack::Flex { weight: 1. })?;
             append(&mut content, line, LayoutTrack::Content)?;

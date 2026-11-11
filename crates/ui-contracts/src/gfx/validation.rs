@@ -281,6 +281,8 @@ fn has_adjacent_duplicates<T: PartialEq>(values: &[T]) -> bool {
 pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
     validate_insets(metrics.window_content_insets)?;
     validate_insets(metrics.window_border)?;
+    validate_insets(metrics.combo_padding)?;
+    validate_insets(metrics.combo_row_padding)?;
     if [
         metrics.default_cell_width,
         metrics.padding,

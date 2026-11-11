@@ -178,6 +178,12 @@ struct MetricsJson {
     thumb_size: i32,
     /// Dropdown indicator width, or zero to use the authored icon width.
     combo_indicator_width: i32,
+    /// Header text insets independent of ordinary control padding.
+    #[serde(serialize_with = "insets", deserialize_with = "read_insets")]
+    combo_padding: Insets,
+    /// Choice-list row insets independent of command-menu padding.
+    #[serde(serialize_with = "insets", deserialize_with = "read_insets")]
+    combo_row_padding: Insets,
     /// Right/bottom window-frame pixels that resize-grip artwork may replace.
     resize_grip_frame_overlap: i32,
 }

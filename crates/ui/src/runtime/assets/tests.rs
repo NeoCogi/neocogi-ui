@@ -580,6 +580,22 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
         compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
         NC_E_INVALID_ARG
     );
+    for row in [false, true] {
+        for edge in 0..4 {
+            let mut invalid = metrics;
+            let insets = if row { &mut invalid.combo_row_padding } else { &mut invalid.combo_padding };
+            *match edge {
+                0 => &mut insets.left,
+                1 => &mut insets.top,
+                2 => &mut insets.right,
+                _ => &mut insets.bottom,
+            } = -1;
+            assert_eq!(
+                compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
+                NC_E_INVALID_ARG
+            );
+        }
+    }
     let invalid = AssetMetrics { resize_grip_frame_overlap: 2, ..metrics };
     assert_eq!(
         compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),

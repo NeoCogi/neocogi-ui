@@ -597,7 +597,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
     assert_eq!(loaded.bundle().skin().window_chrome().bank_order, CaptionBankOrder::MaximizeThenMinimize);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsProportional);
-    assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 0);
+    assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 16);
     for state in [
         ControlState::Enabled(PointerState::Normal),
         ControlState::Enabled(PointerState::Hovered),
@@ -620,9 +620,20 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
         );
         let indicator = loaded.bundle().skin().control(ControlRole::ComboIndicator, state);
         let neocogi_ui::support::NinePatchContent::Image { image: indicator_image } = indicator.patch.content else {
-            panic!("an unauthored combo indicator inherits the command button artwork");
+            panic!("Win95 combo indicators have dedicated button states");
         };
-        assert_eq!(indicator_image.icon, button_image.icon);
+        let button_state = match state {
+            ControlState::Enabled(PointerState::Pressed) | ControlState::Focused(PointerState::Pressed) => ControlState::Enabled(PointerState::Pressed),
+            _ => ControlState::Enabled(PointerState::Normal),
+        };
+        let expected = loaded.bundle().skin().control(ControlRole::Button, button_state).patch;
+        let neocogi_ui::support::NinePatchContent::Image { image: expected } = expected.content else {
+            panic!("button face artwork");
+        };
+        assert_eq!(
+            indicator_image.icon, expected.icon,
+            "Win95 combo arrows keep their own focus and hover treatment"
+        );
         assert_eq!(arrow.patch.insets.left, button.patch.insets.left);
         assert_eq!(arrow.content_color.r, button.content_color.r);
     }
@@ -703,6 +714,39 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
         ));
         let content_color = loaded.bundle().skin().control(ControlRole::Item, state).content_color;
         assert_eq!((content_color.r, content_color.g, content_color.b, content_color.a), (255, 255, 255, 255));
+    }
+}
+
+/// The Windows 95 combo uses a white recessed field and a separate sixteen-pixel gray arrow.
+#[test]
+fn bundled_windows_95_combo_separates_field_from_indicator() {
+    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.json");
+    let skin = loaded.bundle().skin();
+    let atlas = loaded.bundle().atlas();
+    assert_eq!(skin.metrics().combo_indicator_width, 16);
+    let arrow = atlas.get_icon_size(skin.resolve_icon_role(atlas, IconRole::ExpandDown));
+    assert_eq!((arrow.width, arrow.height), (7, 4));
+    let input = skin.control(ControlRole::TextInput, ControlState::Enabled(PointerState::Normal)).patch;
+    let neocogi_ui::support::NinePatchContent::Image { image: input } = input.content else {
+        panic!("recessed input artwork");
+    };
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+    ] {
+        let field = skin.control(ControlRole::Combo, state);
+        let neocogi_ui::support::NinePatchContent::Image { image } = field.patch.content else {
+            panic!("combo field artwork");
+        };
+        assert_eq!(image.icon, input.icon, "focus and pointer states keep the field white");
+        assert_eq!(
+            (field.content_color.r, field.content_color.g, field.content_color.b, field.content_color.a),
+            (0, 0, 0, 255)
+        );
     }
 }
 
@@ -1546,4 +1590,54 @@ fn live_compiler_reuses_resources_and_never_accumulates_generated_images() {
     compiler.invalidate_resources();
     compiler.compile(&document, &path, &mut source).unwrap();
     assert!(source.reads > previous, "explicit source replacement invalidates the resource build");
+}
+
+/// Windows 95 choice colors cover every menu state without altering its command-popup artwork.
+#[test]
+fn bundled_windows_95_choice_list_has_its_own_frame_and_complete_state_ladder() {
+    use neocogi_ui::support::{NinePatchCell, NinePatchContent};
+    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.json");
+    let skin = loaded.bundle().skin();
+    let padding = skin.metrics().combo_padding;
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (2, 1, 2, 1));
+    let padding = skin.metrics().combo_row_padding;
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (1, 0, 1, 0));
+    assert!(matches!(
+        skin.menu(MenuRole::Popup, MenuState::Normal).patch.content,
+        NinePatchContent::Image { .. }
+    ));
+    for state in [
+        MenuState::Normal,
+        MenuState::Hovered,
+        MenuState::Pressed,
+        MenuState::Focused,
+        MenuState::Open,
+        MenuState::Disabled,
+    ] {
+        let panel = skin.menu(MenuRole::ChoicePopup, state).patch;
+        assert_eq!((panel.insets.left, panel.insets.top, panel.insets.right, panel.insets.bottom), (1, 1, 1, 1));
+        let NinePatchContent::Flat { cells } = panel.content else {
+            panic!("choice shell is a resource-free flat frame");
+        };
+        assert!(matches!(cells.top, NinePatchCell::Color { color } if (color.r, color.g, color.b, color.a) == (0,0,0,255)));
+        assert!(matches!(cells.center, NinePatchCell::Color { color } if (color.r, color.g, color.b, color.a) == (255,255,255,255)));
+        let row = skin.menu(MenuRole::ChoiceItem, state);
+        let selected = !matches!(state, MenuState::Normal | MenuState::Disabled);
+        let expected_background = if selected { (0, 0, 128, 255) } else { (255, 255, 255, 255) };
+        let expected_text = if selected {
+            (255, 255, 255, 255)
+        } else if state == MenuState::Disabled {
+            (128, 128, 128, 255)
+        } else {
+            (0, 0, 0, 255)
+        };
+        let NinePatchContent::Flat { cells } = row.patch.content else {
+            panic!("choice rows use flat selection colors");
+        };
+        assert!(matches!(cells.center, NinePatchCell::Color { color } if (color.r, color.g, color.b, color.a) == expected_background));
+        assert_eq!(
+            (row.content_color.r, row.content_color.g, row.content_color.b, row.content_color.a),
+            expected_text
+        );
+    }
 }

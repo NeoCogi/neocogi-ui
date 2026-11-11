@@ -142,7 +142,7 @@ impl Combo {
 impl Combo {
     /// Measures the widest possible header label so selection changes remain paint-only.
     fn preferred_size_widget(&self, style: &Skin, atlas: &AtlasHandle, _constraints: Constraints) -> Dimensioni {
-        let padding = style.metrics().padding.max(0);
+        let padding = style.metrics().combo_padding.normalized();
         let mut text_w = text_size(style, atlas, &self.font, &self.placeholder).width.max(0);
         let count = self.menu.choice_count().ok().and_then(|count| usize::try_from(count).ok()).unwrap_or(0);
         for ordinal in 0..count {
@@ -153,8 +153,9 @@ impl Combo {
         }
         let indicator = atlas.get_icon_size(style.resolve_icon_role(atlas, crate::nodes::IconRole::ExpandDown));
         let indicator_width = combo_indicator_width(style, indicator.width);
-        let width = padding.saturating_mul(3).saturating_add(text_w).saturating_add(indicator_width);
-        let height = content_height(style, atlas, &self.font, indicator.height);
+        let width = padding.horizontal_extent().saturating_add(text_w).saturating_add(indicator_width);
+        let font_height = atlas.get_font_height(style.resolve_font(atlas, &self.font)) as i32;
+        let height = font_height.max(indicator.height).max(0).saturating_add(padding.vertical_extent());
         Dimensioni::new(width, height)
     }
 
@@ -202,7 +203,8 @@ impl Combo {
         text_rect.width = (text_rect.width - indicator_width).max(0);
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let display_text = self.display_text();
-        ctx.draw_control_text_with_font(font, &display_text, text_rect, ControlRole::Combo, ctx.options());
+        let color = ctx.control_content_color(ControlRole::Combo);
+        ctx.draw_padded_text_with_font(font, &display_text, text_rect, color, ctx.options(), ctx.skin().metrics().combo_padding);
 
         let indicator_content = ctx.draw_control(ControlRole::ComboIndicator, indicator);
         let icon_color = ctx.control_content_color(ControlRole::ComboIndicator);
@@ -410,6 +412,30 @@ mod limit_provider_tests {
         assert_eq!(combo_indicator_width(&style, 9), 9);
         style.metrics_mut().combo_indicator_width = 21;
         assert_eq!(combo_indicator_width(&style, 9), 21);
+    }
+
+    /// The header measures with its own insets and leaves ordinary control padding unrelated.
+    #[test]
+    fn header_measurement_uses_independent_padding_and_indicator_width() {
+        let combo = Algorithm::new(WidgetOption::NONE, |runtime| {
+            let menu = FailingChoice::from_value(FailingChoice { read_error: None }).query::<IChoiceMenuAbi>().unwrap();
+            Combo::from_runtime(
+                runtime,
+                ComboParameters::new(),
+                menu,
+                "aa".into(),
+                crate::nodes::widget_object::CompositeEvents::new(false).0,
+            )
+        });
+        let atlas = crate::support::test_support::test_atlas();
+        let mut style = crate::support::test_support::test_skin(&atlas);
+        style.metrics_mut().padding = 14;
+        style.metrics_mut().combo_indicator_width = 16;
+        style.metrics_mut().combo_padding = crate::support::SliceInsets { left: 2, top: 1, right: 3, bottom: 4 };
+        let size = combo.preferred_size_widget(&style, &atlas, Constraints::unbounded());
+        let font = style.resolve_font(&atlas, &FontRef::Role(FontRole::Body));
+        assert_eq!(size.width, atlas.get_text_size(font, "aa").width + 21);
+        assert_eq!(size.height, atlas.get_font_height(font) as i32 + 5);
     }
 
     #[neocogi_com::com_object(interfaces(IChoiceMenu))]

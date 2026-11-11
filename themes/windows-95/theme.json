@@ -10,6 +10,16 @@
     "heading": { "path": "../../assets/NORMAL.ttf", "size": 18 },
     "mono": { "path": "../../assets/CONSOLE.ttf", "size": 14 }
   },
+  "icons": {
+    "close": {"path": "../../assets/CLOSE.png"},
+    "expand": {"path": "../../assets/PLUS.png"},
+    "collapse": {"path": "../../assets/MINUS.png"},
+    "check": {"path": "../../assets/CHECK.png"},
+    "expand_down": {"path": "icon-expand-down.png"},
+    "open_folder": {"path": "../../assets/OPEN_FOLDER_16.png"},
+    "closed_folder": {"path": "../../assets/CLOSED_FOLDER_16.png"},
+    "file": {"path": "../../assets/FILE_16.png"}
+  },
   "skin": {
     "metrics": {
       "default_cell_width": 96,
@@ -21,7 +31,10 @@
       "window_border": { "left": 4, "top": 4, "right": 4, "bottom": 4 },
       "scrollbar_size": 16,
       "scrollbar_mode": "end_buttons_proportional",
-      "thumb_size": 16
+      "thumb_size": 16,
+      "combo_indicator_width": 16,
+      "combo_padding": {"left": 2, "top": 1, "right": 2, "bottom": 1},
+      "combo_row_padding": {"left": 1, "top": 0, "right": 1, "bottom": 0}
     },
     "fallback_frame_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 },
     "palette": {
@@ -108,18 +121,32 @@
         },
         "disabled": { "patch": { "type": "image", "path": "recessed.png", "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 }, "tint": [160, 160, 160, 255] } } },
       "combo": {
-        "insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 },
+        "insets": {"left": 2, "top": 2, "right": 2, "bottom": 2},
         "enabled": {
-          "normal": { "patch": { "type": "image", "path": "raised.png", "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 } } },
-          "hovered": { "patch": { "type": "image", "path": "raised-hovered.png", "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 } } },
-          "pressed": { "patch": { "type": "image", "path": "pressed.png", "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 } } }
+          "normal": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "hovered": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "pressed": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}}
         },
         "focused": {
-          "normal": { "patch": { "type": "image", "path": "focused.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
-          "hovered": { "patch": { "type": "image", "path": "focused.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
-          "pressed": { "patch": { "type": "image", "path": "pressed-focused.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } }
+          "normal": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "hovered": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "pressed": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "recessed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}}
         },
-        "disabled": { "patch": { "type": "image", "path": "disabled.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } }
+        "disabled": {"content_color": [128, 128, 128, 255], "patch": {"type": "image", "path": "disabled.png", "source_insets": {"left": 3, "top": 3, "right": 3, "bottom": 3}}}
+      },
+      "combo_indicator": {
+        "insets": {"left": 2, "top": 2, "right": 2, "bottom": 2},
+        "enabled": {
+          "normal": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "raised.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "hovered": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "raised.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "pressed": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "pressed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}}
+        },
+        "focused": {
+          "normal": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "raised.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "hovered": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "raised.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}},
+          "pressed": {"content_color": [0, 0, 0, 255], "patch": {"type": "image", "path": "pressed.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}}
+        },
+        "disabled": {"content_color": [128, 128, 128, 255], "patch": {"type": "image", "path": "raised.png", "source_insets": {"left": 2, "top": 2, "right": 2, "bottom": 2}}}
       },
       "slider_track": {
         "insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 },
@@ -218,6 +245,24 @@
       }
     },
     "menu": {
+      "choice_popup": {
+        "insets": {"left": 1, "top": 1, "right": 1, "bottom": 1},
+        "normal": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}},
+        "hovered": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}},
+        "pressed": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}},
+        "focused": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}},
+        "open": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}},
+        "disabled": {"patch": {"type": "framed", "border": [0, 0, 0, 255], "center": [255, 255, 255, 255]}}
+      },
+      "choice_item": {
+        "insets": {"left": 0, "top": 0, "right": 0, "bottom": 0},
+        "normal": {"content_color": [0, 0, 0, 255], "patch": {"type": "solid", "color": [255, 255, 255, 255]}},
+        "hovered": {"content_color": [255, 255, 255, 255], "patch": {"type": "solid", "color": [0, 0, 128, 255]}},
+        "pressed": {"content_color": [255, 255, 255, 255], "patch": {"type": "solid", "color": [0, 0, 128, 255]}},
+        "focused": {"content_color": [255, 255, 255, 255], "patch": {"type": "solid", "color": [0, 0, 128, 255]}},
+        "open": {"content_color": [255, 255, 255, 255], "patch": {"type": "solid", "color": [0, 0, 128, 255]}},
+        "disabled": {"content_color": [128, 128, 128, 255], "patch": {"type": "solid", "color": [255, 255, 255, 255]}}
+      },
       "popup": {
         "insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 },
         "normal": { "patch": { "type": "image", "path": "raised.png", "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 } } }

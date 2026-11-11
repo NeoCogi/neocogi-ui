@@ -738,6 +738,8 @@ impl ThemeRecipe {
         validate_non_negative("generic_frame", "skin.fallback_frame_insets", frame_insets)?;
         validate_non_negative("window_content", "skin.metrics.window_content_insets", metrics.window_content_insets)?;
         validate_non_negative("window_frame", "skin.metrics.window_border", metrics.window_border)?;
+        validate_non_negative("combo", "skin.metrics.combo_padding", metrics.combo_padding)?;
+        validate_non_negative("choice_item", "skin.metrics.combo_row_padding", metrics.combo_row_padding)?;
         if metrics.combo_indicator_width < 0 {
             return Err(ThemeLoadError::InvalidValue {
                 location: "skin.metrics.combo_indicator_width",

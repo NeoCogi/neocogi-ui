@@ -701,14 +701,23 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     }
     {
         state.select_theme(Theme::Default)?;
-        // The live editor's four content controls must target independent fields through the
-        // same command and immutable-style publication path as all other metric sliders.
+        // Content and combo edge controls target independent fields through the same
+        // command and immutable-style publication path as every other metric slider.
         use crate::style_editor::{Metric, Message as StyleMessage};
         for (metric, value) in [
             (Metric::ContentLeft, 6),
             (Metric::ContentTop, 7),
             (Metric::ContentRight, 8),
             (Metric::ContentBottom, 9),
+            (Metric::ComboIndicator, 16),
+            (Metric::ComboLeft, 2),
+            (Metric::ComboTop, 1),
+            (Metric::ComboRight, 3),
+            (Metric::ComboBottom, 4),
+            (Metric::ComboRowLeft, 1),
+            (Metric::ComboRowTop, 0),
+            (Metric::ComboRowRight, 2),
+            (Metric::ComboRowBottom, 3),
         ] {
             state.command(Message::Style(StyleMessage::Metric(metric, value)))?;
         }
@@ -732,6 +741,12 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     assert!(state.style.window_scrolling.checked()?);
     let content = state.ui.assets()?.metrics()?.window_content_insets;
     assert_eq!((content.left, content.top, content.right, content.bottom), (6, 7, 8, 9));
+    let metrics = state.ui.assets()?.metrics()?;
+    assert_eq!(metrics.combo_indicator_width, 16);
+    let padding = metrics.combo_padding;
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (2, 1, 3, 4));
+    let padding = metrics.combo_row_padding;
+    assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (1, 0, 2, 3));
     drop(state);
     app.update(&host.ui, size)?;
     render_frame(&host, size).await?;

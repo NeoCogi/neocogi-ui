@@ -75,7 +75,9 @@
       "scrollbar_mode": "trailing_buttons_proportional",
       "thumb_size": 16,
       "resize_grip_frame_overlap": 4,
-      "combo_indicator_width": 20
+      "combo_indicator_width": 20,
+      "combo_padding": {"left": 4, "top": 2, "right": 4, "bottom": 2},
+      "combo_row_padding": {"left": 4, "top": 2, "right": 4, "bottom": 2}
     },
     "fallback_frame_insets": {
       "left": 2,
@@ -1608,6 +1610,70 @@
       }
     },
     "menu": {
+      "choice_popup": {
+        "insets": {
+          "left": 3,
+          "top": 3,
+          "right": 3,
+          "bottom": 3
+        },
+        "normal": {
+          "patch": {
+            "type": "image",
+            "path": "menu-popup.png",
+            "source_insets": {
+              "left": 3,
+              "top": 3,
+              "right": 3,
+              "bottom": 3
+            }
+          }
+        }
+      },
+      "choice_item": {
+        "insets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "hovered": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "menu-selection.png"
+          }
+        },
+        "pressed": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "menu-selection.png"
+          }
+        },
+        "focused": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "menu-selection.png"
+          }
+        }
+      },
       "bar": {
         "insets": {
           "left": 1,

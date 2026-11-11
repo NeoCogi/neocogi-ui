@@ -624,7 +624,7 @@ impl MenuSurface {
         let previous_candidate = self.keyboard_slot.and_then(|slot| self.geometry.slots.get(slot)).copied();
         let slots = std::mem::take(&mut self.geometry.slots);
         self.geometry = if self.popup {
-            layout_popup(&self.rows, style, atlas, slots)
+            layout_popup(&self.rows, style, atlas, self.panel_role(), slots)
         } else {
             layout_bar(&self.rows, style, atlas, slots)
         };
@@ -715,6 +715,17 @@ impl MenuSurface {
         }
         self.max_visible_items = Some(count);
         true
+    }
+
+    /// Selects the shell appearance once for both layout and painting.
+    fn panel_role(&self) -> MenuRole {
+        if !self.popup {
+            MenuRole::Bar
+        } else if self.is_choice() {
+            MenuRole::ChoicePopup
+        } else {
+            MenuRole::Popup
+        }
     }
 
     /// Whether the creating trigger fixes this choice panel's outer width.
@@ -1147,7 +1158,19 @@ impl MenuSurface {
         // One uninterrupted semantic panel and one slot loop replace container, row, and cell
         // paint passes while allowing every row state to select its own PNG.
         let style = ctx.skin().clone();
-        let panel_role = if self.popup { MenuRole::Popup } else { MenuRole::Bar };
+        let panel_role = self.panel_role();
+        let choice = self.is_choice();
+        let text_padding = if choice {
+            style.metrics().combo_row_padding
+        } else {
+            let padding = style.metrics().padding.max(0);
+            crate::runtime::SliceInsets {
+                left: padding,
+                top: 0,
+                right: padding,
+                bottom: 0,
+            }
+        };
         let panel_state = if enabled { MenuState::Normal } else { MenuState::Disabled };
         let _ = ctx.draw_menu_state(panel_role, panel_state, ctx.local_rect());
         ctx.with_clip(self.viewport, |ctx| {
@@ -1159,9 +1182,9 @@ impl MenuSurface {
                         let hovered = self.hovered_slot == Some(slot);
                         let focused = self.keyboard_slot == Some(slot);
                         let state = MenuState::from_interaction(enabled && item.parameters.enabled, false, hovered, focused, self.has_capture() && hovered);
-                        // Check and radio state already has a dedicated marker glyph. Keeping the row
-                        // on MenuItem prevents persistent marker data from overriding interaction art.
-                        let role = MenuRole::Item;
+                        // Check and radio state already has a dedicated marker glyph. The row appearance
+                        // follows interaction without treating persistent marker data as selection.
+                        let role = if choice { MenuRole::ChoiceItem } else { MenuRole::Item };
                         let _ = ctx.draw_menu_state(role, state, row);
                         let marker = Recti::new(row.x, row.y, self.geometry.marker_width.max(0), row.height);
                         let text = text_region(row, self.geometry.marker_width);
@@ -1171,9 +1194,9 @@ impl MenuSurface {
                         paint_item_marker(ctx, marker, item.parameters.mark, color);
                         let font = style.resolve_font(ctx.atlas(), &item.parameters.font);
                         // Both strings share one clip so control padding is applied exactly once.
-                        ctx.draw_control_text_color_with_font(font, &item.parameters.label, text, color, WidgetOption::NONE);
+                        ctx.draw_padded_text_with_font(font, &item.parameters.label, text, color, WidgetOption::NONE, text_padding);
                         if let Some(hint) = &item.parameters.shortcut_hint {
-                            ctx.draw_control_text_color_with_font(font, hint, text, color, WidgetOption::ALIGN_RIGHT);
+                            ctx.draw_padded_text_with_font(font, hint, text, color, WidgetOption::ALIGN_RIGHT, text_padding);
                         }
                     }
                     MenuSlot::Choice { label, enabled: choice_enabled, .. } => {
@@ -1183,27 +1206,33 @@ impl MenuSurface {
                         // leaf remains visibly emphasized when the pointer leaves the popup.
                         let focused = self.highlighted_choice_slot() == Some(slot);
                         let state = MenuState::from_interaction(enabled && *choice_enabled, false, hovered, focused, self.has_capture() && hovered);
-                        let role = MenuRole::Item;
+                        let role = if choice { MenuRole::ChoiceItem } else { MenuRole::Item };
                         let _ = ctx.draw_menu_state(role, state, row);
                         let text = text_region(row, self.geometry.marker_width);
                         let font = style.resolve_font(ctx.atlas(), &FontRef::Role(FontRole::Body));
                         let color = ctx.menu_content_color(role, state);
-                        ctx.draw_control_text_color_with_font(font, label, text, color, WidgetOption::NONE);
+                        ctx.draw_padded_text_with_font(font, label, text, color, WidgetOption::NONE, text_padding);
                     }
                     MenuSlot::Separator => paint_separator(ctx, row),
                     MenuSlot::Branch { label } => {
                         let hovered = self.hovered_slot == Some(slot);
                         let focused = self.keyboard_slot == Some(slot);
                         let state = MenuState::from_interaction(enabled, self.open_slot == Some(slot), hovered, focused, self.has_capture() && hovered);
-                        let role = if self.popup { MenuRole::Item } else { MenuRole::Title };
+                        let role = if choice {
+                            MenuRole::ChoiceItem
+                        } else if self.popup {
+                            MenuRole::Item
+                        } else {
+                            MenuRole::Title
+                        };
                         let _ = ctx.draw_menu_state(role, state, row);
                         // Bar headings use their full slot; popup branches reserve the marker gutter.
                         let text = if self.popup { text_region(row, self.geometry.marker_width) } else { row };
                         let font = style.resolve_font(ctx.atlas(), &FontRef::Role(FontRole::Body));
                         let color = ctx.menu_content_color(role, state);
-                        ctx.draw_control_text_color_with_font(font, label, text, color, WidgetOption::NONE);
+                        ctx.draw_padded_text_with_font(font, label, text, color, WidgetOption::NONE, text_padding);
                         if self.popup {
-                            paint_submenu_arrow(ctx, text, color);
+                            paint_submenu_arrow(ctx, text, color, if choice { text_padding.right } else { style.metrics().padding.max(1) });
                         }
                     }
                 }
@@ -1332,12 +1361,14 @@ fn layout_bar(headings: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slot
 }
 
 /// Computes vertical popup rows and one shared marker/text split.
-fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slots: Vec<MenuRowBounds>) -> MenuSurfaceLayout {
-    // MenuPopup is the sole popup shell, so its structural insets surround every row without a
-    // second WindowFrame. Measure raw glyph maxima because control text supplies its own padding.
+fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, panel_role: MenuRole, mut slots: Vec<MenuRowBounds>) -> MenuSurfaceLayout {
+    // The selected command/choice shell owns the only outer frame. Choice rows measure with their
+    // own text insets; command menus retain ordinary control spacing and marker geometry.
     slots.clear();
     slots.reserve(rows.len());
-    let panel_insets = style.menu(MenuRole::Popup, MenuState::Normal).patch.insets.normalized();
+    let panel_insets = style.menu(panel_role, MenuState::Normal).patch.insets.normalized();
+    let choice = panel_role == MenuRole::ChoicePopup;
+    let row_padding = style.metrics().combo_row_padding.normalized();
     let padding = style.metrics().padding.max(1);
     let mut label_width = 0_i32;
     let mut trailing_width = 0_i32;
@@ -1368,7 +1399,7 @@ fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slots:
                 let font_choice = FontRef::Role(FontRole::Body);
                 let font = style.resolve_font(atlas, &font_choice);
                 label_width = label_width.max(atlas.get_text_size(font, label).width.max(0));
-                content_height(style, atlas, &font_choice, 0)
+                (atlas.get_font_height(font) as i32).max(0).saturating_add(row_padding.vertical_extent())
             }
             MenuSlot::Separator => style.metrics().spacing.max(3),
             MenuSlot::Branch { label, .. } => {
@@ -1378,10 +1409,21 @@ fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slots:
                 let arrow = atlas.get_icon_size(style.resolve_icon_role(atlas, crate::runtime::IconRole::Expand));
                 trailing_width = trailing_width.max(arrow.width.max(0));
                 // Include arrow height as well as check height to avoid vertical glyph clipping.
-                let visual_height = arrow
-                    .height
-                    .max(atlas.get_icon_size(style.resolve_icon_role(atlas, crate::runtime::IconRole::Check)).height);
-                content_height(style, atlas, &font_choice, visual_height)
+                let visual_height = if choice {
+                    arrow.height
+                } else {
+                    arrow
+                        .height
+                        .max(atlas.get_icon_size(style.resolve_icon_role(atlas, crate::runtime::IconRole::Check)).height)
+                };
+                if choice {
+                    (atlas.get_font_height(font) as i32)
+                        .max(visual_height)
+                        .max(0)
+                        .saturating_add(row_padding.vertical_extent())
+                } else {
+                    content_height(style, atlas, &font_choice, visual_height)
+                }
             }
         };
         slots.push(MenuRowBounds::new(panel_insets.left, y, 0, height));
@@ -1401,9 +1443,13 @@ fn layout_popup(rows: &[MenuSlot], style: &Skin, atlas: &AtlasHandle, mut slots:
     // Labels and right-aligned hints/arrows share a text clip. Three paddings reserve left inset,
     // inter-content gap, and right inset whenever trailing content exists.
     let text_width = if trailing_width > 0 {
-        label_width.saturating_add(trailing_width).saturating_add(padding.saturating_mul(3))
+        label_width.saturating_add(trailing_width).saturating_add(if choice {
+            row_padding.horizontal_extent().saturating_add(row_padding.right)
+        } else {
+            padding.saturating_mul(3)
+        })
     } else {
-        label_width.saturating_add(padding.saturating_mul(2))
+        label_width.saturating_add(if choice { row_padding.horizontal_extent() } else { padding.saturating_mul(2) })
     };
     let row_width = marker_width.saturating_add(text_width);
     let preferred_width = row_width.saturating_add(panel_insets.horizontal_extent());
@@ -1477,12 +1523,11 @@ fn paint_item_marker(ctx: &mut WidgetPaintCtx<'_>, bounds: Recti, mark: MenuItem
 }
 
 /// Paints one right-facing submenu arrow in the shared text region.
-fn paint_submenu_arrow(ctx: &mut WidgetPaintCtx<'_>, bounds: Recti, color: Color) {
+fn paint_submenu_arrow(ctx: &mut WidgetPaintCtx<'_>, bounds: Recti, color: Color, padding: i32) {
     // Align the glyph with the right padding used by right-aligned shortcut text.
-    let style = ctx.skin().clone();
     let icon_id = ctx.skin().resolve_icon_role(ctx.atlas(), crate::runtime::IconRole::Expand);
     let size = ctx.atlas().get_icon_size(icon_id);
-    let icon = trailing_rect(bounds, size, style.metrics().padding.max(1));
+    let icon = trailing_rect(bounds, size, padding);
     ctx.draw_icon(icon_id, icon, color);
 }
 

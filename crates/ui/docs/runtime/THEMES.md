@@ -194,6 +194,9 @@ The optional `skin.metrics` object compiles into the generated `AssetMetrics` re
 - `scrollbar_size`
 - `scrollbar_mode` (`plain`, `end_buttons_fixed`, or `end_buttons_proportional`; end buttons are square and use `scrollbar_size`)
 - `thumb_size`
+- `combo_indicator_width` (zero uses the dropdown icon width)
+- `combo_padding` (`left`, `top`, `right`, `bottom` around header text inside its frame)
+- `combo_row_padding` (`left`, `top`, `right`, `bottom` around choice-row text)
 
 `plain` keeps the existing uninterrupted, proportional shaft and centers the thumb on a shaft
 click. Both `end_buttons_*` modes reserve one square arrow at each end of either axis; arrow clicks
@@ -287,7 +290,7 @@ vocabulary:
 - `control`: `button`, `checkbox`, `text_input`, `item`, `combo`, `slider_track`,
   `slider_thumb`, `scrollbar_track`, `scrollbar_thumb`, `close_button`, `minimize_button`,
   `maximize_button`, `restore_button`, `resize_grip`
-- `menu`: `bar`, `title`, `popup`, `item`
+- `menu`: `bar`, `title`, `popup`, `item`, `choice_popup`, `choice_item`
 - `chrome`: `window_frame`, `dialog_frame`, `title`, `window_shadow`
 
 Category qualification makes local names such as `control.item` and `menu.item` unambiguous while
@@ -364,8 +367,24 @@ The full demo's Skin Metrics editor exposes these four values as `Content left`,
 
 Application-authored widget popup windows use the `menu.popup` appearance for both their structural
 client inset and outer frame paint. Combo choices instead occupy a compact manager-owned menu
-surface, which paints the same `menu.popup` panel as command menus. Neither path borrows ordinary
+surface. Its shell uses `menu.choice_popup` for both structural insets and paint, and every leaf or
+branch uses `menu.choice_item` for its complete normal, hovered, pressed, focused, open, and disabled
+appearance. Command menus continue to use `menu.popup` and `menu.item`. Neither path borrows ordinary
 window L-corners or `skin.window_border` for its popup outline.
+
+`combo_padding` and `combo_row_padding` are independent of global `padding`. Both default to
+`{ left: 5, top: 2, right: 5, bottom: 2 }`; their nonnegative values participate in measurement and
+baseline alignment using the same four-edge record. Header text excludes the indicator button;
+its padding never shrinks the button face. Choice-row padding also controls intrinsic width, row
+height, visible-row fitting, and the matching pointer geometry. Bundled Mac OS 9 and Windows 3.11
+explicitly retain their previous four/two-pixel text spacing and popup artwork. Windows 95 uses
+header insets `2/1/2/1`, row insets `1/0/1/0`, a white one-pixel black-bordered choice shell and navy
+selection. The current font remains unchanged.
+
+Skin Metrics exposes `Combo button width` (0–128), four `Combo text` edge sliders, and four
+`Choice text` edge sliders (0–16). Edits publish the same immutable asset revision as other metrics.
+Bulk asset schema 10 adds the two menu roles and the two padding records; old compiled asset tables
+must be rebuilt. Theme JSON keeps schema version 1 because omitted fields have defined defaults.
 
 Window caption controls are enabled explicitly through `WindowOption::MINIMIZE_BUTTON` and
 `WindowOption::MAXIMIZE_BUTTON`. The close button remains enabled unless `WindowOption::NO_CLOSE`

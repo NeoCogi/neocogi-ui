@@ -528,19 +528,21 @@ impl WindowManager {
             let node_index = self.surfaces.node_index(key).expect("active popup must remain retained");
             let node = &mut self.surfaces.nodes[node_index];
             let widget_popup = matches!(&node.surface.body, SurfaceBody::Widgets { .. });
-            // Transient widget popups and compact menu popups share the semantic popup panel
-            // center. Compact menus paint their own complete panel inside the body; application
-            // popups receive the matching border overlay after their retained content below.
-            record_root_background(
-                &mut self.display_list,
-                node.surface.clip,
-                node.surface.rect,
-                node.surface.options,
-                style,
-                RootFrameKind::Popup,
-                false,
-                popup_enabled,
-            )?;
+            // Widget popups need their manager-owned panel beneath retained content. Compact
+            // menu/choice surfaces paint their own complete semantic shell, so adding a command
+            // popup fill here would leak command-menu colors through a transparent choice patch.
+            if widget_popup {
+                record_root_background(
+                    &mut self.display_list,
+                    node.surface.clip,
+                    node.surface.rect,
+                    node.surface.options,
+                    style,
+                    RootFrameKind::Popup,
+                    false,
+                    popup_enabled,
+                )?;
+            }
             node.surface.body.paint(
                 &mut self.display_list,
                 style,

@@ -24,3 +24,8 @@ path = "src/bin/atlas-export.rs"
 name = "neocogi-mac-os-9-theme-export"
 path = "src/bin/mac-os-9-theme-export.rs"
 required-features = ["png_source"]
+
+[[bin]]
+name = "neocogi-windows-95-combo-export"
+path = "src/bin/windows-95-combo-export.rs"
+required-features = ["png_source"]

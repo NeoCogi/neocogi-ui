@@ -793,6 +793,15 @@ impl<'a> WidgetPaintCtx<'a> {
         let pos = control_text_position_with_font(self.common.style, self.common.atlas, font, text, rect, opt);
         self.with_clip(rect, |ctx| ctx.draw_text(font, text, pos, color));
     }
+
+    /// Draws one line using a composite's own four-edge text padding.
+    ///
+    /// The row/header bounds remain the clip, while measurement and baseline alignment use the
+    /// exact same explicit padding. Ordinary controls retain their global-padding entry points.
+    pub fn draw_padded_text_with_font(&mut self, font: FontId, text: &str, rect: Recti, color: Color, opt: WidgetOption, padding: crate::support::SliceInsets) {
+        let pos = crate::support::text_layout::text_position_with_padding(self.common.atlas, font, text, rect, opt, padding);
+        self.with_clip(rect, |ctx| ctx.draw_text(font, text, pos, color));
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]

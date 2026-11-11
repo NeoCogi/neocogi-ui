@@ -5,7 +5,7 @@ navy active-window accent, muted base title, and plain window corners associated
 Windows 95 into neocogi-ui's typed appearance roles. Its JSON deliberately supplies PNGs for
 disabled controls and for normal, hovered, and pressed pointer states nested beneath enabled and
 focused controls while
-leaving selection rows and title colors on the schema's flat fallbacks. Window activation changes
+leaving ordinary tree-row and title colors on the schema's flat fallbacks. Window activation changes
 only the active/base chrome states and never disables the retained client hierarchy.
 
 The visual research reference was the
@@ -30,3 +30,18 @@ Their symbols use black control text on the gray raised faces; the title label i
 uses white text on the navy active field. Disabled symbols use the disabled control-text gray.
 Scrollbars reserve a sixteen-pixel arrow button at each end while their scroll box stays
 proportional to the visible content fraction.
+
+Combo headers have a white recessed field and a separate sixteen-pixel gray button. Focus and
+hover preserve that field/button separation; the pressed button has its own sunken face and the
+disabled arrow uses control-text gray. The filled down triangle is a native 7x4 white mask whose
+final color comes from the indicator state. Regenerate it with:
+
+```sh
+cargo run -p neocogi-asset-tools --bin neocogi-windows-95-combo-export -- --output-dir themes/windows-95
+```
+
+The combo choice popup has a white center and a one-pixel black outline in every panel state.
+Its dedicated row role supplies white normal/disabled rows and navy hovered, pressed, focused,
+and open rows, independently of command-menu backgrounds. Header text padding is `2/1/2/1`
+and row text padding is `1/0/1/0` (left/top/right/bottom); the font is unchanged. These values and
+the button width are editable in Skin Metrics without changing global control padding.

@@ -73,7 +73,9 @@
       "scrollbar_size": 16,
       "scrollbar_mode": "end_buttons_fixed",
       "thumb_size": 16,
-      "combo_indicator_width": 16
+      "combo_indicator_width": 16,
+      "combo_padding": {"left": 4, "top": 2, "right": 4, "bottom": 2},
+      "combo_row_padding": {"left": 4, "top": 2, "right": 4, "bottom": 2}
     },
     "fallback_frame_insets": {
       "left": 1,
@@ -1413,6 +1415,90 @@
       }
     },
     "menu": {
+      "choice_popup": {
+        "insets": {
+          "left": 1,
+          "top": 1,
+          "right": 1,
+          "bottom": 1
+        },
+        "normal": {
+          "content_color": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        "disabled": {
+          "content_color": [
+            125,
+            125,
+            125,
+            255
+          ]
+        }
+      },
+      "choice_item": {
+        "insets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "normal": {
+          "content_color": [
+            0,
+            0,
+            0,
+            255
+          ]
+        },
+        "hovered": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "title-active.png"
+          }
+        },
+        "pressed": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "title-active.png"
+          }
+        },
+        "focused": {
+          "content_color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "patch": {
+            "type": "image",
+            "path": "title-active.png"
+          }
+        },
+        "disabled": {
+          "content_color": [
+            125,
+            125,
+            125,
+            255
+          ]
+        }
+      },
       "bar": {
         "insets": {
           "left": 0,

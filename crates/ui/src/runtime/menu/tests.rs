@@ -56,7 +56,7 @@ fn popup_text_region_separates_labels_from_shortcuts_and_submenu_arrows() {
     let style = test_skin(&atlas);
     let (_, item) = MenuItem::create(MenuItemParameters::new("aaaa").shortcut_hint("bbbb"), None);
     let rows = vec![MenuSlot::Item(item.record), MenuSlot::Branch { label: "aaaaaa".into() }];
-    let layout = layout_popup(&rows, &style, &atlas, Vec::new());
+    let layout = layout_popup(&rows, &style, &atlas, MenuRole::Popup, Vec::new());
     let padding = style.metrics().padding.max(1);
 
     // The item label and right-aligned shortcut are positioned by the same production helper and
@@ -362,4 +362,53 @@ fn variable_command_row_measurement_preserves_large_tail_positions() {
         false,
     );
     assert!(matches!(route.action, Some(MenuAction::OpenSlot(63))));
+}
+
+/// Choice measurement, paint, clipping and input share dedicated roles and compact row padding.
+#[test]
+fn choice_styles_are_independent_of_command_menus_and_global_padding() {
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    data.tables.metrics.padding = 12;
+    data.tables.metrics.combo_row_padding = crate::runtime::SliceInsets { left: 2, top: 0, right: 3, bottom: 0 };
+    let panel = &mut data.tables.menus.to_mut()[MenuRole::ChoicePopup.raw() as usize];
+    panel.normal.insets = crate::runtime::SliceInsets { left: 3, top: 1, right: 5, bottom: 2 };
+    let item = &mut data.tables.menus.to_mut()[MenuRole::ChoiceItem.raw() as usize];
+    item.normal.content_color = u32::from_le_bytes([41, 42, 43, 255]);
+    item.focused.content_color = u32::from_le_bytes([11, 12, 13, 255]);
+    let atlas = AtlasHandle::from_validated_data(data, None).unwrap();
+    let style = test_skin(&atlas);
+    let mut choices = MenuSurface::choices((0..4).map(|id| MenuSlot::Choice { id, label: "aa".into(), enabled: true }).collect(), Some(0));
+    assert!(choices.set_visible_limit(2));
+    let measured = choices.measure(&style, &atlas);
+    assert_eq!(measured.height, 23, "two ten-pixel rows plus the choice shell");
+    assert!(choices.geometry.slots.iter().all(|row| row.height == 10));
+    let mut commands = MenuSurface::new(vec![MenuSlot::Branch { label: "aa".into() }], true);
+    let command_size = commands.measure(&style, &atlas);
+    assert_eq!(command_size.height, 24, "command rows retain global vertical padding and their own frame");
+    choices.layout(Recti::new(10, 20, measured.width.max(100), measured.height), Recti::new(0, 0, 300, 300));
+    assert!(choices.scrollbar.is_some(), "compact rows retain the ordinary overflow scrollbar");
+    let mut list = crate::runtime::render::DisplayList::new();
+    choices.paint(&mut list, &style, &atlas, true, true).unwrap();
+    let text = list
+        .ops
+        .iter()
+        .filter_map(|op| match op.kind {
+            crate::runtime::render::display_list::DrawKind::Text { pos, color, .. } => Some((pos, color)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(text.len(), 2, "only the visible compact rows paint");
+    assert_eq!((text[0].0.x, text[0].0.y), (15, 21));
+    assert_eq!((text[0].1.r, text[0].1.g, text[0].1.b), (11, 12, 13));
+    assert_eq!((text[1].1.r, text[1].1.g, text[1].1.b), (41, 42, 43));
+    let second = choices.slot_rect(1).unwrap();
+    let route = choices.route_pointer(
+        &UiInputEvent::MouseDown {
+            pos: Vec2i::new(second.x + 1, second.y + 1),
+            button: MouseButton::LEFT,
+        },
+        true,
+    );
+    assert!(route.handled);
+    assert_eq!(choices.take_choice_submission(), Some(1), "the measured second row owns its pointer hit");
 }

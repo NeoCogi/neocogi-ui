@@ -300,14 +300,14 @@ fn flat_menu_visual(frame_insets: Insets, palette: &FlatPalette, role: MenuRole,
             MenuState::Disabled => solid(palette.disabled_background),
             _ => solid(palette.menu_background),
         },
-        MenuRole::Title | MenuRole::Item => {
+        MenuRole::Title | MenuRole::Item | MenuRole::ChoiceItem => {
             if selected {
                 solid(palette.selection_background)
             } else {
                 solid(transparent)
             }
         }
-        MenuRole::Popup => match state {
+        MenuRole::Popup | MenuRole::ChoicePopup => match state {
             MenuState::Disabled => framed(frame_insets, palette.border, Some(palette.disabled_background)),
             _ => framed(frame_insets, palette.border, Some(palette.menu_background)),
         },
@@ -315,7 +315,7 @@ fn flat_menu_visual(frame_insets: Insets, palette: &FlatPalette, role: MenuRole,
     };
     let content_color = match state {
         MenuState::Disabled => palette.disabled_foreground,
-        _ if selected && matches!(role, MenuRole::Title | MenuRole::Item) => palette.selection_foreground,
+        _ if selected && matches!(role, MenuRole::Title | MenuRole::Item | MenuRole::ChoiceItem) => palette.selection_foreground,
         _ => palette.menu_foreground,
     };
     patch.content_color = rgba(content_color);
