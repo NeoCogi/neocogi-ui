@@ -127,23 +127,10 @@ struct ContainerGeometry {
 }
 
 #[version(1)]
-/// Resolved window context for the direct content root only; nested scopes are independent.
-struct WindowLayoutContext {
-    /// Skin-selected integration, resolved by the window runtime from the root's scrolling capability.
-    scroll_layout: WindowScrollLayout,
-    /// Viewport margins after honoring the containing window's NO_PADDING option.
-    padding: Insets,
-    /// Whether the actual containing window exposes a resize corner this layout pass.
-    reserve_corner: bool,
-}
-
-#[version(1)]
 /// Owned scoped child geometry service; no borrowed runtime node crosses COM.
 /// Measurement permits only count and measure. Placement permits every method.
 /// Calls reject expired/parent tokens and direct reentry while a child is active.
 interface ILayoutService {
-    /// Copies the current root's resolved window context; descendants receive independent context.
-    fn window_context(&self, scope: LayoutScope) -> Result<WindowLayoutContext>;
     /// Returns the direct child count for this exact active invocation.
     fn child_count(&self, scope: LayoutScope) -> Result<u32>;
     /// Measures a child's outer preference, including its own frame geometry.

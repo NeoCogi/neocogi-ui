@@ -582,7 +582,7 @@ async fn popup_scrolling_checks(host: &Host, size: Size) -> Result<(), HostError
 
 /// The down arrow must remain clickable above the grow box, which must independently resize
 /// both axes. Exercise the actual window/scroll pair rather than only its configured mode.
-fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowAbi>, scroll: &mut ScrollAreaWidget) -> Result<(), HostError> {
+fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowAbi>, scroll: &mut WindowScrollAreaWidget) -> Result<(), HostError> {
     let metrics = host.ui.assets()?.metrics()?;
     let original = window.snapshot()?.rect;
     window.raise()?;
@@ -666,7 +666,7 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
             window_scroll_corner_checks(&host, size, &metrics_window, &mut state.metrics_scroll)?;
             // A newly created window participates without being registered in application state.
             let text = host.ui.widgets().text_block(&"automatic\n".repeat(80), TextWrapping::None)?;
-            let owner = host.ui.widgets().scroll_area(text, true).map_err(|(status, _)| status)?;
+            let owner = host.ui.widgets().window_scroll_area(text, true).map_err(|(status, _)| status)?;
             let mut scrolling = owner.handle();
             let extra = host
                 .ui

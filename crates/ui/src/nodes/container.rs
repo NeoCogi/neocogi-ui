@@ -64,10 +64,6 @@ impl<'a> MeasureCtx<'a> {
     pub(crate) fn scoped(skin: &'a Skin, atlas: &'a crate::nodes::AtlasHandle, layout: ScopedLayout<'a>) -> Self {
         Self { skin, atlas, layout }
     }
-    /// Copies the containing window context; descendants receive independent layout.
-    pub fn window_context(&self) -> Result<neocogi_ui::abi::core::WindowLayoutContext, NcStatus> {
-        self.layout.window_context()
-    }
     /// Returns the skin installed for this call.
     pub fn skin(&self) -> &Skin {
         self.skin
@@ -113,10 +109,6 @@ impl<'a> ContainerLayoutCtx<'a> {
     /// Copies complete parent geometry after the caller's placement algorithm succeeds.
     pub(crate) fn geometry(&self) -> ContainerGeometry {
         self.geometry
-    }
-    /// Copies the containing window context; descendants receive independent layout.
-    pub fn window_context(&self) -> Result<neocogi_ui::abi::core::WindowLayoutContext, NcStatus> {
-        self.layout.window_context()
     }
     /// Returns the skin used for measurement and placement in this invocation.
     pub fn skin(&self) -> &Skin {

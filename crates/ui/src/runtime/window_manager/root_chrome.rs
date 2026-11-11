@@ -130,6 +130,8 @@ pub(super) struct RootChromeVisualState {
     pub(super) interaction: RootInteraction,
     /// Whether the maximize button currently represents restoration.
     pub(super) maximized: bool,
+    /// Complete corner layers selected by the content component for this paint invocation.
+    pub(super) corner: neocogi_ui::abi::core::WindowCornerStyle,
 }
 
 impl RootChromeVisualState {
@@ -140,6 +142,7 @@ impl RootChromeVisualState {
             hovered: None,
             interaction: RootInteraction::None,
             maximized: false,
+            corner: neocogi_ui::abi::core::WindowCornerStyle::Hidden,
         }
     }
 
@@ -191,8 +194,6 @@ pub(super) struct RootChromeGeometry {
     pub(super) resize_corner: Option<Recti>,
     /// Artwork allocation inside the corner hit area; may cover authored inner frame pixels.
     pub(super) resize_grip: Option<Recti>,
-    /// Actual scrollbar visibility committed by the integrated window content root.
-    pub(super) window_scrollbars: neocogi_ui::abi::core::ScrollbarPresence,
     /// Smallest valid outer size under the current chrome policy.
     pub(super) minimum_outer: Dimensioni,
     /// Intrinsic outer size produced from a measured application child.
@@ -514,7 +515,6 @@ pub(super) fn root_chrome_geometry(
         resize_bottom,
         resize_corner,
         resize_grip,
-        window_scrollbars: neocogi_ui::abi::core::ScrollbarPresence::None,
         minimum_outer,
         intrinsic_outer,
     }
@@ -871,22 +871,31 @@ pub(super) fn record_root_overlay(
             }
         }
     }
-    if geometry.window_scrollbars != neocogi_ui::abi::core::ScrollbarPresence::None
-        && let Some(corner) = geometry.resize_grip.filter(|rect| rect.width > 0 && rect.height > 0)
-    {
-        // A scrolling window owns this corner even while activation hides its grip marks.
-        // The skin supplies inactive/disabled artwork; absent roles remain transparent.
-        let patch = style.chrome(ChromeRole::WindowScrollCorner, chrome_state).patch;
-        let _ = crate::runtime::ui_node::frame::paint_internal_frame(&mut painter, corner, patch)?;
+    paint_window_corner(&mut painter, geometry.resize_grip, style, chrome_state, visual)?;
+    Ok(())
+}
+
+/// Records already-selected corner layers in the shared window allocation. Content components
+/// choose the presentation; this renderer owns no scrollbar/layout inference or duplicate state.
+fn paint_window_corner(
+    painter: &mut Painter<'_>,
+    corner: Option<Recti>,
+    style: &Skin,
+    chrome: ChromeState,
+    visual: RootChromeVisualState,
+) -> Result<(), neocogi_com::NcStatus> {
+    use neocogi_ui::abi::core::WindowCornerStyle;
+    let Some(corner) = corner.filter(|rect| rect.width > 0 && rect.height > 0) else {
+        return Ok(());
+    };
+    if matches!(visual.corner, WindowCornerStyle::ScrollCorner | WindowCornerStyle::ScrollCornerWithGrip) {
+        let patch = style.chrome(ChromeRole::WindowScrollCorner, chrome).patch;
+        let _ = crate::runtime::ui_node::frame::paint_internal_frame(painter, corner, patch)?;
     }
-    if enabled
-        && controls_visible
-        && let Some(grip) = geometry.resize_grip.filter(|resize| resize.width > 0 && resize.height > 0)
-    {
-        // A disabled window exposes no resize action, so omit its grip instead of inventing a
-        // disabled rectangle when a classic theme deliberately uses transparent normal artwork.
+    if matches!(visual.corner, WindowCornerStyle::ResizeGrip | WindowCornerStyle::ScrollCornerWithGrip) {
         let state = ControlState::Enabled(visual.part_pointer_state(RootChromePart::Resize(RootResizeAxis::Both)));
-        let _ = crate::runtime::ui_node::frame::paint_internal_frame(&mut painter, grip, style.control(ControlRole::ResizeGrip, state).patch)?;
+        let patch = style.control(ControlRole::ResizeGrip, state).patch;
+        let _ = crate::runtime::ui_node::frame::paint_internal_frame(painter, corner, patch)?;
     }
     Ok(())
 }
@@ -1051,6 +1060,7 @@ mod tests {
             hovered: Some(close),
             interaction: RootInteraction::Caption(RootCaptionButton::Close),
             maximized: false,
+            corner: neocogi_ui::abi::core::WindowCornerStyle::Hidden,
         };
         assert_eq!(close_pressed.part_pointer_state(close), PointerState::Pressed);
 
@@ -1058,6 +1068,7 @@ mod tests {
             hovered: Some(RootChromePart::Title),
             interaction: RootInteraction::Caption(RootCaptionButton::Close),
             maximized: false,
+            corner: neocogi_ui::abi::core::WindowCornerStyle::Hidden,
         };
         assert_eq!(close_outside.part_pointer_state(close), PointerState::Normal);
 
@@ -1065,6 +1076,7 @@ mod tests {
             hovered: Some(right),
             interaction: RootInteraction::Resizing(RootResizeAxis::Width),
             maximized: false,
+            corner: neocogi_ui::abi::core::WindowCornerStyle::Hidden,
         };
         assert_eq!(width_pressed.part_pointer_state(right), PointerState::Pressed);
     }
@@ -1101,6 +1113,7 @@ mod tests {
                                 RootInteraction::None
                             },
                             maximized: false,
+                            corner: crate::support::scroll::window_corner_style(show_inactive, active, enabled, false),
                         };
                         let mut display_list = crate::runtime::render::DisplayList::default();
                         record_root_overlay(
@@ -1172,11 +1185,12 @@ mod tests {
                 for enabled in [false, true] {
                     for resizable in [false, true] {
                         let geometry = RootChromeGeometry {
-                            window_scrollbars: presence,
                             resize_grip: resizable.then_some(Recti::new(54, 34, 20, 20)),
                             ..RootChromeGeometry::default()
                         };
                         let mut list = crate::runtime::render::DisplayList::default();
+                        let mut visual = RootChromeVisualState::idle();
+                        visual.corner = crate::support::scroll::window_corner_style(false, active, enabled, presence != ScrollbarPresence::None);
                         record_root_overlay(
                             &mut list,
                             Recti::new(0, 0, 120, 100),
@@ -1189,7 +1203,7 @@ mod tests {
                             RootFrameKind::Window,
                             active,
                             enabled,
-                            RootChromeVisualState::idle(),
+                            visual,
                         )
                         .unwrap();
                         let corner_visible = resizable && presence != ScrollbarPresence::None;

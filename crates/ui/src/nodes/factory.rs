@@ -107,6 +107,15 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         crate::nodes::ScrollArea::create_com(self.services.host.clone(), self.services.resources.clone(), content, enabled)
     }
 
+    /// Constructs the explicit window-content component using the common scroll engine.
+    fn create_window_scroll_area(
+        &self,
+        content: neocogi_com::ComBox<IWidgetAbi>,
+        enabled: bool,
+    ) -> Result<neocogi_com::ComBox<WindowScrollAreaAbi>, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+        crate::nodes::WindowScrollArea::create_com(self.services.host.clone(), self.services.resources.clone(), content, enabled)
+    }
+
     /// Validates both policies before creating a container and its host-owned child store.
     fn create_linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<neocogi_com::ComBox<LinearAbi>, NcStatus> {
         self.services.host.check_mutation()?;

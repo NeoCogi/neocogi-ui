@@ -108,6 +108,9 @@ bitflags! {
     }
 }
 
+mod window_content;
+pub use window_content::WindowContentBinding;
+
 /// Complete retained definition consumed when a window or dialog is created.
 ///
 /// The optional [`MenuBar`] and descendant clip policy belong to this value rather than to an
@@ -121,6 +124,8 @@ pub struct Window {
     rect: Recti,
     /// Uniquely owned application body displayed below an optional menu bar.
     content: Node,
+    /// Specialized content layout belongs to the window boundary, never generic node state.
+    content_layout: Option<WindowContentBinding>,
     /// Declarative bar and recursive menu hierarchy installed with this window.
     menu_bar: Option<MenuBar>,
     /// Policy applied to the complete surfaces of structural child windows.
@@ -129,21 +134,22 @@ pub struct Window {
 
 impl Window {
     /// Creates a window definition without a menu bar.
-    pub fn new(name: impl Into<String>, rect: Recti, content: Node) -> Self {
+    pub fn new(name: impl Into<String>, rect: Recti, content: Node, content_layout: Option<WindowContentBinding>) -> Self {
         // Keep all construction values together so creation cannot install a detached bar later.
         Self {
             name: name.into(),
             rect,
             content,
+            content_layout,
             menu_bar: None,
             child_window_clip: ChildWindowClip::None,
         }
     }
 
     /// Transfers all construction values to the private manager implementation.
-    pub(crate) fn into_parts(self) -> (String, Recti, Node, Option<MenuBar>, ChildWindowClip) {
+    pub(crate) fn into_parts(self) -> (String, Recti, Node, Option<MenuBar>, ChildWindowClip, Option<WindowContentBinding>) {
         // Destructuring makes the single ownership transfer explicit at the registration boundary.
-        (self.name, self.rect, self.content, self.menu_bar, self.child_window_clip)
+        (self.name, self.rect, self.content, self.menu_bar, self.child_window_clip, self.content_layout)
     }
 }
 

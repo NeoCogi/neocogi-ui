@@ -235,17 +235,6 @@ mod title_tests {
     }
 }
 
-/// Independent context is the only default for ordinary and nested widget layout.
-impl Default for WindowLayoutContext {
-    fn default() -> Self {
-        Self {
-            scroll_layout: WindowScrollLayout::Independent,
-            padding: Insets::ZERO,
-            reserve_corner: false,
-        }
-    }
-}
-
 impl Default for ScrollbarPresence {
     /// No child participates before the scrolling composition's first layout commit.
     fn default() -> Self {

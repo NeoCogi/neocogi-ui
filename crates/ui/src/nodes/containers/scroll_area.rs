@@ -210,16 +210,6 @@ struct ScrollAreaGeometry {
     corner: Option<Recti>,
 }
 
-/// Integrated roots use window margins; ordinary scrolling widgets keep control padding.
-fn scroll_padding(skin: &crate::nodes::Skin, window: neocogi_ui::abi::core::WindowLayoutContext) -> crate::nodes::SliceInsets {
-    if window.scroll_layout == neocogi_ui::abi::core::WindowScrollLayout::Integrated {
-        crate::nodes::SliceInsets::new(window.padding.left, window.padding.top, window.padding.right, window.padding.bottom)
-    } else {
-        let padding = skin.metrics().padding.max(0);
-        crate::nodes::SliceInsets::new(padding, padding, padding, padding)
-    }
-}
-
 /// Returns the nearest non-negative offset that reveals one interval inside a viewport.
 fn offset_to_reveal_interval(offset: i32, viewport_len: i32, interval_start: i32, interval_len: i32) -> i32 {
     // A zero-size viewport cannot reveal content. Preserve the existing request so a later layout
@@ -509,6 +499,16 @@ pub(crate) trait ScrollComposition: Widget {
     /// Borrows the scalar model already shared with the surface and both scrollbar children.
     fn scroll_model(&self) -> &ScrollModel;
 
+    /// Ordinary scrolling widgets keep control padding inside their own frame.
+    fn viewport_insets(&self, skin: &crate::nodes::Skin) -> crate::nodes::SliceInsets {
+        crate::nodes::SliceInsets::uniform(skin.metrics().padding.max(0))
+    }
+
+    /// A specialized composition may leave a corner free even with a single visible bar.
+    fn reserve_corner(&self) -> bool {
+        false
+    }
+
     /// Drains requests emitted by the parent, editor, or either actual scrollbar child.
     fn take_scroll_change(&self) -> bool {
         self.scroll_model().take_change()
@@ -558,7 +558,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
     /// Measures content through the surface and includes Skin-owned viewport padding.
     fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
         // Scrollbars are responsive affordances and do not inflate intrinsic composite size.
-        let padding = scroll_padding(ctx.skin(), ctx.window_context()?);
+        let padding = self.viewport_insets(ctx.skin());
         let horizontal = padding.left.saturating_add(padding.right);
         let vertical = padding.top.saturating_add(padding.bottom);
         let content_width = constraints.width.shrink(horizontal);
@@ -579,7 +579,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         // All committed summary geometry is parent-local; child scrollbar geometry passed to each
         // widget is normalized to that child's own local track by configure_bar.
         let surface = Recti::new(0, 0, rect.width.max(0), rect.height.max(0));
-        let padding = scroll_padding(ctx.skin(), ctx.window_context()?);
+        let padding = self.viewport_insets(ctx.skin());
         let bar_size = ctx.skin().metrics().scrollbar_size.max(0);
         let enabled = model.enabled.get();
         let requested = model.offset();
@@ -611,7 +611,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         let has_vertical = presence.vertical();
         let vertical_width = if has_vertical { bar_size.min(surface.width) } else { 0 };
         let horizontal_height = if has_horizontal { bar_size.min(surface.height) } else { 0 };
-        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, ctx.window_context()?.reserve_corner);
+        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, self.reserve_corner());
         let vertical_visible = has_vertical && vertical_track.width > 0 && vertical_track.height > 0;
         let horizontal_visible = has_horizontal && horizontal_track.width > 0 && horizontal_track.height > 0;
 
@@ -738,6 +738,27 @@ pub(crate) struct ScrollParts {
 }
 
 impl ScrollParts {
+    /// Prepares the shared engine and every structural child before consuming application content.
+    pub(crate) fn build(
+        host: ComPtr<IWidgetHostAbi>,
+        content: neocogi_com::ComBox<IWidgetAbi>,
+        enabled: bool,
+        resources: Option<&crate::nodes::widget_object::SharedAssets>,
+    ) -> Result<(WidgetRuntime, Self), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+        // Build every fallible structural component before taking application content.
+        let prepared = (|| {
+            let parts = ScrollParts::prepare(host.clone(), enabled, resources)?;
+            let runtime = WidgetRuntime::for_resources(host, crate::nodes::WidgetOption::FRAME, resources)?;
+            Ok((parts, runtime))
+        })();
+        let (parts, runtime) = match prepared {
+            Ok(prepared) => prepared,
+            Err(status) => return Err((status, content)),
+        };
+        parts.content.insert(0, content)?;
+        Ok((runtime, parts))
+    }
+
     /// Builds every structural role before attaching application or editor content.
     pub(crate) fn prepare(
         host: ComPtr<IWidgetHostAbi>,
@@ -794,17 +815,7 @@ impl ScrollArea {
         enabled: bool,
         resources: Option<&crate::nodes::widget_object::SharedAssets>,
     ) -> Result<Self, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
-        // Build every fallible structural component before taking application content.
-        let prepared = (|| {
-            let parts = ScrollParts::prepare(host.clone(), enabled, resources)?;
-            let runtime = WidgetRuntime::for_resources(host, crate::nodes::WidgetOption::FRAME, resources)?;
-            Ok((parts, runtime))
-        })();
-        let (parts, runtime) = match prepared {
-            Ok(prepared) => prepared,
-            Err(status) => return Err((status, content)),
-        };
-        parts.content.insert(0, content)?;
+        let (runtime, parts) = ScrollParts::build(host, content, enabled, resources)?;
         Ok(Self::from_runtime(runtime, parts.editor, parts.content, parts.model))
     }
 }

@@ -129,22 +129,28 @@ The structural children of a composed control are real, distinct COM objects, no
 second representations of the parent. For example, `TextArea` is the scrolling
 root and owns one `TextEditor` content child; the child alone owns the text buffer,
 cursor, font, and text-event sources. `ScrollArea` similarly owns a transform
-surface and two actual scrollbar children. The skin's `window_scroll_layout` selects independent
-framing or integration for a scrolling widget mounted directly as window content. In integrated
-layout, the window runtime detects the root's `IScrolling` capability, omits its redundant panel
-frame, and puts `window_content_insets` inside its viewport. Scrollbars stay against the window
-frame and stop before the actual resize corner, including when only one axis is visible. A
-non-resizable, maximized, or minimized window has no corner reservation. `NO_PADDING` removes the
-viewport margins without changing window options or widget flags.
+surface and two actual scrollbar children. `ScrollArea` and `TextArea` retain independent widget
+frames and control padding in every location, including as a window root.
 
-The resolved context crosses the expiring `ILayoutService` scope only for that direct root.
-Nested scroll areas and scrolling controls keep their own frames and control padding. Theme
-changes recompute this context automatically; applications do not configure individual scroll
-areas, match theme names, or retain a list of participating windows. `ScrollInfo.visible_scrollbars`
-reports the actual participating axis children, including responsive and disabled transitions. The
-window uses this committed observation to paint its stateful `window_scroll_corner` chrome role
-only while at least one window scrollbar and a resize corner exist. Inactive Mac windows then show
-a flat corner; inactive windows without bars retain their ordinary frame.
+Use `WindowScrollArea` for a window's scrolling content. It inherits the ordinary content and
+scrolling capabilities and reuses the same topology builder, scalar model, bar resolver, real
+scrollbars, and wheel/reveal behavior. It owns its skin-selected viewport margins, frame policy,
+corner reservation, and corner presentation. There is no embedded second ScrollArea widget.
+The skin's `window_scroll_layout` chooses independent framing or integration for this component
+in every theme; applications choose its semantic role once and never switch widget classes by theme.
+
+`IWindowContentLayout` is the explicit boundary between the window and its specialized content.
+Before measurement the window supplies padding intent and actual resize availability; the component
+returns padding ownership and geometry invalidation. The window then uses normal node policy and
+layout. Generic nodes and `ILayoutService` carry no window-specific state. During painting the
+component chooses corner layers from its actual committed scrollbar visibility and current window
+activation/availability. The window owns the shared corner rectangle, skin-art recording, and resize
+gestures. Inactive Mac windows with bars show a flat corner; those without bars keep the ordinary frame.
+
+Only direct window/dialog attachment is legal for WindowScrollArea. Containers and popups reject it
+with `UI_E_POLICY` before consuming the candidate, preserving the same unmounted owner for retry.
+Nested scroll areas remain ordinary ScrollArea widgets. Window options and requested widget flags
+remain authoritative; `NO_PADDING` removes the content margin without rewriting either object.
 Small typed state capabilities are shared only where
 distinct roles must coordinate. A combo header and its compact choice-menu popup use one
 runtime-private state allocation for shared UTF-8 text, generated preorder entries, optional stable

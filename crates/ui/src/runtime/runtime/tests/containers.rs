@@ -220,7 +220,6 @@ impl IContainerLayout for TestContainer {
         if self.probe.fail_measure.get() {
             return Err(NC_E_INVALID_ARG);
         }
-        assert_eq!(layout.window_context(scope)?, WindowLayoutContext::default());
         let count = layout.child_count(scope)?;
         assert_eq!(self.editor()?.view()?.child_count()?, count);
         let mut size = Size::default();
@@ -238,7 +237,6 @@ impl IContainerLayout for TestContainer {
     fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.observe(scope, layout);
         self.probe.placements.set(self.probe.placements.get() + 1);
-        assert_eq!(layout.window_context(scope)?, WindowLayoutContext::default());
         let count = layout.child_count(scope)?;
         for index in 0..count {
             let participation = if self.probe.hidden.get() {
@@ -315,7 +313,6 @@ fn nested_container_layout_scopes_expire_and_teardown_closes_descendants() {
     runtime.render(SIZE, renderer.as_com_ref()).unwrap();
     for (service, scope) in history.borrow().iter() {
         assert_eq!(service.child_count(*scope), Err(UI_E_EXPIRED_SCOPE));
-        assert_eq!(service.window_context(*scope), Err(UI_E_EXPIRED_SCOPE));
         assert_eq!(service.child_placement_changed(*scope, 0), Err(UI_E_EXPIRED_SCOPE));
     }
     // Setter collection reaches descendants through the actual stored tree.
@@ -679,7 +676,112 @@ fn builtin_scroll_area_uses_real_children_and_shared_sticky_invalidation() {
     assert_eq!(replacement.text(), Err(neocogi_com::NC_E_DROPPED));
 }
 
-/// Skin integration is automatic for every direct scrolling root. Both axes reserve the actual
+/// Explicit window content rejects nesting and popup attachment without consuming the candidate;
+/// the same owner can then attach to a normal window and its observers expire with that window.
+#[test]
+fn window_scroll_area_attachment_rejects_wrong_parents_and_preserves_retry() {
+    let runtime = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
+    let owner = ui.widgets().window_scroll_area(content, true).unwrap();
+    let observed = owner.handle();
+    let mut column = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    let (status, owner) = column.insert(0, owner, LinearEdge::new(LayoutTrack::Content)).unwrap_err();
+    assert_eq!(status, UI_E_POLICY);
+    assert!(observed.as_interface().same_object(owner.handle().as_interface()));
+    let (status, owner) = ui.widgets().scroll_area(owner, true).unwrap_err();
+    assert_eq!(status, UI_E_POLICY);
+    assert!(observed.as_interface().same_object(owner.handle().as_interface()));
+    let parent = ui.window("owner", RECT, button(&runtime)).unwrap();
+    let (status, owner) = ui.popup(parent.as_com_ref(), "invalid popup content", owner).unwrap_err();
+    assert_eq!(status, UI_E_POLICY);
+    assert!(observed.as_interface().same_object(owner.handle().as_interface()));
+    let window = ui.child_window(parent.as_com_ref(), "window content", RECT, owner).unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(observed.info().unwrap().maximum.y > 0);
+    window.close().unwrap();
+    assert_eq!(observed.info(), Err(neocogi_com::NC_E_DROPPED));
+    parent.close().unwrap();
+}
+
+/// Generic scrolling widgets keep their own frame even as a direct root under an integrating
+/// skin. Choosing WindowScrollArea is the sole declaration of window-content semantics.
+#[test]
+fn ordinary_scroll_area_root_is_independent_of_window_integration_policy() {
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    data.tables.metrics.window_scroll_layout = WindowScrollLayout::Integrated;
+    data.tables.metrics.window_content_insets = Insets::new(3, 5, 7, 9);
+    data.tables.metrics.padding = 11;
+    let source = data.into_bundle().unwrap();
+    let runtime = crate::runtime::test_support::runtime_from_assets(source.as_com_ref()).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
+    let ordinary = ui.widgets().scroll_area(content, true).unwrap();
+    let ordinary_handle = ordinary.handle();
+    assert!(matches!(
+        ordinary_handle.node_interface().unwrap().query::<IWindowContentLayoutAbi>(),
+        Err(neocogi_com::NC_E_NOINTERFACE)
+    ));
+    let window = ui.window("ordinary", RECT, ordinary).unwrap();
+    let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
+    let specialized = ui.widgets().window_scroll_area(content, true).unwrap();
+    let specialized_handle = specialized.handle();
+    let other = ui.window("specialized", RECT, specialized).unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(
+        ordinary_handle
+            .node_interface()
+            .unwrap()
+            .properties()
+            .unwrap()
+            .options
+            .contains(WidgetOptions::FRAME)
+    );
+    assert!(
+        !specialized_handle
+            .node_interface()
+            .unwrap()
+            .properties()
+            .unwrap()
+            .options
+            .contains(WidgetOptions::FRAME)
+    );
+    assert!(specialized_handle.info().unwrap().viewport.width > ordinary_handle.info().unwrap().viewport.width);
+    assert!(specialized_handle.info().unwrap().viewport.height > ordinary_handle.info().unwrap().viewport.height);
+    window.close().unwrap();
+    other.close().unwrap();
+}
+
+/// Invalid booleans reach the real generated ABI thunk as initialized wire storage. They cannot
+/// reach the component's derived-layout mutation, and a later valid callback remains usable.
+#[test]
+fn window_scroll_area_rejects_malformed_window_facts_through_real_abi() {
+    let runtime = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime).unwrap();
+    let content = ui.widgets().text_block("content", TextWrapping::None).unwrap();
+    let owner = ui.widgets().window_scroll_area(content, true).unwrap();
+    let mut layout = owner.as_interface().query_weak::<IWindowContentLayoutAbi>().unwrap();
+    let facts = WindowContentState { use_padding: true, resizable: true };
+    for padding in [false, true] {
+        let mut wire = neocogi_com::encode_inline(&facts).unwrap();
+        if padding {
+            wire.use_padding = 2;
+        } else {
+            wire.resizable = 2;
+        }
+        let raw = layout.as_raw();
+        let mut output = core::mem::MaybeUninit::uninit();
+        // SAFETY: the live COM object, complete initialized wire input and correctly typed writable
+        // output meet the vtable contract. Only the boolean value domain is intentionally invalid.
+        assert_eq!(
+            unsafe { ((*raw.vtable).prepare_window)(raw.object, wire, output.as_mut_ptr()) },
+            NC_E_INVALID_ARG
+        );
+    }
+    assert_eq!(layout.prepare_window(facts).unwrap().padding, WindowPadding::Window);
+}
+
+/// Skin integration belongs to the explicit WindowScrollArea. Both axes reserve the actual
 /// window corner, while NO_RESIZE removes that reservation without rewriting widget options.
 #[test]
 fn window_scroll_layout_follows_skin_and_actual_resize_availability() {
@@ -713,7 +815,7 @@ fn window_scroll_layout_follows_skin_and_actual_resize_availability() {
                 let line = if horizontal { "row".repeat(100) } else { "row".into() };
                 let text = if vertical { format!("{line}\n").repeat(80) } else { line };
                 let content = ui.widgets().text_block(&text, TextWrapping::None).unwrap();
-                let owner = ui.widgets().scroll_area(content, true).unwrap();
+                let owner = ui.widgets().window_scroll_area(content, true).unwrap();
                 let scroll = owner.handle();
                 let structural = scroll.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
                 let identity = structural.query::<IUnknown>().unwrap().as_raw().object as usize;
@@ -786,7 +888,7 @@ fn integrated_window_scrolling_keeps_nested_scroll_frames_and_control_padding() 
     let observed = inner.handle();
     let structural = observed.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
     let identity = structural.query::<IUnknown>().unwrap().as_raw().object as usize;
-    let outer = ui.widgets().scroll_area(inner, true).unwrap();
+    let outer = ui.widgets().window_scroll_area(inner, true).unwrap();
     let window = ui.window("nested independent scroll", RECT, outer).unwrap();
     ui.update(SIZE).unwrap();
     let children = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
@@ -817,7 +919,7 @@ fn inactive_window_scroll_corner_tracks_live_bar_presence_through_rendering() {
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
     let content = ui.widgets().text_block("", TextWrapping::None).unwrap();
     let mut text = content.handle();
-    let owner = ui.widgets().scroll_area(content, true).unwrap();
+    let owner = ui.widgets().window_scroll_area(content, true).unwrap();
     let mut scroll = owner.handle();
     let window = ui.window("scrolling", Rect { x: 20, y: 20, width: 200, height: 150 }, owner).unwrap();
     window.set_options(WindowOptions::FRAME | WindowOptions::NO_TITLE).unwrap();

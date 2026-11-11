@@ -229,6 +229,8 @@ enum SurfaceBody {
         root: Node,
         /// Traversal state paired exclusively with `root` for its mounted lifetime.
         runtime: UiRuntime,
+        /// Explicit specialized-content callback; ordinary widgets have no window layout contract.
+        content_layout: Option<super::WindowContentBinding>,
     },
     /// Compact manager-owned menu popup surface.
     Menu(MenuSurface),
@@ -236,7 +238,7 @@ enum SurfaceBody {
 
 impl Surface {
     /// Creates a surface around one uniquely owned application node.
-    fn new(name: String, options: WindowOption, rect: Recti, content: Node) -> Self {
+    fn new(name: String, options: WindowOption, rect: Recti, content: Node, content_layout: Option<super::WindowContentBinding>) -> Self {
         // Geometry begins empty and is replaced before a visible surface can receive input or paint.
         Self {
             name,
@@ -244,7 +246,11 @@ impl Surface {
             rect,
             geometry: RootChromeGeometry::default(),
             clip: Recti::default(),
-            body: SurfaceBody::Widgets { root: content, runtime: UiRuntime::new() },
+            body: SurfaceBody::Widgets {
+                root: content,
+                runtime: UiRuntime::new(),
+                content_layout,
+            },
         }
     }
 
@@ -276,25 +282,15 @@ impl Surface {
         // Commit the inherited surface boundary before any concrete body sees it. Every later
         // manager-owned hit or paint path reads this same snapshot until the next complete layout.
         self.clip = clip;
-        let integrated = !matches!(frame_kind, RootFrameKind::Popup)
-            && style.metrics().window_scroll_layout == neocogi_ui::abi::core::WindowScrollLayout::Integrated
-            && matches!(&self.body, SurfaceBody::Widgets { root, .. } if root.data.scrolling.is_some());
-        let options = if integrated { self.options | WindowOption::NO_PADDING } else { self.options };
-        if let SurfaceBody::Widgets { root, .. } = &mut self.body {
-            root.set_window_context(if integrated {
-                neocogi_ui::abi::core::WindowLayoutContext {
-                    scroll_layout: neocogi_ui::abi::core::WindowScrollLayout::Integrated,
-                    padding: if self.options.intersects(WindowOption::NO_PADDING) {
-                        neocogi_ui::abi::core::Insets::ZERO
-                    } else {
-                        style.metrics().window_content_insets
-                    },
-                    reserve_corner: !managed_size && !self.options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE),
-                }
-            } else {
-                neocogi_ui::abi::core::WindowLayoutContext::default()
-            });
-        }
+        let padding = self.body.prepare_window_layout(neocogi_ui::abi::core::WindowContentState {
+            use_padding: !self.options.intersects(WindowOption::NO_PADDING),
+            resizable: !managed_size && !self.options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE),
+        })?;
+        let options = match padding {
+            neocogi_ui::abi::core::WindowPadding::Window => self.options,
+            neocogi_ui::abi::core::WindowPadding::Content => self.options | WindowOption::NO_PADDING,
+            _ => unreachable!("window content binding validates padding ownership"),
+        };
         let auto_width = self.options.intersects(WindowOption::AUTO_WIDTH);
         let auto_height = self.options.intersects(WindowOption::AUTO_HEIGHT);
         let mut menu_bar = menu_bar;
@@ -341,21 +337,6 @@ impl Surface {
             bar.layout(rect, clip);
         }
         self.body.layout(style, atlas, self.geometry.body, clip)?;
-        if integrated && let SurfaceBody::Widgets { root, .. } = &self.body {
-            // The same completed layout determines bar visibility and corner painting. A range
-            // alone is insufficient: disabled or tiny compositions can have no visible bars.
-            let presence = root.data.scroll_info()?.expect("integrated roots have IScrolling").visible_scrollbars;
-            if !matches!(
-                presence,
-                neocogi_ui::abi::core::ScrollbarPresence::None
-                    | neocogi_ui::abi::core::ScrollbarPresence::Horizontal
-                    | neocogi_ui::abi::core::ScrollbarPresence::Vertical
-                    | neocogi_ui::abi::core::ScrollbarPresence::Both
-            ) {
-                return Err(neocogi_com::NC_E_INVALID_ARG);
-            }
-            self.geometry.window_scrollbars = presence;
-        }
         Ok(())
     }
 
@@ -432,6 +413,31 @@ impl Surface {
 }
 
 impl SurfaceBody {
+    /// A window delegates preparation only to an explicitly specialized content component.
+    fn prepare_window_layout(
+        &mut self,
+        state: neocogi_ui::abi::core::WindowContentState,
+    ) -> Result<neocogi_ui::abi::core::WindowPadding, neocogi_com::NcStatus> {
+        match self {
+            Self::Widgets { root, content_layout: Some(layout), .. } => layout.prepare(root, state),
+            Self::Widgets { content_layout: None, .. } | Self::Menu(_) => Ok(neocogi_ui::abi::core::WindowPadding::Window),
+        }
+    }
+
+    /// Specialized content owns scrollbar-corner presentation. Ordinary windows use the same
+    /// state rule without a scrollbar corner; neither path infers behavior from IScrolling.
+    fn corner_style(&mut self, style: &Skin, active: bool, enabled: bool) -> Result<neocogi_ui::abi::core::WindowCornerStyle, neocogi_com::NcStatus> {
+        match self {
+            Self::Widgets { content_layout: Some(layout), .. } => layout.corner_style(active, enabled),
+            Self::Widgets { content_layout: None, .. } | Self::Menu(_) => Ok(crate::support::scroll::window_corner_style(
+                style.window_chrome().show_without_activation == 1,
+                active,
+                enabled,
+                false,
+            )),
+        }
+    }
+
     /// Measures either concrete body without type erasure.
     fn measure(
         &mut self,
@@ -440,7 +446,7 @@ impl SurfaceBody {
         constraints: crate::runtime::Constraints,
     ) -> Result<Dimensioni, neocogi_com::NcStatus> {
         match self {
-            Self::Widgets { root, runtime } => runtime.measure_tree_root(root, style, atlas, constraints),
+            Self::Widgets { root, runtime, .. } => runtime.measure_tree_root(root, style, atlas, constraints),
             Self::Menu(menu) => Ok(menu.measure(style, atlas)),
         }
     }
@@ -448,7 +454,7 @@ impl SurfaceBody {
     /// Commits one body allocation through the concrete variant.
     fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti, viewport: Recti) -> Result<(), neocogi_com::NcStatus> {
         match self {
-            Self::Widgets { root, runtime } => runtime.layout_tree_root(root, style, atlas.clone(), rect, viewport),
+            Self::Widgets { root, runtime, .. } => runtime.layout_tree_root(root, style, atlas.clone(), rect, viewport),
             Self::Menu(menu) => {
                 menu.layout(rect, viewport);
                 Ok(())
@@ -516,7 +522,7 @@ impl SurfaceBody {
 
     /// Routes drag continuation or release to the captured application node, if this is a widget body.
     fn route_captured_pointer(&mut self, style: &Skin, mouse_buttons: MouseButton, event: &UiInputEvent) -> Option<bool> {
-        let Self::Widgets { root, runtime } = self else {
+        let Self::Widgets { root, runtime, .. } = self else {
             return None;
         };
         runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, mouse_buttons, event)
@@ -529,7 +535,7 @@ impl SurfaceBody {
 
     /// Routes one ordinary widget hit and records any resulting capture transition.
     fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent, mouse_buttons: MouseButton) -> Option<crate::runtime::ui_node::RuntimeNodeId> {
-        let Self::Widgets { root, runtime } = self else {
+        let Self::Widgets { root, runtime, .. } = self else {
             return None;
         };
         // Capture changes only after the selected target and its ancestors classify the event.
@@ -540,14 +546,14 @@ impl SurfaceBody {
 
     /// Routes keyboard/text input only to application widget bodies.
     fn route_focus(&mut self, style: &Skin, event: &UiInputEvent) {
-        if let Self::Widgets { root, runtime } = self {
+        if let Self::Widgets { root, runtime, .. } = self {
             runtime.route_focus_input_event(std::slice::from_mut(root), style, event);
         }
     }
 
     /// Advances focus inside a retained widget body and reports whether it contains a Tab stop.
     fn advance_focus(&mut self, reverse: bool) -> bool {
-        let Self::Widgets { root, runtime } = self else {
+        let Self::Widgets { root, runtime, .. } = self else {
             return false;
         };
         runtime.advance_focus(std::slice::from_mut(root), reverse)
@@ -555,7 +561,7 @@ impl SurfaceBody {
 
     /// Updates widget bodies; menu state is committed synchronously by direct pointer routing.
     fn update(&mut self, style: &Skin, atlas: crate::runtime::AtlasHandle, input: crate::runtime::input::InputSnapshot) -> Result<(), neocogi_com::NcStatus> {
-        if let Self::Widgets { root, runtime } = self {
+        if let Self::Widgets { root, runtime, .. } = self {
             runtime.update_tree_root(root, style, atlas, input)?;
         }
         Ok(())
@@ -574,7 +580,7 @@ impl SurfaceBody {
         // Widget and compact-menu bodies share explicit activation and enabled facts so neither
         // infers disabled presentation from focus, hover, or the concrete body variant.
         match self {
-            Self::Widgets { root, runtime } => runtime.paint_tree_root(root, display_list, style, atlas.clone(), focus_visible, window_active, enabled),
+            Self::Widgets { root, runtime, .. } => runtime.paint_tree_root(root, display_list, style, atlas.clone(), focus_visible, window_active, enabled),
             Self::Menu(menu) => menu.paint(display_list, style, atlas, window_active, enabled),
         }
     }
@@ -650,6 +656,7 @@ impl RootState {
             hovered: self.hovered_chrome,
             interaction: self.interaction,
             maximized: self.restore_rect.is_some(),
+            corner: neocogi_ui::abi::core::WindowCornerStyle::Hidden,
         }
     }
 }

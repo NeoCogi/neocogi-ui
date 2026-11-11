@@ -162,13 +162,14 @@ an image path without an image patch or attach slicing metadata to a color patch
 relative to the JSON file; omitted image tint is opaque white, and omitted source insets reuse the
 role's destination `insets`.
 
-`skin.metrics.window_scroll_layout` is `independent` by default. `integrated` joins a direct
-scrolling window-content root to the window frame, moves content insets inside its viewport,
-and reserves the actual resize corner. Runtime context keeps nested scroll areas independent;
-applications need no per-widget layout flags. The live Skin Metrics editor exposes this policy.
+`skin.metrics.window_scroll_layout` is `independent` by default. `integrated` tells an explicitly
+constructed `WindowScrollArea` to reuse the window frame, apply content insets inside its viewport,
+and reserve the actual resize corner. Ordinary ScrollArea/TextArea roots and nested widgets remain
+independent. The component is used across themes; applications need no theme-name checks or per-widget
+mode switches. The live Skin Metrics editor exposes this policy.
 `appearances.chrome.window_scroll_corner` supplies optional base, active, and disabled corner
-artwork. It is transparent by default and painted only for visible window scrollbars with a resize
-corner, independently of the caption/grip activation-visibility setting.
+artwork. It is transparent by default. WindowScrollArea chooses its corner layers from actual visible
+scrollbars, activation, and resize availability, while the window supplies the common draw/hit rectangle.
 
 `insets` controls destination layout and stretching. `source_insets` divides the PNG and defaults to
 the role's destination insets. Source insets must be nonnegative. If opposing

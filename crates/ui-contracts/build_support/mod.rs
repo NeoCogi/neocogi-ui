@@ -98,6 +98,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     ),
     ("neocogi/ui/core/widgets.ncidl", include_bytes!("../schemas/neocogi/ui/core/widgets.ncidl")),
     (
+        "neocogi/ui/core/window_content.ncidl",
+        include_bytes!("../schemas/neocogi/ui/core/window_content.ncidl"),
+    ),
+    (
         "neocogi/ui/document/component.ncidl",
         include_bytes!("../schemas/neocogi/ui/document/component.ncidl"),
     ),
@@ -113,6 +117,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../schemas/neocogi/ui/nodes/semantic_events.ncidl"),
     ),
     ("neocogi/ui/nodes/widgets.ncidl", include_bytes!("../schemas/neocogi/ui/nodes/widgets.ncidl")),
+    (
+        "neocogi/ui/nodes/window_scroll_area.ncidl",
+        include_bytes!("../schemas/neocogi/ui/nodes/window_scroll_area.ncidl"),
+    ),
     (
         "neocogi/ui/runtime/internal/choice_menu.ncidl",
         include_bytes!("../schemas/neocogi/ui/runtime/internal/choice_menu.ncidl"),

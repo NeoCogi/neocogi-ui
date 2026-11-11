@@ -18,10 +18,10 @@ sixteen-pixel scrollbars, and
 a twenty-pixel grow box complete the window decoration. Its artwork covers four inner frame pixels
 on the right and bottom, joining the gray window corner without a white seam and leaving the
 frame's black outer outline intact. The complete corner is a two-axis resize target, including when
-the window has no scrollbars. The skin's `window_scroll_layout: "integrated"` policy automatically
-joins a scrolling content root to its window frame: the redundant panel frame is omitted and
+the window has no scrollbars. The skin's `window_scroll_layout: "integrated"` policy tells
+WindowScrollArea to join its content to the window frame: the redundant panel frame is omitted and
 either scrollbar stops before the actual resize corner. Nested scroll areas retain independent
-frames. No application-side mode or theme-specific window setup is needed.
+frames. Applications use WindowScrollArea in every theme, without mode switches or theme-specific setup.
 
 Ordinary window content has a four-pixel margin on every side. Integrated scrolling roots place
 those same four `window_content_insets` inside the viewport, so scrollbar tracks and the grow box

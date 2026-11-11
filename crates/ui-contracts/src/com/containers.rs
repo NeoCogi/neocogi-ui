@@ -7,6 +7,8 @@ pub type LinearWidget = Widget<LinearAbi>;
 pub type GridWidget = Widget<GridAbi>;
 /// Static convenience wrapper around the dynamically constructed ScrollArea class projection.
 pub type ScrollAreaWidget = Widget<ScrollAreaAbi>;
+/// Typed editing capability for a specialized window scrolling root.
+pub type WindowScrollAreaWidget = Widget<WindowScrollAreaAbi>;
 
 /// Static client for the node-owned two-pane layout and interactive divider.
 pub type SplitViewWidget = Widget<SplitViewAbi>;
@@ -107,39 +109,46 @@ macro_rules! scrolling_proxy {
 }
 scrolling_proxy!(IScrollingAbi);
 
-impl<P> Widget<ScrollAreaAbi, P>
-where
-    P: WidgetStorage<ScrollAreaAbi> + core::ops::DerefMut<Target = <ScrollAreaAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
-{
-    /// Reads actual offset requests through this class's shared scrolling protocol.
-    pub fn info(&self) -> Result<ScrollInfo, NcStatus> {
-        self.interface.observe::<IScrollingAbi>()?.info()
-    }
-    /// Requests offsets through this class's shared scrolling protocol.
-    pub fn set_offset(&mut self, offset: Point) -> Result<(), NcStatus> {
-        self.interface.observe::<IScrollingAbi>()?.set_offset(offset)
-    }
-    /// Enables or disables scrolling and both actual scrollbar children.
-    pub fn set_enabled(&mut self, enabled: bool) -> Result<(), NcStatus> {
-        self.interface.observe::<IScrollingAbi>()?.set_enabled(enabled)
-    }
-    /// Requests the next measured vertical end without losing the horizontal request.
-    pub fn scroll_to_end(&mut self) -> Result<(), NcStatus> {
-        self.interface.observe::<IScrollingAbi>()?.scroll_to_end()
-    }
-    /// Requests the nearest offsets revealing the given content-local rectangle.
-    pub fn reveal(&mut self, rect: Rect) -> Result<(), NcStatus> {
-        self.interface.observe::<IScrollingAbi>()?.reveal(rect)
-    }
-    /// Returns the actual content capability without exposing edit authority over structural roles.
-    pub fn content(&self) -> Result<Widget<IWidgetAbi>, NcStatus> {
-        Ok(Widget::from_interface(self.interface.content()?))
-    }
-    /// Replaces and destroys application content while retaining the same outer scroll object and model.
-    pub fn replace_content<W: Mountable>(&mut self, content: W) -> Result<(), (NcStatus, W)> {
-        content.with_mount(|content| self.interface.replace_content(content))
-    }
+/// Both concrete classes expose the same real content and scrolling protocols.
+macro_rules! scroll_area_proxy {
+    ($interface:ty) => {
+        impl<P> Widget<$interface, P>
+        where
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+        {
+            /// Reads actual offset requests through this class's shared scrolling protocol.
+            pub fn info(&self) -> Result<ScrollInfo, NcStatus> {
+                self.interface.observe::<IScrollingAbi>()?.info()
+            }
+            /// Requests offsets through this class's shared scrolling protocol.
+            pub fn set_offset(&mut self, offset: Point) -> Result<(), NcStatus> {
+                self.interface.observe::<IScrollingAbi>()?.set_offset(offset)
+            }
+            /// Enables or disables scrolling and both actual scrollbar children.
+            pub fn set_enabled(&mut self, enabled: bool) -> Result<(), NcStatus> {
+                self.interface.observe::<IScrollingAbi>()?.set_enabled(enabled)
+            }
+            /// Requests the next measured vertical end without losing the horizontal request.
+            pub fn scroll_to_end(&mut self) -> Result<(), NcStatus> {
+                self.interface.observe::<IScrollingAbi>()?.scroll_to_end()
+            }
+            /// Requests the nearest offsets revealing the given content-local rectangle.
+            pub fn reveal(&mut self, rect: Rect) -> Result<(), NcStatus> {
+                self.interface.observe::<IScrollingAbi>()?.reveal(rect)
+            }
+            /// Returns the actual content capability without exposing edit authority over structural roles.
+            pub fn content(&self) -> Result<Widget<IWidgetAbi>, NcStatus> {
+                Ok(Widget::from_interface(self.interface.content()?))
+            }
+            /// Replaces and destroys application content while retaining the same outer scroll object and model.
+            pub fn replace_content<W: Mountable>(&mut self, content: W) -> Result<(), (NcStatus, W)> {
+                content.with_mount(|content| self.interface.replace_content(content))
+            }
+        }
+    };
 }
+scroll_area_proxy!(ScrollAreaAbi);
+scroll_area_proxy!(WindowScrollAreaAbi);
 
 /// Common concrete proxy methods forward edits without hiding whether topology committed.
 macro_rules! container_proxy {
@@ -281,6 +290,10 @@ impl WidgetFactory {
     /// Constructs a framed scroll composite around one unmounted application widget.
     pub fn scroll_area<W: Mountable>(&self, content: W, enabled: bool) -> Result<OwnedWidget<ScrollAreaAbi>, (NcStatus, W)> {
         content.with_mount(|content| Ok(OwnedWidget::from_interface(self.interface.create_scroll_area(content, enabled)?)))
+    }
+    /// Creates specialized window content; attachment to a container or popup returns the candidate.
+    pub fn window_scroll_area<W: Mountable>(&self, content: W, enabled: bool) -> Result<OwnedWidget<WindowScrollAreaAbi>, (NcStatus, W)> {
+        content.with_mount(|content| Ok(OwnedWidget::from_interface(self.interface.create_window_scroll_area(content, enabled)?)))
     }
     /// Creates an empty directional container with one complete axis/cross configuration.
     pub fn linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<OwnedWidget<LinearAbi>, NcStatus> {

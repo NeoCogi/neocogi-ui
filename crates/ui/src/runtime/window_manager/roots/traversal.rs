@@ -487,7 +487,11 @@ impl WindowManager {
             } else {
                 RootFrameKind::Window
             };
-            let visual = root_state.chrome_visual_state();
+            let mut visual = root_state.chrome_visual_state();
+            visual.corner = node
+                .surface
+                .body
+                .corner_style(style, window_enabled && active_window == Some(root), window_enabled)?;
             record_root_overlay(
                 &mut self.display_list,
                 node.surface.clip,
@@ -781,7 +785,7 @@ impl WindowManager {
         }
         let surface = self.surfaces.surface(self.keyboard_input_surface()?)?;
         match &surface.body {
-            SurfaceBody::Widgets { root, runtime } => runtime.text_input_area(root, self.bundle.skin()),
+            SurfaceBody::Widgets { root, runtime, .. } => runtime.text_input_area(root, self.bundle.skin()),
             SurfaceBody::Menu(_) => None,
         }
     }
@@ -795,7 +799,7 @@ impl WindowManager {
             return false;
         };
         match &surface.body {
-            SurfaceBody::Widgets { root, runtime } => runtime.delegates_keyboard(root),
+            SurfaceBody::Widgets { root, runtime, .. } => runtime.delegates_keyboard(root),
             SurfaceBody::Menu(_) => false,
         }
     }

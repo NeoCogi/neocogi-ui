@@ -157,7 +157,7 @@ impl WindowManager {
             "root mode and structural owner must agree before registration"
         );
 
-        let (name, rect, content, menu_bar, child_window_clip) = window.into_parts();
+        let (name, rect, content, menu_bar, child_window_clip, content_layout) = window.into_parts();
         let (menu_bar, menu_popups) = Self::prepare_menu_bar(menu_bar);
 
         // The handle copies only identity. The forest owns the optional destination directly.
@@ -166,7 +166,7 @@ impl WindowManager {
         self.surfaces.insert_root(SurfaceNode {
             key: SurfaceKey::Root(id),
             parent: parent.map(SurfaceKey::Root),
-            surface: Surface::new(name, options, rect, content),
+            surface: Surface::new(name, options, rect, content, content_layout),
             kind: SurfaceKind::Root(RootState {
                 mode,
                 visible,
@@ -255,7 +255,7 @@ impl WindowManager {
             Err(reason) => return Err(SurfaceCreationError::new(reason, content)),
         };
         // A top-level popup's sole parent edge points directly to its owning root.
-        let surface = Surface::new(name.to_owned(), Self::default_popup_options(), Recti::default(), content);
+        let surface = Surface::new(name.to_owned(), Self::default_popup_options(), Recti::default(), content, None);
         Ok(self.register_application_popup(SurfaceKey::Root(owner), surface, queue))
     }
 

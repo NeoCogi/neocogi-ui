@@ -259,7 +259,7 @@ fn smoke_containers(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
     let tail = ui.widgets().text_block(&"Outer scrolling content\n".repeat(60), TextWrapping::None)?;
     grid.insert(1, tail, GridExtent { columns: 1, rows: 1 })
         .map_err(|(status, _candidate)| status)?;
-    let scroll = ui.widgets().scroll_area(grid, true).map_err(|(status, _candidate)| status)?;
+    let scroll = ui.widgets().window_scroll_area(grid, true).map_err(|(status, _candidate)| status)?;
     let scroll_handle = scroll.handle();
     let window = ui
         .window("Dynamic containers", Rect { x: 20, y: 20, width: 560, height: 320 }, scroll)

@@ -218,13 +218,13 @@ pub(super) struct State {
     /// Movable main window can be hidden and restored through the persistent grid menu.
     demo: ComPtr<IWindowAbi>,
     /// Actual sampler scrolling is retained for navigation and complete-frame image verification.
-    sample_scroll: ScrollAreaWidget,
+    sample_scroll: WindowScrollAreaWidget,
     /// Retained editor window supports the application acceptance checks.
     #[cfg(test)]
     metrics_window: ComPtr<IWindowAbi>,
     /// Retained editor scrolling supports navigation and application acceptance checks.
     #[cfg(test)]
-    metrics_scroll: ScrollAreaWidget,
+    metrics_scroll: WindowScrollAreaWidget,
     /// Position, dimensions and sampled frame-rate presentations belong to this main window.
     info: [TextBlockWidget; 3],
     /// Minimized geometry must not be clamped back to the normal minimum size.
@@ -544,7 +544,10 @@ fn create(runtime: neocogi_com::Runtime) -> Result<(Host, State, std::sync::mpsc
     desktop.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_CLOSE | WindowOptions::NO_RESIZE | WindowOptions::NO_PADDING)?;
     let main_body = column(ui)?;
     let main_body_handle = main_body.handle();
-    let main_scroll = ui.widgets().scroll_area(into_widget(main_body)?, true).map_err(|(status, _candidate)| status)?;
+    let main_scroll = ui
+        .widgets()
+        .window_scroll_area(into_widget(main_body)?, true)
+        .map_err(|(status, _candidate)| status)?;
     let mut main_body = main_body_handle;
     let main_scroll_handle = main_scroll.handle();
     let lifecycle = events_tx.queue.clone();

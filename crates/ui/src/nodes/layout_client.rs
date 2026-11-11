@@ -25,10 +25,6 @@ impl<'a> ScopedLayout<'a> {
         let count = service.child_count(scope)? as usize;
         Ok(Self { scope, service, count })
     }
-    /// Only window-aware algorithms request context; ordinary containers incur no extra COM call.
-    pub(crate) fn window_context(&self) -> Result<WindowLayoutContext, NcStatus> {
-        self.service.window_context(self.scope)
-    }
     /// Prevents usize truncation at the indexed ABI boundary.
     pub(crate) fn index(&self, index: usize) -> Result<u32, NcStatus> {
         u32::try_from(index).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)

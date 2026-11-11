@@ -724,3 +724,16 @@ mod tests {
         assert_eq!(child_state(ControlState::Disabled, true), ControlState::Disabled);
     }
 }
+
+/// Selects complete corner layers from window availability and actual scrollbar occupancy.
+/// Both window-owned scrolling content and ordinary window chrome use this single state rule.
+pub(crate) fn window_corner_style(show_inactive: bool, active: bool, enabled: bool, scroll_corner: bool) -> crate::abi::core::WindowCornerStyle {
+    use crate::abi::core::WindowCornerStyle;
+    let grip = enabled && (active || show_inactive);
+    match (scroll_corner, grip) {
+        (false, false) => WindowCornerStyle::Hidden,
+        (false, true) => WindowCornerStyle::ResizeGrip,
+        (true, false) => WindowCornerStyle::ScrollCorner,
+        (true, true) => WindowCornerStyle::ScrollCornerWithGrip,
+    }
+}

@@ -43,6 +43,8 @@ interface UiFactory: IConstructionHost + IFileDialogs {
     fn create_disclosure(&self, label: &[u8], style: DisclosureStyle, expanded: bool) -> Result<ComBox<Disclosure>>;
     /// Creates a framed scroll composite around one unmounted content object; generic options can subsequently change its frame.
     fn create_scroll_area(&self, content: ComBox<IWidget>, enabled: bool) -> Result<ComBox<ScrollArea>>;
+    /// Creates specialized window scrolling content; rejected if attached inside another widget or a popup.
+    fn create_window_scroll_area(&self, content: ComBox<IWidget>, enabled: bool) -> Result<ComBox<WindowScrollArea>>;
     /// Creates an empty directional container after validating its complete initial policy.
     fn create_linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<ComBox<Linear>>;
     /// Creates an empty split view; panes attach through its validated two-child editor.

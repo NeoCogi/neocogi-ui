@@ -220,7 +220,11 @@ pub(super) struct StyleEditor {
 }
 impl StyleEditor {
     /// Builds color and metric controls inside one ordinary scrolling tree.
-    pub(super) fn new(runtime: neocogi_com::Runtime, ui: &Ui, events_tx: &mut super::app::Inputs) -> Result<(Self, OwnedWidget<ScrollAreaAbi>), NcStatus> {
+    pub(super) fn new(
+        runtime: neocogi_com::Runtime,
+        ui: &Ui,
+        events_tx: &mut super::app::Inputs,
+    ) -> Result<(Self, OwnedWidget<WindowScrollAreaAbi>), NcStatus> {
         let base = ui.assets()?;
         // Activation belongs to this application; the UI runtime has no asset-provider dependency.
         let gfx = neocogi_ui_contracts::services::gfx(runtime)?;
@@ -274,7 +278,10 @@ impl StyleEditor {
         )?;
         let window_scrolling_handle = window_scrolling.handle();
         append(&mut content, window_scrolling, LayoutTrack::Content)?;
-        let root = ui.widgets().scroll_area(into_widget(content)?, true).map_err(|(status, _candidate)| status)?;
+        let root = ui
+            .widgets()
+            .window_scroll_area(into_widget(content)?, true)
+            .map_err(|(status, _candidate)| status)?;
         Ok((
             Self {
                 base,

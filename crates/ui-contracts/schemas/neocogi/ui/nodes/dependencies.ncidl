@@ -2,6 +2,7 @@ use neocogi.ui.core::EventBinding;
 extern neocogi.ui.core;
 extern neocogi.renderer;
 extern neocogi.gfx;
+use neocogi.ui.core::IWindowContentLayout;
 
 use neocogi.ui.core::{
     IActivatedEvent, ITextChangedEvent, ITextSubmittedEvent, IChoiceChangedEvent, ChoiceMenuEntry, ChoiceSelection, IChildren,

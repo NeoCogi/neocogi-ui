@@ -3,7 +3,7 @@
 `neocogi_ui::document` reconstructs an authored widget tree through the existing
 COM widget factories. JSON is editable source; the NCB persistence envelope is
 suitable for embedding or deployment. The loader performs no file I/O. Both
-representations use schema revision 9, and earlier revisions are rejected.
+representations use schema revision 7, and earlier revisions are rejected.
 
 Binary save and load apply the same byte, collection, value, and nesting limits.
 `Document::to_binary` and `Component::save` reject over-budget initialization
@@ -232,6 +232,9 @@ there is no migration or silent removal of old command declarations.
 `Position { x, y, width, height }` edges in parent content pixels. Smaller
 allocations clip rather than scale; sibling order controls paint and hit order.
 Linear, Grid, Split, Scroll, and Disclosure remain ordinary nested containers.
+For a scrolling window, wrap `Component::take_root()` with `window_scroll_area` before attaching
+it as window content. WindowScrollArea is a window-bound component, not a nested document widget;
+ordinary authored Scroll nodes retain their independent frame and control padding.
 
 ## Custom COM widgets
 

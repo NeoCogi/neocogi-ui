@@ -117,9 +117,19 @@ impl RuntimeStorage {
                     context.window_manager.window_visible(parent).map_err(status)?;
                 }
             }
-            Ok((title, context))
+            let content_layout = match root.query_weak::<IWindowContentLayoutAbi>() {
+                Ok(layout) => {
+                    if matches!(placement, Placement::Popup(..)) {
+                        return Err(UI_E_POLICY);
+                    }
+                    Some(crate::runtime::window_manager::WindowContentBinding::new(layout, self.factory.state.clone()))
+                }
+                Err(neocogi_com::NC_E_NOINTERFACE) => None,
+                Err(status) => return Err(status),
+            };
+            Ok((title, context, content_layout))
         })();
-        let (title, mut context) = match prepared {
+        let (title, mut context, content_layout) = match prepared {
             Ok(prepared) => prepared,
             Err(status) => return Err((status, root)),
         };
@@ -127,9 +137,13 @@ impl RuntimeStorage {
         let node = self.factory.mount_node(root, None)?;
         let manager = &mut context.window_manager;
         let (identity, surface) = match placement {
-            Placement::Window(placement, queue) => {
-                LogicalWindow::create(Rc::downgrade(self), manager, placement, Window::new(title, local_rect(rect), node), queue)
-            }
+            Placement::Window(placement, queue) => LogicalWindow::create(
+                Rc::downgrade(self),
+                manager,
+                placement,
+                Window::new(title, local_rect(rect), node, content_layout),
+                queue,
+            ),
             Placement::Popup(parent, queue) => {
                 let popup = manager
                     .create_popup(&parent, &title, node, None)

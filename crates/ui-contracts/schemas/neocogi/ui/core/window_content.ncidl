@@ -1,0 +1,52 @@
+#[version(1)]
+/// Actual window facts supplied before its specialized content is measured or placed.
+struct WindowContentState {
+    /// Whether the window requests the skin's content margins.
+    use_padding: bool,
+    /// Whether the window currently exposes a resize corner; false for managed size modes.
+    resizable: bool,
+}
+
+#[version(1)]
+/// Owner of the skin's window-content margin, selected by specialized content.
+enum WindowPadding: u8 {
+    /// The window applies its ordinary content insets outside the widget.
+    Window = 0,
+    /// The specialized content applies those insets inside its viewport.
+    Content = 1,
+}
+
+#[version(1)]
+/// Completed preparation result; changed geometry must invalidate the root before measurement.
+struct WindowContentLayout {
+    /// Which owner applies the skin's window-content margin.
+    padding: WindowPadding,
+    /// Whether preparation changed the component's framing or placement inputs.
+    change: GeometryChange,
+}
+
+#[version(1)]
+/// Complete window-corner presentation; layer combinations preserve independently authored art.
+enum WindowCornerStyle: u8 {
+    /// Ordinary frame without corner decoration.
+    Hidden = 0,
+    /// Visible resize control using its pointer appearance.
+    ResizeGrip = 1,
+    /// Flat or stateful window-scrollbar corner without resize marks.
+    ScrollCorner = 2,
+    /// Window-scrollbar corner beneath a visible resize control.
+    ScrollCornerWithGrip = 3,
+}
+
+#[version(1)]
+/// Explicit layout participant mounted only as a window or dialog's direct content root.
+/// This callback owns derived content layout, never window movement, activation, or resize gestures.
+/// Nested-container and popup attachment are rejected before consuming the candidate.
+interface IWindowContentLayout: IWidget {
+    /// Resolves skin policy from actual window facts before measurement; no application model changes.
+    /// Failure prevents the window layout commit. Unknown result tags are rejected by the host.
+    fn prepare_window(&mut self, state: WindowContentState) -> Result<WindowContentLayout>;
+    /// Resolves decoration from committed scrollbar visibility and current activation/availability.
+    /// The window supplies the shared corner allocation and records the selected skin artwork.
+    fn corner_style(&mut self, active: bool, enabled: bool) -> Result<WindowCornerStyle>;
+}
