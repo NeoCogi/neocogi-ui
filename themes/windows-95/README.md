@@ -19,6 +19,8 @@ The caption clearance was cross-checked against Figure 6.1 of Microsoft's
 `skin.metrics.window_border` reserves four structural pixels on every side. Its right and bottom
 values define the four-pixel one-axis resize hit regions. All resize-grip appearance states are
 transparent: the window uses its ordinary frame corner without drawing an interior grip. The
+shared runtime consequently confines resizing to the four-pixel right/bottom border; its down
+scrollbar button cannot be intercepted by an invisible interior resize target. The
 raised and recessed assets use independent two- or three-pixel source slices; destination insets
 stay role-specific so focus artwork does not reflow a control.
 The minimize button keeps the window visible with a two-pixel-high application-content strip,

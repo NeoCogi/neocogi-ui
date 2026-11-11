@@ -52,6 +52,46 @@ fn packed_color(value: u32) -> crate::runtime::Color {
     crate::runtime::Color { r, g, b, a }
 }
 
+/// Whether the theme declares any resize-grip artwork in its complete interaction ladder.
+///
+/// This is independent of the current focus/activation state: hiding a Mac grip on an inactive
+/// window must not move its resize target. Flat cells are visible only on authored nonzero slices
+/// (or a visible center); image patches declare artwork unless their tint is fully transparent.
+/// UI metadata intentionally does not retain image pixels, so image alpha is not scanned here.
+fn has_resize_grip_artwork(style: &Skin) -> bool {
+    use crate::runtime::{NinePatchCell, NinePatchContent};
+    [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ]
+    .into_iter()
+    .any(|state| {
+        let patch = style.control(ControlRole::ResizeGrip, state).patch;
+        let insets = patch.insets.normalized();
+        match patch.content {
+            NinePatchContent::Image { image } => image.tint.a != 0 && (patch.center_visible || insets.horizontal_extent() > 0 || insets.vertical_extent() > 0),
+            NinePatchContent::Flat { cells } => [
+                (cells.top_left, insets.left > 0 && insets.top > 0),
+                (cells.top, insets.top > 0),
+                (cells.top_right, insets.right > 0 && insets.top > 0),
+                (cells.left, insets.left > 0),
+                (cells.center, patch.center_visible),
+                (cells.right, insets.right > 0),
+                (cells.bottom_left, insets.left > 0 && insets.bottom > 0),
+                (cells.bottom, insets.bottom > 0),
+                (cells.bottom_right, insets.right > 0 && insets.bottom > 0),
+            ]
+            .into_iter()
+            .any(|(cell, used)| used && matches!(cell, NinePatchCell::Color { color } if color.a != 0)),
+        }
+    })
+}
+
 /// Active pointer gesture owned by manager-rendered window chrome.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(super) enum RootInteraction {
@@ -192,7 +232,7 @@ pub(super) struct RootChromeGeometry {
     pub(super) resize_bottom: Option<Recti>,
     /// Optional bottom-right two-axis resize hit allocation, including the outer frame corner.
     pub(super) resize_corner: Option<Recti>,
-    /// Artwork allocation inside the corner hit area; may cover authored inner frame pixels.
+    /// Corner-artwork allocation independent of resize hits; may cover authored inner frame pixels.
     pub(super) resize_grip: Option<Recti>,
     /// Smallest valid outer size under the current chrome policy.
     pub(super) minimum_outer: Dimensioni,
@@ -450,8 +490,8 @@ pub(super) fn root_chrome_geometry(
     body.height = body.height.max(0);
     let (resize_right, resize_bottom, resize_corner, resize_grip) = if !options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE) {
         // Edge hit thickness follows the configured window border and remains one pixel for an
-        // unframed or zero-width flat style. The existing bottom-right grip keeps its larger,
-        // style-controlled square while sharing the same exact outer far edges.
+        // unframed or zero-width flat style. Only a theme with grip artwork reserves the larger
+        // interior resize target; a transparent grip leaves client input with its widgets.
         let right_thickness = frame.right.max(1).min(outer.width.max(0));
         let bottom_thickness = frame.bottom.max(1).min(outer.height.max(0));
         let corner_size = style
@@ -486,6 +526,18 @@ pub(super) fn root_chrome_geometry(
             (corner, grip)
         } else {
             (legacy_corner, legacy_corner.positive_intersection(client).unwrap_or_default())
+        };
+        // Keep corner painting independent of mouse geometry: an integrated scrolling window may
+        // still need its flat scroll-corner patch even when the grip role has no artwork.
+        let corner = if has_resize_grip_artwork(style) {
+            corner
+        } else {
+            Recti::new(
+                far_x.saturating_sub(right_thickness),
+                far_y.saturating_sub(bottom_thickness),
+                right_thickness,
+                bottom_thickness,
+            )
         };
         let right = Recti::new(
             far_x.saturating_sub(right_thickness),
@@ -1565,6 +1617,118 @@ mod tests {
         assert_eq!(close.x, title.x);
         assert_eq!(close.y - title.y, 3);
         assert_eq!(title.y + title.height - close.y - close.height, 3);
+    }
+
+    /// An empty grip leaves every client pixel to widgets and keeps all border resize axes usable.
+    #[test]
+    fn transparent_grips_resize_only_through_the_outer_border() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        skin.metrics_mut().window_border = crate::runtime::SliceInsets::uniform(4);
+        skin.metrics_mut().scrollbar_size = 16;
+        for state in [
+            ControlState::Enabled(PointerState::Normal),
+            ControlState::Enabled(PointerState::Hovered),
+            ControlState::Enabled(PointerState::Pressed),
+            ControlState::Focused(PointerState::Normal),
+            ControlState::Focused(PointerState::Hovered),
+            ControlState::Focused(PointerState::Pressed),
+            ControlState::Disabled,
+        ] {
+            let mut visual = skin.control(ControlRole::ResizeGrip, state);
+            visual.patch = crate::runtime::NinePatch::solid(crate::runtime::color(0, 0, 0, 0));
+            skin.set_control(ControlRole::ResizeGrip, state, visual);
+        }
+        assert!(!has_resize_grip_artwork(&skin));
+        let geometry = root_chrome_geometry(
+            Recti::new(10, 20, 180, 110),
+            Dimensioni::new(20, 20),
+            None,
+            "Plain",
+            WindowOption::FRAME,
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        let corner = geometry.resize_corner.unwrap();
+        assert_eq!((corner.x, corner.y, corner.width, corner.height), (186, 126, 4, 4));
+        // The old 16x16 corner contains a scrollbar down button. Check each affected pixel,
+        // including transitions from one-axis border strips to their two-axis intersection.
+        for y in 114..130 {
+            for x in 174..190 {
+                let expected = match (x >= 186, y >= 126) {
+                    (true, true) => Some(RootChromePart::Resize(RootResizeAxis::Both)),
+                    (true, false) => Some(RootChromePart::Resize(RootResizeAxis::Width)),
+                    (false, true) => Some(RootChromePart::Resize(RootResizeAxis::Height)),
+                    (false, false) => None,
+                };
+                assert_eq!(geometry.hit_test(Vec2i::new(x, y)), expected, "pixel ({x},{y})");
+            }
+        }
+        assert!(geometry.resize_grip.is_some(), "scroll-corner painting keeps its independent allocation");
+        let fixed = root_chrome_geometry(
+            Recti::new(10, 20, 180, 110),
+            Dimensioni::new(20, 20),
+            None,
+            "Fixed",
+            WindowOption::FRAME | WindowOption::NO_RESIZE,
+            RootFrameKind::Window,
+            &skin,
+            &atlas,
+        );
+        assert!(fixed.resize_corner.is_none());
+    }
+
+    /// State changes never move resize geometry, and hidden/zero-alpha cells declare no artwork.
+    #[test]
+    fn grip_artwork_presence_uses_all_states_and_effective_patch_visibility() {
+        use crate::runtime::{NinePatch, NinePatchCells, NinePatchCell, NinePatchImage, SliceInsets};
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        let states = [
+            ControlState::Enabled(PointerState::Normal),
+            ControlState::Enabled(PointerState::Hovered),
+            ControlState::Enabled(PointerState::Pressed),
+            ControlState::Focused(PointerState::Normal),
+            ControlState::Focused(PointerState::Hovered),
+            ControlState::Focused(PointerState::Pressed),
+            ControlState::Disabled,
+        ];
+        let mut visual = skin.control(ControlRole::ResizeGrip, states[0]);
+        let transparent = NinePatch::solid(crate::runtime::color(0, 0, 0, 0));
+        visual.patch = transparent;
+        for state in states {
+            skin.set_control(ControlRole::ResizeGrip, state, visual);
+        }
+        for state in states {
+            visual.patch = NinePatch::solid(crate::runtime::color(0, 0, 0, 255));
+            skin.set_control(ControlRole::ResizeGrip, state, visual);
+            assert!(has_resize_grip_artwork(&skin), "visible artwork in {state:?} retains the interior grip");
+            visual.patch = transparent;
+            skin.set_control(ControlRole::ResizeGrip, state, visual);
+            assert!(!has_resize_grip_artwork(&skin));
+        }
+        let icon = skin.resolve_icon_role(&atlas, crate::runtime::IconRole::Close);
+        let zero_tint = NinePatch::image(
+            SliceInsets::ZERO,
+            NinePatchImage::new(icon, SliceInsets::ZERO, crate::runtime::color(255, 255, 255, 0)),
+        );
+        let hidden_center = NinePatch::solid(crate::runtime::color(0, 0, 0, 255)).without_center();
+        let unused_slices = NinePatch::new(
+            SliceInsets::ZERO,
+            NinePatchCells::framed(NinePatchCell::color(crate::runtime::color(0, 0, 0, 255)), NinePatchCell::Empty),
+        );
+        for patch in [zero_tint, hidden_center, unused_slices] {
+            visual.patch = patch;
+            skin.set_control(ControlRole::ResizeGrip, states[0], visual);
+            assert!(!has_resize_grip_artwork(&skin));
+        }
+        visual.patch = NinePatch::image(
+            SliceInsets::ZERO,
+            NinePatchImage::new(icon, SliceInsets::ZERO, crate::runtime::color(255, 255, 255, 255)),
+        );
+        skin.set_control(ControlRole::ResizeGrip, states[0], visual);
+        assert!(has_resize_grip_artwork(&skin));
     }
 
     /// A themed grow box replaces only the inner frame corner, while its complete area resizes.

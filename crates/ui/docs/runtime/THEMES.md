@@ -339,9 +339,14 @@ layout and the right/bottom one-axis resize hit regions. `chrome.window_frame.in
 three-by-three artwork; each active state is normalized to its corresponding base state's visual
 authority. Keeping the values separate permits a four-pixel Windows 3.11 edge to carry a 23-pixel
 L-shaped ordinary-window corner while a modal dialog uses a uniform four-pixel outline, without
-reserving 23 pixels around either client. The bottom-right two-axis region remains larger for easy
-input, but themes may leave `control.resize_grip` transparent when the frame corner itself is the
-complete visible affordance. Frame patches contribute only their eight outer cells; their center is
+reserving 23 pixels around either client. Themes declaring visible `control.resize_grip` artwork
+retain a larger bottom-right two-axis resize region. When every grip state is transparent, resizing
+uses only the outer right/bottom border and their intersection; an invisible grip cannot intercept
+client widgets such as the scrollbar down button. Presence is determined across all enabled,
+focused and disabled appearances, so hiding an inactive Mac grip never changes its mouse geometry.
+A flat patch with no visible cells or an image with zero tint alpha declares no artwork; a nonzero-
+tinted image declares artwork without scanning or retaining its PNG pixels in UI metadata. Corner
+painting stays independent: an integrated window scrollbar can still paint its flat corner. Frame patches contribute only their eight outer cells; their center is
 never a second background source. `surface.window` fills the complete root below that decoration,
 including transparent frame pixels and any space exposed by `window_content_insets`.
 

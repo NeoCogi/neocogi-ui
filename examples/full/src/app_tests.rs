@@ -676,6 +676,9 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
             window_scroll_corner_checks(&host, size, &extra, &mut scrolling)?;
             extra.close()?;
         }
+        if theme == Theme::Windows95 {
+            border_only_resize_checks(&host, size)?;
+        }
         for (choice, item) in &state.themes {
             assert_eq!(item.mark()?, MenuMark::Radio { selected: *choice == theme });
         }
@@ -752,6 +755,55 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     render_frame(&host, size).await?;
     popup_scrolling_checks(&host, size).await?;
     Ok((host, app))
+}
+
+/// A grip-free theme leaves the scrollbar button clickable and resizes through its actual border.
+fn border_only_resize_checks(host: &Host, size: Size) -> Result<(), HostError> {
+    let text = host.ui.widgets().text_block(&"line\n".repeat(80), TextWrapping::None)?;
+    let owner = host.ui.widgets().window_scroll_area(text, true).map_err(|(status, _)| status)?;
+    let scroll = owner.handle();
+    let window = host
+        .ui
+        .window("Plain resize corner", rect(700, 400, 240, 240), owner)
+        .map_err(|(status, _)| status)?;
+    window.set_options(WindowOptions::FRAME | WindowOptions::NO_TITLE | WindowOptions::NO_PADDING)?;
+    host.ui.update(size)?;
+    let original = window.snapshot()?.rect;
+    let metrics = host.ui.assets()?.metrics()?;
+    // This Windows 95 fixture has a two-pixel independent scroll-area frame. Its down-arrow
+    // center was inside the old 16x16 invisible resize square despite being a client widget.
+    let arrow = Point {
+        x: original.x + original.width - metrics.window_border.right - 2 - metrics.scrollbar_size / 2,
+        y: original.y + original.height - metrics.window_border.bottom - 2 - metrics.scrollbar_size / 2,
+    };
+    for event in [
+        UiInput::Pointer(arrow),
+        UiInput::Down { position: arrow, buttons: 1 },
+        UiInput::Up { position: arrow, buttons: 1 },
+    ] {
+        host.ui.input(event, "")?;
+    }
+    host.ui.update(size)?;
+    assert!(scroll.info()?.requested.y > 0, "the entire down arrow scrolls through the real input router");
+    assert_eq!(window.snapshot()?.rect, original);
+    let corner = Point {
+        x: original.x + original.width - 1,
+        y: original.y + original.height - 1,
+    };
+    let dragged = Point { x: corner.x + 12, y: corner.y + 10 };
+    for event in [
+        UiInput::Pointer(corner),
+        UiInput::Down { position: corner, buttons: 1 },
+        UiInput::Pointer(dragged),
+        UiInput::Up { position: dragged, buttons: 1 },
+    ] {
+        host.ui.input(event, "")?;
+    }
+    host.ui.update(size)?;
+    let resized = window.snapshot()?.rect;
+    assert_eq!((resized.width, resized.height), (original.width + 12, original.height + 10));
+    window.close()?;
+    Ok(())
 }
 
 /// Packaging supplies the actual adjacent libraries; ordinary unit runs explicitly report this as ignored.
