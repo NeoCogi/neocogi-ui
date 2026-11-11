@@ -187,8 +187,10 @@ pub(super) struct RootChromeGeometry {
     pub(super) resize_right: Option<Recti>,
     /// Optional bottom-edge height-resize allocation.
     pub(super) resize_bottom: Option<Recti>,
-    /// Optional bottom-right two-axis resize allocation and visible grip.
+    /// Optional bottom-right two-axis resize hit allocation, including the outer frame corner.
     pub(super) resize_corner: Option<Recti>,
+    /// Artwork allocation inside the corner hit area; may cover authored inner frame pixels.
+    pub(super) resize_grip: Option<Recti>,
     /// Smallest valid outer size under the current chrome policy.
     pub(super) minimum_outer: Dimensioni,
     /// Intrinsic outer size produced from a measured application child.
@@ -266,22 +268,13 @@ impl RootChromeGeometry {
         }
     }
 
-    /// Returns one resize rectangle through the same typed axis used by pointer capture.
-    pub(super) const fn resize(self, axis: RootResizeAxis) -> Option<Recti> {
-        // Width, height, and combined interactions each retain one explicit committed hit region.
-        match axis {
-            RootResizeAxis::Width => self.resize_right,
-            RootResizeAxis::Height => self.resize_bottom,
-            RootResizeAxis::Both => self.resize_corner,
-        }
-    }
-
     /// Removes every resize region while retaining frame, caption, and body geometry.
     pub(super) fn without_resize(mut self) -> Self {
         // Maximized roots stay otherwise identical but cannot start a resize until restored.
         self.resize_right = None;
         self.resize_bottom = None;
         self.resize_corner = None;
+        self.resize_grip = None;
         self
     }
 }
@@ -452,7 +445,7 @@ pub(super) fn root_chrome_geometry(
     body = crate::runtime::ui_node::frame::frame_geometry_with_insets(body, content_insets).content_or_empty();
     body.width = body.width.max(0);
     body.height = body.height.max(0);
-    let (resize_right, resize_bottom, resize_corner) = if !options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE) {
+    let (resize_right, resize_bottom, resize_corner, resize_grip) = if !options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE) {
         // Edge hit thickness follows the configured window border and remains one pixel for an
         // unframed or zero-width flat style. The existing bottom-right grip keeps its larger,
         // style-controlled square while sharing the same exact outer far edges.
@@ -468,22 +461,44 @@ pub(super) fn root_chrome_geometry(
             .min(outer.height.max(0));
         let far_x = outer.x.saturating_add(outer.width);
         let far_y = outer.y.saturating_add(outer.height);
-        let corner = Recti::new(far_x.saturating_sub(corner_size), far_y.saturating_sub(corner_size), corner_size, corner_size);
+        let legacy_corner = Recti::new(far_x.saturating_sub(corner_size), far_y.saturating_sub(corner_size), corner_size, corner_size);
+        let overlap = style.metrics().resize_grip_frame_overlap.min(frame.right).min(frame.bottom).max(0);
+        let (corner, grip) = if overlap > 0 {
+            // The client determines where a theme's scrollbar-sized grow box begins. Its art can
+            // replace only the authored inner frame pixels; the remaining outside edge stays
+            // owned by the window-frame patch. The hit area includes that outside edge.
+            let client_far_x = client.x.saturating_add(client.width);
+            let client_far_y = client.y.saturating_add(client.height);
+            let grip_x = client_far_x.saturating_sub(style.metrics().scrollbar_size.max(0)).max(outer.x);
+            let grip_y = client_far_y.saturating_sub(style.metrics().scrollbar_size.max(0)).max(outer.y);
+            let grip_right = client_far_x.saturating_add(overlap).min(far_x);
+            let grip_bottom = client_far_y.saturating_add(overlap).min(far_y);
+            let grip = Recti::new(
+                grip_x,
+                grip_y,
+                grip_right.saturating_sub(grip_x).max(0),
+                grip_bottom.saturating_sub(grip_y).max(0),
+            );
+            let corner = Recti::new(grip_x, grip_y, far_x.saturating_sub(grip_x).max(0), far_y.saturating_sub(grip_y).max(0));
+            (corner, grip)
+        } else {
+            (legacy_corner, legacy_corner.positive_intersection(client).unwrap_or_default())
+        };
         let right = Recti::new(
             far_x.saturating_sub(right_thickness),
             outer.y,
             right_thickness,
-            outer.height.saturating_sub(corner_size).max(0),
+            outer.height.saturating_sub(corner.height).max(0),
         );
         let bottom = Recti::new(
             outer.x,
             far_y.saturating_sub(bottom_thickness),
-            outer.width.saturating_sub(corner_size).max(0),
+            outer.width.saturating_sub(corner.width).max(0),
             bottom_thickness,
         );
-        (Some(right), Some(bottom), Some(corner))
+        (Some(right), Some(bottom), Some(corner), Some(grip))
     } else {
-        (None, None, None)
+        (None, None, None, None)
     };
     RootChromeGeometry {
         client,
@@ -496,6 +511,7 @@ pub(super) fn root_chrome_geometry(
         resize_right,
         resize_bottom,
         resize_corner,
+        resize_grip,
         minimum_outer,
         intrinsic_outer,
     }
@@ -835,12 +851,7 @@ pub(super) fn record_root_overlay(
             }
         }
     }
-    if enabled
-        && let Some(grip) = geometry
-            .resize(RootResizeAxis::Both)
-            .filter(|resize| resize.width > 0 && resize.height > 0)
-            .and_then(|resize| resize.positive_intersection(geometry.client))
-    {
+    if enabled && let Some(grip) = geometry.resize_grip.filter(|resize| resize.width > 0 && resize.height > 0) {
         // A disabled window exposes no resize action, so omit its grip instead of inventing a
         // disabled rectangle when a classic theme deliberately uses transparent normal artwork.
         let state = ControlState::Enabled(visual.part_pointer_state(RootChromePart::Resize(RootResizeAxis::Both)));
@@ -1276,6 +1287,52 @@ mod tests {
         assert_eq!(close.x, title.x);
         assert_eq!(close.y - title.y, 3);
         assert_eq!(title.y + title.height - close.y - close.height, 3);
+    }
+
+    /// A themed grow box replaces only the inner frame corner, while its complete area resizes.
+    #[test]
+    fn grow_box_frame_overlap_keeps_outer_border_and_expands_corner_hit_area() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        skin.metrics_mut().window_border = crate::runtime::SliceInsets { left: 6, top: 2, right: 6, bottom: 6 };
+        skin.metrics_mut().scrollbar_size = 16;
+        let outer = Recti::new(10, 20, 180, 110);
+        let geometry_for = |skin: &Skin| {
+            root_chrome_geometry(
+                outer,
+                Dimensioni::new(20, 20),
+                None,
+                "Grow",
+                WindowOption::FRAME,
+                RootFrameKind::Window,
+                skin,
+                &atlas,
+            )
+        };
+        let bounds = |rect: Option<Recti>| rect.map(|rect| (rect.x, rect.y, rect.width, rect.height));
+        let legacy = geometry_for(&skin);
+        assert_eq!(bounds(legacy.resize_grip), Some((174, 114, 10, 10)));
+        assert_eq!(bounds(legacy.resize_corner), Some((174, 114, 16, 16)));
+
+        skin.metrics_mut().resize_grip_frame_overlap = 4;
+        let integrated = geometry_for(&skin);
+        assert_eq!(bounds(integrated.resize_grip), Some((168, 108, 20, 20)));
+        assert_eq!(bounds(integrated.resize_corner), Some((168, 108, 22, 22)));
+        assert_eq!(
+            integrated.hit_test(crate::runtime::Vec2i::new(168, 108)),
+            Some(RootChromePart::Resize(RootResizeAxis::Both))
+        );
+        assert_eq!(
+            integrated.hit_test(crate::runtime::Vec2i::new(189, 129)),
+            Some(RootChromePart::Resize(RootResizeAxis::Both))
+        );
+        assert_eq!(
+            integrated.resize_grip.unwrap().x + integrated.resize_grip.unwrap().width,
+            outer.x + outer.width - 2
+        );
+        let maximized = integrated.without_resize();
+        assert!(maximized.resize_corner.is_none());
+        assert!(maximized.resize_grip.is_none());
     }
 
     /// Caption order is selected by the shared chrome record and preserves each semantic role.

@@ -744,6 +744,15 @@ impl ThemeRecipe {
                 message: "must be zero or positive".to_owned(),
             });
         }
+        if metrics.resize_grip_frame_overlap < 0
+            || metrics.resize_grip_frame_overlap > metrics.window_border.right
+            || metrics.resize_grip_frame_overlap > metrics.window_border.bottom
+        {
+            return Err(ThemeLoadError::InvalidValue {
+                location: "skin.metrics.resize_grip_frame_overlap",
+                message: "must be between zero and both right and bottom window border widths".to_owned(),
+            });
+        }
         let mut appearance = AppearanceTables::flat(frame_insets, &skin.palette);
         for (role, document) in &appearances.surface {
             // Shared role/state enums determine the wire-table order. Every authored override

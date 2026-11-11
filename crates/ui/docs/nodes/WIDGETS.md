@@ -129,7 +129,11 @@ The structural children of a composed control are real, distinct COM objects, no
 second representations of the parent. For example, `TextArea` is the scrolling
 root and owns one `TextEditor` content child; the child alone owns the text buffer,
 cursor, font, and text-event sources. `ScrollArea` similarly owns a transform
-surface and two actual scrollbar children. Small typed state capabilities are shared only where
+surface and two actual scrollbar children. `Standalone` layout retains its own panel frame;
+`WindowContent` uses its window's frame and reserves the grow-box corner when the theme provides
+an overlapping resize grip. Either axis stops before that corner, including when only one scrollbar
+is present. The mode is explicit per scroll area; nested areas can retain their panel frames.
+Small typed state capabilities are shared only where
 distinct roles must coordinate. A combo header and its compact choice-menu popup use one
 runtime-private state allocation for shared UTF-8 text, generated preorder entries, optional stable
 selection, and an explicit popup state machine. Its fields are ordinary values mutated through

@@ -73,6 +73,7 @@
       "scrollbar_size": 16,
       "scrollbar_mode": "trailing_buttons_proportional",
       "thumb_size": 16,
+      "resize_grip_frame_overlap": 4,
       "combo_indicator_width": 20
     },
     "fallback_frame_insets": {

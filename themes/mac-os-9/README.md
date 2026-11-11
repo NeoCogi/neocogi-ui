@@ -10,7 +10,12 @@ uses one continuous geometry: a two-pixel top edge, a twenty-pixel title band de
 directional black/white and gray/black side rails, a shared horizontal junction, and only then the
 six-layer vertical body frame. Thirteen-pixel metallic caption faces in fourteen-pixel allocations,
 sixteen-pixel scrollbars, and
-a grooved diagonal resize handle complete the window decoration. Popup menus use a crisp one-pixel
+a twenty-pixel grow box complete the window decoration. Its artwork covers four inner frame pixels
+on the right and bottom, joining the gray window corner without a white seam while leaving the two
+outer black shadow pixels intact. The complete corner is a two-axis resize target, including when
+the window has no scrollbars. A window-filling scroll area uses `WindowContent` layout: its own
+panel frame is omitted, and either scrollbar stops before the grow box. Nested scroll areas use
+their independent frames. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
 The window frame's lower six rows and side rails follow the unscaled Help Center,

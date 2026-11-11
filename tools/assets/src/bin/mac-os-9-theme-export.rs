@@ -114,6 +114,31 @@ const COMBO_INDICATOR_ROWS: [&[u8; 20]; 16] = [
     b"23433333333333333332",
     b"23322222222222222221",
 ];
+/// Twenty-pixel Platinum grow box, including its top/left keyline and the gray inner frame
+/// continuation on the right/bottom. The outer two black frame pixels remain in window art.
+/// Digits: 0=black, 1=white, 2=204, 3=153, 4=119, 5=170.
+const GROWBOX_ROWS: [&[u8; 20]; 20] = [
+    b"00000000000000001223",
+    b"01111111111111111223",
+    b"01222222222222222223",
+    b"01222222222222222223",
+    b"01222222211222222223",
+    b"01222222124222222223",
+    b"01222221242112222223",
+    b"01222212421242222223",
+    b"01222124212421122223",
+    b"01221242124212422223",
+    b"01225421242124222223",
+    b"01222212421242222223",
+    b"01222254212422222223",
+    b"01222222124222222223",
+    b"01222222542222222223",
+    b"01222222222222222223",
+    b"11222222222222222223",
+    b"22222222222222222223",
+    b"22222222222222222223",
+    b"33333333333333333333",
+];
 /// Gray diagonal band used only inside active caption faces.
 const CAPTION_BAND: Pixel = [153, 153, 153, 255];
 /// Dimmed caption face and band shown when a window control is unavailable.
@@ -900,18 +925,9 @@ fn file_icon() -> Bitmap {
     bitmap
 }
 
-/// Builds the opaque sixteen-pixel lower-right diagonal resize grip.
+/// Builds the twenty-pixel corner piece whose frame-facing edges join a Platinum window.
 fn resize_grip() -> Bitmap {
-    let mut bitmap = Bitmap::new(16, 16, FACE);
-    // Each descending black rule has a white parallel highlight one pixel inward, matching the
-    // grooved diagonal handle visible in resizable Platinum windows.
-    for inset in [2, 6, 10] {
-        for step in 0..=inset {
-            bitmap.set(15 - inset + step, 15 - step, BLACK);
-            bitmap.set(14 - inset + step, 15 - step, WHITE);
-        }
-    }
-    bitmap
+    grayscale_rows(&GROWBOX_ROWS, &[0, 255, 204, 153, 119, 170])
 }
 
 #[cfg(test)]
@@ -1003,6 +1019,18 @@ mod tests {
         assert_eq!(pixel(&disabled_arrow, 8, 8), SCROLL_DISABLED_TRACK);
         assert_eq!(pixel(&disabled_arrow, 0, 8), BLACK);
         assert_ne!(pixel(&arrow, 8, 8), pixel(&disabled_arrow, 8, 8));
+    }
+
+    /// The grow box covers the inner frame but leaves its outside black shadow untouched.
+    #[test]
+    fn grow_box_has_integrated_frame_edges_and_gray_outer_join() {
+        let grip = resize_grip();
+        assert_eq!((grip.width, grip.height), (20, 20));
+        assert_eq!(pixel(&grip, 0, 0), BLACK);
+        assert_eq!(pixel(&grip, 1, 1), WHITE);
+        assert_eq!(pixel(&grip, 8, 7), [119, 119, 119, 255]);
+        assert_eq!(pixel(&grip, 19, 10), [153, 153, 153, 255]);
+        assert_eq!(pixel(&grip, 10, 19), [153, 153, 153, 255]);
     }
 
     #[test]

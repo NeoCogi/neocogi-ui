@@ -232,6 +232,7 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
     )?;
     write!(out, "thumb_size: {},", value.thumb_size)?;
     write!(out, "combo_indicator_width: {},", value.combo_indicator_width)?;
+    write!(out, "resize_grip_frame_overlap: {},", value.resize_grip_frame_overlap)?;
     out.write_all(b"}")
 }
 

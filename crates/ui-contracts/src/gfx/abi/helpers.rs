@@ -88,6 +88,7 @@ impl Default for AssetMetrics {
             scrollbar_mode: ScrollbarMode::Plain,
             thumb_size: 8,
             combo_indicator_width: 0,
+            resize_grip_frame_overlap: 0,
         }
     }
 }

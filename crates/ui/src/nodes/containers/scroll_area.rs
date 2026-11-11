@@ -142,6 +142,44 @@ fn scrollbar_track(axis: ScrollbarAxis, body: Recti, scrollbar_size: i32) -> Rec
     track
 }
 
+/// Places both axis tracks and their shared corner after responsive bar presence is settled.
+/// A window-filling area leaves the grow-box corner free even when only one axis needs a bar.
+fn scrollbar_tracks(body: Recti, vertical_width: i32, horizontal_height: i32, window_corner: bool) -> (Recti, Recti, Option<Recti>) {
+    let mut vertical = scrollbar_track(ScrollbarAxis::Vertical, body, vertical_width);
+    let mut horizontal = scrollbar_track(ScrollbarAxis::Horizontal, body, horizontal_height);
+    let vertical_present = vertical_width > 0 && vertical.height > 0;
+    let horizontal_present = horizontal_height > 0 && horizontal.width > 0;
+    let reserve_below = if window_corner && vertical_present && !horizontal_present {
+        vertical_width.min(vertical.height)
+    } else {
+        0
+    };
+    let reserve_right = if window_corner && horizontal_present && !vertical_present {
+        horizontal_height.min(horizontal.width)
+    } else {
+        0
+    };
+    vertical.height = vertical.height.saturating_sub(reserve_below);
+    horizontal.width = horizontal.width.saturating_sub(reserve_right);
+    let corner = ((vertical_present && horizontal_present) || reserve_below > 0 || reserve_right > 0).then(|| {
+        Recti::new(
+            if vertical_present {
+                vertical.x
+            } else {
+                horizontal.x.saturating_add(horizontal.width)
+            },
+            if horizontal_present {
+                horizontal.y
+            } else {
+                vertical.y.saturating_add(vertical.height)
+            },
+            if vertical_present { vertical_width } else { reserve_right },
+            if horizontal_present { horizontal_height } else { reserve_below },
+        )
+    });
+    (vertical, horizontal, corner)
+}
+
 bitflags! {
     #[derive(Copy, Clone)]
     /// Options fixed when a retained scroll area is constructed.
@@ -345,6 +383,8 @@ pub struct ScrollArea {
     content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Same scrolling values used by the actual bars, transform surface and optional text editor.
     model: Rc<ScrollModel>,
+    /// Requested placement relative to a containing window; standalone is the default.
+    mode: ScrollAreaLayoutMode,
 }
 impl ScrollArea {
     /// Combines the fixed structural tree and shared scroll model with one concrete runtime.
@@ -354,7 +394,13 @@ impl ScrollArea {
         content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         model: Rc<ScrollModel>,
     ) -> Self {
-        Self { runtime, editor, content, model }
+        Self {
+            runtime,
+            editor,
+            content,
+            model,
+            mode: ScrollAreaLayoutMode::Standalone,
+        }
     }
 
     /// Requests nonnegative offsets; placement clamps against freshly measured content.
@@ -399,6 +445,11 @@ impl ScrollComposition for ScrollArea {
     /// Supplies the exact model used by ScrollArea's input, paint, and public scrolling methods.
     fn scroll_model(&self) -> &ScrollModel {
         &self.model
+    }
+
+    /// Only the explicit window-content mode uses a theme-authored grow-box reservation.
+    fn reserve_window_corner(&self, skin: &crate::nodes::Skin) -> bool {
+        self.mode == ScrollAreaLayoutMode::WindowContent && skin.metrics().resize_grip_frame_overlap > 0
     }
 }
 
@@ -470,6 +521,11 @@ pub(crate) trait ScrollComposition: Widget {
 
     /// Borrows the scalar model already shared with the surface and both scrollbar children.
     fn scroll_model(&self) -> &ScrollModel;
+
+    /// Reports whether this complete scrolling composition must leave a window grow-box corner.
+    fn reserve_window_corner(&self, _skin: &crate::nodes::Skin) -> bool {
+        false
+    }
 
     /// Drains requests emitted by the parent, editor, or either actual scrollbar child.
     fn take_scroll_change(&self) -> bool {
@@ -570,8 +626,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         let has_vertical = presence.vertical();
         let vertical_width = if has_vertical { bar_size.min(surface.width) } else { 0 };
         let horizontal_height = if has_horizontal { bar_size.min(surface.height) } else { 0 };
-        let vertical_track = scrollbar_track(ScrollbarAxis::Vertical, body, vertical_width);
-        let horizontal_track = scrollbar_track(ScrollbarAxis::Horizontal, body, horizontal_height);
+        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, self.reserve_window_corner(ctx.skin()));
         let vertical_visible = has_vertical && vertical_track.width > 0 && vertical_track.height > 0;
         let horizontal_visible = has_horizontal && horizontal_track.width > 0 && horizontal_track.height > 0;
 
@@ -621,8 +676,6 @@ impl<T: ScrollComposition> ContainerWidget for T {
         let child_rect = Recti::new(rect.x + view.x, rect.y + view.y, view.width, view.height);
         ctx.layout_child(Self::SURFACE, child_rect)?;
 
-        let corner = (vertical_visible && horizontal_visible)
-            .then(|| Recti::new(body.x + body.width, body.y + body.height, vertical_track.width, horizontal_track.height));
         model.geometry.set(ScrollAreaGeometry {
             surface,
             offset,
@@ -650,7 +703,12 @@ impl ScrollArea {}
 impl crate::nodes::widget_object::WidgetAlgorithm for ScrollArea {
     /// Dynamic wheel eligibility follows the same shared policy used by placement.
     fn effective_options(&self, options: WidgetOption) -> WidgetOption {
-        self.scroll_options(options)
+        let options = self.scroll_options(options);
+        match self.mode {
+            ScrollAreaLayoutMode::Standalone => options,
+            ScrollAreaLayoutMode::WindowContent => options & !WidgetOption::FRAME,
+            _ => unreachable!("set_layout_mode accepts only declared placement modes"),
+        }
     }
 }
 
@@ -681,7 +739,7 @@ impl crate::nodes::widget_object::HostedWidget for ScrollSurface {
 
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IChildrenEditorAbi, IWidgetAbi, IWidgetHostAbi};
-use neocogi_ui::abi::nodes::{ScrollAreaAbi};
+use neocogi_ui::abi::nodes::{ScrollAreaAbi, ScrollAreaLayoutMode};
 use neocogi_com::{ComPtr, NcStatus};
 
 direct_widget_phase_impl!(ScrollSurface);
@@ -788,6 +846,25 @@ impl neocogi_ui::abi::nodes::ScrollArea for ScrollArea {
         }
         self.content.replace(0, content)
     }
+
+    /// Reads the requested composition without deriving it from responsive bar presence.
+    fn layout_mode(&self) -> Result<ScrollAreaLayoutMode, NcStatus> {
+        self.runtime.state.readable()?;
+        Ok(self.mode)
+    }
+
+    /// Commits one explicit mode and invalidates both frame and scrollbar placement.
+    fn set_layout_mode(&mut self, mode: ScrollAreaLayoutMode) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        if !matches!(mode, ScrollAreaLayoutMode::Standalone | ScrollAreaLayoutMode::WindowContent) {
+            return Err(neocogi_com::NC_E_INVALID_ARG);
+        }
+        if self.mode != mode {
+            self.mode = mode;
+            self.runtime.state.record_change(neocogi_ui::abi::core::GeometryChange::Changed);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -844,5 +921,31 @@ mod resolution_tests {
         assert_eq!(chosen, BarPresence::Vertical);
         let error = resolve_bars(BarPresence::None, |_| Err(neocogi_com::NC_E_OUT_OF_RANGE));
         assert_eq!(error.err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
+    }
+
+    /// A window scroll area reserves exactly one scrollbar-sized grow-box corner.
+    #[test]
+    fn window_scrollbar_tracks_stop_before_the_grow_box_on_either_axis() {
+        let bounds = |rect: Recti| (rect.x, rect.y, rect.width, rect.height);
+        let body = Recti::new(5, 7, 84, 64);
+        let (vertical, horizontal, corner) = scrollbar_tracks(body, 16, 0, true);
+        assert_eq!(bounds(vertical), (89, 7, 16, 48));
+        assert_eq!(bounds(horizontal), (5, 71, 84, 0));
+        assert_eq!(corner.map(bounds), Some((89, 55, 16, 16)));
+
+        let (vertical, horizontal, corner) = scrollbar_tracks(body, 0, 16, true);
+        assert_eq!(bounds(vertical), (89, 7, 0, 64));
+        assert_eq!(bounds(horizontal), (5, 71, 68, 16));
+        assert_eq!(corner.map(bounds), Some((73, 71, 16, 16)));
+
+        let (vertical, horizontal, corner) = scrollbar_tracks(body, 16, 16, true);
+        assert_eq!(bounds(vertical), (89, 7, 16, 64));
+        assert_eq!(bounds(horizontal), (5, 71, 84, 16));
+        assert_eq!(corner.map(bounds), Some((89, 71, 16, 16)));
+
+        let (vertical, horizontal, corner) = scrollbar_tracks(body, 16, 0, false);
+        assert_eq!(bounds(vertical), (89, 7, 16, 64));
+        assert_eq!(bounds(horizontal), (5, 71, 84, 0));
+        assert!(corner.is_none());
     }
 }

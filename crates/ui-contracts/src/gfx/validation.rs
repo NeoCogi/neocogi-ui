@@ -290,6 +290,7 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
         metrics.scrollbar_size,
         metrics.thumb_size,
         metrics.combo_indicator_width,
+        metrics.resize_grip_frame_overlap,
     ]
     .iter()
     .any(|n| *n < 0)
@@ -300,6 +301,9 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
         metrics.scrollbar_mode,
         ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional | ScrollbarMode::TrailingButtonsProportional
     ) {
+        return Err(NC_E_INVALID_ARG);
+    }
+    if metrics.resize_grip_frame_overlap > metrics.window_border.right || metrics.resize_grip_frame_overlap > metrics.window_border.bottom {
         return Err(NC_E_INVALID_ARG);
     }
     Ok(())

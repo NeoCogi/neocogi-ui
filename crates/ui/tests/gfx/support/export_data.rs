@@ -156,6 +156,7 @@ pub fn data() -> AssetData {
                 scrollbar_mode: ScrollbarMode::Plain,
                 thumb_size: 6,
                 combo_indicator_width: 0,
+                resize_grip_frame_overlap: 0,
             },
             chrome: AssetChrome {
                 title_alignment: TitleAlignment::Centered,

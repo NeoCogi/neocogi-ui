@@ -239,6 +239,8 @@ struct AssetMetrics {
     thumb_size: i32,
     /// Combo indicator width; zero uses the theme's dropdown icon width.
     combo_indicator_width: i32,
+    /// Resize-grip pixels allowed to cover the right and bottom structural frame; zero keeps the client-clipped placement.
+    resize_grip_frame_overlap: i32,
 }
 
 #[version(1)]

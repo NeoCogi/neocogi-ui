@@ -676,6 +676,89 @@ fn builtin_scroll_area_uses_real_children_and_shared_sticky_invalidation() {
     assert_eq!(replacement.text(), Err(neocogi_com::NC_E_DROPPED));
 }
 
+/// Window-content mode changes the real scroll area's frame and can be reversed without
+/// overwriting the application's requested flags.
+#[test]
+fn scroll_area_window_content_mode_reuses_window_frame_and_restores_standalone_layout() {
+    use neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode;
+
+    let runtime = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let content = ui.widgets().text_block(&"rows\n".repeat(80), TextWrapping::None).unwrap();
+    let owner = ui.widgets().scroll_area(content, true).unwrap();
+    let mut scroll = owner.handle();
+    assert_eq!(scroll.layout_mode().unwrap(), ScrollAreaLayoutMode::Standalone);
+    assert!(scroll.requested_flags().unwrap().contains(WidgetOptions::FRAME));
+    let window = ui.window("window scroll", RECT, owner).unwrap();
+    window
+        .set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE)
+        .unwrap();
+    runtime.update(SIZE).unwrap();
+    let standalone = scroll.info().unwrap().viewport;
+
+    scroll.set_layout_mode(ScrollAreaLayoutMode::WindowContent).unwrap();
+    assert_eq!(scroll.layout_mode().unwrap(), ScrollAreaLayoutMode::WindowContent);
+    assert!(scroll.requested_flags().unwrap().contains(WidgetOptions::FRAME));
+    let (renderer, _) = renderer();
+    assert_eq!(
+        runtime.render(SIZE, renderer.as_com_ref()).map_err(|error| error.status),
+        Err(UI_E_UPDATE_REQUIRED)
+    );
+    runtime.update(SIZE).unwrap();
+    let window_content = scroll.info().unwrap().viewport;
+    assert!(window_content.width > standalone.width);
+    assert!(window_content.height > standalone.height);
+
+    scroll.set_layout_mode(ScrollAreaLayoutMode::Standalone).unwrap();
+    runtime.update(SIZE).unwrap();
+    let restored = scroll.info().unwrap().viewport;
+    assert_eq!((restored.width, restored.height), (standalone.width, standalone.height));
+    window.close().unwrap();
+}
+
+/// A real scroll area leaves the grow-box square under a sole vertical bar when the theme
+/// requests overlapping Mac-style grip artwork.
+#[test]
+fn window_scroll_area_vertical_bar_ends_above_the_grow_box() {
+    use neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode;
+
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    data.tables.metrics.padding = 0;
+    data.tables.metrics.scrollbar_size = 16;
+    data.tables.metrics.window_border = crate::runtime::SliceInsets { left: 6, top: 2, right: 6, bottom: 6 };
+    data.tables.metrics.resize_grip_frame_overlap = 4;
+    let source = data.into_bundle().unwrap();
+    let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+    let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+    let storage = value.storage.clone();
+    let mut runtime: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+    runtime
+        .set_render_host(
+            neocogi_ui::gfx::testing::host().as_com_ref(),
+            neocogi_ui::gfx::testing::framebuffer().as_com_ref(),
+        )
+        .unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
+    let owner = ui.widgets().scroll_area(content, true).unwrap();
+    let mut scroll = owner.handle();
+    scroll.set_layout_mode(ScrollAreaLayoutMode::WindowContent).unwrap();
+    let structural = scroll.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+    let identity = structural.query::<IUnknown>().unwrap().as_raw().object as usize;
+    let window = ui.window("window scroll", Rect { x: 0, y: 0, width: 200, height: 130 }, owner).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    ui.update(Size { width: 200, height: 130 }).unwrap();
+
+    let children = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
+    let allocations = children.committed_allocations();
+    let vertical = allocations[2];
+    assert_eq!(scroll.info().unwrap().maximum.x, 0);
+    assert!(scroll.info().unwrap().maximum.y > 0);
+    assert_eq!(vertical.y + vertical.height + 16, allocations[0].y + allocations[0].height);
+    assert_eq!(vertical.width, 16);
+    window.close().unwrap();
+}
+
 /// Nested wheel routing consumes movable inner scrolling and bubbles only after its range is exhausted.
 #[test]
 fn nested_com_scroll_areas_preserve_boundary_bubbling() {

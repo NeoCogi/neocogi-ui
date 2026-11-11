@@ -580,6 +580,11 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
         compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
         NC_E_INVALID_ARG
     );
+    let invalid = AssetMetrics { resize_grip_frame_overlap: 2, ..metrics };
+    assert_eq!(
+        compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
+        NC_E_INVALID_ARG
+    );
     // A foreign bundle can carry an undeclared wire discriminant; table validation rejects it
     // before a theme is published. Native COM arguments reject malformed enums even earlier.
     let mut invalid_bundle = export_imported_data(&original, original.bundle()).unwrap();

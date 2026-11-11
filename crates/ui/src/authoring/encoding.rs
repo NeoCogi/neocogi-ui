@@ -137,6 +137,8 @@ struct MetricsJson {
     thumb_size: i32,
     /// Dropdown indicator width, or zero to use the authored icon width.
     combo_indicator_width: i32,
+    /// Right/bottom window-frame pixels that resize-grip artwork may replace.
+    resize_grip_frame_overlap: i32,
 }
 
 /// Concrete file-format adapter preserving generated palette defaults.

@@ -293,6 +293,10 @@ impl State {
     /// Prepares a theme candidate before updating its corresponding application presentation.
     fn select_theme(&mut self, selected: Theme) -> Result<(), NcStatus> {
         self.style.select(selected)?;
+        self.sample_scroll.set_layout_mode(match selected {
+            Theme::MacOs9 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::WindowContent,
+            Theme::Default | Theme::Windows311 | Theme::Windows95 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::Standalone,
+        })?;
         for (theme, item) in &self.themes {
             item.set_mark(MenuMark::Radio { selected: *theme == selected })?;
         }
