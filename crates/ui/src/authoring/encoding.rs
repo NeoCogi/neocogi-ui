@@ -135,6 +135,8 @@ struct MetricsJson {
     scrollbar_mode: ScrollbarMode,
     /// Minimum scrollbar and slider thumb size.
     thumb_size: i32,
+    /// Dropdown indicator width, or zero to use the authored icon width.
+    combo_indicator_width: i32,
 }
 
 /// Concrete file-format adapter preserving generated palette defaults.

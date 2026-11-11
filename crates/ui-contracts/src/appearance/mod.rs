@@ -165,6 +165,7 @@ fn flat_control_visual(frame_insets: Insets, palette: &FlatPalette, role: Contro
     let transparent = Color { r: 0, g: 0, b: 0, a: 0 };
     let mut patch = match role {
         ControlRole::Button
+        | ControlRole::ComboIndicator
         | ControlRole::ScrollbarArrow
         | ControlRole::Combo
         | ControlRole::SliderThumb

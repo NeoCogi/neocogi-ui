@@ -54,6 +54,8 @@ bitenum WidgetOptions: u16 {
         Panel = 16,
         /// Scrollbar arrow appearance in the runtime theme, for either axis.
         ScrollbarArrow = 17,
+        /// Combo dropdown indicator appearance in the runtime theme.
+        ComboIndicator = 18,
     }
 
 #[version(1)]

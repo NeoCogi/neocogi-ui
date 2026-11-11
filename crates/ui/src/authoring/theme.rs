@@ -738,6 +738,12 @@ impl ThemeRecipe {
         validate_non_negative("generic_frame", "skin.fallback_frame_insets", frame_insets)?;
         validate_non_negative("window_content", "skin.metrics.window_content_insets", metrics.window_content_insets)?;
         validate_non_negative("window_frame", "skin.metrics.window_border", metrics.window_border)?;
+        if metrics.combo_indicator_width < 0 {
+            return Err(ThemeLoadError::InvalidValue {
+                location: "skin.metrics.combo_indicator_width",
+                message: "must be zero or positive".to_owned(),
+            });
+        }
         let mut appearance = AppearanceTables::flat(frame_insets, &skin.palette);
         for (role, document) in &appearances.surface {
             // Shared role/state enums determine the wire-table order. Every authored override
@@ -765,6 +771,10 @@ impl ThemeRecipe {
         // face and states. An explicit arrow role can then vary independently by theme.
         if !appearances.control.contains_key(&ControlRole::ScrollbarArrow) {
             appearance.controls[ControlRole::ScrollbarArrow.raw() as usize] = appearance.controls[ControlRole::Button.raw() as usize];
+        }
+        // Existing themes keep the command-button face until they author a combo-specific part.
+        if !appearances.control.contains_key(&ControlRole::ComboIndicator) {
+            appearance.controls[ControlRole::ComboIndicator.raw() as usize] = appearance.controls[ControlRole::Button.raw() as usize];
         }
         for (role, document) in &appearances.menu {
             let name = format!("menu.{role:?}");

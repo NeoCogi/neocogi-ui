@@ -248,7 +248,11 @@ those rules requires a schema bump even when the C record layout is unchanged. T
 ordinary neocogi-com interface signatures separately validate the actual
 pointer/vtable/record ABI.
 
-The current bulk asset schema is **5**. Schema 5 adds a typed caption-bank order to
+The current bulk asset schema is **6**. Schema 6 adds a dedicated combo-indicator
+appearance and an optional indicator width. A zero width uses the dropdown icon's
+width; a theme without a dedicated indicator appearance uses its ordinary button
+artwork. A transparent indicator content color suppresses the generic dropdown glyph
+when the indicator artwork contains its own mark. Schema 5 adds a typed caption-bank order to
 `AssetChrome`: close is allocated first, then maximize/minimize are allocated in the
 selected order from each bank's outer edge inward. The default is maximize then minimize;
 the Mac OS 9 theme selects minimize then maximize. Schema 4 adds the scrollbar-arrow control role

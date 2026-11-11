@@ -231,6 +231,7 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
         }
     )?;
     write!(out, "thumb_size: {},", value.thumb_size)?;
+    write!(out, "combo_indicator_width: {},", value.combo_indicator_width)?;
     out.write_all(b"}")
 }
 

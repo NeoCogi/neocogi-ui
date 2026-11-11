@@ -152,7 +152,8 @@ impl Combo {
             }
         }
         let indicator = atlas.get_icon_size(style.resolve_icon_role(atlas, crate::nodes::IconRole::ExpandDown));
-        let width = padding.saturating_mul(3).saturating_add(text_w).saturating_add(indicator.width.max(0));
+        let indicator_width = combo_indicator_width(style, indicator.width);
+        let width = padding.saturating_mul(3).saturating_add(text_w).saturating_add(indicator_width);
         let height = content_height(style, atlas, &self.font, indicator.height);
         Dimensioni::new(width, height)
     }
@@ -182,23 +183,41 @@ impl Combo {
         let header = ctx.local_rect();
         let indicator_id = ctx.skin().resolve_icon_role(ctx.atlas(), crate::nodes::IconRole::ExpandDown);
         let indicator_size = ctx.atlas().get_icon_size(indicator_id);
-        let indicator_x = header.x + header.width - indicator_size.width;
-        let indicator_y = header.y + ((header.height - indicator_size.height) / 2).max(0);
-        let indicator = rect(indicator_x, indicator_y, indicator_size.width, indicator_size.height);
+        let authored_width = ctx.skin().metrics().combo_indicator_width;
+        let indicator_width = combo_indicator_width(ctx.skin(), indicator_size.width).min(header.width.max(0));
+        let indicator_height = if authored_width > 0 {
+            header.height
+        } else {
+            indicator_size.height.max(0).min(header.height.max(0))
+        };
+        let indicator_y = header.y.saturating_add(((header.height - indicator_height) / 2).max(0));
+        let indicator = rect(
+            header.x.saturating_add(header.width.saturating_sub(indicator_width)),
+            indicator_y,
+            indicator_width,
+            indicator_height,
+        );
 
         let mut text_rect = header;
-        let reserved_width = indicator_size.width;
-        text_rect.width = (text_rect.width - reserved_width).max(0);
+        text_rect.width = (text_rect.width - indicator_width).max(0);
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let display_text = self.display_text();
         ctx.draw_control_text_with_font(font, &display_text, text_rect, ControlRole::Combo, ctx.options());
 
-        let indicator_content = ctx.draw_control(ControlRole::Button, indicator);
-        let icon_color = ctx.control_content_color(ControlRole::Combo);
-        if let Some(indicator_content) = indicator_content {
-            ctx.draw_icon(indicator_id, indicator_content, icon_color);
+        let indicator_content = ctx.draw_control(ControlRole::ComboIndicator, indicator);
+        let icon_color = ctx.control_content_color(ControlRole::ComboIndicator);
+        if icon_color.a != 0 {
+            if let Some(indicator_content) = indicator_content {
+                ctx.draw_icon(indicator_id, indicator_content, icon_color);
+            }
         }
     }
+}
+
+/// Resolves the theme's dedicated combo button width without changing legacy icon-sized themes.
+fn combo_indicator_width(style: &Skin, icon_width: i32) -> i32 {
+    let authored = style.metrics().combo_indicator_width;
+    if authored > 0 { authored } else { icon_width.max(0) }
 }
 
 impl Widget for Combo {
@@ -382,6 +401,16 @@ mod limit_provider_tests {
     use super::*;
     use crate::nodes::test_support::algorithm::Algorithm;
     use neocogi_ui::abi::core::{IChoiceMenu, IChoiceMenuVtblFor};
+
+    /// Explicit widths reserve room for native combo buttons; zero preserves icon sizing.
+    #[test]
+    fn indicator_width_uses_theme_metric_or_icon_fallback() {
+        let atlas = crate::support::test_support::test_atlas();
+        let mut style = crate::support::test_support::test_skin(&atlas);
+        assert_eq!(combo_indicator_width(&style, 9), 9);
+        style.metrics_mut().combo_indicator_width = 21;
+        assert_eq!(combo_indicator_width(&style, 9), 21);
+    }
 
     #[neocogi_com::com_object(interfaces(IChoiceMenu))]
     /// A valid alternate provider makes configuration failures observable across COM.

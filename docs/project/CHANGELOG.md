@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give combo dropdown indicators their own theme appearance and width. Existing themes retain
+  their ordinary button face and dropdown glyph until they author the dedicated role.
 - Replace the Mac OS 9 active caption face and marks with pixel-matched Help Center
   reference geometry, including the L-shaped zoom divider and full-width windowshade bars.
 - Center window title text within the title patch's drawable rows. Mac OS 9 labels move

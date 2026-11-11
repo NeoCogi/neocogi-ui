@@ -226,6 +226,10 @@ pub(crate) const FRAME_ROLES: &[(neocogi_ui::abi::core::WidgetFrame, crate::supp
         crate::support::FrameRole::Control(crate::support::ControlRole::ScrollbarArrow),
     ),
     (
+        neocogi_ui::abi::core::WidgetFrame::ComboIndicator,
+        crate::support::FrameRole::Control(crate::support::ControlRole::ComboIndicator),
+    ),
+    (
         neocogi_ui::abi::core::WidgetFrame::CloseButton,
         crate::support::FrameRole::Control(crate::support::ControlRole::CloseButton),
     ),

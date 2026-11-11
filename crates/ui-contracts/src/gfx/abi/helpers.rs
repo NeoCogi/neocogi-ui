@@ -87,6 +87,7 @@ impl Default for AssetMetrics {
             scrollbar_size: 12,
             scrollbar_mode: ScrollbarMode::Plain,
             thumb_size: 8,
+            combo_indicator_width: 0,
         }
     }
 }
@@ -100,8 +101,8 @@ impl Default for Insets {
 
 /// Bulk asset semantic schema, including role order and structured appearance interpretation.
 /// Bump when role ordering, named appearance fields, or mandatory resource meaning changes.
-/// Schema 5 adds caption-bank order; schema 4 adds the scrollbar-arrow role.
-pub const ASSET_SCHEMA_VERSION: u32 = 5;
+/// Schema 6 adds the combo-indicator role and width; schema 5 adds caption-bank order.
+pub const ASSET_SCHEMA_VERSION: u32 = 6;
 
 /// Maximum uncompressed RGBA storage accepted by all asset consumers.
 pub const MAX_ASSET_PIXELS_BYTES: usize = neocogi_platform_contracts::render::abi::MAX_IMAGE_BYTES;

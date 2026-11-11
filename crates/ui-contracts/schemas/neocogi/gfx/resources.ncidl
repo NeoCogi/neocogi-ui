@@ -113,6 +113,8 @@ enum ControlRole: u8 {
     ResizeGrip = 13,
     /// Scrollbar arrow face for either axis; the direction mark is painted by the scrollbar.
     ScrollbarArrow = 14,
+    /// Combo dropdown indicator, independent of ordinary command buttons.
+    ComboIndicator = 15,
 }
 
 #[version(1)]
@@ -235,6 +237,8 @@ struct AssetMetrics {
     scrollbar_mode: ScrollbarMode,
     /// Minimum scrollbar and slider thumb size.
     thumb_size: i32,
+    /// Combo indicator width; zero uses the theme's dropdown icon width.
+    combo_indicator_width: i32,
 }
 
 #[version(1)]

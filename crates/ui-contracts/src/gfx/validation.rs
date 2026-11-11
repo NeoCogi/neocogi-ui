@@ -289,6 +289,7 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
         metrics.title_height,
         metrics.scrollbar_size,
         metrics.thumb_size,
+        metrics.combo_indicator_width,
     ]
     .iter()
     .any(|n| *n < 0)

@@ -519,6 +519,39 @@ fn icon_catalog_requires_every_semantic_role() {
     assert!(error.to_string().contains("missing field `file`"));
 }
 
+/// A dedicated combo part may replace its face and glyph color without changing command buttons.
+#[test]
+fn combo_indicator_artwork_is_independent_of_button_states() {
+    let document = ThemeDocument::parse_for_test(
+        r#"{
+            "schema_version": 1,
+            "name": "Combo indicator role",
+            "skin": { "metrics": { "combo_indicator_width": 20 } },
+            "appearances": { "control": {
+                "button": { "enabled": { "normal": { "patch": { "type": "solid", "color": [10, 20, 30, 255] } } } },
+                "combo_indicator": { "enabled": { "normal": {
+                    "content_color": [0, 0, 0, 0],
+                    "patch": { "type": "solid", "color": [40, 50, 60, 255] }
+                } } }
+            } }
+        }"#,
+    )
+    .unwrap();
+    let loaded = TestTheme::new(install_definition(document, &test_atlas()));
+    let style = loaded.bundle().skin();
+    let state = ControlState::Enabled(PointerState::Normal);
+    assert_eq!(style.metrics().combo_indicator_width, 20);
+    assert_eq!(style.control(ControlRole::ComboIndicator, state).content_color.a, 0);
+    let neocogi_ui::support::NinePatchContent::Flat { cells: indicator } = style.control(ControlRole::ComboIndicator, state).patch.content else {
+        panic!("the combo part uses its authored solid patch");
+    };
+    let neocogi_ui::support::NinePatchContent::Flat { cells: button } = style.control(ControlRole::Button, state).patch.content else {
+        panic!("the command button retains its separate patch");
+    };
+    assert!(matches!(indicator.center, neocogi_ui::support::NinePatchCell::Color { color } if color.r == 40));
+    assert!(matches!(button.center, neocogi_ui::support::NinePatchCell::Color { color } if color.r == 10));
+}
+
 /// Verifies the bundled Windows theme and every original PNG install through the public schema.
 #[test]
 fn bundled_windows_95_theme_reuses_shared_png_regions() {
@@ -530,6 +563,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
     assert_eq!(loaded.bundle().skin().window_chrome().bank_order, CaptionBankOrder::MaximizeThenMinimize);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsProportional);
+    assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 0);
     for state in [
         ControlState::Enabled(PointerState::Normal),
         ControlState::Enabled(PointerState::Hovered),
@@ -550,6 +584,11 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
             arrow_image.icon, button_image.icon,
             "themes without arrow artwork reuse button artwork in every state"
         );
+        let indicator = loaded.bundle().skin().control(ControlRole::ComboIndicator, state);
+        let neocogi_ui::support::NinePatchContent::Image { image: indicator_image } = indicator.patch.content else {
+            panic!("an unauthored combo indicator inherits the command button artwork");
+        };
+        assert_eq!(indicator_image.icon, button_image.icon);
         assert_eq!(arrow.patch.insets.left, button.patch.insets.left);
         assert_eq!(arrow.content_color.r, button.content_color.r);
     }
