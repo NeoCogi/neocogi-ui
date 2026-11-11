@@ -1722,8 +1722,8 @@
         "insets": {
           "left": 6,
           "top": 22,
-          "right": 6,
-          "bottom": 6
+          "right": 7,
+          "bottom": 7
         },
         "base": {
           "patch": {
@@ -1732,8 +1732,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 6,
-              "bottom": 6
+              "right": 7,
+              "bottom": 7
             }
           }
         },
@@ -1744,8 +1744,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 6,
-              "bottom": 6
+              "right": 7,
+              "bottom": 7
             }
           }
         },
@@ -1756,8 +1756,8 @@
             "source_insets": {
               "left": 6,
               "top": 22,
-              "right": 6,
-              "bottom": 6
+              "right": 7,
+              "bottom": 7
             }
           }
         }

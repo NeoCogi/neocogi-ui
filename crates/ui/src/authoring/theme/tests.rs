@@ -978,7 +978,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         "Platinum windows expose their complete application body below root chrome"
     );
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
-    assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (6, 22, 6, 6));
+    assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (6, 22, 7, 7));
     let border = loaded.bundle().skin().metrics().window_border;
     assert_eq!(
         (border.left, border.top, border.right, border.bottom),
@@ -1015,7 +1015,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         panic!("Mac OS 9 active frame must use baked title-and-body artwork");
     };
     let active_frame_size = loaded.bundle().atlas().get_icon_size(active_frame_image.icon);
-    assert_eq!((active_frame_size.width, active_frame_size.height), (13, 29));
+    assert_eq!((active_frame_size.width, active_frame_size.height), (14, 30));
     // Push buttons and checkboxes deliberately own different source geometry. Verifying their
     // baked sizes prevents later theme edits from collapsing both controls back onto the same
     // generic frame merely because both expose the same typed interaction states.
