@@ -72,7 +72,8 @@
       },
       "scrollbar_size": 16,
       "scrollbar_mode": "trailing_buttons_proportional",
-      "thumb_size": 16
+      "thumb_size": 16,
+      "combo_indicator_width": 20
     },
     "fallback_frame_insets": {
       "left": 2,
@@ -671,45 +672,45 @@
       },
       "combo": {
         "insets": {
-          "left": 3,
-          "top": 3,
-          "right": 3,
-          "bottom": 3
+          "left": 2,
+          "top": 2,
+          "right": 2,
+          "bottom": 2
         },
         "enabled": {
           "normal": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           }
@@ -718,36 +719,36 @@
           "normal": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-shell.png",
               "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
               }
             }
           }
@@ -755,14 +756,152 @@
         "disabled": {
           "patch": {
             "type": "image",
-            "path": "recessed.png",
+            "path": "combo-shell.png",
             "source_insets": {
-              "left": 4,
-              "top": 4,
-              "right": 4,
-              "bottom": 4
+              "left": 2,
+              "top": 2,
+              "right": 2,
+              "bottom": 2
             }
           }
+        }
+      },
+      "combo_indicator": {
+        "insets": {
+          "left": 0,
+          "top": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "enabled": {
+          "normal": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "hovered": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "pressed": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator-pressed.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "focused": {
+          "normal": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "hovered": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          "pressed": {
+            "patch": {
+              "type": "image",
+              "path": "combo-indicator-pressed.png",
+              "source_insets": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "content_color": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "disabled": {
+          "patch": {
+            "type": "image",
+            "path": "combo-indicator-disabled.png",
+            "source_insets": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0
+            }
+          },
+          "content_color": [
+            0,
+            0,
+            0,
+            0
+          ]
         }
       },
       "slider_track": {

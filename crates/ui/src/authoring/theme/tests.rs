@@ -828,13 +828,60 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
     }
 }
 
+/// The Mac popup face and paired-arrow part use distinct native-sized images and state artwork.
+#[test]
+fn bundled_mac_os_9_combo_uses_native_paired_arrow_artwork() {
+    let (loaded, _) = install_bundled_theme("themes/mac-os-9/theme.json");
+    let skin = loaded.bundle().skin();
+    let atlas = loaded.bundle().atlas();
+    assert_eq!(skin.metrics().combo_indicator_width, 20);
+    let field = skin.control(ControlRole::Combo, ControlState::Enabled(PointerState::Normal));
+    assert_eq!(
+        (
+            field.patch.insets.left,
+            field.patch.insets.top,
+            field.patch.insets.right,
+            field.patch.insets.bottom
+        ),
+        (2, 2, 2, 2)
+    );
+    let neocogi_ui::support::NinePatchContent::Image { image: shell } = field.patch.content else {
+        panic!("the Mac combo shell is authored bitmap art");
+    };
+    let shell_size = atlas.get_icon_size(shell.icon);
+    assert_eq!((shell_size.width, shell_size.height), (5, 20));
+    let mut indicator_icons = Vec::new();
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ] {
+        let indicator = skin.control(ControlRole::ComboIndicator, state);
+        assert_eq!(indicator.content_color.a, 0, "the native bitmap contains both arrows");
+        let neocogi_ui::support::NinePatchContent::Image { image } = indicator.patch.content else {
+            panic!("the Mac combo indicator uses dedicated bitmap art");
+        };
+        let size = atlas.get_icon_size(image.icon);
+        assert_eq!((size.width, size.height), (20, 16));
+        indicator_icons.push(image.icon);
+    }
+    assert_eq!(indicator_icons[0], indicator_icons[1]);
+    assert_eq!(indicator_icons[0], indicator_icons[3]);
+    assert_ne!(indicator_icons[0], indicator_icons[2]);
+    assert_eq!(indicator_icons[2], indicator_icons[4]);
+    assert_ne!(indicator_icons[0], indicator_icons[5]);
+}
+
 /// Verifies the bundled Mac theme installs its semantic resources and asymmetric Platinum
 /// chrome geometry together with the generated state artwork.
 #[test]
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
-    assert_eq!(images, 40, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 44, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
@@ -846,6 +893,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(chrome.show_without_activation, 0);
     assert_eq!(loaded.bundle().skin().metrics().title_height, 20);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::TrailingButtonsProportional);
+    assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 20);
     for (role, expected_size) in [
         (FontRole::Body, 12),
         (FontRole::Small, 10),

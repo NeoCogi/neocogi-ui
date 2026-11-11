@@ -23,15 +23,18 @@ normal, pressed, and darkened disabled artwork; hovered and focused controls reu
 
 Controls use seventeen-pixel chamfered push-button sources, dedicated thirteen-pixel checkbox
 faces, compact nine-pixel recessed white fields, black focus keylines, reversed pressed bevels, and
-softened disabled edges. Combo boxes now compose a recessed field with the ordinary raised
-indicator button instead of presenting the whole control as one push button. Disabled and nested
+softened disabled edges. Combo boxes use a twenty-pixel-high gray shell and a dedicated
+twenty-pixel-wide paired-arrow indicator sampled at native resolution from the
+[Mac OS 9 Appearance panel](https://guidebookgallery.org/screenshots/macos90/). The indicator
+has separate pressed and disabled artwork; its embedded arrows suppress the generic dropdown
+glyph. Disabled and nested
 enabled/focused pointer sources remain independent JSON states even where period Mac OS
 intentionally gives two states the same restrained appearance. Open Sans Bold supplies the dense
 body, menu, title, and heading typography while Fixedsys Excelsior supplies the compact monospaced
 role. Both are already licensed repository assets and approximate the proprietary Charcoal and
 Monaco faces without redistributing either font. All five semantic font roles and their sizes are
 declared by this theme. The theme also owns all eight semantic icon roles through original one-bit
-mask artwork, so disclosure triangles, checks, combo arrows, and file-dialog symbols no longer
+mask artwork, so disclosure triangles, checks, and file-dialog symbols no longer
 inherit the application's default icon set.
 
 The visual research references were the

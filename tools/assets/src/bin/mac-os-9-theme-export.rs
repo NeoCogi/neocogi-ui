@@ -89,6 +89,31 @@ const CAPTION_REFERENCE_FACE: [&[u8; 13]; 14] = [
     b"5888888888888",
     b"5555555555555",
 ];
+/// Native Appearance popup shell columns: two left-edge pixels, one blank center, two right-edge pixels.
+/// Rows sample the unscaled Apple Platinum selector without its label or arrow button.
+const COMBO_SHELL_ROWS: [&[u8; 5]; 20] = [
+    b"55055", b"50605", b"16431", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420", b"06420",
+    b"06420", b"06420", b"16421", b"50305", b"55055",
+];
+/// Inner twenty-by-sixteen paired-arrow button from the same one-pixel Appearance capture.
+const COMBO_INDICATOR_ROWS: [&[u8; 20]; 16] = [
+    b"23444444444444444443",
+    b"23433333333333333332",
+    b"23433333333333333332",
+    b"23433333330333333332",
+    b"23433333300033333332",
+    b"23433333000003333332",
+    b"23433330000000333332",
+    b"23433333333333333332",
+    b"23433333333333333332",
+    b"23433330000000333332",
+    b"23433333000003333332",
+    b"23433333300033333332",
+    b"23433333330333333332",
+    b"23433333333333333332",
+    b"23433333333333333332",
+    b"23322222222222222221",
+];
 /// Gray diagonal band used only inside active caption faces.
 const CAPTION_BAND: Pixel = [153, 153, 153, 255];
 /// Dimmed caption face and band shown when a window control is unavailable.
@@ -299,6 +324,10 @@ fn export_theme(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         ("caption-restore.png", caption_button(CaptionMark::Restore, CaptionTreatment::Normal)),
         ("caption-restore-pressed.png", caption_button(CaptionMark::Restore, CaptionTreatment::Pressed)),
         ("caption-restore-disabled.png", caption_button(CaptionMark::Restore, CaptionTreatment::Disabled)),
+        ("combo-shell.png", combo_shell()),
+        ("combo-indicator.png", combo_indicator(ControlTreatment::Raised)),
+        ("combo-indicator-pressed.png", combo_indicator(ControlTreatment::Pressed)),
+        ("combo-indicator-disabled.png", combo_indicator(ControlTreatment::Disabled)),
         ("scrollbar-thumb.png", scrollbar_thumb(false)),
         ("scrollbar-thumb-pressed.png", scrollbar_thumb(true)),
         ("scrollbar-track.png", scrollbar_track(false)),
@@ -511,6 +540,51 @@ fn window_frame(active: bool) -> Bitmap {
         bitmap.vertical(0, WINDOW_FRAME_TOP, title_bottom - 2, INACTIVE_EDGE);
         bitmap.vertical(width - 1, WINDOW_FRAME_TOP, title_bottom - 2, INACTIVE_EDGE);
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, INACTIVE_EDGE);
+    }
+    bitmap
+}
+
+/// Expands a small authored grayscale matrix without interpolation or external image transforms.
+fn grayscale_rows<const WIDTH: usize, const HEIGHT: usize>(rows: &[&[u8; WIDTH]; HEIGHT], shades: &[u8]) -> Bitmap {
+    let mut bitmap = Bitmap::new(WIDTH as u32, HEIGHT as u32, TRANSPARENT);
+    for (y, row) in rows.iter().enumerate() {
+        for (x, digit) in row.iter().enumerate() {
+            let index = usize::from(digit.saturating_sub(b'0'));
+            let gray = *shades.get(index).expect("the authored bitmap uses only declared shades");
+            bitmap.set(x as i32, y as i32, [gray, gray, gray, 255]);
+        }
+    }
+    bitmap
+}
+
+/// Generates the shell's outer border and neutral field from the native selector columns.
+fn combo_shell() -> Bitmap {
+    grayscale_rows(&COMBO_SHELL_ROWS, &[0, 34, 119, 170, 221, 238, 255])
+}
+
+/// Keeps the native paired-arrow geometry in all states; only face contrast changes on interaction.
+fn combo_indicator(treatment: ControlTreatment) -> Bitmap {
+    let mut bitmap = grayscale_rows(&COMBO_INDICATOR_ROWS, &[0, 119, 170, 221, 255]);
+    for pixel in bitmap.pixels.chunks_exact_mut(4) {
+        let gray = match treatment {
+            ControlTreatment::Raised | ControlTreatment::Hovered | ControlTreatment::Focused => pixel[0],
+            ControlTreatment::Pressed | ControlTreatment::PressedFocused => match pixel[0] {
+                0 => 0,
+                119 | 170 => 119,
+                221 => 170,
+                255 => 221,
+                _ => unreachable!("the authored indicator uses only its declared shades"),
+            },
+            ControlTreatment::Disabled => match pixel[0] {
+                0 => 119,
+                119 => 170,
+                170 => 221,
+                221 => 238,
+                255 => 255,
+                _ => unreachable!("the authored indicator uses only its declared shades"),
+            },
+        };
+        pixel[..3].fill(gray);
     }
     bitmap
 }
@@ -928,5 +1002,21 @@ mod tests {
             assert_eq!(pixel(&shade, x, 7), CAPTION_INK);
         }
         assert_ne!(pixel(&shade, 6, 6), CAPTION_INK);
+    }
+
+    #[test]
+    fn combo_artwork_keeps_native_twenty_pixel_shell_and_paired_arrows() {
+        let shell = combo_shell();
+        let normal = combo_indicator(ControlTreatment::Raised);
+        let pressed = combo_indicator(ControlTreatment::Pressed);
+        let disabled = combo_indicator(ControlTreatment::Disabled);
+        assert_eq!((shell.width, shell.height), (5, 20));
+        assert_eq!((normal.width, normal.height), (20, 16));
+        assert_eq!(pixel(&shell, 2, 10), [221, 221, 221, 255]);
+        assert_eq!(pixel(&normal, 9, 5), BLACK, "the upper arrow is black");
+        assert_eq!(pixel(&normal, 9, 10), BLACK, "the lower arrow is black");
+        assert_eq!(pixel(&normal, 9, 7), [221, 221, 221, 255], "the arrows remain separate");
+        assert_ne!(normal.pixels, pressed.pixels);
+        assert_ne!(normal.pixels, disabled.pixels);
     }
 }
