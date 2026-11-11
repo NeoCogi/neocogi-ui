@@ -13,6 +13,9 @@
   existing thumb content color; flat and other bundled themes keep a transparent grip color.
 - Correct the Mac OS 9 caption-box interior gradient and author separate darkened disabled
   faces for close, windowshade, zoom and restore controls.
+- Balance outer side clearance for title-centered captions when their title-internal top spacing
+  exceeds the structural side frame. Windows 95 retains its 16-pixel faces and moves them two
+  pixels inward; the Mac OS 9 and Windows 3.11 placements are unchanged.
 - Use control text colors for fallback caption symbols so the Windows 95 raised gray caption
   buttons have black marks while active title labels remain white.
 - Give the Mac OS 9 scrollbar thumb a distinct Lavender accent face with a darker pressed state.

@@ -13,6 +13,8 @@ The visual research reference was the
 only: no source image, CSS, or other file was copied or transformed. Every tiny PNG in this
 directory is original, deterministic pixel artwork authored for this repository and is distributed
 under the repository's BSD-3-Clause terms.
+The caption clearance was cross-checked against Figure 6.1 of Microsoft's
+[1995 Windows Interface Guidelines](https://www.aoisnow.net/blog/wp-content/uploads/2019/10/Microsoft_WindowsGuidelines.pdf).
 
 `skin.metrics.window_border` reserves four structural pixels on every side. Its right and bottom
 values define the four-pixel one-axis resize hit regions, while `skin.metrics.scrollbar_size` makes
@@ -22,6 +24,8 @@ destination insets stay role-specific so focus artwork does not reflow a control
 The minimize button keeps the window visible with a two-pixel-high application-content strip,
 configured explicitly by this theme.
 Caption buttons retain two pixels of the active title field both above and below their faces.
+The title-centered placement adds two side pixels beyond the four-pixel structural frame, giving
+the sixteen-pixel close face the same six-pixel outer clearance at the top and right.
 Their symbols use black control text on the gray raised faces; the title label independently
 uses white text on the navy active field. Disabled symbols use the disabled control-text gray.
 Scrollbars reserve a sixteen-pixel arrow button at each end while their scroll box stays

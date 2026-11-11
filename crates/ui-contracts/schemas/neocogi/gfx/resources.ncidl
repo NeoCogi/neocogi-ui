@@ -260,7 +260,7 @@ struct AssetMetrics {
     enum CaptionPlacement: u8 {
         /// Give the outer top, side, and title-bottom edges equal clearance.
         OuterEqual = 0,
-        /// Center captions in the title and leave their bank flush with its side.
+        /// Center captions in the title and keep outer side clearance at least as large as the top.
         TitleCentered = 1,
     }
 

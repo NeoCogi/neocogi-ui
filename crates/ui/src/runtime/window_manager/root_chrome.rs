@@ -506,11 +506,15 @@ fn root_caption_layout(chrome: &AssetChrome, title_height: i32, frame: crate::ru
     match chrome.placement {
         CaptionPlacement::TitleCentered => {
             let extent = height.saturating_sub(spacing.saturating_mul(2)).max(minimum).min(height);
+            let top_inset = height.saturating_sub(extent) / 2;
+            // Frame cells already provide some outer clearance. Add only the missing side pixels
+            // when the title-centered face has more clearance above than beside it.
+            let outer_top = frame.top.saturating_add(top_inset);
             CaptionLayout {
                 extent,
-                top_inset: height.saturating_sub(extent) / 2,
-                leading_inset: 0,
-                trailing_inset: 0,
+                top_inset,
+                leading_inset: outer_top.saturating_sub(frame.left).max(0),
+                trailing_inset: outer_top.saturating_sub(frame.right).max(0),
             }
         }
         CaptionPlacement::OuterEqual => {
@@ -1061,10 +1065,12 @@ mod tests {
         let maximize = geometry.maximize.expect("the requested leading maximize button must exist");
         let close = geometry.close.expect("the default trailing close button must exist");
 
-        // No built-in preset uses this combination: maximize consumes the leading edge while close
-        // remains trailing, and both use the independently configured title clearance.
-        assert_eq!(maximize.x, title.x);
-        assert_eq!(close.x.saturating_add(close.width), title.x.saturating_add(title.width));
+        // No built-in preset uses this combination: both banks share the same vertical extent,
+        // while each side receives only the clearance missing from its structural frame.
+        let frame = skin.metrics().window_border;
+        let outer_top = frame.top + maximize.y - title.y;
+        assert_eq!(maximize.x - title.x, outer_top.saturating_sub(frame.left).max(0));
+        assert_eq!(title.x + title.width - close.x - close.width, outer_top.saturating_sub(frame.right).max(0));
         assert_eq!(maximize.width, title.height.saturating_sub(4));
         assert_eq!(close.width, maximize.width);
         assert_eq!(maximize.y.saturating_sub(title.y), 2);
@@ -1205,5 +1211,24 @@ mod tests {
         assert_eq!(close.x, title.x);
         assert_eq!(close.y - title.y, 3);
         assert_eq!(title.y + title.height - close.y - close.height, 3);
+    }
+
+    /// A period Windows 95 frame needs two title pixels beyond its four-pixel side rail.
+    #[test]
+    fn title_centered_captions_balance_outer_gaps_without_resizing_classic_faces() {
+        let mut chrome = neocogi_ui_contracts::appearance::default_chrome();
+        chrome.placement = CaptionPlacement::TitleCentered;
+        chrome.edge_spacing = 2;
+        let win95_frame = crate::runtime::SliceInsets { left: 4, top: 4, right: 4, bottom: 4 };
+        let win95 = root_caption_layout(&chrome, 20, win95_frame);
+        assert_eq!((win95.extent, win95.top_inset, win95.leading_inset, win95.trailing_inset), (16, 2, 2, 2));
+        assert_eq!(win95_frame.top + win95.top_inset, win95_frame.right + win95.trailing_inset);
+
+        chrome.edge_spacing = 3;
+        let mac = root_caption_layout(&chrome, 20, crate::runtime::SliceInsets { left: 6, top: 2, right: 6, bottom: 6 });
+        assert_eq!((mac.extent, mac.top_inset, mac.leading_inset, mac.trailing_inset), (14, 3, 0, 0));
+        chrome.edge_spacing = 0;
+        let win311 = root_caption_layout(&chrome, 20, win95_frame);
+        assert_eq!((win311.extent, win311.top_inset, win311.leading_inset, win311.trailing_inset), (20, 0, 0, 0));
     }
 }

@@ -1333,7 +1333,7 @@ pub enum CaptionPlacementDocument {
     /// Align visible control bounds with the outer top, side, and title-bottom edges.
     #[default]
     OuterEqual,
-    /// Retain symmetric title-internal vertical spacing and edge-flush caption banks.
+    /// Retain symmetric title-internal vertical spacing and balance insufficient outer side clearance.
     TitleCentered,
 }
 
