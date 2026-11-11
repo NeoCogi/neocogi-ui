@@ -166,9 +166,9 @@
         255
       ],
       "scrollbar_thumb": [
-        213,
-        214,
-        213,
+        153,
+        153,
+        204,
         255
       ],
       "control_focus": [
@@ -1026,7 +1026,7 @@
           "normal": {
             "patch": {
               "type": "image",
-              "path": "raised.png",
+              "path": "scrollbar-thumb.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,
@@ -1038,7 +1038,7 @@
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "raised-hovered.png",
+              "path": "scrollbar-thumb.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,
@@ -1050,7 +1050,7 @@
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "pressed.png",
+              "path": "scrollbar-thumb-pressed.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,
@@ -1064,7 +1064,7 @@
           "normal": {
             "patch": {
               "type": "image",
-              "path": "focused.png",
+              "path": "scrollbar-thumb.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,
@@ -1076,7 +1076,7 @@
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "focused.png",
+              "path": "scrollbar-thumb.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,
@@ -1088,7 +1088,7 @@
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "pressed-focused.png",
+              "path": "scrollbar-thumb-pressed.png",
               "source_insets": {
                 "left": 5,
                 "top": 5,

@@ -55,6 +55,10 @@ const WHITE: Pixel = [255, 255, 255, 255];
 const PALE: Pixel = [241, 242, 241, 255];
 /// Standard Platinum window and control fill.
 const FACE: Pixel = [213, 214, 213, 255];
+/// Default Platinum Lavender accent used for the scroll indicator, not its arrow buttons.
+const LAVENDER: Pixel = [153, 153, 204, 255];
+/// Darker Lavender center used while the scroll indicator is pressed.
+const PRESSED_LAVENDER: Pixel = [119, 119, 170, 255];
 /// Pressed control and menu-bar fill.
 const PRESSED_FACE: Pixel = [184, 185, 184, 255];
 /// Secondary bevel shadow.
@@ -239,6 +243,8 @@ fn export_theme(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         ("caption-maximize-pressed.png", caption_button(CaptionMark::Zoom, true)),
         ("caption-restore.png", caption_button(CaptionMark::Restore, false)),
         ("caption-restore-pressed.png", caption_button(CaptionMark::Restore, true)),
+        ("scrollbar-thumb.png", scrollbar_thumb(false)),
+        ("scrollbar-thumb-pressed.png", scrollbar_thumb(true)),
         ("menu-bar.png", menu_bar()),
         ("menu-popup.png", menu_popup()),
         ("menu-selection.png", Bitmap::new(1, 1, BLACK)),
@@ -465,16 +471,16 @@ fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
     bitmap.horizontal(2, 10, 10, lower);
     bitmap.vertical(10, 2, 10, lower);
 
-    // Five hard diagonal bands suggest Platinum's metallic title controls without introducing
-    // gradients or antialiasing into the deterministic pixel source.
+    // The raised control's light source is at the upper left. Keep the interior's brightest bands
+    // near that highlight and darken toward the lower-right shadow; the old source inverted this.
     for y in 3..10 {
         for x in 3..10 {
             let shade = match (x + y) / 3 {
-                2 => SHADOW,
-                3 => PRESSED_FACE,
+                2 => WHITE,
+                3 => PALE,
                 4 => FACE,
-                5 => PALE,
-                _ => WHITE,
+                5 => PRESSED_FACE,
+                _ => SHADOW,
             };
             bitmap.set(x, y, if pressed { PRESSED_FACE } else { shade });
         }
@@ -500,6 +506,19 @@ fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
             bitmap.horizontal(3 + offset, 8 + offset, 7 + offset, BLACK);
             bitmap.horizontal(3 + offset, 8 + offset, 9 + offset, BLACK);
         }
+    }
+    bitmap
+}
+
+/// Builds an accent-colored scroll indicator using the same raised bevel as other Platinum
+/// controls. Its interior alone takes the accent, so arrows keep their neutral button faces.
+fn scrollbar_thumb(pressed: bool) -> Bitmap {
+    let mut bitmap = raised_control(if pressed { ControlTreatment::Pressed } else { ControlTreatment::Raised });
+    let accent = if pressed { PRESSED_LAVENDER } else { LAVENDER };
+    // Source cells 0..4 and 12..16 remain the fixed bevel; the seven-pixel center stretches
+    // cleanly through the existing nine-patch role for either scrollbar orientation.
+    for y in 5..12 {
+        bitmap.horizontal(5, 11, y, accent);
     }
     bitmap
 }
@@ -685,5 +704,25 @@ mod tests {
             assert_eq!(pixel(&inactive, 12, y), INACTIVE_EDGE);
         }
         assert_eq!(pixel(&inactive, WINDOW_FRAME_EDGE, 21), INACTIVE_EDGE);
+    }
+
+    #[test]
+    fn raised_caption_light_and_accent_scroll_indicator_follow_platinum_roles() {
+        let close = caption_button(CaptionMark::Close, false);
+        assert_eq!(pixel(&close, 3, 3), WHITE);
+        assert_eq!(pixel(&close, 9, 9), SHADOW);
+        assert_eq!(pixel(&close, 1, 6), BLACK, "the close box retains its black keyline");
+
+        let neutral_button = raised_control(ControlTreatment::Raised);
+        let thumb = scrollbar_thumb(false);
+        let pressed = scrollbar_thumb(true);
+        assert_eq!(pixel(&neutral_button, 8, 8), FACE);
+        assert_eq!(pixel(&thumb, 8, 8), LAVENDER);
+        assert_eq!(pixel(&pressed, 8, 8), PRESSED_LAVENDER);
+        assert_eq!(
+            pixel(&thumb, 8, 0),
+            pixel(&neutral_button, 8, 0),
+            "the accent does not replace the raised bevel"
+        );
     }
 }

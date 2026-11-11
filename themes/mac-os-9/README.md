@@ -12,6 +12,7 @@ six-layer vertical body frame. Fourteen-pixel metallic caption faces, sixteen-pi
 a grooved diagonal resize handle complete the window decoration. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
+Its interior shading now follows the same upper-left light source as its raised bevel.
 
 Controls use seventeen-pixel chamfered push-button sources, dedicated thirteen-pixel checkbox
 faces, compact nine-pixel recessed white fields, black focus keylines, reversed pressed bevels, and
@@ -50,5 +51,8 @@ span containing the outer edge, the title's two-pixel side rails, and the title/
 but only two above the integrated title. The active title source is 8x20 pixels with a two-pixel fixed
 bottom span, so its bands repeat across the title allocation while its shadow and black lower rule
 remain continuous beneath the centered label backdrop.
-Scrollbars reserve a sixteen-pixel arrow button at each end and use the traditional square scroll
-box. Proportional Mac OS 8.5/9 scroll boxes remain possible by selecting the alternate thumb policy.
+Scrollbars reserve a sixteen-pixel neutral gray arrow button at each end and use the traditional
+square scroll box. The scroll box has its own Lavender accent face and a darker pressed state,
+while the arrows keep the ordinary gray button artwork. This is the theme's default Platinum
+accent choice; a different system Appearance accent would require different theme art.
+Proportional Mac OS 8.5/9 scroll boxes remain possible by selecting the alternate thumb policy.

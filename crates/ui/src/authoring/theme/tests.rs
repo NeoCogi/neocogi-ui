@@ -732,7 +732,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
-    assert_eq!(images, 29, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 31, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
@@ -821,6 +821,39 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     };
     let button_size = loaded.bundle().atlas().get_icon_size(button_image.icon);
     assert_eq!((button_size.width, button_size.height), (17, 17));
+    let thumb_normal = loaded
+        .bundle()
+        .skin()
+        .control(ControlRole::ScrollbarThumb, ControlState::Enabled(PointerState::Normal));
+    let thumb_pressed = loaded
+        .bundle()
+        .skin()
+        .control(ControlRole::ScrollbarThumb, ControlState::Enabled(PointerState::Pressed));
+    let thumb_focused = loaded
+        .bundle()
+        .skin()
+        .control(ControlRole::ScrollbarThumb, ControlState::Focused(PointerState::Normal));
+    let [thumb_normal, thumb_pressed, thumb_focused] = [thumb_normal, thumb_pressed, thumb_focused].map(|visual| {
+        let neocogi_ui::support::NinePatchContent::Image { image } = visual.patch.content else {
+            panic!("Mac OS 9 scrollbar thumb states must use baked artwork");
+        };
+        image.icon
+    });
+    assert_ne!(thumb_normal, button_image.icon, "the scroll indicator has its own accent artwork");
+    assert_ne!(thumb_normal, thumb_pressed, "pressing the indicator darkens its accent");
+    assert_eq!(thumb_normal, thumb_focused, "focusing the indicator retains the period accent");
+    let thumb_size = loaded.bundle().atlas().get_icon_size(thumb_normal);
+    assert_eq!((thumb_size.width, thumb_size.height), (17, 17));
+    let disabled_thumb = loaded.bundle().skin().control(ControlRole::ScrollbarThumb, ControlState::Disabled).patch;
+    let disabled_button = loaded.bundle().skin().control(ControlRole::Button, ControlState::Disabled).patch;
+    assert!(
+        matches!(
+            (disabled_thumb.content, disabled_button.content),
+            (neocogi_ui::support::NinePatchContent::Image { image: thumb }, neocogi_ui::support::NinePatchContent::Image { image: button })
+                if thumb.icon == button.icon
+        ),
+        "disabled scroll indicators return to the neutral control face"
+    );
     let checkbox = loaded
         .bundle()
         .skin()
