@@ -12,7 +12,9 @@ six-layer vertical body frame. Fourteen-pixel metallic caption faces, sixteen-pi
 a grooved diagonal resize handle complete the window decoration. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
-Its interior shading now follows the same upper-left light source as its raised bevel.
+Its raised bevel keeps an upper-left light source, while the interior carries the darker diagonal
+band and pale lower-right reflection visible in period Mac OS 9 captures. Each caption role has
+normal, pressed, and darkened disabled artwork; hovered and focused controls reuse the normal face.
 
 Controls use seventeen-pixel chamfered push-button sources, dedicated thirteen-pixel checkbox
 faces, compact nine-pixel recessed white fields, black focus keylines, reversed pressed bevels, and

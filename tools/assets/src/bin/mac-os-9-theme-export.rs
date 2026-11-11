@@ -66,6 +66,13 @@ const SCROLL_DISABLED_TRACK: Pixel = [238, 238, 238, 255];
 /// Raised arrow face and its lower-right shadow in an enabled Platinum scroller.
 const SCROLL_ARROW_FACE: Pixel = [221, 221, 221, 255];
 const SCROLL_ARROW_SHADOW: Pixel = [187, 187, 187, 255];
+/// Neutral caption-box surround from the active Mac OS 9 title.
+const CAPTION_FACE: Pixel = [204, 204, 204, 255];
+/// Gray diagonal band used only inside active caption faces.
+const CAPTION_BAND: Pixel = [153, 153, 153, 255];
+/// Dimmed caption face and band shown when a window control is unavailable.
+const CAPTION_DISABLED_FACE: Pixel = [136, 136, 136, 255];
+const CAPTION_DISABLED_BAND: Pixel = [102, 102, 102, 255];
 /// Pressed control and menu-bar fill.
 const PRESSED_FACE: Pixel = [184, 185, 184, 255];
 /// Secondary bevel shadow.
@@ -194,6 +201,17 @@ enum CaptionMark {
     Restore,
 }
 
+/// Complete face treatment for one caption mark in the theme's authored state set.
+#[derive(Copy, Clone)]
+enum CaptionTreatment {
+    /// Raised active box; hovered and focused states share this artwork.
+    Normal,
+    /// Sunken face while the pointer owns a press.
+    Pressed,
+    /// Darkened face for an unavailable title control.
+    Disabled,
+}
+
 /// Parses `--output-dir` and regenerates every bundled Mac OS 9 source image.
 fn main() -> Result<(), Box<dyn Error>> {
     // Keeping argument parsing and export separate makes the filesystem boundary small and lets
@@ -242,14 +260,24 @@ fn export_theme(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         ("title-normal.png", title_strip(false)),
         ("window-frame-active.png", window_frame(true)),
         ("window-frame.png", window_frame(false)),
-        ("caption-close.png", caption_button(CaptionMark::Close, false)),
-        ("caption-close-pressed.png", caption_button(CaptionMark::Close, true)),
-        ("caption-minimize.png", caption_button(CaptionMark::WindowShade, false)),
-        ("caption-minimize-pressed.png", caption_button(CaptionMark::WindowShade, true)),
-        ("caption-maximize.png", caption_button(CaptionMark::Zoom, false)),
-        ("caption-maximize-pressed.png", caption_button(CaptionMark::Zoom, true)),
-        ("caption-restore.png", caption_button(CaptionMark::Restore, false)),
-        ("caption-restore-pressed.png", caption_button(CaptionMark::Restore, true)),
+        ("caption-close.png", caption_button(CaptionMark::Close, CaptionTreatment::Normal)),
+        ("caption-close-pressed.png", caption_button(CaptionMark::Close, CaptionTreatment::Pressed)),
+        ("caption-close-disabled.png", caption_button(CaptionMark::Close, CaptionTreatment::Disabled)),
+        ("caption-minimize.png", caption_button(CaptionMark::WindowShade, CaptionTreatment::Normal)),
+        (
+            "caption-minimize-pressed.png",
+            caption_button(CaptionMark::WindowShade, CaptionTreatment::Pressed),
+        ),
+        (
+            "caption-minimize-disabled.png",
+            caption_button(CaptionMark::WindowShade, CaptionTreatment::Disabled),
+        ),
+        ("caption-maximize.png", caption_button(CaptionMark::Zoom, CaptionTreatment::Normal)),
+        ("caption-maximize-pressed.png", caption_button(CaptionMark::Zoom, CaptionTreatment::Pressed)),
+        ("caption-maximize-disabled.png", caption_button(CaptionMark::Zoom, CaptionTreatment::Disabled)),
+        ("caption-restore.png", caption_button(CaptionMark::Restore, CaptionTreatment::Normal)),
+        ("caption-restore-pressed.png", caption_button(CaptionMark::Restore, CaptionTreatment::Pressed)),
+        ("caption-restore-disabled.png", caption_button(CaptionMark::Restore, CaptionTreatment::Disabled)),
         ("scrollbar-thumb.png", scrollbar_thumb(false)),
         ("scrollbar-thumb-pressed.png", scrollbar_thumb(true)),
         ("scrollbar-track.png", scrollbar_track(false)),
@@ -467,8 +495,15 @@ fn window_frame(active: bool) -> Bitmap {
 }
 
 /// Builds one complete thirteen-by-fourteen title-control face with its embedded period mark.
-fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
-    let mut bitmap = Bitmap::new(13, 14, if pressed { PRESSED_FACE } else { FACE });
+fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
+    let pressed = matches!(treatment, CaptionTreatment::Pressed);
+    let disabled = matches!(treatment, CaptionTreatment::Disabled);
+    let fill = match treatment {
+        CaptionTreatment::Normal => CAPTION_FACE,
+        CaptionTreatment::Pressed => PRESSED_FACE,
+        CaptionTreatment::Disabled => CAPTION_DISABLED_FACE,
+    };
+    let mut bitmap = Bitmap::new(13, 14, fill);
     // Caption boxes use a dense square keyline rather than the chamfered button shape. The spare
     // bottom row blends into the title while the upper thirteen rows carry the complete face.
     bitmap.horizontal(0, 11, 0, SHADOW);
@@ -476,25 +511,49 @@ fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
     bitmap.horizontal(0, 11, 12, WHITE);
     bitmap.vertical(12, 0, 12, WHITE);
     bitmap.outline(1, BLACK);
-    let upper = if pressed { DARK_SHADOW } else { WHITE };
-    let lower = if pressed { WHITE } else { DARK_SHADOW };
+    let upper = if disabled {
+        SHADOW
+    } else if pressed {
+        DARK_SHADOW
+    } else {
+        WHITE
+    };
+    let lower = if disabled {
+        DARK_SHADOW
+    } else if pressed {
+        WHITE
+    } else {
+        DARK_SHADOW
+    };
     bitmap.horizontal(2, 10, 2, upper);
     bitmap.vertical(2, 2, 10, upper);
     bitmap.horizontal(2, 10, 10, lower);
     bitmap.vertical(10, 2, 10, lower);
 
-    // The raised control's light source is at the upper left. Keep the interior's brightest bands
-    // near that highlight and darken toward the lower-right shadow; the old source inverted this.
+    // Period active boxes have a dark diagonal band through the upper-left half and a pale
+    // lower-right reflection. Keep that treatment inside the raised keyline in every caption role.
     for y in 3..10 {
         for x in 3..10 {
-            let shade = match (x + y) / 3 {
-                2 => WHITE,
-                3 => PALE,
-                4 => FACE,
-                5 => PRESSED_FACE,
-                _ => SHADOW,
+            let shade = match x + y {
+                0..=7 => CAPTION_FACE,
+                8..=10 => CAPTION_BAND,
+                11..=12 => SHADOW,
+                13..=14 => SCROLL_ARROW_SHADOW,
+                15..=16 => SCROLL_ARROW_FACE,
+                _ => SCROLL_DISABLED_TRACK,
             };
-            bitmap.set(x, y, if pressed { PRESSED_FACE } else { shade });
+            let disabled_shade = if x + y <= 11 { CAPTION_DISABLED_BAND } else { CAPTION_DISABLED_FACE };
+            bitmap.set(
+                x,
+                y,
+                if disabled {
+                    disabled_shade
+                } else if pressed {
+                    PRESSED_FACE
+                } else {
+                    shade
+                },
+            );
         }
     }
 
@@ -506,10 +565,12 @@ fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
         }
         CaptionMark::WindowShade => {
             bitmap.horizontal(3 + offset, 8 + offset, 5 + offset, BLACK);
+            bitmap.horizontal(3 + offset, 8 + offset, 8 + offset, BLACK);
         }
         CaptionMark::Zoom => {
-            bitmap.horizontal(6 + offset, 6 + offset, 3 + offset, BLACK);
-            bitmap.vertical(6 + offset, 3 + offset, 8 + offset, BLACK);
+            bitmap.horizontal(3 + offset, 8 + offset, 3 + offset, BLACK);
+            bitmap.vertical(3 + offset, 3 + offset, 8 + offset, BLACK);
+            bitmap.vertical(8 + offset, 3 + offset, 8 + offset, BLACK);
             bitmap.horizontal(3 + offset, 8 + offset, 8 + offset, BLACK);
         }
         CaptionMark::Restore => {
@@ -751,9 +812,9 @@ mod tests {
 
     #[test]
     fn raised_caption_light_and_accent_scroll_indicator_follow_platinum_roles() {
-        let close = caption_button(CaptionMark::Close, false);
-        assert_eq!(pixel(&close, 3, 3), WHITE);
-        assert_eq!(pixel(&close, 9, 9), SHADOW);
+        let close = caption_button(CaptionMark::Close, CaptionTreatment::Normal);
+        assert_eq!(pixel(&close, 3, 3), CAPTION_FACE);
+        assert_eq!(pixel(&close, 9, 9), SCROLL_DISABLED_TRACK);
         assert_eq!(pixel(&close, 1, 6), BLACK, "the close box retains its black keyline");
 
         let neutral_button = raised_control(ControlTreatment::Raised);
@@ -774,5 +835,33 @@ mod tests {
         assert_eq!(pixel(&disabled_arrow, 8, 8), SCROLL_DISABLED_TRACK);
         assert_eq!(pixel(&disabled_arrow, 0, 8), BLACK);
         assert_ne!(pixel(&arrow, 8, 8), pixel(&disabled_arrow, 8, 8));
+    }
+
+    #[test]
+    fn every_caption_mark_has_distinct_normal_pressed_and_disabled_faces() {
+        for mark in [CaptionMark::Close, CaptionMark::WindowShade, CaptionMark::Zoom, CaptionMark::Restore] {
+            let normal = caption_button(mark, CaptionTreatment::Normal);
+            let pressed = caption_button(mark, CaptionTreatment::Pressed);
+            let disabled = caption_button(mark, CaptionTreatment::Disabled);
+            assert_eq!(pixel(&normal, 1, 6), BLACK);
+            assert_eq!(pixel(&disabled, 1, 6), BLACK);
+            assert_eq!(pixel(&normal, 9, 3), SHADOW);
+            assert_eq!(pixel(&pressed, 9, 3), PRESSED_FACE);
+            assert_eq!(pixel(&disabled, 9, 3), CAPTION_DISABLED_FACE);
+            assert_ne!(normal.pixels, pressed.pixels);
+            assert_ne!(normal.pixels, disabled.pixels);
+        }
+    }
+
+    #[test]
+    fn zoom_and_windowshade_marks_keep_their_period_shapes() {
+        let zoom = caption_button(CaptionMark::Zoom, CaptionTreatment::Normal);
+        for (x, y) in [(3, 3), (8, 3), (3, 8), (8, 8)] {
+            assert_eq!(pixel(&zoom, x, y), BLACK);
+        }
+        let shade = caption_button(CaptionMark::WindowShade, CaptionTreatment::Normal);
+        assert_eq!(pixel(&shade, 5, 5), BLACK);
+        assert_eq!(pixel(&shade, 5, 8), BLACK);
+        assert_ne!(pixel(&shade, 5, 6), BLACK);
     }
 }

@@ -755,7 +755,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
-    assert_eq!(images, 36, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 40, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
@@ -1000,6 +1000,31 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let close_size = loaded.bundle().atlas().get_icon_size(close_image.icon);
     assert_eq!((close_size.width, close_size.height), (13, 14));
     assert_ne!(close_image.icon, pressed_image.icon);
+    for role in [
+        ControlRole::CloseButton,
+        ControlRole::MinimizeButton,
+        ControlRole::MaximizeButton,
+        ControlRole::RestoreButton,
+    ] {
+        let image_for = |state| {
+            let visual = loaded.bundle().skin().control(role, state);
+            assert_eq!(visual.content_color.a, 0, "complete caption artwork suppresses the fallback symbol");
+            let neocogi_ui::support::NinePatchContent::Image { image } = visual.patch.content else {
+                panic!("every Mac caption state must use baked artwork");
+            };
+            image.icon
+        };
+        let normal = image_for(ControlState::Enabled(PointerState::Normal));
+        assert_eq!(normal, image_for(ControlState::Enabled(PointerState::Hovered)));
+        assert_eq!(normal, image_for(ControlState::Focused(PointerState::Normal)));
+        assert_eq!(normal, image_for(ControlState::Focused(PointerState::Hovered)));
+        let pressed = image_for(ControlState::Enabled(PointerState::Pressed));
+        assert_eq!(pressed, image_for(ControlState::Focused(PointerState::Pressed)));
+        let disabled = image_for(ControlState::Disabled);
+        assert_ne!(normal, pressed);
+        assert_ne!(normal, disabled);
+        assert_ne!(pressed, disabled);
+    }
 
     // Platinum selection uses black rows with white content text, while the popup itself retains
     // its authored one-pixel black and beveled frame.

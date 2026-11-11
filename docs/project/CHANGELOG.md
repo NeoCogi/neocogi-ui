@@ -11,10 +11,11 @@
   a proportional Lavender indicator, gray open shaft, and pale no-range shaft.
 - Draw a theme-opted three-line grip at the center of proportional scrollbar thumbs using the
   existing thumb content color; flat and other bundled themes keep a transparent grip color.
+- Correct the Mac OS 9 caption-box interior gradient and author separate darkened disabled
+  faces for close, windowshade, zoom and restore controls.
 - Use control text colors for fallback caption symbols so the Windows 95 raised gray caption
   buttons have black marks while active title labels remain white.
-- Correct Mac OS 9 caption-box shading to follow its upper-left light source and give the
-  scrollbar thumb a distinct Lavender accent face with a darker pressed state.
+- Give the Mac OS 9 scrollbar thumb a distinct Lavender accent face with a darker pressed state.
 - Align default flat window caption controls to equal outer top, side and
   title-bottom clearance, accounting for the structural frame. Preserve the
   bundled classic themes' title-centered bitmap geometry through an explicit

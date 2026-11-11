@@ -1149,7 +1149,11 @@
             }
           }
         },
-        "focused": {},
+        "focused": {
+          "normal": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-close.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "hovered": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-close.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "pressed": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-close-pressed.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } }
+        },
         "disabled": {
           "content_color": [
             0,
@@ -1159,7 +1163,7 @@
           ],
           "patch": {
             "type": "image",
-            "path": "caption-close.png",
+            "path": "caption-close-disabled.png",
             "source_insets": {
               "left": 4,
               "top": 4,
@@ -1232,7 +1236,11 @@
             }
           }
         },
-        "focused": {},
+        "focused": {
+          "normal": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-minimize.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "hovered": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-minimize.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "pressed": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-minimize-pressed.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } }
+        },
         "disabled": {
           "content_color": [
             0,
@@ -1242,7 +1250,7 @@
           ],
           "patch": {
             "type": "image",
-            "path": "caption-minimize.png",
+            "path": "caption-minimize-disabled.png",
             "source_insets": {
               "left": 4,
               "top": 4,
@@ -1315,7 +1323,11 @@
             }
           }
         },
-        "focused": {},
+        "focused": {
+          "normal": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-maximize.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "hovered": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-maximize.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "pressed": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-maximize-pressed.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } }
+        },
         "disabled": {
           "content_color": [
             0,
@@ -1325,7 +1337,7 @@
           ],
           "patch": {
             "type": "image",
-            "path": "caption-maximize.png",
+            "path": "caption-maximize-disabled.png",
             "source_insets": {
               "left": 4,
               "top": 4,
@@ -1398,7 +1410,11 @@
             }
           }
         },
-        "focused": {},
+        "focused": {
+          "normal": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-restore.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "hovered": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-restore.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } },
+          "pressed": { "content_color": [0, 0, 0, 0], "patch": { "type": "image", "path": "caption-restore-pressed.png", "source_insets": { "left": 4, "top": 4, "right": 4, "bottom": 4 } } }
+        },
         "disabled": {
           "content_color": [
             0,
@@ -1408,7 +1424,7 @@
           ],
           "patch": {
             "type": "image",
-            "path": "caption-restore.png",
+            "path": "caption-restore-disabled.png",
             "source_insets": {
               "left": 4,
               "top": 4,
