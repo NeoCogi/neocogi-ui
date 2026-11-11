@@ -222,6 +222,10 @@ pub(crate) const FRAME_ROLES: &[(neocogi_ui::abi::core::WidgetFrame, crate::supp
         crate::support::FrameRole::Control(crate::support::ControlRole::ScrollbarThumb),
     ),
     (
+        neocogi_ui::abi::core::WidgetFrame::ScrollbarArrow,
+        crate::support::FrameRole::Control(crate::support::ControlRole::ScrollbarArrow),
+    ),
+    (
         neocogi_ui::abi::core::WidgetFrame::CloseButton,
         crate::support::FrameRole::Control(crate::support::ControlRole::CloseButton),
     ),
@@ -273,6 +277,23 @@ mod tests {
     use crate::support::{Color, color};
     use crate::support::render::DisplayList;
     use crate::support::test_support::{replace_surface_patches, test_atlas, test_skin};
+
+    /// Every dense appearance role must survive the widget paint contract in both directions.
+    #[test]
+    fn all_surface_and_control_roles_round_trip_through_widget_frame() {
+        for role in SurfaceRole::ALL {
+            let local = FrameRole::Surface(role);
+            assert_eq!(local_frame(frame_contract(local)), Ok(local));
+        }
+        for role in crate::support::ControlRole::ALL {
+            let local = FrameRole::Control(role);
+            assert_eq!(local_frame(frame_contract(local)), Ok(local));
+        }
+        assert_eq!(
+            local_frame(neocogi_ui::abi::core::WidgetFrame::ScrollbarArrow),
+            Ok(FrameRole::Control(crate::support::ControlRole::ScrollbarArrow))
+        );
+    }
 
     /// Replaces the generic frame role used by the frame geometry under test.
     fn with_frame(mut style: Skin, patch: NinePatch) -> Skin {

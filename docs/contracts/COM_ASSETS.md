@@ -269,7 +269,9 @@ separate and unchanged.
 
 `ScrollbarArrow` has its own control visuals for both orientations. When a theme omits
 that role, its authored `Button` visuals fill every arrow state. The scrollbar paints
-the direction mark with the arrow visual's content color. `ScrollbarThumb` keeps an
+the direction mark with the arrow visual's content color. The UI widget frame contract
+also names `ScrollbarArrow`, so a composed scrollbar can pass this role through the
+checked paint service to the same asset catalog. `ScrollbarThumb` keeps an
 optional centered grip in its content color: transparent suppresses it, and a theme
 can supply a visible color without changing the thumb's proportional geometry.
 `TrailingButtonsProportional` places both arrows after the shaft and dims each arrow

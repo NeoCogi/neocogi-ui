@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete the scrollbar-arrow widget frame mapping. This fixes a crash when rendering
+  bundled themes in optimized dynamic builds and checks every surface/control mapping.
 - Add a typed caption-bank order to the shared asset contract. Mac OS 9 places zoom left of
   windowshade; Windows 95 and 3.11 retain their existing caption order.
 - Add a shared trailing-arrow proportional scrollbar mode and select it for the Mac OS 9

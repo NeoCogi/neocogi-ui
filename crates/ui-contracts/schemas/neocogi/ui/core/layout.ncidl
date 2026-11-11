@@ -52,6 +52,8 @@ bitenum WidgetOptions: u16 {
         Window = 15,
         /// Panel appearance in the runtime theme.
         Panel = 16,
+        /// Scrollbar arrow appearance in the runtime theme, for either axis.
+        ScrollbarArrow = 17,
     }
 
 #[version(1)]
