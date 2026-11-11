@@ -5,7 +5,7 @@
 //! representation is introduced into the contracts.
 
 use std::collections::BTreeMap;
-use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets, Point, ScrollbarMode};
+use neocogi_ui_contracts::gfx::abi::{AssetMetrics, Color, FlatPalette, Insets, Point, ScrollbarMode, WindowScrollLayout};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde::de::Error as _;
 use serde::ser::{SerializeMap, Error as _};
@@ -56,6 +56,24 @@ fn read_scrollbar_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Scr
         "end_buttons_proportional" => Ok(ScrollbarMode::EndButtonsProportional),
         "trailing_buttons_proportional" => Ok(ScrollbarMode::TrailingButtonsProportional),
         _ => Err(D::Error::custom("unknown scrollbar mode")),
+    }
+}
+
+/// Serializes the skin-owned window scrolling policy without a parallel runtime enum.
+fn window_scroll_layout<S: Serializer>(value: &WindowScrollLayout, serializer: S) -> Result<S::Ok, S::Error> {
+    match *value {
+        WindowScrollLayout::Independent => serializer.serialize_str("independent"),
+        WindowScrollLayout::Integrated => serializer.serialize_str("integrated"),
+        _ => Err(S::Error::custom("invalid window scroll layout")),
+    }
+}
+
+/// Rejects unknown window scrolling policies before preparing a resource revision.
+fn read_window_scroll_layout<'de, D: Deserializer<'de>>(deserializer: D) -> Result<WindowScrollLayout, D::Error> {
+    match String::deserialize(deserializer)?.as_str() {
+        "independent" => Ok(WindowScrollLayout::Independent),
+        "integrated" => Ok(WindowScrollLayout::Integrated),
+        _ => Err(D::Error::custom("unknown window scroll layout")),
     }
 }
 
@@ -139,6 +157,9 @@ struct MetricsJson {
     /// Window body padding independent of controls.
     #[serde(serialize_with = "insets", deserialize_with = "read_insets")]
     window_content_insets: Insets,
+    /// Window-owned scrollbar placement; nested scrolling stays independent.
+    #[serde(serialize_with = "window_scroll_layout", deserialize_with = "read_window_scroll_layout")]
+    window_scroll_layout: WindowScrollLayout,
     /// Distance between neighboring cells.
     spacing: i32,
     /// Nested content indentation.

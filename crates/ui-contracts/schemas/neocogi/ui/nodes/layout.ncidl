@@ -192,25 +192,12 @@ interface SplitView: IWidget + IContainerLayout {
 }
 
 #[version(1)]
-/// Placement of a scroll area relative to a containing window's own frame and grow box.
-enum ScrollAreaLayoutMode: u8 {
-    /// An independently framed scroll area with its ordinary responsive scrollbar corner.
-    Standalone = 0,
-    /// Uses the window's frame and leaves its bottom-right grow-box corner free when themed.
-    WindowContent = 1,
-}
-
-#[version(1)]
 /// Constructible scroll composite with one replaceable content root and private structural roles.
 interface ScrollArea: IWidget + IContainerLayout + IScrolling {
     /// Returns the actual application content widget, without its surrounding transform surface.
     fn content(&self) -> Result<WeakComBox<IWidget>>;
     /// Validates replacement before closing old content; structural roles and model identity stay fixed.
     fn replace_content(&mut self, content: ComBox<IWidget>) -> Result<()>;
-    /// Returns the requested frame and window-corner placement, independent of current bar presence.
-    fn layout_mode(&self) -> Result<ScrollAreaLayoutMode>;
-    /// Changes placement atomically, invalidates geometry, and rejects unknown modes before mutation.
-    fn set_layout_mode(&mut self, mode: ScrollAreaLayoutMode) -> Result<()>;
 }
 
 #[version(1)]

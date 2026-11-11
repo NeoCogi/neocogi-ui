@@ -216,6 +216,17 @@ enum ScrollbarMode: u8 {
 }
 
 #[version(1)]
+#[dense]
+#[names(snake_case)]
+/// Skin policy for a scrolling widget mounted directly as window content.
+enum WindowScrollLayout: u8 {
+    /// Retain the widget's own frame inside the window's content margins.
+    Independent = 0,
+    /// Join the window frame; keep margins inside the viewport and reserve its resize corner.
+    Integrated = 1,
+}
+
+#[version(1)]
 /// Complete scalar layout recipe; installation rejects negative dimensions.
 #[persistence(default)]
 struct AssetMetrics {
@@ -225,6 +236,8 @@ struct AssetMetrics {
     padding: i32,
     /// Window body padding independent of controls.
     window_content_insets: Insets,
+    /// Placement of window-owned scrolling content; nested areas remain independent.
+    window_scroll_layout: WindowScrollLayout,
     /// Distance between neighboring cells.
     spacing: i32,
     /// Nested content indentation.

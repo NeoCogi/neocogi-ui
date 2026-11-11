@@ -111,14 +111,6 @@ impl<P> Widget<ScrollAreaAbi, P>
 where
     P: WidgetStorage<ScrollAreaAbi> + core::ops::DerefMut<Target = <ScrollAreaAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
 {
-    /// Reads the scroll area's explicit placement relative to a containing window.
-    pub fn layout_mode(&self) -> Result<ScrollAreaLayoutMode, NcStatus> {
-        self.interface.layout_mode()
-    }
-    /// Sets the scroll area's frame and grow-box corner policy in one geometry change.
-    pub fn set_layout_mode(&mut self, mode: ScrollAreaLayoutMode) -> Result<(), NcStatus> {
-        self.interface.set_layout_mode(mode)
-    }
     /// Reads actual offset requests through this class's shared scrolling protocol.
     pub fn info(&self) -> Result<ScrollInfo, NcStatus> {
         self.interface.observe::<IScrollingAbi>()?.info()

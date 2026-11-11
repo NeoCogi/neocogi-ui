@@ -210,21 +210,14 @@ struct ScrollAreaGeometry {
     corner: Option<Recti>,
 }
 
-/// Insets a non-negative rectangle without allowing either axis to underflow.
-fn inset_rect(rect: Recti, amount: i32) -> Recti {
-    let amount = amount.max(0);
-    // inset_x/y = min(requested_inset, non_negative_axis_extent).
-    let inset_x = amount.min(rect.width.max(0));
-    let inset_y = amount.min(rect.height.max(0));
-    // inset_extent = leading_inset + trailing_inset = amount * 2.
-    let inset_extent = amount.saturating_mul(2);
-    // content_origin = rectangle_origin + clamped_inset.
-    let x = rect.x.saturating_add(inset_x);
-    let y = rect.y.saturating_add(inset_y);
-    // content_extent = max(rectangle_extent - inset_extent, 0).
-    let width = rect.width.saturating_sub(inset_extent).max(0);
-    let height = rect.height.saturating_sub(inset_extent).max(0);
-    Recti::new(x, y, width, height)
+/// Integrated roots use window margins; ordinary scrolling widgets keep control padding.
+fn scroll_padding(skin: &crate::nodes::Skin, window: neocogi_ui::abi::core::WindowLayoutContext) -> crate::nodes::SliceInsets {
+    if window.scroll_layout == neocogi_ui::abi::core::WindowScrollLayout::Integrated {
+        crate::nodes::SliceInsets::new(window.padding.left, window.padding.top, window.padding.right, window.padding.bottom)
+    } else {
+        let padding = skin.metrics().padding.max(0);
+        crate::nodes::SliceInsets::new(padding, padding, padding, padding)
+    }
 }
 
 /// Returns the nearest non-negative offset that reveals one interval inside a viewport.
@@ -383,8 +376,6 @@ pub struct ScrollArea {
     content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Same scrolling values used by the actual bars, transform surface and optional text editor.
     model: Rc<ScrollModel>,
-    /// Requested placement relative to a containing window; standalone is the default.
-    mode: ScrollAreaLayoutMode,
 }
 impl ScrollArea {
     /// Combines the fixed structural tree and shared scroll model with one concrete runtime.
@@ -394,13 +385,7 @@ impl ScrollArea {
         content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         model: Rc<ScrollModel>,
     ) -> Self {
-        Self {
-            runtime,
-            editor,
-            content,
-            model,
-            mode: ScrollAreaLayoutMode::Standalone,
-        }
+        Self { runtime, editor, content, model }
     }
 
     /// Requests nonnegative offsets; placement clamps against freshly measured content.
@@ -445,11 +430,6 @@ impl ScrollComposition for ScrollArea {
     /// Supplies the exact model used by ScrollArea's input, paint, and public scrolling methods.
     fn scroll_model(&self) -> &ScrollModel {
         &self.model
-    }
-
-    /// Only the explicit window-content mode uses a theme-authored grow-box reservation.
-    fn reserve_window_corner(&self, skin: &crate::nodes::Skin) -> bool {
-        self.mode == ScrollAreaLayoutMode::WindowContent && skin.metrics().resize_grip_frame_overlap > 0
     }
 }
 
@@ -522,11 +502,6 @@ pub(crate) trait ScrollComposition: Widget {
     /// Borrows the scalar model already shared with the surface and both scrollbar children.
     fn scroll_model(&self) -> &ScrollModel;
 
-    /// Reports whether this complete scrolling composition must leave a window grow-box corner.
-    fn reserve_window_corner(&self, _skin: &crate::nodes::Skin) -> bool {
-        false
-    }
-
     /// Drains requests emitted by the parent, editor, or either actual scrollbar child.
     fn take_scroll_change(&self) -> bool {
         self.scroll_model().take_change()
@@ -576,16 +551,19 @@ impl<T: ScrollComposition> ContainerWidget for T {
     /// Measures content through the surface and includes Skin-owned viewport padding.
     fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
         // Scrollbars are responsive affordances and do not inflate intrinsic composite size.
-        let padding = ctx.skin().metrics().padding.max(0);
-        // inset = leading_padding + trailing_padding = padding * 2.
-        let inset = padding.saturating_mul(2);
-        let content_width = constraints.width.shrink(inset);
+        let padding = scroll_padding(ctx.skin(), ctx.window_context()?);
+        let horizontal = padding.left.saturating_add(padding.right);
+        let vertical = padding.top.saturating_add(padding.bottom);
+        let content_width = constraints.width.shrink(horizontal);
         let content = ctx.measure_child(
             Self::SURFACE,
             crate::nodes::Constraints::new(content_width, crate::nodes::AvailableSpace::Unbounded),
         )?;
         // preferred_extent = content_extent + leading_padding + trailing_padding.
-        Ok(Dimensioni::new(content.width.saturating_add(inset), content.height.saturating_add(inset)))
+        Ok(Dimensioni::new(
+            content.width.saturating_add(horizontal),
+            content.height.saturating_add(vertical),
+        ))
     }
 
     /// Places Skin-padded content and any required scrollbars inside the local surface.
@@ -594,7 +572,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         // All committed summary geometry is parent-local; child scrollbar geometry passed to each
         // widget is normalized to that child's own local track by configure_bar.
         let surface = Recti::new(0, 0, rect.width.max(0), rect.height.max(0));
-        let padding = ctx.skin().metrics().padding.max(0);
+        let padding = scroll_padding(ctx.skin(), ctx.window_context()?);
         let bar_size = ctx.skin().metrics().scrollbar_size.max(0);
         let enabled = model.enabled.get();
         let requested = model.offset();
@@ -613,7 +591,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
                 surface.width.saturating_sub(vertical_width).max(0),
                 surface.height.saturating_sub(horizontal_height).max(0),
             );
-            let view = inset_rect(body, padding);
+            let view = crate::support::frame::frame_geometry_with_insets(body, padding).content_or_empty();
             let preferred = ctx.measure_child(
                 Self::SURFACE,
                 crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(view.width), crate::nodes::AvailableSpace::Unbounded),
@@ -626,7 +604,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         let has_vertical = presence.vertical();
         let vertical_width = if has_vertical { bar_size.min(surface.width) } else { 0 };
         let horizontal_height = if has_horizontal { bar_size.min(surface.height) } else { 0 };
-        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, self.reserve_window_corner(ctx.skin()));
+        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, ctx.window_context()?.reserve_corner);
         let vertical_visible = has_vertical && vertical_track.width > 0 && vertical_track.height > 0;
         let horizontal_visible = has_horizontal && horizontal_track.width > 0 && horizontal_track.height > 0;
 
@@ -698,17 +676,9 @@ impl<T: ScrollComposition> ContainerWidget for T {
     }
 }
 
-impl ScrollArea {}
-
 impl crate::nodes::widget_object::WidgetAlgorithm for ScrollArea {
-    /// Dynamic wheel eligibility follows the same shared policy used by placement.
     fn effective_options(&self, options: WidgetOption) -> WidgetOption {
-        let options = self.scroll_options(options);
-        match self.mode {
-            ScrollAreaLayoutMode::Standalone => options,
-            ScrollAreaLayoutMode::WindowContent => options & !WidgetOption::FRAME,
-            _ => unreachable!("set_layout_mode accepts only declared placement modes"),
-        }
+        self.scroll_options(options)
     }
 }
 
@@ -739,7 +709,7 @@ impl crate::nodes::widget_object::HostedWidget for ScrollSurface {
 
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IChildrenEditorAbi, IWidgetAbi, IWidgetHostAbi};
-use neocogi_ui::abi::nodes::{ScrollAreaAbi, ScrollAreaLayoutMode};
+use neocogi_ui::abi::nodes::ScrollAreaAbi;
 use neocogi_com::{ComPtr, NcStatus};
 
 direct_widget_phase_impl!(ScrollSurface);
@@ -845,25 +815,6 @@ impl neocogi_ui::abi::nodes::ScrollArea for ScrollArea {
             return Err((status, content));
         }
         self.content.replace(0, content)
-    }
-
-    /// Reads the requested composition without deriving it from responsive bar presence.
-    fn layout_mode(&self) -> Result<ScrollAreaLayoutMode, NcStatus> {
-        self.runtime.state.readable()?;
-        Ok(self.mode)
-    }
-
-    /// Commits one explicit mode and invalidates both frame and scrollbar placement.
-    fn set_layout_mode(&mut self, mode: ScrollAreaLayoutMode) -> Result<(), NcStatus> {
-        self.runtime.state.writable()?;
-        if !matches!(mode, ScrollAreaLayoutMode::Standalone | ScrollAreaLayoutMode::WindowContent) {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
-        }
-        if self.mode != mode {
-            self.mode = mode;
-            self.runtime.state.record_change(neocogi_ui::abi::core::GeometryChange::Changed);
-        }
-        Ok(())
     }
 }
 

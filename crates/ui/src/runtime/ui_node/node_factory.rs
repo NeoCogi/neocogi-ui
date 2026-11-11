@@ -76,6 +76,11 @@ impl NodeFactory {
                 (Err(error), _) if error != neocogi_com::NC_E_NOINTERFACE => return Err(error),
                 (_, Err(error)) | (Err(error), Ok(_)) => return Err(error),
             };
+            let scrolling = match mount.query_weak::<IScrollingAbi>() {
+                Ok(scrolling) => Some(scrolling),
+                Err(neocogi_com::NC_E_NOINTERFACE) => None,
+                Err(status) => return Err(status),
+            };
             let dispatcher = match mount.query_weak::<IWidgetDispatcherAbi>() {
                 Ok(dispatcher) => Some(dispatcher),
                 Err(neocogi_com::NC_E_NOINTERFACE) => None,
@@ -96,9 +101,9 @@ impl NodeFactory {
                 // capability/cycle validation and this one-way collection claim.
                 children.claimed.set(true);
             }
-            Ok((layout, properties, dispatcher))
+            Ok((layout, properties, dispatcher, scrolling))
         })();
-        let (layout, properties, dispatcher) = match prepared {
+        let (layout, properties, dispatcher, scrolling) = match prepared {
             Ok(prepared) => prepared,
             Err(status) => return Err((status, mount)),
         };
@@ -115,6 +120,7 @@ impl NodeFactory {
         self.state.changes_pending.set(true);
         Ok(crate::runtime::Node::com_widget(ComNode {
             widget: mount,
+            scrolling,
             dispatcher,
             dirty: Cell::new(false),
             layout,

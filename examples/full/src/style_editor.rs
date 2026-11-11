@@ -62,6 +62,8 @@ pub(super) enum Message {
     Color(ColorRole, Channel, u8),
     /// Exact layout metric with the committed integer value.
     Metric(Metric, i32),
+    /// Skin policy for scrolling content mounted directly in any window.
+    WindowScrolling(bool),
 }
 
 /// One exhaustive declaration shares color names, field access and editor presentation.
@@ -213,6 +215,8 @@ pub(super) struct StyleEditor {
     colors: Vec<ColorRow>,
     /// Concrete scalar controls paired with their named metric.
     values: Vec<(Metric, SliderWidget)>,
+    /// Actual toggle edits the typed skin policy; no window list is retained.
+    pub(super) window_scrolling: CheckboxWidget,
 }
 impl StyleEditor {
     /// Builds color and metric controls inside one ordinary scrolling tree.
@@ -263,6 +267,13 @@ impl StyleEditor {
             append(&mut content, line, LayoutTrack::Content)?;
             values.push((metric, handle));
         }
+        let window_scrolling = ui.widgets().checkbox_with_queue(
+            "Integrate window scrollbars",
+            metrics.window_scroll_layout == WindowScrollLayout::Integrated,
+            Some(events_tx.queue.as_com_ref()),
+        )?;
+        let window_scrolling_handle = window_scrolling.handle();
+        append(&mut content, window_scrolling, LayoutTrack::Content)?;
         let root = ui.widgets().scroll_area(into_widget(content)?, true).map_err(|(status, _candidate)| status)?;
         Ok((
             Self {
@@ -275,6 +286,7 @@ impl StyleEditor {
                 pending: None,
                 colors,
                 values,
+                window_scrolling: window_scrolling_handle,
             },
             root,
         ))
@@ -287,6 +299,13 @@ impl StyleEditor {
                 _ => return self.refresh(),
             },
             Message::Metric(metric, value) => *metric.value(&mut self.metrics) = value,
+            Message::WindowScrolling(integrated) => {
+                self.metrics.window_scroll_layout = if integrated {
+                    WindowScrollLayout::Integrated
+                } else {
+                    WindowScrollLayout::Independent
+                }
+            }
         }
         self.prepare(ui)?;
         self.refresh()
@@ -337,6 +356,8 @@ impl StyleEditor {
     }
     /// Silent control updates neither synthesize user events nor continuously reinstall a theme.
     fn refresh(&mut self) -> Result<(), NcStatus> {
+        self.window_scrolling
+            .set_checked(self.metrics.window_scroll_layout == WindowScrollLayout::Integrated)?;
         for row in &mut self.colors {
             let color = row.role.value(&mut self.palette);
             for (channel, control) in Channel::ALL.into_iter().zip(&mut row.channels) {

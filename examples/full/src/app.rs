@@ -219,9 +219,11 @@ pub(super) struct State {
     demo: ComPtr<IWindowAbi>,
     /// Actual sampler scrolling is retained for navigation and complete-frame image verification.
     sample_scroll: ScrollAreaWidget,
-    /// The editor window and its root scroll area share the sampler's frame/padding policy.
+    /// Retained editor window supports the application acceptance checks.
+    #[cfg(test)]
     metrics_window: ComPtr<IWindowAbi>,
-    /// Retains layout authority over the editor root without exposing its internal controls.
+    /// Retained editor scrolling supports navigation and application acceptance checks.
+    #[cfg(test)]
     metrics_scroll: ScrollAreaWidget,
     /// Position, dimensions and sampled frame-rate presentations belong to this main window.
     info: [TextBlockWidget; 3],
@@ -297,21 +299,6 @@ impl State {
     /// Prepares a theme candidate before updating its corresponding application presentation.
     fn select_theme(&mut self, selected: Theme) -> Result<(), NcStatus> {
         self.style.select(selected)?;
-        let mode = match selected {
-            Theme::MacOs9 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::WindowContent,
-            Theme::Default | Theme::Windows311 | Theme::Windows95 => neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::Standalone,
-        };
-        // A window-filling scroll area owns its content padding; its bars must still reach the
-        // frame. Apply both halves of that policy to every window with a scrolling root.
-        for (window, scroll) in [(&self.demo, &mut self.sample_scroll), (&self.metrics_window, &mut self.metrics_scroll)] {
-            scroll.set_layout_mode(mode)?;
-            let options = window.snapshot()?.options;
-            window.set_options(if selected == Theme::MacOs9 {
-                options | WindowOptions::NO_PADDING
-            } else {
-                WindowOptions::from_raw(options.raw() & !WindowOptions::NO_PADDING.raw())
-            })?;
-        }
         for (theme, item) in &self.themes {
             item.set_mark(MenuMark::Radio { selected: *theme == selected })?;
         }
@@ -623,8 +610,9 @@ fn create(runtime: neocogi_com::Runtime) -> Result<(Host, State, std::sync::mpsc
     let mut entry = ui.widgets().textbox_with_queue("", Some(entry_sink.as_com_ref()))?;
     entry.set_font_role(FontRole::Mono)?;
     let (style, style_root) = StyleEditor::new(runtime, ui, &mut events_tx)?;
+    #[cfg(test)]
     let metrics_scroll = style_root.handle();
-    let metrics_window = floating(
+    let _metrics_window = floating(
         ui,
         desktop.as_com_ref(),
         "Flat Palette / Skin Metrics",
@@ -648,7 +636,9 @@ fn create(runtime: neocogi_com::Runtime) -> Result<(Host, State, std::sync::mpsc
         info: info.each_ref().map(|value| value.handle()),
         minimized: false,
         sample_scroll: main_scroll_handle,
-        metrics_window,
+        #[cfg(test)]
+        metrics_window: _metrics_window,
+        #[cfg(test)]
         metrics_scroll,
         log: log_handle,
         log_scroll: log_scroll.handle(),
@@ -922,6 +912,10 @@ impl State {
                             return Err(NC_E_INVALID_ARG);
                         }
                         self.command(target.message(value))?;
+                    }
+                } else if origin.same_object(self.style.window_scrolling.as_interface()) {
+                    if let Some(event) = message.query::<ICheckboxChangedEventAbi>()? {
+                        self.command(Message::Style(super::style_editor::Message::WindowScrolling(event.checked()?)))?;
                     }
                 } else if origin.same_object(self.entry.as_interface()) {
                     if let Some(event) = message.query::<ITextSubmittedEventAbi>()? {

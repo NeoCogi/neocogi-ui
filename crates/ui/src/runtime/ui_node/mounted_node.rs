@@ -29,6 +29,8 @@ pub(super) enum NodeLayoutKind {
 pub(crate) struct ComNode {
     /// Sole widget owner; application proxies and cached layout views hold weak observations.
     pub(super) widget: neocogi_com::ComBox<IWidgetAbi>,
+    /// Actual scrolling capability; only a direct window root participates in skin integration.
+    pub(crate) scrolling: Option<neocogi_com::WeakComBox<IScrollingAbi>>,
     /// Cached optional capability owned only as long as this authoritative node.
     pub(super) dispatcher: Option<neocogi_com::WeakComBox<IWidgetDispatcherAbi>>,
     /// Runtime-returned changes persist until ancestor invalidation consumes them.
@@ -130,7 +132,7 @@ impl ComNode {
 
 impl ComNode {
     /// Preserves finite/unbounded constraints across the temporary ABI conversion.
-    pub(crate) fn measure(&self, _skin: &Skin, _atlas: &AtlasHandle, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+    pub(crate) fn measure(&self, _skin: &Skin, _atlas: &AtlasHandle, constraints: Constraints, window: WindowLayoutContext) -> Result<Dimensioni, NcStatus> {
         let _phase = Observation::begin(&self.services.state);
         let bounds = super::layout_service::limits(constraints);
         let result = match &self.layout {
@@ -138,7 +140,7 @@ impl ComNode {
                 let mut layout = layout.clone();
                 layout.measure(bounds, self.services.metrics.as_com_ref())
             }
-            NodeLayoutKind::Branch { policy, children, .. } => self.services.layout.measure(children, policy, bounds),
+            NodeLayoutKind::Branch { policy, children, .. } => self.services.layout.measure(children, policy, bounds, window),
         };
         match result {
             Ok(size) if size.width >= 0 && size.height >= 0 => Ok(Dimensioni::new(size.width, size.height)),
@@ -168,7 +170,11 @@ impl ComNode {
             return Ok(());
         };
         let _phase = Observation::begin(&self.services.state);
-        match self.services.layout.place(children, policy, traversal, copied_rect(rect)) {
+        match self
+            .services
+            .layout
+            .place(children, policy, traversal, copied_rect(rect), current.window_context)
+        {
             Ok(output) => {
                 current.layout.content_size = Dimensioni::new(output.content.width, output.content.height);
                 current.layout.children.clip = local_rect(output.viewport);

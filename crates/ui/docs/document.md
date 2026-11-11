@@ -3,7 +3,7 @@
 `neocogi_ui::document` reconstructs an authored widget tree through the existing
 COM widget factories. JSON is editable source; the NCB persistence envelope is
 suitable for embedding or deployment. The loader performs no file I/O. Both
-representations use schema revision 7, and earlier revisions are rejected.
+representations use schema revision 8, and earlier revisions are rejected.
 
 Binary save and load apply the same byte, collection, value, and nesting limits.
 `Document::to_binary` and `Component::save` reject over-budget initialization

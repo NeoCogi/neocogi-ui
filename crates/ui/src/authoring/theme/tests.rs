@@ -993,6 +993,10 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::TrailingButtonsProportional);
     assert_eq!(loaded.bundle().skin().metrics().combo_indicator_width, 20);
     assert_eq!(loaded.bundle().skin().metrics().resize_grip_frame_overlap, 4);
+    assert_eq!(
+        loaded.bundle().skin().metrics().window_scroll_layout,
+        neocogi_ui_contracts::gfx::abi::WindowScrollLayout::Integrated
+    );
     for (role, expected_size) in [
         (FontRole::Body, 12),
         (FontRole::Small, 10),

@@ -590,6 +590,9 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
     let mut invalid_bundle = export_imported_data(&original, original.bundle()).unwrap();
     invalid_bundle.tables.metrics.scrollbar_mode = 255u8.into();
     assert_eq!(invalid_bundle.validate(), Err(NC_E_INVALID_ARG));
+    let mut invalid_bundle = export_imported_data(&original, original.bundle()).unwrap();
+    invalid_bundle.tables.metrics.window_scroll_layout = 255u8.into();
+    assert_eq!(invalid_bundle.validate(), Err(NC_E_INVALID_ARG));
     // An invalid discriminant exists only in foreign wire storage. Exercise
     // the actual provider thunk before it can dispatch a native PaletteEdit.
     let mut invalid = neocogi_com::encode_inline(&PaletteEdit::Preserve).unwrap();

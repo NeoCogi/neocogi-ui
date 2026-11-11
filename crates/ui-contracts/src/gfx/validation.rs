@@ -303,6 +303,9 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
     ) {
         return Err(NC_E_INVALID_ARG);
     }
+    if !matches!(metrics.window_scroll_layout, WindowScrollLayout::Independent | WindowScrollLayout::Integrated) {
+        return Err(NC_E_INVALID_ARG);
+    }
     if metrics.resize_grip_frame_overlap > metrics.window_border.right || metrics.resize_grip_frame_overlap > metrics.window_border.bottom {
         return Err(NC_E_INVALID_ARG);
     }

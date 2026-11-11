@@ -653,21 +653,28 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
         state = app.state();
         assert_eq!(state.ui.assets()?.metrics()?, theme.load(crate::host_runtime(), base.as_com_ref())?.metrics()?);
         for window in [&state.demo, &state.metrics_window] {
-            assert_eq!(
-                window.snapshot()?.options.contains(WindowOptions::NO_PADDING),
-                theme == Theme::MacOs9,
-                "each window-filling scroll area owns the Mac content padding without insetting its scrollbars"
+            assert!(
+                !window.snapshot()?.options.contains(WindowOptions::NO_PADDING),
+                "theme integration must not rewrite application window options"
             );
         }
-        assert_eq!(
-            state.log_scroll.layout_mode()?,
-            neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::Standalone
-        );
+        assert_eq!(state.style.window_scrolling.checked()?, theme == Theme::MacOs9);
         if theme == Theme::MacOs9 {
             let demo = state.demo.clone();
             window_scroll_corner_checks(&host, size, &demo, &mut state.sample_scroll)?;
             let metrics_window = state.metrics_window.clone();
             window_scroll_corner_checks(&host, size, &metrics_window, &mut state.metrics_scroll)?;
+            // A newly created window participates without being registered in application state.
+            let text = host.ui.widgets().text_block(&"automatic\n".repeat(80), TextWrapping::None)?;
+            let owner = host.ui.widgets().scroll_area(text, true).map_err(|(status, _)| status)?;
+            let mut scrolling = owner.handle();
+            let extra = host
+                .ui
+                .window("Unregistered scrolling window", rect(700, 400, 240, 240), owner)
+                .map_err(|(status, _)| status)?;
+            extra.set_options(WindowOptions::FRAME)?;
+            window_scroll_corner_checks(&host, size, &extra, &mut scrolling)?;
+            extra.close()?;
         }
         for (choice, item) in &state.themes {
             assert_eq!(item.mark()?, MenuMark::Radio { selected: *choice == theme });
@@ -705,6 +712,7 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
         ] {
             state.command(Message::Style(StyleMessage::Metric(metric, value)))?;
         }
+        state.command(Message::Style(StyleMessage::WindowScrolling(true)))?;
         state.activate(Action::Spacing(false))?;
         state.combo.set_selection(ChoiceSelection::Selected(2))?;
         assert_eq!(state.combo.selection()?, ChoiceSelection::Selected(2));
@@ -720,6 +728,8 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     // Commit the final style edit before observing the installed immutable revision.
     state.frame(&host, size, 0.)?;
     assert_eq!(state.ui.assets()?.metrics()?.spacing, 2);
+    assert_eq!(state.ui.assets()?.metrics()?.window_scroll_layout, WindowScrollLayout::Integrated);
+    assert!(state.style.window_scrolling.checked()?);
     let content = state.ui.assets()?.metrics()?.window_content_insets;
     assert_eq!((content.left, content.top, content.right, content.bottom), (6, 7, 8, 9));
     drop(state);

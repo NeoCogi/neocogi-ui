@@ -271,10 +271,30 @@ impl Surface {
         atlas: &crate::runtime::AtlasHandle,
         clip: Recti,
         minimized_content_height: Option<i32>,
+        managed_size: bool,
     ) -> Result<(), neocogi_com::NcStatus> {
         // Commit the inherited surface boundary before any concrete body sees it. Every later
         // manager-owned hit or paint path reads this same snapshot until the next complete layout.
         self.clip = clip;
+        let integrated = !matches!(frame_kind, RootFrameKind::Popup)
+            && style.metrics().window_scroll_layout == neocogi_ui::abi::core::WindowScrollLayout::Integrated
+            && matches!(&self.body, SurfaceBody::Widgets { root, .. } if root.data.scrolling.is_some());
+        let options = if integrated { self.options | WindowOption::NO_PADDING } else { self.options };
+        if let SurfaceBody::Widgets { root, .. } = &mut self.body {
+            root.set_window_context(if integrated {
+                neocogi_ui::abi::core::WindowLayoutContext {
+                    scroll_layout: neocogi_ui::abi::core::WindowScrollLayout::Integrated,
+                    padding: if self.options.intersects(WindowOption::NO_PADDING) {
+                        neocogi_ui::abi::core::Insets::ZERO
+                    } else {
+                        style.metrics().window_content_insets
+                    },
+                    reserve_corner: !managed_size && !self.options.intersects(WindowOption::AUTO_SIZE | WindowOption::NO_RESIZE),
+                }
+            } else {
+                neocogi_ui::abi::core::WindowLayoutContext::default()
+            });
+        }
         let auto_width = self.options.intersects(WindowOption::AUTO_WIDTH);
         let auto_height = self.options.intersects(WindowOption::AUTO_HEIGHT);
         let mut menu_bar = menu_bar;
@@ -282,16 +302,7 @@ impl Surface {
         if self.options.intersects(WindowOption::AUTO_SIZE) && !matches!(frame_kind, RootFrameKind::Popup) {
             // Convert retained outer bounds to application-body bounds before asking the content
             // tree for intrinsic size. Fixed axes retain their programmed outer extent.
-            let shell = root_chrome_geometry(
-                self.rect,
-                Dimensioni::default(),
-                menu_intrinsic,
-                &self.name,
-                self.options,
-                frame_kind,
-                style,
-                atlas,
-            );
+            let shell = root_chrome_geometry(self.rect, Dimensioni::default(), menu_intrinsic, &self.name, options, frame_kind, style, atlas);
             let horizontal_chrome = self.rect.width.saturating_sub(shell.body.width);
             let vertical_chrome = self.rect.height.saturating_sub(shell.body.height);
             let constraints = crate::runtime::Constraints::new(
@@ -307,7 +318,7 @@ impl Surface {
                 },
             );
             let child = self.body.measure(style, atlas, constraints)?;
-            let intrinsic = root_chrome_geometry(Recti::default(), child, menu_intrinsic, &self.name, self.options, frame_kind, style, atlas).intrinsic_outer;
+            let intrinsic = root_chrome_geometry(Recti::default(), child, menu_intrinsic, &self.name, options, frame_kind, style, atlas).intrinsic_outer;
             if auto_width {
                 self.rect.width = intrinsic.width;
             }
@@ -317,30 +328,12 @@ impl Surface {
         }
 
         // Store one geometry snapshot shared by application layout, chrome hit testing, and paint.
-        self.geometry = root_chrome_geometry(
-            self.rect,
-            Dimensioni::default(),
-            menu_intrinsic,
-            &self.name,
-            self.options,
-            frame_kind,
-            style,
-            atlas,
-        );
+        self.geometry = root_chrome_geometry(self.rect, Dimensioni::default(), menu_intrinsic, &self.name, options, frame_kind, style, atlas);
         if let Some(content_height) = minimized_content_height {
             // Derive the compact outer height from the ordinary committed body. Reusing the same
             // geometry function keeps frame, title, menu, padding, paint, and hit testing aligned.
             self.rect.height = self.rect.height.saturating_sub(self.geometry.body.height).saturating_add(content_height.max(0));
-            self.geometry = root_chrome_geometry(
-                self.rect,
-                Dimensioni::default(),
-                menu_intrinsic,
-                &self.name,
-                self.options,
-                frame_kind,
-                style,
-                atlas,
-            );
+            self.geometry = root_chrome_geometry(self.rect, Dimensioni::default(), menu_intrinsic, &self.name, options, frame_kind, style, atlas);
         }
         if let (Some(bar), Some(rect)) = (menu_bar, self.geometry.menu_bar) {
             // The menu consumes the exact chrome rectangle derived above. Popup anchors, overlay
@@ -930,7 +923,15 @@ impl SurfaceNode {
             SurfaceKind::Popup(_) => None,
         };
         let minimized_content_height = unminimized_height.map(|_| style.window_chrome().minimized_content_height);
-        self.surface.layout(menu_bar, frame_kind, style, atlas, viewport, minimized_content_height)?;
+        self.surface.layout(
+            menu_bar,
+            frame_kind,
+            style,
+            atlas,
+            viewport,
+            minimized_content_height,
+            maximized || unminimized_height.is_some(),
+        )?;
         if maximized || unminimized_height.is_some() {
             // Managed size modes keep caption actions but expose no conflicting resize regions.
             self.surface.geometry = self.surface.geometry.without_resize();

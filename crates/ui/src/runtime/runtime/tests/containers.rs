@@ -220,6 +220,7 @@ impl IContainerLayout for TestContainer {
         if self.probe.fail_measure.get() {
             return Err(NC_E_INVALID_ARG);
         }
+        assert_eq!(layout.window_context(scope)?, WindowLayoutContext::default());
         let count = layout.child_count(scope)?;
         assert_eq!(self.editor()?.view()?.child_count()?, count);
         let mut size = Size::default();
@@ -237,6 +238,7 @@ impl IContainerLayout for TestContainer {
     fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.observe(scope, layout);
         self.probe.placements.set(self.probe.placements.get() + 1);
+        assert_eq!(layout.window_context(scope)?, WindowLayoutContext::default());
         let count = layout.child_count(scope)?;
         for index in 0..count {
             let participation = if self.probe.hidden.get() {
@@ -313,6 +315,7 @@ fn nested_container_layout_scopes_expire_and_teardown_closes_descendants() {
     runtime.render(SIZE, renderer.as_com_ref()).unwrap();
     for (service, scope) in history.borrow().iter() {
         assert_eq!(service.child_count(*scope), Err(UI_E_EXPIRED_SCOPE));
+        assert_eq!(service.window_context(*scope), Err(UI_E_EXPIRED_SCOPE));
         assert_eq!(service.child_placement_changed(*scope, 0), Err(UI_E_EXPIRED_SCOPE));
     }
     // Setter collection reaches descendants through the actual stored tree.
@@ -676,57 +679,87 @@ fn builtin_scroll_area_uses_real_children_and_shared_sticky_invalidation() {
     assert_eq!(replacement.text(), Err(neocogi_com::NC_E_DROPPED));
 }
 
-/// Window-content mode changes the real scroll area's frame and can be reversed without
-/// overwriting the application's requested flags.
+/// Skin integration is automatic for every direct scrolling root. Both axes reserve the actual
+/// window corner, while NO_RESIZE removes that reservation without rewriting widget options.
 #[test]
-fn scroll_area_window_content_mode_reuses_window_frame_and_restores_standalone_layout() {
-    use neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode;
-
-    let runtime = runtime();
-    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
-    let content = ui.widgets().text_block(&"rows\n".repeat(80), TextWrapping::None).unwrap();
-    let owner = ui.widgets().scroll_area(content, true).unwrap();
-    let mut scroll = owner.handle();
-    assert_eq!(scroll.layout_mode().unwrap(), ScrollAreaLayoutMode::Standalone);
-    assert!(scroll.requested_flags().unwrap().contains(WidgetOptions::FRAME));
-    let window = ui.window("window scroll", RECT, owner).unwrap();
-    window
-        .set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE)
-        .unwrap();
-    runtime.update(SIZE).unwrap();
-    let standalone = scroll.info().unwrap().viewport;
-
-    scroll.set_layout_mode(ScrollAreaLayoutMode::WindowContent).unwrap();
-    assert_eq!(scroll.layout_mode().unwrap(), ScrollAreaLayoutMode::WindowContent);
-    assert!(scroll.requested_flags().unwrap().contains(WidgetOptions::FRAME));
-    let (renderer, _) = renderer();
-    assert_eq!(
-        runtime.render(SIZE, renderer.as_com_ref()).map_err(|error| error.status),
-        Err(UI_E_UPDATE_REQUIRED)
-    );
-    runtime.update(SIZE).unwrap();
-    let window_content = scroll.info().unwrap().viewport;
-    assert!(window_content.width > standalone.width);
-    assert!(window_content.height > standalone.height);
-
-    scroll.set_layout_mode(ScrollAreaLayoutMode::Standalone).unwrap();
-    runtime.update(SIZE).unwrap();
-    let restored = scroll.info().unwrap().viewport;
-    assert_eq!((restored.width, restored.height), (standalone.width, standalone.height));
-    window.close().unwrap();
+fn window_scroll_layout_follows_skin_and_actual_resize_availability() {
+    use neocogi_ui_contracts::abi::core::WindowScrollLayout;
+    for integrated in [false, true] {
+        for resizable in [false, true] {
+            for (horizontal, vertical) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+                data.tables.metrics.padding = 11;
+                data.tables.metrics.window_content_insets = crate::runtime::SliceInsets::new(3, 5, 7, 9);
+                data.tables.metrics.window_scroll_layout = if integrated {
+                    WindowScrollLayout::Integrated
+                } else {
+                    WindowScrollLayout::Independent
+                };
+                data.tables.metrics.scrollbar_size = 16;
+                data.tables.metrics.window_border = crate::runtime::SliceInsets::uniform(6);
+                data.tables.metrics.resize_grip_frame_overlap = 4;
+                let source = data.into_bundle().unwrap();
+                let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+                let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+                let storage = value.storage.clone();
+                let mut runtime: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+                runtime
+                    .set_render_host(
+                        neocogi_ui::gfx::testing::host().as_com_ref(),
+                        neocogi_ui::gfx::testing::framebuffer().as_com_ref(),
+                    )
+                    .unwrap();
+                let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+                let line = if horizontal { "row".repeat(100) } else { "row".into() };
+                let text = if vertical { format!("{line}\n").repeat(80) } else { line };
+                let content = ui.widgets().text_block(&text, TextWrapping::None).unwrap();
+                let owner = ui.widgets().scroll_area(content, true).unwrap();
+                let scroll = owner.handle();
+                let structural = scroll.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+                let identity = structural.query::<IUnknown>().unwrap().as_raw().object as usize;
+                let window = ui
+                    .window("automatic window scroll", Rect { x: 0, y: 0, width: 200, height: 150 }, owner)
+                    .unwrap();
+                let options = WindowOptions::FRAME | WindowOptions::NO_TITLE | if resizable { WindowOptions::NONE } else { WindowOptions::NO_RESIZE };
+                window.set_options(options).unwrap();
+                ui.update(Size { width: 200, height: 150 }).unwrap();
+                assert_eq!(window.snapshot().unwrap().options, options);
+                assert!(scroll.requested_flags().unwrap().contains(WidgetOptions::FRAME));
+                let children = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
+                let allocations = children.committed_allocations();
+                let view = allocations[0];
+                let info = scroll.info().unwrap();
+                assert_eq!((info.maximum.x > 0, info.maximum.y > 0), (horizontal, vertical));
+                if integrated {
+                    assert_eq!((view.x, view.y), (3, 5));
+                    assert_eq!(view.width, 200 - 12 - 3 - 7 - if vertical { 16 } else { 0 });
+                    assert_eq!(view.height, 150 - 12 - 5 - 9 - if horizontal { 16 } else { 0 });
+                    if vertical {
+                        let bar = allocations[2];
+                        assert_eq!(bar.y, 0);
+                        assert_eq!(bar.y + bar.height, 150 - 12 - if horizontal || resizable { 16 } else { 0 });
+                    }
+                    if horizontal {
+                        let bar = allocations[1];
+                        assert_eq!(bar.x, 0);
+                        assert_eq!(bar.x + bar.width, 200 - 12 - if vertical || resizable { 16 } else { 0 });
+                    }
+                } else {
+                    assert!(view.x >= 11 && view.y >= 11, "ordinary widget padding and frame remain in effect");
+                }
+                window.close().unwrap();
+            }
+        }
+    }
 }
 
-/// A real scroll area leaves the grow-box square under a sole vertical bar when the theme
-/// requests overlapping Mac-style grip artwork.
+/// A scrolling root's window context cannot leak through its transform surface to nested content.
 #[test]
-fn window_scroll_area_vertical_bar_ends_above_the_grow_box() {
-    use neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode;
-
+fn integrated_window_scrolling_keeps_nested_scroll_frames_and_control_padding() {
     let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
-    data.tables.metrics.padding = 0;
-    data.tables.metrics.scrollbar_size = 16;
-    data.tables.metrics.window_border = crate::runtime::SliceInsets { left: 6, top: 2, right: 6, bottom: 6 };
-    data.tables.metrics.resize_grip_frame_overlap = 4;
+    data.tables.metrics.padding = 11;
+    data.tables.metrics.window_content_insets = crate::runtime::SliceInsets::new(3, 5, 7, 9);
+    data.tables.metrics.window_scroll_layout = neocogi_ui_contracts::abi::core::WindowScrollLayout::Integrated;
     let source = data.into_bundle().unwrap();
     let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
     let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
@@ -739,23 +772,17 @@ fn window_scroll_area_vertical_bar_ends_above_the_grow_box() {
         )
         .unwrap();
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
-    let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
-    let owner = ui.widgets().scroll_area(content, true).unwrap();
-    let mut scroll = owner.handle();
-    scroll.set_layout_mode(ScrollAreaLayoutMode::WindowContent).unwrap();
-    let structural = scroll.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+    let content = ui.widgets().text_block(&"nested\n".repeat(80), TextWrapping::None).unwrap();
+    let inner = ui.widgets().scroll_area(content, true).unwrap();
+    let observed = inner.handle();
+    let structural = observed.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
     let identity = structural.query::<IUnknown>().unwrap().as_raw().object as usize;
-    let window = ui.window("window scroll", Rect { x: 0, y: 0, width: 200, height: 130 }, owner).unwrap();
-    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
-    ui.update(Size { width: 200, height: 130 }).unwrap();
-
+    let outer = ui.widgets().scroll_area(inner, true).unwrap();
+    let window = ui.window("nested independent scroll", RECT, outer).unwrap();
+    ui.update(SIZE).unwrap();
     let children = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
-    let allocations = children.committed_allocations();
-    let vertical = allocations[2];
-    assert_eq!(scroll.info().unwrap().maximum.x, 0);
-    assert!(scroll.info().unwrap().maximum.y > 0);
-    assert_eq!(vertical.y + vertical.height + 16, allocations[0].y + allocations[0].height);
-    assert_eq!(vertical.width, 16);
+    let view = children.committed_allocations()[0];
+    assert_eq!((view.x, view.y), (12, 12), "nested panel retains its 1 px frame plus 11 px control padding");
     window.close().unwrap();
 }
 

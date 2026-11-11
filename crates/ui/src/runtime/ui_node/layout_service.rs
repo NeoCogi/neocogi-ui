@@ -16,6 +16,8 @@ struct Frame {
     /// The editor remains the owner. Each service operation takes a short
     /// transaction, returning children before calling parent policy again.
     children: Rc<ChildStore>,
+    /// Context belongs only to this invocation; child scopes start independently.
+    window: WindowLayoutContext,
     /// Placement-only recursion; None restricts this scope to measurement.
     placement: Option<LayoutTraversal>,
 }
@@ -85,6 +87,10 @@ struct Layout {
     storage: Rc<Storage>,
 }
 impl ILayoutService for Layout {
+    /// Scope validation also applies to copied window observations and retained service handles.
+    fn window_context(&self, scope: LayoutScope) -> Result<WindowLayoutContext, NcStatus> {
+        Ok(self.storage.take(scope)?.frame().window)
+    }
     /// Reads cardinality from this invocation's actual child sequence.
     fn child_count(&self, scope: LayoutScope) -> Result<u32, NcStatus> {
         let mut access = self.storage.take(scope)?;
@@ -177,10 +183,14 @@ impl LayoutService {
     }
 
     /// Installs an owned nested scope; the previous token/frame is restored even on errors.
-    fn begin(&self, children: &Rc<ChildStore>, placement: Option<LayoutTraversal>) -> Result<Invocation<'_>, NcStatus> {
+    fn begin(&self, children: &Rc<ChildStore>, placement: Option<LayoutTraversal>, window: WindowLayoutContext) -> Result<Invocation<'_>, NcStatus> {
         let token = self.storage.next.get().checked_add(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
         children.open()?;
-        let frame = Frame { children: children.clone(), placement };
+        let frame = Frame {
+            children: children.clone(),
+            placement,
+            window,
+        };
         let previous = self.storage.frame.borrow_mut().replace(frame);
         let previous_token = self.storage.active.replace(token);
         self.storage.next.set(token);
@@ -198,8 +208,9 @@ impl LayoutService {
         children: &Rc<ChildStore>,
         policy: &neocogi_com::WeakComBox<IContainerLayoutAbi>,
         bounds: LayoutLimits,
+        window: WindowLayoutContext,
     ) -> Result<Size, NcStatus> {
-        let guard = self.begin(children, None)?;
+        let guard = self.begin(children, None, window)?;
         let mut policy = policy.clone();
         let result = policy.measure(guard.scope, bounds, self.service.as_com_ref());
         // A component may accidentally ignore a failed child call; its error still prevents caching.
@@ -216,8 +227,9 @@ impl LayoutService {
         policy: &neocogi_com::WeakComBox<IContainerLayoutAbi>,
         traversal: &LayoutTraversal,
         rect: Rect,
+        window: WindowLayoutContext,
     ) -> Result<ContainerGeometry, NcStatus> {
-        let guard = self.begin(children, Some(traversal.clone()))?;
+        let guard = self.begin(children, Some(traversal.clone()), window)?;
         let mut policy = policy.clone();
         let geometry = policy.place(guard.scope, rect, self.service.as_com_ref())?;
         children.open()?;

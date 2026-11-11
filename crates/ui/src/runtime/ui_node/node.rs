@@ -111,6 +111,8 @@ use super::Transform;
 /// This state deliberately has no generic visibility bit. Root visibility and container-owned
 /// descendant gating are separate mechanisms with different owners.
 pub(crate) struct NodeRuntime {
+    /// Window-derived layout input, non-default only on a surface's direct scrolling root.
+    pub(crate) window_context: neocogi_ui::abi::core::WindowLayoutContext,
     /// Private process-unique runtime identity.
     id: RuntimeNodeId,
     /// Persistent layout result for traversal.
@@ -203,6 +205,7 @@ impl Node {
         // of the non-Clone Node through unmounted construction and retained insertion.
         Self {
             state: NodeRuntime {
+                window_context: neocogi_ui::abi::core::WindowLayoutContext::default(),
                 id: RuntimeNodeId::allocate(),
                 layout: NodeLayout::default(),
                 hovered: false,
@@ -240,6 +243,23 @@ impl Node {
         parent_transform.resolve(bounds).overlaps(parent_transform.clip)
     }
 
+    /// Resolves framing once for measurement, placement, input, and paint.
+    pub(crate) fn frame_role(&self) -> Option<crate::runtime::FrameRole> {
+        if self.state.window_context.scroll_layout == neocogi_ui::abi::core::WindowScrollLayout::Integrated {
+            return None;
+        }
+        let (options, _, role) = self.data.policy();
+        options.intersects(crate::runtime::WidgetOption::FRAME).then_some(role)
+    }
+
+    /// Publishes changed window input before measurement; cached sizes cannot outlive that context.
+    pub(crate) fn set_window_context(&mut self, context: neocogi_ui::abi::core::WindowLayoutContext) {
+        if self.state.window_context != context {
+            self.state.window_context = context;
+            self.state.invalidate_measurement();
+        }
+    }
+
     /// Measures this node's desired outer size. Its parent assigns the later exact allocation.
     pub(crate) fn measure(&mut self, style: &Skin, atlas: &AtlasHandle, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         self.measure_with_cache_status(style, atlas, constraints).map(|(size, _)| size)
@@ -254,16 +274,16 @@ impl Node {
 
         // One policy snapshot defines framing for both leaf and container capabilities.
         // COM failures remain dirty and never enter the preferred-size cache.
-        let (options, _, role) = self.data.policy();
-        let frame_insets = if options.intersects(crate::runtime::WidgetOption::FRAME) {
-            crate::runtime::ui_node::frame::normal_frame_visual(style, role).patch.insets.normalized()
-        } else {
-            SliceInsets::ZERO
-        };
-        let measured_content = match self
-            .data
-            .measure(style, atlas, crate::runtime::ui_node::frame::content_constraints(constraints, frame_insets))
-        {
+        let frame_insets = self
+            .frame_role()
+            .map(|role| crate::runtime::ui_node::frame::normal_frame_visual(style, role).patch.insets.normalized())
+            .unwrap_or(SliceInsets::ZERO);
+        let measured_content = match self.data.measure(
+            style,
+            atlas,
+            crate::runtime::ui_node::frame::content_constraints(constraints, frame_insets),
+            self.state.window_context,
+        ) {
             Ok(size) => size,
             Err(error) => {
                 self.state.invalidate_measurement();

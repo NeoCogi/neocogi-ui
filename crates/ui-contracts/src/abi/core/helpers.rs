@@ -234,3 +234,14 @@ mod title_tests {
         assert_eq!(validate_window_title(NcCopyFromBufferOffset::new(0, &[255])), Err(NC_E_INVALID_ARG));
     }
 }
+
+/// Independent context is the only default for ordinary and nested widget layout.
+impl Default for WindowLayoutContext {
+    fn default() -> Self {
+        Self {
+            scroll_layout: WindowScrollLayout::Independent,
+            padding: Insets::ZERO,
+            reserve_corner: false,
+        }
+    }
+}

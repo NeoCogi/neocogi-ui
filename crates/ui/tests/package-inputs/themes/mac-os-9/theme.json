@@ -55,6 +55,7 @@
     "metrics": {
       "default_cell_width": 96,
       "padding": 4,
+      "window_scroll_layout": "integrated",
       "window_content_insets": {
         "left": 4,
         "top": 4,

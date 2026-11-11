@@ -162,6 +162,11 @@ an image path without an image patch or attach slicing metadata to a color patch
 relative to the JSON file; omitted image tint is opaque white, and omitted source insets reuse the
 role's destination `insets`.
 
+`skin.metrics.window_scroll_layout` is `independent` by default. `integrated` joins a direct
+scrolling window-content root to the window frame, moves content insets inside its viewport,
+and reserves the actual resize corner. Runtime context keeps nested scroll areas independent;
+applications need no per-widget layout flags. The live Skin Metrics editor exposes this policy.
+
 `insets` controls destination layout and stretching. `source_insets` divides the PNG and defaults to
 the role's destination insets. Source insets must be nonnegative. If opposing
 source slices exceed the PNG, GFX shrinks them proportionally and overlays the

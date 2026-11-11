@@ -214,6 +214,15 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
     out.write_all(b"window_content_insets: ")?;
     write_insets(out, value.window_content_insets)?;
     out.write_all(b",")?;
+    write!(
+        out,
+        "window_scroll_layout: WindowScrollLayout::{},",
+        match value.window_scroll_layout {
+            WindowScrollLayout::Independent => "Independent",
+            WindowScrollLayout::Integrated => "Integrated",
+            _ => unreachable!("validated window scroll layout"),
+        }
+    )?;
     write!(out, "spacing: {},", value.spacing)?;
     write!(out, "indent: {},", value.indent)?;
     write!(out, "title_height: {},", value.title_height)?;

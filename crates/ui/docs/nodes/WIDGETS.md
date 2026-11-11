@@ -129,13 +129,18 @@ The structural children of a composed control are real, distinct COM objects, no
 second representations of the parent. For example, `TextArea` is the scrolling
 root and owns one `TextEditor` content child; the child alone owns the text buffer,
 cursor, font, and text-event sources. `ScrollArea` similarly owns a transform
-surface and two actual scrollbar children. `Standalone` layout retains its own panel frame;
-`WindowContent` uses its window's frame and reserves the grow-box corner when the theme provides
-an overlapping resize grip. Either axis stops before that corner, including when only one scrollbar
-is present. The mode is explicit per scroll area; nested areas can retain their panel frames.
-Use `WindowOptions::NO_PADDING` on the containing window when its `WindowContent` scroll area
-owns the content margin. The scroll area's padding then separates its widgets from the border
-while the scrollbar tracks remain against the window frame.
+surface and two actual scrollbar children. The skin's `window_scroll_layout` selects independent
+framing or integration for a scrolling widget mounted directly as window content. In integrated
+layout, the window runtime detects the root's `IScrolling` capability, omits its redundant panel
+frame, and puts `window_content_insets` inside its viewport. Scrollbars stay against the window
+frame and stop before the actual resize corner, including when only one axis is visible. A
+non-resizable, maximized, or minimized window has no corner reservation. `NO_PADDING` removes the
+viewport margins without changing window options or widget flags.
+
+The resolved context crosses the expiring `ILayoutService` scope only for that direct root.
+Nested scroll areas and scrolling controls keep their own frames and control padding. Theme
+changes recompute this context automatically; applications do not configure individual scroll
+areas, match theme names, or retain a list of participating windows.
 Small typed state capabilities are shared only where
 distinct roles must coordinate. A combo header and its compact choice-menu popup use one
 runtime-private state allocation for shared UTF-8 text, generated preorder entries, optional stable

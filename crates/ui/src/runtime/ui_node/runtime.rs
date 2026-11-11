@@ -319,8 +319,7 @@ fn node_accepts_input(node: &Node) -> bool {
 
 /// Resolves the semantic role used by a node's optional shared frame geometry.
 fn node_frame_role(node: &Node) -> Option<crate::runtime::FrameRole> {
-    let (options, _, role) = node.data.policy();
-    options.intersects(WidgetOption::FRAME).then_some(role)
+    node.frame_role()
 }
 
 /// Resolves effective pointer options and keyboard behavior for the current update pass.
