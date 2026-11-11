@@ -119,7 +119,7 @@ impl Channel {
 }
 
 #[derive(Clone, Copy)]
-/// Layout metrics demonstrated by the original live editor.
+/// Named layout metrics edited by the live skin panel.
 pub(super) enum Metric {
     /// Inner control padding.
     Padding,
@@ -131,11 +131,29 @@ pub(super) enum Metric {
     Thumb,
     /// Scrollbar transverse size.
     Scrollbar,
+    /// Window content inset from its leading edge.
+    ContentLeft,
+    /// Window content inset below its title and menu bar.
+    ContentTop,
+    /// Window content inset from its trailing edge.
+    ContentRight,
+    /// Window content inset above its lower frame.
+    ContentBottom,
 }
 impl Metric {
-    /// Preserves the original metric editor order.
-    const ALL: [Self; 5] = [Self::Padding, Self::Spacing, Self::Title, Self::Thumb, Self::Scrollbar];
-    /// Pairs display text with the original useful slider range.
+    /// Keeps existing controls first, followed by the four independently editable content edges.
+    const ALL: [Self; 9] = [
+        Self::Padding,
+        Self::Spacing,
+        Self::Title,
+        Self::Thumb,
+        Self::Scrollbar,
+        Self::ContentLeft,
+        Self::ContentTop,
+        Self::ContentRight,
+        Self::ContentBottom,
+    ];
+    /// Pairs each metric's display label with its slider's upper pixel bound.
     fn presentation(self) -> (&'static str, f32) {
         match self {
             Self::Padding => ("Padding", 16.),
@@ -143,6 +161,10 @@ impl Metric {
             Self::Title => ("Title height", 128.),
             Self::Thumb => ("Thumb size", 128.),
             Self::Scrollbar => ("Scrollbar", 128.),
+            Self::ContentLeft => ("Content left", 16.),
+            Self::ContentTop => ("Content top", 16.),
+            Self::ContentRight => ("Content right", 16.),
+            Self::ContentBottom => ("Content bottom", 16.),
         }
     }
     /// Selects the exact shared metric field; the wire record is also the authoring value.
@@ -153,6 +175,10 @@ impl Metric {
             Self::Title => &mut metrics.title_height,
             Self::Thumb => &mut metrics.thumb_size,
             Self::Scrollbar => &mut metrics.scrollbar_size,
+            Self::ContentLeft => &mut metrics.window_content_insets.left,
+            Self::ContentTop => &mut metrics.window_content_insets.top,
+            Self::ContentRight => &mut metrics.window_content_insets.right,
+            Self::ContentBottom => &mut metrics.window_content_insets.bottom,
         }
     }
 }
@@ -189,7 +215,7 @@ pub(super) struct StyleEditor {
     values: Vec<(Metric, SliderWidget)>,
 }
 impl StyleEditor {
-    /// Builds the same 72 color sliders and five metrics inside one ordinary scrolling tree.
+    /// Builds color and metric controls inside one ordinary scrolling tree.
     pub(super) fn new(runtime: neocogi_com::Runtime, ui: &Ui, events_tx: &mut super::app::Inputs) -> Result<(Self, OwnedWidget<ScrollAreaAbi>), NcStatus> {
         let base = ui.assets()?;
         // Activation belongs to this application; the UI runtime has no asset-provider dependency.
@@ -231,7 +257,7 @@ impl StyleEditor {
             let (name, high) = metric.presentation();
             let mut line = row(ui)?;
             let control = slider(ui, *metric.value(&mut metrics) as f32, high, events_tx, NumericTarget::Metric(metric))?;
-            append(&mut line, label(ui, name)?, LayoutTrack::Fixed { extent: 80 })?;
+            append(&mut line, label(ui, name)?, LayoutTrack::Fixed { extent: 100 })?;
             let handle = control.handle();
             append(&mut line, control, LayoutTrack::Flex { weight: 1. })?;
             append(&mut content, line, LayoutTrack::Content)?;

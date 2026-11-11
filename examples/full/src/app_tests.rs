@@ -631,6 +631,17 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     }
     {
         state.select_theme(Theme::Default)?;
+        // The live editor's four content controls must target independent fields through the
+        // same command and immutable-style publication path as all other metric sliders.
+        use crate::style_editor::{Metric, Message as StyleMessage};
+        for (metric, value) in [
+            (Metric::ContentLeft, 6),
+            (Metric::ContentTop, 7),
+            (Metric::ContentRight, 8),
+            (Metric::ContentBottom, 9),
+        ] {
+            state.command(Message::Style(StyleMessage::Metric(metric, value)))?;
+        }
         state.activate(Action::Spacing(false))?;
         state.combo.set_selection(ChoiceSelection::Selected(2))?;
         assert_eq!(state.combo.selection()?, ChoiceSelection::Selected(2));
@@ -646,6 +657,8 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     // Commit the final style edit before observing the installed immutable revision.
     state.frame(&host, size, 0.)?;
     assert_eq!(state.ui.assets()?.metrics()?.spacing, 2);
+    let content = state.ui.assets()?.metrics()?.window_content_insets;
+    assert_eq!((content.left, content.top, content.right, content.bottom), (6, 7, 8, 9));
     drop(state);
     app.update(&host.ui, size)?;
     render_frame(&host, size).await?;

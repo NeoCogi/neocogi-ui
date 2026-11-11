@@ -350,6 +350,8 @@ geometry applies it after the frame, title, and menu bar have been allocated, so
 the menubar and never changes ordinary widget padding. The Windows 3.11 theme uses a two-pixel
 margin, Mac OS 9 uses four pixels, Windows 95 uses zero, and the default flat Skin retains five pixels.
 `WindowOption::NO_PADDING` overrides the metric with zero for an individual root.
+The full demo's Skin Metrics editor exposes these four values as `Content left`, `Content top`,
+`Content right`, and `Content bottom` sliders, each ranging from 0 to 16 pixels.
 
 Application-authored widget popup windows use the `menu.popup` appearance for both their structural
 client inset and outer frame paint. Combo choices instead occupy a compact manager-owned menu
