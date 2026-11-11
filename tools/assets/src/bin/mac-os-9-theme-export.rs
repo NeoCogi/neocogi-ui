@@ -142,7 +142,7 @@ const WINDOW_FRAME_EDGE: i32 = 6;
 /// Stretchable body-side row followed by the six fixed bottom rows of period Platinum windows.
 /// Digits are 0=black, 1=153, 2=204, 3=white; the right side has two black edge pixels.
 const WINDOW_BODY_ROWS: [&[u8; 13]; 7] = [
-    b"0322102222100",
+    b"0322102322100",
     b"0322233222100",
     b"0322222222100",
     b"0322222222100",
@@ -967,6 +967,7 @@ mod tests {
             assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
             assert_eq!(pixel(&frame, 11, bottom - 1), BLACK);
             assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
+            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 255, 204, 204, 153, 0, 0]);
         }
     }
 

@@ -14,7 +14,7 @@ a grooved diagonal resize handle complete the window decoration. Popup menus use
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
 The window frame's lower six rows and asymmetric side rails follow the unscaled Help Center,
-Finder, and Appearance captures: the left edge has a white inner highlight, while the right
+Finder, and Appearance captures: both body edges have a white inner highlight, while the right
 edge ends in a gray shadow and two black pixels. Its bottom rule has a gray transition, a
 dark shadow row, and two black rows, with the lower-left outside pixels left white.
 The title label centers within the eighteen drawable rows above the two-row separator.

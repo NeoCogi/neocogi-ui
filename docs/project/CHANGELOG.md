@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore the Mac OS 9 body frame's white right inner highlight beside its two-pixel black
+  shadow, matching selected-window screenshots above the bottom-corner transition.
 - Correct both Mac OS 9 window bottom corners and their side-to-bottom transition from the
   native Platinum screenshots, without changing shared window geometry.
 - Replace the Mac OS 9 combo's white recessed field and single down arrow with the native gray
