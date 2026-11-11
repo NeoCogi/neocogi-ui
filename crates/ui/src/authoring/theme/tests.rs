@@ -648,7 +648,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
 fn bundled_windows_311_combo_separates_field_from_indicator() {
     let (loaded, _) = install_bundled_theme("themes/windows-3.11/theme.json");
     let style = loaded.bundle().skin();
-    assert_eq!(style.metrics().combo_indicator_width, 17);
+    assert_eq!(style.metrics().combo_indicator_width, 24);
     for state in [
         ControlState::Enabled(PointerState::Normal),
         ControlState::Enabled(PointerState::Hovered),

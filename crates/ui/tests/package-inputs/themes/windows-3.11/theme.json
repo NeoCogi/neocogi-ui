@@ -47,7 +47,7 @@
       "scrollbar_size": 16,
       "scrollbar_mode": "end_buttons_fixed",
       "thumb_size": 16,
-      "combo_indicator_width": 17
+      "combo_indicator_width": 24
     },
     "fallback_frame_insets": {
       "left": 1,
