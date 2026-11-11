@@ -30,7 +30,7 @@ struct Roles<K, V>(
 );
 impl<'de, K: DocumentKey + Ord, V: Deserialize<'de>> Visitor<'de> for Roles<K, V> {
     type Value = BTreeMap<K, V>;
-    /// Reports the concrete file syntax when the JSON value has the wrong shape.
+    /// Reports the concrete file syntax when the S-expression value has the wrong shape.
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("an object with unique appearance role names")
     }
@@ -47,7 +47,7 @@ impl<'de, K: DocumentKey + Ord, V: Deserialize<'de>> Visitor<'de> for Roles<K, V
     }
 }
 
-/// Resolves a borrowed JSON identifier directly against the generated role's closed name table.
+/// Resolves a borrowed S-expression identifier directly against the generated role's closed name table.
 struct Role<K>(
     /// Carries the concrete role without allocating a string or lookup table.
     PhantomData<fn() -> K>,
@@ -61,7 +61,7 @@ impl<'de, K: DocumentKey> DeserializeSeed<'de> for Role<K> {
 }
 impl<'de, K: DocumentKey> Visitor<'de> for Role<K> {
     type Value = K;
-    /// Describes the accepted role key syntax in JSON diagnostics.
+    /// Describes the accepted role key syntax in S-expression diagnostics.
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("a declared appearance role name")
     }

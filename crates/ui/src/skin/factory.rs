@@ -1,12 +1,12 @@
 //! Appearance service owned by the consolidated UI implementation.
 //!
-//! One coarse-grained factory owns flat style derivation and optional JSON theme
+//! One coarse-grained factory owns flat style derivation and optional S-expression theme
 //! loading. The plugin does not expose its parser, atlas drafts, or decoded images.
 
 #![deny(missing_docs)]
 
 use neocogi_ui::skin::StyleCompilerObject;
-#[cfg(feature = "theme-json")]
+#[cfg(feature = "theme-sexp")]
 use neocogi_ui::skin::ThemeLoaderObject;
 use neocogi_com::{ComPtr, ComRef, NcStatus};
 use neocogi_ui_contracts::gfx::abi::{AssetLoaderAbi, AssetPublisherAbi};
@@ -22,13 +22,13 @@ impl SkinPluginFactory for SkinPluginFactoryObject {
         StyleCompilerObject::from_value(StyleCompilerObject::new(publisher)?).query()
     }
 
-    /// Creates the optional external JSON compiler selected by the deployment.
+    /// Creates the optional external S-expression compiler selected by the deployment.
     fn theme_loader(&self, assets: ComRef<'_, AssetLoaderAbi>, publisher: ComRef<'_, AssetPublisherAbi>) -> Result<ComPtr<ThemeLoaderAbi>, NcStatus> {
-        #[cfg(feature = "theme-json")]
+        #[cfg(feature = "theme-sexp")]
         {
             ThemeLoaderObject::from_value(ThemeLoaderObject::new(assets, publisher)?).query()
         }
-        #[cfg(not(feature = "theme-json"))]
+        #[cfg(not(feature = "theme-sexp"))]
         {
             let _ = (assets, publisher);
             Err(neocogi_com::NC_E_NOT_FOUND)

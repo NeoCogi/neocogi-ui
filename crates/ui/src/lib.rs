@@ -1,7 +1,7 @@
 //! Static NeoCogi UI implementation with canonical contract reexports and one service root.
 //!
 //! Empty defaults retain the portable client surface. Features select retained UI/nodes,
-//! graphics construction, appearance, JSON authoring and documents independently. The thin
+//! graphics construction, appearance, S-expression authoring and documents independently. The thin
 //! dylib links this exact implementation; contracts and generated schemas have one owner.
 #![deny(missing_docs)]
 extern crate self as neocogi_ui;

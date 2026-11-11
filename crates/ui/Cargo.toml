@@ -20,7 +20,7 @@ gfx = ["publisher", "dep:png"]
 publisher = []
 builder = ["gfx", "dep:fontdue"]
 skin = []
-theme-json = ["skin", "authoring"]
+theme-sexp = ["skin", "authoring"]
 authoring = []
 document = []
 save-to-rust = ["gfx", "dep:tempfile", "dep:miniz_oxide"]
@@ -35,7 +35,6 @@ neocogi-com = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
 bitflags.workspace = true
 serde = { workspace = true, features = ["rc"] }
-serde_json.workspace = true
 png = { workspace = true, optional = true }
 fontdue = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }

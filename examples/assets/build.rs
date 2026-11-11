@@ -80,7 +80,7 @@ fn build_embedded() -> Result<(), Box<dyn Error>> {
 fn full_demo_assets(base: &AssetData) -> Result<(), Box<dyn Error>> {
     let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo provides OUT_DIR"));
-    // Tracking the complete authored directories includes every JSON-relative PNG/font dependency.
+    // Tracking the complete authored directories includes every S-expression-relative PNG/font dependency.
     println!("cargo:rerun-if-changed={}", workspace.join("themes").display());
     println!("cargo:rerun-if-changed={}", workspace.join("assets").display());
     for &(generated, definition) in recipe_data::THEMES {
@@ -91,7 +91,7 @@ fn full_demo_assets(base: &AssetData) -> Result<(), Box<dyn Error>> {
 }
 
 /// Stages recipe inputs through Platform's build API and reports its exact relative file set.
-/// Packaging reads that same build's JSON event; no persistent output ownership ledger is needed.
+/// Packaging reads that same build's S-expression event; no persistent output ownership ledger is needed.
 fn stage_recipe() -> Result<(), Box<dyn Error>> {
     use std::collections::BTreeMap;
     println!("cargo:rerun-if-changed=src/recipe_data.rs");
@@ -133,7 +133,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
             if let Some(error) = failure {
                 return Err(error);
             }
-            let staged = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo provides OUT_DIR")?).join(format!("{name}-adjacent.json"));
+            let staged = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo provides OUT_DIR")?).join(format!("{name}-adjacent.sexp"));
             let bytes = theme.to_bytes()?;
             // This generated input is tracked by the staging build API. Preserve its
             // timestamp when the normalized recipe is unchanged so cached builds settle.
@@ -146,7 +146,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
     let mut resources = Vec::new();
     for (destination, source) in &files {
         let output = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo provides OUT_DIR")?);
-        // Generated normalized JSON is trusted build output. Every authored input,
+        // Generated normalized S-expression is trusted build output. Every authored input,
         // including direct fonts/icons and the definition itself, shares admission.
         let generated = source.starts_with(&output);
         let source = if generated {

@@ -460,7 +460,7 @@ mod tests {
         let data = crate::support::test_support::test_asset_data_with_font_sizes(&[("body", 16)]);
         let atlas = AtlasHandle::from_validated_data(data, None).unwrap();
         let font = atlas.font_id("body").unwrap();
-        let path = "/themes/été/日本/theme.json";
+        let path = "/themes/été/日本/theme.sexp";
         let lines = build_display_text_lines(path, TextWrap::WordOrCharacter, 40, font, &atlas);
         assert!(lines.len() > 1);
         let mut restored = String::new();

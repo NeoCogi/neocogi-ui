@@ -1,8 +1,7 @@
-# JSON themes
+# S-expression themes
 
-Enable `theme-json` on `neocogi-ui` to compile strict, versioned JSON
-into portable resource tables. It is optional; the UI implementation has no JSON
-feature or file-loading API. Native applications construct `ThemeLoader` with an
+Enable `theme-sexp` on `neocogi-ui` to compile strict, versioned S-expression
+into portable resource tables. It is optional; the retained runtime does not read theme files itself. Native applications construct `ThemeLoader` with an
 explicit GFX `AssetLoader` and `AssetPublisher`, then pass an explicit original
 base bundle. Skin reads and validates the document while GFX alone bakes referenced fonts and PNGs, copies
 the base resource bundle, validates references, and publishes the revision. Build
@@ -18,7 +17,7 @@ Loading prepares an immutable candidate. Through a mutable `Ui` reference,
 its pixels, then publishes the complete revision. Loading alone never changes a UI,
 so applications can prepare several choices before selection.
 
-All PNG paths are relative to the JSON file. Repeated state entries that resolve to the same path
+All PNG paths are relative to the S-expression file. Repeated state entries that resolve to the same path
 share one decoded atlas region; their source insets, destination insets, and tints remain
 independent typed patch metadata. UI submits that complete metadata as one operation; GFX resolves
 the referenced icon, slices all visible cells, clips them, and joins their output with text, icons,
@@ -28,9 +27,9 @@ A failed load leaves the active renderer and its external textures untouched.
 
 ## Bundled example themes
 
-The repository includes [`themes/windows-3.11/theme.json`](../../../../themes/windows-3.11/theme.json),
-[`themes/windows-95/theme.json`](../../../../themes/windows-95/theme.json), and
-[`themes/mac-os-9/theme.json`](../../../../themes/mac-os-9/theme.json). All use original BSD-licensed pixel
+The repository includes [`themes/windows-3.11/theme.sexp`](../../../../themes/windows-3.11/theme.sexp),
+[`themes/windows-95/theme.sexp`](../../../../themes/windows-95/theme.sexp), and
+[`themes/mac-os-9/theme.sexp`](../../../../themes/mac-os-9/theme.sexp). All use original BSD-licensed pixel
 artwork authored for this project; their directory READMEs identify the GTK, platform-guideline,
 and gallery references used for visual research and explicitly document that no third-party theme
 files were copied.
@@ -38,98 +37,50 @@ files were copied.
 The full demo loads the Default Skin and every bundled file once at startup. Choose them from
 `View > Theme`; each selection installs a pristine editable copy, so the existing Skin Editor can
 modify it without changing the stored base theme. Native file packages enable the
-skin plugin's `theme-json` feature and stage the theme directories beside the
+skin plugin's `theme-sexp` feature and stage the theme directories beside the
 executable. Embedded and browser packages compile
 those same themes on Cargo's host and ship resolved tables.
 
 ## Minimal schema
 
-```json
-{
-  "schema_version": 1,
-  "name": "Example",
-  "fonts": {
-    "texture_width": 512,
-    "texture_height": 256,
-    "body": { "path": "body.ttf", "size": 12 },
-    "small": { "path": "body.ttf", "size": 10 },
-    "title": { "path": "title.ttf", "size": 12 },
-    "heading": { "path": "body.ttf", "size": 18 },
-    "mono": { "path": "mono.ttf", "size": 14 }
-  },
-  "icons": {
-    "close": { "path": "icon-close.png" },
-    "expand": { "path": "icon-expand.png" },
-    "collapse": { "path": "icon-collapse.png" },
-    "check": { "path": "icon-check.png" },
-    "expand_down": { "path": "icon-expand-down.png" },
-    "open_folder": { "path": "icon-open-folder.png" },
-    "closed_folder": { "path": "icon-closed-folder.png" },
-    "file": { "path": "icon-file.png" }
-  },
-  "skin": {
-    "metrics": {
-      "padding": 4,
-      "window_content_insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 },
-      "spacing": 4,
-      "title_height": 20
-    },
-    "fallback_frame_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 },
-    "palette": {
-      "text": [0, 0, 0, 255],
-      "border": [0, 0, 0, 255],
-      "button": [192, 192, 192, 255],
-      "button_hovered": [208, 208, 208, 255],
-      "control_focus": [0, 0, 0, 255],
-      "selection_background": [0, 0, 128, 255],
-      "selection_foreground": [255, 255, 255, 255],
-      "window_active": [0, 0, 128, 255]
-    },
-    "window_chrome": {
-      "title_alignment": "leading"
-    }
-  },
-  "appearances": {
-    "control": {
-      "button": {
-        "insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 },
-        "enabled": {
-          "normal": {
-            "patch": {
-              "type": "image",
-              "path": "button-normal.png",
-              "source_insets": { "left": 2, "top": 2, "right": 2, "bottom": 2 }
-            }
-          },
-          "hovered": { "patch": { "type": "image", "path": "button-hovered.png" } },
-          "pressed": {
-            "content_color": [255, 255, 255, 255],
-            "patch": { "type": "image", "path": "button-pressed.png" }
-          }
-        },
-        "focused": {
-          "normal": { "patch": { "type": "image", "path": "button-focused.png" } },
-          "hovered": { "patch": { "type": "image", "path": "button-hovered-focused.png" } },
-          "pressed": { "patch": { "type": "image", "path": "button-pressed-focused.png" } }
-        },
-        "disabled": {
-          "patch": {
-            "type": "image",
-            "path": "button-disabled.png",
-            "tint": [255, 255, 255, 160]
-          }
-        }
-      }
-    }
-  }
-}
+```scheme
+(record
+  (schema_version 2)
+  (name "Example")
+  (skin (record
+    (metrics (record (padding 4) (spacing 4) (title_height 20)))
+    (palette (record
+      (text (0 0 0 255))
+      (button (192 192 192 255))
+      (selection_background (0 0 128 255)))))))
 ```
+
+The source uses the [native S-expression codec](../sexp.md): records use `(record ...)`,
+role maps use `(map ("role" value) ...)`, RGBA colors are four-element lists, and optional
+values use `(some value)` or `nil`. Omitted fields retain their documented defaults.
+For example, a visual override can supply a patch as:
+
+```scheme
+(record
+  (patch (some (record
+    (type "image")
+    (path "button-normal.png")
+    (tint (some (255 255 255 160)))))))
+```
+
+A state wraps that visual as `(normal (some ...))`. Caption enum settings use forms such as
+`(placement (enum title_centered))`; generated metric adapters retain their documented string
+tokens. The five fonts and eight icons in the bundled themes show complete `(some (record ...))`
+recipes. JSON source and the `theme-json` feature have been removed without compatibility aliases.
+Theme input and encoded output retain the 64 MiB ceiling; syntax is separately bounded to 256
+levels and 1,000,000 nodes. Encoding preflights before copying an editable snapshot.
+
 
 The optional `fonts` object is all-or-nothing. When present, it declares atlas texture dimensions
 and exact file/size recipes for the five semantic roles: `body`, `small`, `title`, `heading`, and
 `mono`. The optional `icons` object is likewise all-or-nothing and supplies the eight closed
 `IconRole` recipes: `close`, `expand`, `collapse`, `check`, `expand_down`, `open_folder`,
-`closed_folder`, and `file`. All paths are relative to the JSON file. Loading copies application
+`closed_folder`, and `file`. All paths are relative to the S-expression file. Loading copies application
 resources that are not being replaced into a fresh atlas, preserves their catalog
 names, then rasterizes fonts and packs semantic icons and unique image sources.
 The UI assigns or preserves its local IDs when it imports the resulting revision.
@@ -152,14 +103,14 @@ its text and semantic glyphs over that fallback. Conversely, a patch may omit `c
 retain the fallback color. This makes partial themes predictable and lets a theme use images only
 where they add value.
 
-The optional `patch` is a tagged, closed choice. `{ "type": "solid", "color": [...] }` supplies a
-flat RGBA patch; `{ "type": "framed", "border": [...], "center": [...] }` supplies a resource-free
-three-by-three color patch; and `{ "type": "image", "path": "...", "source_insets": {...},
-"tint": [...] }` supplies an atlas-backed three-by-three patch. A framed patch paints `border` into
+The optional `patch` is a tagged, closed record. `(record (type "solid") (color (0 0 0 255)))`
+supplies a flat RGBA patch; `(record (type "framed") (border (0 0 0 255)) (center (255 255 255 255)))`
+supplies a resource-free three-by-three patch. The `image` record shown above supplies atlas-backed
+artwork; its optional `source_insets` is `(some (record (left 2) (top 2) (right 2) (bottom 2)))`. A framed patch paints `border` into
 all eight fixed cells and `center` into the stretchable middle cell using the role's destination
 `insets`. `source_insets` and `tint` exist only on the image variant, so the schema cannot represent
 an image path without an image patch or attach slicing metadata to a color patch. Image paths are
-relative to the JSON file; omitted image tint is opaque white, and omitted source insets reuse the
+relative to the S-expression file; omitted image tint is opaque white, and omitted source insets reuse the
 role's destination `insets`.
 
 `skin.metrics.window_scroll_layout` is `independent` by default. `integrated` tells an explicitly
@@ -389,7 +340,7 @@ selection. The current font remains unchanged.
 Skin Metrics exposes `Combo button width` (0–128), four `Combo text` edge sliders, and four
 `Choice text` edge sliders (0–16). Edits publish the same immutable asset revision as other metrics.
 Bulk asset schema 10 adds the two menu roles and the two padding records; old compiled asset tables
-must be rebuilt. Theme JSON keeps schema version 1 because omitted fields have defined defaults.
+must be rebuilt. Theme authoring emits schema version 2; omitted fields retain their defined defaults.
 
 Window caption controls are enabled explicitly through `WindowOption::MINIMIZE_BUTTON` and
 `WindowOption::MAXIMIZE_BUTTON`. The close button remains enabled unless `WindowOption::NO_CLOSE`

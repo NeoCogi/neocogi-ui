@@ -4,8 +4,8 @@ mod paths;
 use std::path::{Path, PathBuf};
 
 #[test]
-fn adjacent_json_paths_preserve_aliases_and_reject_nonportable_or_escaping_names() {
-    let definition = Path::new("themes/example/theme.json");
+fn adjacent_sexp_paths_preserve_aliases_and_reject_nonportable_or_escaping_names() {
+    let definition = Path::new("themes/example/theme.sexp");
     for (resource, expected) in [
         ("./font.ttf", "themes/example/font.ttf"),
         ("../../assets/font.ttf", "assets/font.ttf"),
@@ -20,7 +20,7 @@ fn adjacent_json_paths_preserve_aliases_and_reject_nonportable_or_escaping_names
     assert_eq!(paths::reference(Path::new("../../assets/font.ttf")), PathBuf::from("../../assets/font.ttf"));
 }
 
-/// Source confinement and JSON path normalization use the same production helpers.
+/// Source confinement and S-expression path normalization use the same production helpers.
 #[test]
 fn regular_sources_resolve_and_symlink_sources_reject_before_staging() {
     struct Directory(PathBuf);
@@ -32,7 +32,7 @@ fn regular_sources_resolve_and_symlink_sources_reject_before_staging() {
     let temporary = Directory(std::env::temp_dir().join(format!("neocogi-theme-paths-{}", std::process::id())));
     std::fs::create_dir_all(temporary.0.join("themes/example/unused")).unwrap();
     let root = temporary.0.canonicalize().unwrap();
-    let definition = Path::new("themes/example/theme.json");
+    let definition = Path::new("themes/example/theme.sexp");
     std::fs::write(root.join("themes/example/font.ttf"), b"font fixture").unwrap();
     assert!(paths::source(&root, definition, Path::new("unused")).is_err());
     let source = paths::source(&root, definition, Path::new("unused/../font.ttf")).unwrap();

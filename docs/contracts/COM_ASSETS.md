@@ -6,11 +6,11 @@
 | `neocogi-ui-contracts` | Shared widget/layout, window, popup, menu, and file-dialog protocols. |
 | `neocogi-ui` | Concrete built-in widgets, containers, specialized events, and factory. |
 | `neocogi_ui_contracts::gfx` / `neocogi_ui::gfx` | Portable bundle records, PNG upload, font/icon rasterization, and atlas packing. |
-| `neocogi_ui::authoring` / `neocogi_ui::skin` | Typed appearance derivation and optional external JSON themes. |
+| `neocogi_ui::authoring` / `neocogi_ui::skin` | Typed appearance derivation and optional external S-expression themes. |
 | `neocogi_ui_contracts::gfx` | Bounded portable data validation, immutable publication, and embedded expansion; no plugin identity. |
 | `neocogi_ui::gfx` | Decoder, atlas, compositor and source-export implementation behind the shared UI root. |
 | `neocogi_ui_contracts::appearance` | Pure typed appearance compilation shared with offline resource construction. |
-| `neocogi_ui::skin` | Private style and optional JSON-theme implementation; no plugin identity. |
+| `neocogi_ui::skin` | Private style and optional S-expression-theme implementation; no plugin identity. |
 | `neocogi_ui::authoring` | Concrete theme-file schema, Serde codecs, authoring state and appearance compilation. |
 | `neocogi_ui::support` | Non-plugin table retention, pure geometry/text algorithms, and phase-local presentation helpers; no retained tree or concrete classes. |
 | `neocogi_ui::runtime` | Core retained layout, painting, surfaces, and menu policy. |
@@ -47,7 +47,7 @@ admission leaves a builder's name, pixels and packing state unchanged and permit
 a later valid retry. These rules share the existing encoded/decoded budgets and
 do not introduce a second PNG parser in Skin, UI or upload callers.
 
-`neocogi_ui::skin` creates `StyleCompiler`; its optional `theme-json` feature adds
+`neocogi_ui::skin` creates `StyleCompiler`; its optional `theme-sexp` feature adds
 `ThemeLoader` for external schema and appearance compilation. `StyleCompiler`
 retains a narrow GFX `AssetPublisher`; `ThemeLoader` additionally retains the
 optional `AssetLoader` used for external resources. Callers supply both typed
@@ -57,12 +57,12 @@ GFX remains the sole owner of font rasterization, PNG decoding, atlas packing,
 bundle reading, validation and publication.
 After resolving its closed appearance records, Skin calls GFX once to validate
 and publish the immutable revision. Native applications can therefore ship GFX
-services without a JSON/schema surface, while a JSON-enabled Skin deployment
+services without a S-expression/schema surface, while a S-expression-enabled Skin deployment
 selects GFX as its one resource owner. Browser assemblies register the same
 UI descriptor statically. The [GFX decoder implementation](../../crates/ui/src/gfx/png.rs)
 produces packed RGBA directly. GFX and Skin can be enabled without the retained UI feature.
 
-The JSON feature uses the concrete schema in `neocogi_ui::authoring`.
+The S-expression feature uses the concrete schema in `neocogi_ui::authoring`.
 [Theme decoding](../../crates/ui/src/authoring/theme.rs) and
 [record codecs](../../crates/ui/src/authoring/encoding.rs) translate Serde input
 into generated GFX records using explicit field and enum definitions. Theme-file
@@ -97,7 +97,7 @@ GFX support separates `AssetTables` metadata from complete `AssetData`
 pixel-bearing compiler output. The static SDK reexports their canonical definitions;
 contract consumers can depend directly on `neocogi_ui_contracts::gfx`. `AssetData` produces the same `IAssetBundle` object from
 borrowed static tables or owned builder output. Neither type contains a UI implementation,
-font rasterizer, PNG decoder or JSON parser. The static SDK's `gfx`, `skin`
+font rasterizer, PNG decoder or S-expression parser. The static SDK's `gfx`, `skin`
 and `authoring` modules implement construction. Pure appearance values live in
 `neocogi_ui_contracts::appearance`. One `neocogi.ui` service root returns the
 independently owned GFX and Skin factories.
@@ -258,7 +258,7 @@ selected order from each bank's outer edge inward. The default is maximize then 
 the Mac OS 9 theme selects minimize then maximize. Schema 4 adds the scrollbar-arrow control role
 to the dense appearance table. Schema 3 replaced source-slice rejection with proportional
 shrinking and a visible diagnostic in GFX. Older semantic
-schemas are rejected before table allocation. The authoring JSON schema remains
+schemas are rejected before table allocation. The authoring S-expression schema remains
 separate and unchanged.
 
 Window title text uses the title patch's drawable vertical content cell. A reserved
@@ -393,16 +393,16 @@ packing area. Its closed options value explicitly chooses whether the semantic
 font or icon catalogs will be replaced; unrelated application resources remain.
 `AssetPublisher::revise_appearance(base, revision, ...)` accepts complete metrics
 and chrome plus exactly one record per fixed role, validates all resource references inside GFX,
-and publishes a same-catalog revision. It exposes neither Skin's JSON model nor
+and publishes a same-catalog revision. It exposes neither Skin's S-expression model nor
 GFX's storage.
 
-The Skin compiler converts validated JSON into one `ThemeRecipe`: typed semantic roles,
+The Skin compiler converts validated S-expression into one `ThemeRecipe`: typed semantic roles,
 anchored paths, output dimensions, replacement options and appearance policy. Semantic icon
 names derive from their role; artwork requests contain no parallel name string. GFX returns
 the placement consumed by appearance compilation. One executor reads each bounded file immediately before its GFX call, so the
 recipe does not retain every encoded font and PNG simultaneously. Runtime loading uses supplied
 GFX capabilities. Offline `builder` mode statically constructs those same concrete services and
-reads the final immutable bundle into `AssetData`; lightweight `theme-json` deployments do not
+reads the final immutable bundle into `AssetData`; lightweight `theme-sexp` deployments do not
 link the builder, font rasterizer, or PNG implementation into Skin.
 
 ```rust,ignore
@@ -428,7 +428,7 @@ names in the original base instead when built-in named setters must retain them
 through arbitrary later themes.
 
 The host creates `ThemeLoader` with a typed `AssetLoader` from GFX.
-`ThemeLoader::load_theme(native_path, base)` keeps JSON and appearance processing
+`ThemeLoader::load_theme(native_path, base)` keeps S-expression and appearance processing
 inside Skin, while font, PNG, and atlas operations run in GFX. The result is an
 ordinary immutable bundle:
 
@@ -439,7 +439,7 @@ let theme_loader = skin_factory.theme_loader(
     publisher.as_com_ref(),
 )?;
 let theme = theme_loader.load_theme(
-    NativePath::new(Path::new("themes/windows-95/theme.json")).as_interface(),
+    NativePath::new(Path::new("themes/windows-95/theme.sexp")).as_interface(),
     assets.as_com_ref(),
 )?;
 ui.install_assets(theme.as_com_ref())?;
@@ -490,7 +490,7 @@ cargo build -p neocogi-demo-full --features embed-assets
 
 Native Cargo compositions copy file-backed resources into executable-relative
 `assets/` and `themes/` directories. GFX owns decoding and resource baking; Skin owns appearance
-and external JSON compilation. Register providers before loading a bundle.
+and external S-expression compilation. Register providers before loading a bundle.
 Resource paths are independent of the working directory and source checkout.
 Copy those directories with the executable when relocating a file-backed build.
 
@@ -500,7 +500,7 @@ there is no assembly-specific feature overlay trimming those implementations.
 Browser `webgl` explicitly enables embedding.
 The shared recipe gives both modes identical resource names and font sizes.
 
-The smoke executable's `--rebuild-assets` and `--theme themes/windows-95/theme.json`
+The smoke executable's `--rebuild-assets` and `--theme themes/windows-95/theme.sexp`
 options require the file package's construction interfaces. Both can be combined
 with `--smoke` from another cwd.
 
@@ -535,4 +535,4 @@ sources in consumers under both profiles, compare every semantic field/pixel wit
 pre-export observations, and copy the published bundles through real COM calls.
 All builds run sequentially in the selected Cargo target root; `--work-dir` retains
 sources and compiler logs outside it. Static generated metadata needs no runtime
-font, PNG, JSON or source parser.
+font, PNG, S-expression or source parser.

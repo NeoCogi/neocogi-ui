@@ -1,4 +1,4 @@
-//! Concrete JSON adapters for generated GFX records.
+//! Concrete S-expression adapters for generated GFX records.
 //!
 //! These concrete Serde adapters define file syntax only. Authoring stores the
 //! generated types themselves; no reflection, erased values, or second runtime
@@ -11,25 +11,25 @@ use serde::de::Error as _;
 use serde::ser::{SerializeMap, Error as _};
 use crate::authoring::role_keys::DocumentKey;
 
-/// Encodes one color in the existing four-channel JSON array notation.
+/// Encodes one color in the existing four-channel S-expression array notation.
 pub(super) fn color<S: Serializer>(value: &Color, serializer: S) -> Result<S::Ok, S::Error> {
     [value.r, value.g, value.b, value.a].serialize(serializer)
 }
 
 /// Encodes the generated signed pixel point without retaining a second geometry value.
 pub(super) fn point<S: Serializer>(value: &Point, serializer: S) -> Result<S::Ok, S::Error> {
-    PointJson::serialize(value, serializer)
+    PointSexp::serialize(value, serializer)
 }
 
 /// Decodes a window-shadow offset as named signed pixel components.
 pub(super) fn read_point<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Point, D::Error> {
-    PointJson::deserialize(deserializer)
+    PointSexp::deserialize(deserializer)
 }
 
 /// Concrete file-format adapter for the platform-owned integer point.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Point", deny_unknown_fields)]
-struct PointJson {
+struct PointSexp {
     /// Horizontal displacement in pixels.
     x: i32,
     /// Vertical displacement in pixels.
@@ -48,7 +48,7 @@ fn scrollbar_mode<S: Serializer>(mode: &ScrollbarMode, serializer: S) -> Result<
     serializer.serialize_str(token)
 }
 
-/// Admits only declared scrollbar layouts while parsing theme JSON.
+/// Admits only declared scrollbar layouts while parsing theme S-expression.
 fn read_scrollbar_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ScrollbarMode, D::Error> {
     match String::deserialize(deserializer)?.as_str() {
         "plain" => Ok(ScrollbarMode::Plain),
@@ -89,7 +89,7 @@ pub(super) fn cells<S: Serializer>(value: &[Color; 9], serializer: S) -> Result<
 
 /// Encodes the four named source/destination inset components.
 pub(super) fn insets<S: Serializer>(value: &Insets, serializer: S) -> Result<S::Ok, S::Error> {
-    InsetsJson::serialize(value, serializer)
+    InsetsSexp::serialize(value, serializer)
 }
 
 /// Preserves inheritance when no role or state geometry has been authored.
@@ -124,18 +124,18 @@ where
 
 /// Writes concrete layout metrics with nested named inset records.
 pub(super) fn metrics<S: Serializer>(value: &AssetMetrics, serializer: S) -> Result<S::Ok, S::Error> {
-    MetricsJson::serialize(value, serializer)
+    MetricsSexp::serialize(value, serializer)
 }
 
 /// Writes every palette field, including disabled foreground and background colors.
 pub(super) fn palette<S: Serializer>(value: &FlatPalette, serializer: S) -> Result<S::Ok, S::Error> {
-    PaletteJson::serialize(value, serializer)
+    PaletteSexp::serialize(value, serializer)
 }
 
 /// Concrete file-format adapter for the generated `Insets` record.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Insets", deny_unknown_fields)]
-struct InsetsJson {
+struct InsetsSexp {
     /// Leading horizontal thickness.
     left: i32,
     /// Leading vertical thickness.
@@ -149,7 +149,7 @@ struct InsetsJson {
 /// Concrete file-format adapter preserving generated metric defaults.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "AssetMetrics", default = "AssetMetrics::default", deny_unknown_fields)]
-struct MetricsJson {
+struct MetricsSexp {
     /// Preferred width when a layout supplies none.
     default_cell_width: i32,
     /// Inner control padding.
@@ -191,7 +191,7 @@ struct MetricsJson {
 /// Concrete file-format adapter preserving generated palette defaults.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "FlatPalette", default = "FlatPalette::default", deny_unknown_fields)]
-struct PaletteJson {
+struct PaletteSexp {
     /// Ordinary control text and semantic glyph color.
     #[serde(serialize_with = "color", deserialize_with = "read_color")]
     text: Color,
@@ -275,7 +275,7 @@ pub(super) fn read_cells<'de, D: Deserializer<'de>>(deserializer: D) -> Result<[
 
 /// Reads all four required geometry fields; unknown and duplicate fields are errors.
 pub(super) fn read_insets<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Insets, D::Error> {
-    InsetsJson::deserialize(deserializer)
+    InsetsSexp::deserialize(deserializer)
 }
 
 /// An absent geometry override retains inheritance rather than creating zero insets.
@@ -285,12 +285,12 @@ pub(super) fn read_optional_insets<'de, D: Deserializer<'de>>(deserializer: D) -
 
 /// Missing metric fields inherit the generated record's canonical defaults.
 pub(super) fn read_metrics<'de, D: Deserializer<'de>>(deserializer: D) -> Result<AssetMetrics, D::Error> {
-    MetricsJson::deserialize(deserializer)
+    MetricsSexp::deserialize(deserializer)
 }
 
 /// Missing palette fields inherit the generated palette's canonical defaults.
 pub(super) fn read_palette<'de, D: Deserializer<'de>>(deserializer: D) -> Result<FlatPalette, D::Error> {
-    PaletteJson::deserialize(deserializer)
+    PaletteSexp::deserialize(deserializer)
 }
 
 #[cfg(all(test, feature = "test-support"))]
@@ -301,12 +301,24 @@ mod tests {
     /// Partial remote records inherit canonical generated defaults, including nested geometry.
     #[test]
     fn partial_metrics_palette_and_chrome_preserve_defaults() {
-        let skin: ThemeSkinDocument = serde_json::from_str(r#"{"metrics":{"padding":7},"palette":{"text":[1,2,3,4]}}"#).unwrap();
+        let skin: ThemeSkinDocument = crate::sexp::from_str(
+            r#"(record
+  (metrics (record
+    (padding 7)))
+  (palette (record
+    (text (1 2 3 4)))))"#,
+        )
+        .unwrap();
         let mut expected = ThemeSkinDocument::default();
         expected.metrics.padding = 7;
         expected.palette.text = Color { r: 1, g: 2, b: 3, a: 4 };
         assert_eq!(skin, expected);
-        let chrome: WindowChromeDocument = serde_json::from_str(r#"{"captions":{"inner_spacing":3}}"#).unwrap();
+        let chrome: WindowChromeDocument = crate::sexp::from_str(
+            r#"(record
+  (captions (record
+    (inner_spacing 3))))"#,
+        )
+        .unwrap();
         let mut expected = WindowChromeDocument::default();
         expected.captions.inner_spacing = 3;
         assert_eq!(chrome, expected);
@@ -315,41 +327,78 @@ mod tests {
     /// Concrete records reject duplicate/unknown fields and incomplete required inset records.
     #[test]
     fn direct_records_keep_strict_shape_validation() {
-        for json in [
-            r#"{"metrics":{"padding":1,"padding":2}}"#,
-            r#"{"metrics":{"unknown":1}}"#,
-            r#"{"palette":{"text":[0,0,0,0],"text":[1,1,1,1]}}"#,
-            r#"{"fallback_frame_insets":{"left":1}}"#,
-            r#"{"window_chrome":{"captions":{"unknown":1}}}"#,
-            r#"{"window_chrome":{"active_title_backdrop":{"color":[0,0,0,0],"horizontal_padding":1,"extra":0}}}"#,
+        for source in [
+            r#"(record
+  (metrics (record
+    (padding 1)
+    (padding 2))))"#,
+            r#"(record
+  (metrics (record
+    (unknown 1))))"#,
+            r#"(record
+  (palette (record
+    (text (0 0 0 0))
+    (text (1 1 1 1)))))"#,
+            r#"(record
+  (fallback_frame_insets (record
+    (left 1))))"#,
+            r#"(record
+  (window_chrome (record
+    (captions (record
+      (unknown 1))))))"#,
+            r#"(record
+  (window_chrome (record
+    (active_title_backdrop (some (record
+        (color (0 0 0 0))
+        (horizontal_padding 1)
+        (extra 0)))))))"#,
         ] {
-            assert!(serde_json::from_str::<ThemeSkinDocument>(json).is_err(), "{json}");
+            assert!(crate::sexp::from_str::<ThemeSkinDocument>(source).is_err(), "{source}");
         }
     }
 
     /// Fixed arrays bound color/patch decoding; optional fields preserve inherited absence.
     #[test]
     fn colors_and_cells_enforce_exact_lengths_and_channel_domains() {
-        for color in ["[1,2,3]", "[1,2,3,4,5]", "[0,0,0,256]", "[-1,0,0,0]"] {
-            let json = format!(r#"{{"content_color":{color}}}"#);
-            assert!(serde_json::from_str::<VisualOverrideDocument>(&json).is_err());
+        for color in ["(1 2 3)", "(1 2 3 4 5)", "(0 0 0 256)", "(-1 0 0 0)"] {
+            let source = format!(r#"(record (content_color (some {color})))"#);
+            assert!(crate::sexp::from_str::<VisualOverrideDocument>(&source).is_err());
         }
-        let absent: VisualOverrideDocument = serde_json::from_str(r#"{"insets":null,"content_color":null}"#).unwrap();
+        let absent: VisualOverrideDocument = crate::sexp::from_str(
+            r#"(record
+  (insets nil)
+  (content_color nil))"#,
+        )
+        .unwrap();
         assert_eq!(absent, VisualOverrideDocument::default());
         for count in [8, 9, 10] {
             let cells = vec![[0u8, 1, 2, 3]; count];
-            let json = serde_json::json!({"type":"flat","cells":cells});
-            assert_eq!(serde_json::from_value::<PatchDocument>(json).is_ok(), count == 9);
+            let cells = crate::sexp::to_string(&cells).unwrap();
+            let source = format!(r#"(record (type "flat") (cells {cells}))"#);
+            assert_eq!(crate::sexp::from_str::<PatchDocument>(&source).is_ok(), count == 9);
         }
     }
 
     /// Closed role maps reject duplicate identities before a later value can overwrite the first.
     #[test]
     fn role_maps_reject_duplicates_and_unknown_names() {
-        for json in [r#"{"control":{"button":{},"button":{}}}"#, r#"{"control":{"buton":{}}}"#] {
-            assert!(serde_json::from_str::<AppearanceCatalogDocument>(json).is_err());
+        for source in [
+            r#"(record
+  (control (map
+    ("button" (record))
+    ("button" (record)))))"#,
+            r#"(record
+  (control (map
+    ("buton" (record)))))"#,
+        ] {
+            assert!(crate::sexp::from_str::<AppearanceCatalogDocument>(source).is_err());
         }
-        let valid: AppearanceCatalogDocument = serde_json::from_str(r#"{"control":{"button":{}}}"#).unwrap();
+        let valid: AppearanceCatalogDocument = crate::sexp::from_str(
+            r#"(record
+  (control (map
+    ("button" (record)))))"#,
+        )
+        .unwrap();
         assert_eq!(valid.control.len(), 1);
     }
 }

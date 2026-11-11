@@ -11,7 +11,7 @@ repository.workspace = true
 default = []
 full-demo = ["external-themes"]
 external-themes = ["dep:neocogi-ui", "neocogi-ui/authoring"]
-embed-assets = ["neocogi-ui-contracts/compiled-assets", "dep:neocogi-ui", "neocogi-ui/builder", "neocogi-ui/save-to-rust", "neocogi-ui/theme-json"]
+embed-assets = ["neocogi-ui-contracts/compiled-assets", "dep:neocogi-ui", "neocogi-ui/builder", "neocogi-ui/save-to-rust", "neocogi-ui/theme-sexp"]
 
 [dependencies]
 neocogi-com = { workspace = true, features = ["runtime"] }

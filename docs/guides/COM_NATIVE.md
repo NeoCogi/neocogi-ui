@@ -220,12 +220,12 @@ or resources may leave unused files in a shared profile directory; registration
 loads only the compiled selection. The packager instead starts with empty private
 storage and admits only the file set reported by that Cargo invocation. Basic demos
 include recipe fonts/icons; full demos additionally include photo/mesh and the
-selected authored themes' JSON-relative resource closure. Smoke includes external
+selected authored themes' S-expression-relative resource closure. Smoke includes external
 themes without full-only photo/mesh. Embedded compositions stage no resource files.
 All adjacent recipe inputs require regular source components inside the checkout;
 theme resource references must also be relative. Absolute references and symlinks
 fail compilation. Copied theme
-JSON uses normalized relative references, so discarded `directory/..` prefixes do
+S-expression uses normalized relative references, so discarded `directory/..` prefixes do
 not require extra directories in the distribution. General theme-authoring APIs
 may still accept absolute user paths outside this adjacent-resource recipe.
 Resource build scripts track deployed outputs as well as source inputs, so deleted

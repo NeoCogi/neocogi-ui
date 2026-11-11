@@ -10,7 +10,7 @@ default = []
 glow = ["platform-library/glow"]
 vulkan = ["platform-library/vulkan"]
 wgpu = ["platform-library/wgpu"]
-skin = ["ui-library/theme-json"]
+skin = ["ui-library/theme-sexp"]
 extension = ["dep:extension-library"]
 
 [dependencies]

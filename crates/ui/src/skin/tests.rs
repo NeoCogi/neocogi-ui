@@ -72,7 +72,7 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
         .unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs");
     for theme_name in ["windows-3.11", "windows-95", "mac-os-9"] {
-        let path = NativePath::new(&root.join("themes").join(theme_name).join("theme.json"));
+        let path = NativePath::new(&root.join("themes").join(theme_name).join("theme.sexp"));
         let source = loader.load_theme(path.as_interface(), base.as_com_ref()).unwrap();
         let loaded = ImportedAssets::read(source.as_com_ref(), Some(&imported.catalog())).unwrap();
         assert_eq!(loaded.bundle().atlas().font_id("body"), imported.original().font_id("body"));
@@ -80,13 +80,13 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
     }
 
     // Diagnostic storage belongs to Skin even when a filesystem operation fails before GFX.
-    let missing = NativePath::new(&root.join("missing-theme.json"));
+    let missing = NativePath::new(&root.join("missing-theme.sexp"));
     assert_eq!(
         loader.load_theme(missing.as_interface(), base.as_com_ref()).unwrap_err(),
         neocogi_com::NC_E_INVALID_ARG
     );
     let detail = loader.query::<ISkinDiagnosticsAbi>().unwrap().diagnostic().unwrap().to_string().unwrap();
-    assert!(detail.contains("missing-theme.json"));
+    assert!(detail.contains("missing-theme.sexp"));
 }
 
 /// A valid original application can use any artwork-like key. The first theme
@@ -123,16 +123,23 @@ fn original_application_artwork_names_survive_first_and_repeated_theme_loads() {
     for name in ["first.png", "second.png"] {
         std::fs::copy(&white, temporary.path().join(name)).unwrap();
     }
-    let path = temporary.path().join("theme.json");
+    let path = temporary.path().join("theme.sexp");
     std::fs::write(
         &path,
-        br#"{
-        "schema_version": 1, "name": "Artwork namespace",
-        "appearances": { "surface": { "panel": {
-            "normal": { "patch": { "type": "image", "path": "first.png" } },
-            "disabled": { "patch": { "type": "image", "path": "second.png" } }
-        } } }
-    }"#,
+        br#"(record
+  (schema_version 1)
+  (name "Artwork namespace")
+  (appearances (record
+    (surface (map
+      ("panel" (record
+        (normal (some (record
+            (patch (some (record
+                (type "image")
+                (path "first.png")))))))
+        (disabled (some (record
+            (patch (some (record
+                (type "image")
+                (path "second.png"))))))))))))))"#,
     )
     .unwrap();
     let native_path = NativePath::new(&path);

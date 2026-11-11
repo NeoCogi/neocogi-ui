@@ -1,7 +1,7 @@
 # Skin architecture
 
 Skinning has one canonical resolved runtime model. Built-in widgets, manager-owned window chrome,
-JSON themes, and programmatic revisions all use the `AssetTables` snapshot of generated NCIDL records retained by
+S-expression themes, and programmatic revisions all use the `AssetTables` snapshot of generated NCIDL records retained by
 the active `Skin`. There is no
 property bag, `Any` payload, string-keyed runtime lookup, local override cascade, or parallel
 patch and semantic-content-color model.
@@ -86,7 +86,7 @@ private FontRef and IconRef values:
   the validated asset bundle catalog.
 
 Measurement and paint resolve those references against the current bundle. Named application fonts
-and icons are copied into every rebuilt JSON-theme atlas, while a theme may replace the complete
+and icons are copied into every rebuilt S-expression-theme atlas, while a theme may replace the complete
 five-role semantic font catalog and/or complete eight-role semantic icon catalog. Replacement
 preserves each resource's stable ID, so already-retained exact references remain valid in the
 derived atlas. Custom renderer code that caches atlas rectangles or UVs must still refresh those
@@ -103,10 +103,10 @@ Each validated skin receives one private, non-reused revision. Retained measurem
 their results by constraints and that complete revision, so a global replacement cannot reuse
 measurements produced with an earlier skin whose scalar fields happened to look similar.
 
-## JSON compilation
+## S-expression compilation
 
-The optional `theme-json` feature adds a strict authoring format documented in
-[JSON themes](THEMES.md). Loading has three boundaries:
+The optional `theme-sexp` feature adds a strict authoring format documented in
+[S-expression themes](THEMES.md). Loading has three boundaries:
 
 1. Decode one strict, self-contained document and resolve its asset paths relative to that file.
 2. Deserialize family-local appearance keys directly into concrete role enums and reject unknown

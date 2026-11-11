@@ -6,8 +6,12 @@ black outlines, tight white/dark-gray bevels, square controls, and the original 
 background. Keyboard focus keeps the black period control frame instead of borrowing the blue
 selection color reserved for active titles and selected rows. Pointer hover remains deliberately
 subtle rather than using a modern control glow. Combo popup rows use the period blue selection with
-white text for pointer hover and keyboard focus, including focused pointer states, while the raised header
-retains independent pressed and keyboard-focused artwork.
+white text for pointer hover and keyboard focus, including focused pointer states. The combo
+header uses a white field with a one-pixel black perimeter and a sixteen-pixel gray dropdown
+button. A seven-pixel stemmed down-arrow replaces the base application's twenty-four-pixel glyph,
+so the theme's twelve-pixel body font yields a twenty-two-pixel header instead of a thirty-two-pixel
+header under the current shared vertical-padding rule. The indicator retains the theme's ordinary
+pressed, focused, and disabled button states.
 Activation selects the blue or white title and the corresponding frame state without recoloring the
 client hierarchy. Disabled content color, background, and button artwork remains a separate explicit
 state rather than an inference from which window currently owns activation.
@@ -37,3 +41,5 @@ transformed.
 The minimize button keeps the window visible with a two-pixel-high application-content strip,
 configured explicitly by this theme.
 Caption buttons use no extra title-field spacing above or below their faces in either title state.
+The scrollbar recipe reserves a sixteen-pixel arrow button at each end and keeps its scroll box
+sixteen pixels long. The shared scrollbar geometry applies this to popup lists and standalone bars.

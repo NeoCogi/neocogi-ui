@@ -61,7 +61,7 @@ Portable `AssetData`/`AssetTables` live in contracts. Validation and immutable
 publication have one implementation. GFX construction, PNG decoding, font
 rasterization and atlas packing live in the static SDK behind explicit features.
 Skin receives a typed GFX publisher/loader; it has no second atlas algorithm.
-Offline compilation invokes the same capabilities directly. Strict JSON syntax
+Offline compilation invokes the same capabilities directly. Strict S-expression syntax
 and authored theme resolution remain separate from live appearance objects.
 
 The compositor emits authenticated canonical Platform GPU blocks. The selected
@@ -72,7 +72,7 @@ See [asset contracts](../contracts/COM_ASSETS.md) and the
 [Platform migration record](../project/PLATFORM_0_2_MIGRATION_2026-11-09.md).
 
 Feature selection controls linked code; a package merge makes no size or speed
-claim. Dynamic assembly currently enables the GFX builder and selected Skin JSON
+claim. Dynamic assembly currently enables the GFX builder and selected Skin S-expression
 support even with embedded resources. Test each minimal configuration as well
 as the all-feature graph. The exact feature map is in [FEATURES.md](../guides/FEATURES.md).
 

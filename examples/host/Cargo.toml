@@ -21,7 +21,7 @@ png-assets = []
 skin = ["dep:neocogi-ui", "neocogi-ui/skin"]
 monolith = ["neocogi-com/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
 monolith-gfx = ["monolith", "neocogi-ui/builder"]
-monolith-skin = ["monolith", "skin", "neocogi-ui/theme-json"]
+monolith-skin = ["monolith", "skin", "neocogi-ui/theme-sexp"]
 
 [dependencies]
 neocogi-platform-contracts = { workspace = true }

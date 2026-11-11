@@ -230,7 +230,7 @@ class DerivedInputs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             files = {"LICENSE": "project", "LICENSES/MIT": "notice", "Cargo.toml": '[workspace.package]\nversion="' + packages.RELEASE + '"\n', "README.md": "application",
-                     "assets/WHITE.png": "pixels", "themes/classic/theme.json": "theme",
+                     "assets/WHITE.png": "pixels", "themes/classic/theme.sexp": "theme",
                      "examples/ui-samples/Cargo.toml": '[package]\nname="sample"\npublish=false\n',
                      "examples/assets/src/recipe.rs": "recipe", "examples/assets/src/recipe_data.rs": "data",
                      "scripts/com_dependencies.rs": "helper", "crates/ui-contracts/docs/button_events.rs": "walkthrough",

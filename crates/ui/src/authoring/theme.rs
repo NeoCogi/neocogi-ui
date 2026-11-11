@@ -27,7 +27,7 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-//! Versioned JSON theme decoding and compilation into portable appearance tables.
+//! Versioned S-expression theme decoding and compilation into portable appearance tables.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -87,11 +87,19 @@ fn read_asset_file(path: &Path) -> io::Result<Vec<u8>> {
 /// Theme-file schema version understood by this crate release.
 pub const THEME_SCHEMA_VERSION: u32 = 2;
 
+/// Theme source shares the existing 64 MiB asset-input ceiling; syntax budgets remain independent.
+fn theme_text_limits() -> crate::sexp::Limits {
+    crate::sexp::Limits {
+        max_bytes: MAX_ASSET_PIXELS_BYTES,
+        ..Default::default()
+    }
+}
+
 /// Named, fully resolved resource tables produced by a theme definition.
 #[cfg(feature = "builder")]
 #[derive(Clone)]
 pub struct LoadedTheme {
-    /// Human-readable name supplied by the JSON definition.
+    /// Human-readable name supplied by the S-expression definition.
     name: String,
     /// Validated pixels, resource metadata and appearance tables ready for publication.
     data: AssetData,
@@ -121,22 +129,22 @@ impl LoadedTheme {
 /// Concrete failure produced while reading, decoding, validating, or compiling a theme.
 #[derive(Debug)]
 pub enum ThemeLoadError {
-    /// The JSON definition file could not be read.
+    /// The S-expression definition file could not be read.
     DefinitionRead {
         /// Exact path requested by the caller.
         path: PathBuf,
         /// Concrete filesystem failure.
         source: io::Error,
     },
-    /// The definition is not valid JSON for the strict schema.
-    DefinitionJson {
-        /// Exact JSON path whose bytes were parsed.
+    /// The definition is not valid S-expression for the strict schema.
+    DefinitionSyntax {
+        /// Exact S-expression path whose bytes were parsed.
         path: PathBuf,
-        /// Structured serde JSON diagnostic.
-        source: serde_json::Error,
+        /// Structured serde S-expression diagnostic.
+        source: crate::sexp::Error,
     },
-    /// Authoring data could not be encoded as a JSON document.
-    DefinitionWrite(serde_json::Error),
+    /// Authoring data could not be encoded as a S-expression document.
+    DefinitionWrite(crate::sexp::Error),
     /// A programmatic edit introduced a value outside the closed authoring domain.
     InvalidValue {
         /// Concrete document field or category containing the rejected value.
@@ -190,7 +198,7 @@ impl fmt::Display for ThemeLoadError {
         // Keep classifications visible in text while retaining structured sources for callers.
         match self {
             Self::DefinitionRead { path, source } => write!(formatter, "failed to read theme definition {}: {source}", path.display()),
-            Self::DefinitionJson { path, source } => write!(formatter, "invalid theme definition {}: {source}", path.display()),
+            Self::DefinitionSyntax { path, source } => write!(formatter, "invalid theme definition {}: {source}", path.display()),
             Self::UnsupportedSchema { expected, actual } => {
                 write!(formatter, "unsupported theme schema {actual}; expected {expected}")
             }
@@ -225,12 +233,12 @@ impl fmt::Display for ThemeLoadError {
 }
 
 impl Error for ThemeLoadError {
-    /// Exposes concrete I/O, JSON, image, or texture causes without erasing theme classifications.
+    /// Exposes concrete I/O, S-expression, image, or texture causes without erasing theme classifications.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         // Schema and inset errors are fully represented by their own fields and have no lower cause.
         match self {
             Self::DefinitionRead { source, .. } => Some(source),
-            Self::DefinitionJson { source, .. } | Self::DefinitionWrite(source) => Some(source),
+            Self::DefinitionSyntax { source, .. } | Self::DefinitionWrite(source) => Some(source),
             Self::ResourceRead { source, .. } => Some(source),
             Self::UnsupportedSchema { .. } | Self::EmptyName | Self::InvalidInsets { .. } | Self::GfxBuild { .. } | Self::InvalidValue { .. } => None,
         }
@@ -324,14 +332,14 @@ impl PublishedTheme {
     /// Separates author-facing metadata from the portable bundle at the entrypoint boundary.
     fn into_parts(self) -> (String, ComPtr<IAssetBundleAbi>) {
         // Offline export retains both values, while the runtime contract intentionally publishes
-        // only the bundle and drops the JSON selector label.
+        // only the bundle and drops the S-expression selector label.
         (self.name, self.bundle)
     }
 }
 
 /// Fully resolved appearance policy awaiting either offline installation or GFX publication.
 ///
-/// This private value is deliberately resource-free: JSON interpretation ends here, while GFX
+/// This private value is deliberately resource-free: S-expression interpretation ends here, while GFX
 /// remains responsible for pairing these records with pixels and publishing an immutable bundle.
 struct CompiledTheme {
     /// Complete scalar geometry selected by the theme.
@@ -360,7 +368,7 @@ impl CompiledTheme {
     }
 }
 
-/// Editable syntax tree and compiler input for one self-contained JSON theme file.
+/// Editable syntax tree and compiler input for one self-contained S-expression theme file.
 ///
 /// The document deliberately has no parent link or overlay semantics. Optional fields mean
 /// "retain the built-in fallback" rather than "search another document," so every authored value
@@ -370,7 +378,7 @@ impl CompiledTheme {
 /// use the explicit `*_mut` methods to copy only a changed section; published
 /// versions can therefore remain behind `Arc<ThemeDocument>` without locks.
 /// This is Rust authoring storage, never COM layout. Serde preserves the existing
-/// JSON representation; no reference counts or sharing identities are persisted.
+/// S-expression representation; no reference counts or sharing identities are persisted.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeDocument {
@@ -392,7 +400,7 @@ pub struct ThemeDocument {
 
 /// Strict categorized appearance syntax for one source document.
 ///
-/// Each JSON object key is deserialized directly into its family's concrete role enum. The loader
+/// Each S-expression object key is deserialized directly into its family's concrete role enum. The loader
 /// therefore never receives an unvalidated role string and cannot acquire knowledge of the widget
 /// or manager implementation that eventually consumes the visual.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -424,7 +432,7 @@ pub struct AppearanceCatalogDocument {
     pub chrome: BTreeMap<ChromeRole, ChromeAppearanceDocument>,
 }
 
-/// Defines the JSON spelling owned by this asset format for one IDL role enum.
+/// Defines the S-expression spelling owned by this asset format for one IDL role enum.
 macro_rules! document_role {
     ($name:ty) => {
         impl crate::authoring::role_keys::DocumentKey for $name {
@@ -596,7 +604,8 @@ impl ThemeDocument {
     pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
         // Both supported versions normalize to the current document. Version one
         // retains its previous fallback semantics because new overrides are absent.
-        let mut document: Self = serde_json::from_slice(bytes).map_err(|source| ThemeLoadError::DefinitionJson { path: path.to_path_buf(), source })?;
+        let mut document: Self = crate::sexp::from_slice_with_limits(bytes, theme_text_limits())
+            .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         document.validate_header()?;
         document.schema_version = THEME_SCHEMA_VERSION;
         Ok(document)
@@ -607,9 +616,10 @@ impl ThemeDocument {
         // Compilation is the caller's validation boundary for resource-dependent
         // fields; serialization itself never reads files or constructs an atlas.
         self.validate_header()?;
+        crate::sexp::encoded_len(self, theme_text_limits(), crate::sexp::Format::Pretty).map_err(ThemeLoadError::DefinitionWrite)?;
         let mut current = self.clone();
         current.schema_version = THEME_SCHEMA_VERSION;
-        serde_json::to_vec_pretty(&current).map_err(ThemeLoadError::DefinitionWrite)
+        crate::sexp::to_vec_with_limits(&current, theme_text_limits(), crate::sexp::Format::Pretty).map_err(ThemeLoadError::DefinitionWrite)
     }
 
     /// Compiles a snapshot through the supplied services, leaving authoring data unchanged.
@@ -629,7 +639,7 @@ impl ThemeDocument {
         Ok(bundle)
     }
 
-    /// Reads, validates, and anchors every asset in one JSON theme definition.
+    /// Reads, validates, and anchors every asset in one S-expression theme definition.
     fn read(path: &Path) -> Result<Self, ThemeLoadError> {
         // The file path is retained verbatim in diagnostics. Its lexical parent is sufficient to
         // anchor assets because one document is now their only possible owner.
@@ -646,7 +656,7 @@ impl ThemeDocument {
         Ok(definition)
     }
 
-    /// Validates the root fields that require semantic checks beyond JSON deserialization.
+    /// Validates the root fields that require semantic checks beyond S-expression deserialization.
     fn validate_header(&self) -> Result<(), ThemeLoadError> {
         // Keep schema and name validation next to decoding while giving filesystem and unit-test
         // entry points one identical contract.
@@ -698,10 +708,11 @@ impl ThemeDocument {
 
     /// Strictly parses one standalone source string for schema-focused unit tests.
     #[cfg(all(test, feature = "test-support", feature = "builder"))]
-    fn parse_for_test(json: &str) -> Result<Self, ThemeLoadError> {
+    fn parse_for_test(source: &str) -> Result<Self, ThemeLoadError> {
         // A synthetic relative path keeps schema diagnostics and asset anchoring deterministic.
-        let path = Path::new("theme.json");
-        let mut definition: Self = serde_json::from_str(json).map_err(|source| ThemeLoadError::DefinitionJson { path: path.to_path_buf(), source })?;
+        let path = Path::new("theme.sexp");
+        let mut definition: Self = crate::sexp::from_slice_with_limits(source.as_bytes(), theme_text_limits())
+            .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         definition.validate_header()?;
         definition.resolve_paths(Path::new("."));
         Ok(definition)
@@ -950,7 +961,7 @@ impl DerivedResourceRecipe {
     }
 }
 
-/// Reads and compiles one self-contained JSON theme against the stable application resource atlas.
+/// Reads and compiles one self-contained S-expression theme against the stable application resource atlas.
 ///
 /// This is the filesystem-based offline entrypoint. Definition parsing, path anchoring, recipe
 /// execution, and visual publication remain private stages that cannot be called out of order or
@@ -995,7 +1006,7 @@ fn load_offline(definition: ThemeDocument, base: &AssetData, source: &mut impl A
 
 /// Compiles one external theme through an explicitly supplied GFX construction capability.
 ///
-/// JSON and appearance policy remain local to Skin. Encoded resource bytes cross the ABI only
+/// S-expression and appearance policy remain local to Skin. Encoded resource bytes cross the ABI only
 /// during this infrequent loading operation, and the resulting portable bundle contains no
 /// parser, builder, filesystem, or provider-specific object.
 pub fn load_with_gfx(
@@ -1209,7 +1220,7 @@ pub struct FontCatalogDocument {
 impl FontCatalogDocument {
     /// Consumes all semantic recipes in stable NCIDL role and atlas insertion order.
     fn into_entries(self) -> [(FontRole, FontDocument); FontRole::COUNT] {
-        // The explicit table keeps JSON keys, public FontRole values, and atlas names aligned
+        // The explicit table keeps S-expression keys, public FontRole values, and atlas names aligned
         // without reflection, string-driven role dispatch, or cloned path storage.
         [
             (FontRole::Body, self.body),
@@ -1236,7 +1247,7 @@ impl FontCatalogDocument {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontDocument {
-    /// Font file path resolved relative to the theme JSON directory.
+    /// Font file path resolved relative to the theme S-expression directory.
     pub path: PathBuf,
     /// Pixel size rasterized into printable-ASCII atlas glyphs.
     pub size: u32,
@@ -1304,7 +1315,7 @@ impl IconCatalogDocument {
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct IconDocument {
-    /// Icon path resolved relative to the theme JSON directory.
+    /// Icon path resolved relative to the theme S-expression directory.
     pub path: PathBuf,
 }
 
@@ -1325,7 +1336,7 @@ impl FontDocument {
     }
 }
 
-/// JSON title-alignment spelling translated directly to the portable record.
+/// S-expression title-alignment spelling translated directly to the portable record.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowTitleAlignmentDocument {
@@ -1336,7 +1347,7 @@ pub enum WindowTitleAlignmentDocument {
     Centered,
 }
 
-/// JSON caption-edge spelling translated directly to the portable record.
+/// S-expression caption-edge spelling translated directly to the portable record.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptionButtonSideDocument {
@@ -1347,7 +1358,7 @@ pub enum CaptionButtonSideDocument {
     Trailing,
 }
 
-/// JSON reference used to measure the clearance around square caption controls.
+/// S-expression reference used to measure the clearance around square caption controls.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptionPlacementDocument {
@@ -1358,7 +1369,7 @@ pub enum CaptionPlacementDocument {
     TitleCentered,
 }
 
-/// JSON ordering of minimize and maximize from the outer edge of each caption bank inward.
+/// S-expression ordering of minimize and maximize from the outer edge of each caption bank inward.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptionBankOrderDocument {
@@ -1445,7 +1456,7 @@ pub struct WindowChromeDocument {
 }
 
 impl WindowChromeDocument {
-    /// Compiles this JSON document directly into the checked wire record.
+    /// Compiles this S-expression document directly into the checked wire record.
     fn compile(self) -> AssetChrome {
         // No runtime skin model is constructed or retained by the skin plugin.
         let captions = self.captions;
@@ -1501,7 +1512,7 @@ fn compile_caption_side(side: CaptionButtonSideDocument) -> CaptionSide {
 
 /// Concrete runtime skin inputs applied before sparse appearance overrides.
 ///
-/// The wrapper exists only to group independent runtime values in JSON. It does not mirror their
+/// The wrapper exists only to group independent runtime values in S-expression. It does not mirror their
 /// fields, translate names, or provide another customization API.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1525,7 +1536,7 @@ pub struct ThemeSkinDocument {
 impl Default for ThemeSkinDocument {
     /// Returns the default geometry and palette used by the asset compiler.
     fn default() -> Self {
-        // Container-level Serde defaults copy from this complete value. Missing JSON fields cannot
+        // Container-level Serde defaults copy from this complete value. Missing S-expression fields cannot
         // therefore drift from programmatic defaults or require optional mirror fields.
         Self {
             metrics: AssetMetrics::default(),
@@ -1780,7 +1791,7 @@ pub enum PatchDocument {
     },
     /// One PNG divided into a typed three-by-three image patch.
     Image {
-        /// PNG path resolved relative to the containing JSON document.
+        /// PNG path resolved relative to the containing S-expression document.
         path: PathBuf,
         /// Optional source-space slices; omission reuses the role's destination insets.
         #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]

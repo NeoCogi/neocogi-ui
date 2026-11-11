@@ -1021,7 +1021,6 @@ dependencies = [
  "png",
  "rs-math3d",
  "serde",
- "serde_json",
  "tempfile",
 ]
 

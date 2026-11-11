@@ -20,7 +20,7 @@ ui = ["neocogi-ui/ui"]
 gfx = ["neocogi-ui/gfx"]
 builder = ["gfx", "neocogi-ui/builder"]
 skin = ["neocogi-ui/skin"]
-theme-json = ["skin", "neocogi-ui/theme-json"]
+theme-sexp = ["skin", "neocogi-ui/theme-sexp"]
 document = ["neocogi-ui/document"]
 
 [dependencies]
