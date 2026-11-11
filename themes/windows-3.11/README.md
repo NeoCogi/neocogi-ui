@@ -7,9 +7,11 @@ background. Keyboard focus keeps the black period control frame instead of borro
 selection color reserved for active titles and selected rows. Pointer hover remains deliberately
 subtle rather than using a modern control glow. Combo popup rows use the period blue selection with
 white text for pointer hover and keyboard focus, including focused pointer states. The combo
-header uses the same white recessed field as text input and reserves twenty-four pixels for the
-gray dropdown button. This keeps the button close to square inside the control's existing content
-height; it retains its ordinary pressed, focused, and disabled states.
+header uses a white field with a one-pixel black perimeter and a sixteen-pixel gray dropdown
+button. A seven-pixel stemmed down-arrow replaces the base application's twenty-four-pixel glyph,
+so the theme's twelve-pixel body font yields a twenty-two-pixel header instead of a thirty-two-pixel
+header under the current shared vertical-padding rule. The indicator retains the theme's ordinary
+pressed, focused, and disabled button states.
 Activation selects the blue or white title and the corresponding frame state without recoloring the
 client hierarchy. Disabled content color, background, and button artwork remains a separate explicit
 state rather than an inference from which window currently owns activation.

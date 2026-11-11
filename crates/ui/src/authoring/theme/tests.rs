@@ -648,12 +648,18 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
 fn bundled_windows_311_combo_separates_field_from_indicator() {
     let (loaded, _) = install_bundled_theme("themes/windows-3.11/theme.json");
     let style = loaded.bundle().skin();
-    assert_eq!(style.metrics().combo_indicator_width, 24);
+    assert_eq!(style.metrics().combo_indicator_width, 16);
+    let dropdown = loaded
+        .bundle()
+        .atlas()
+        .get_icon_size(style.resolve_icon_role(loaded.bundle().atlas(), IconRole::ExpandDown));
+    assert_eq!((dropdown.width, dropdown.height), (7, 7));
     for state in [
         ControlState::Enabled(PointerState::Normal),
         ControlState::Enabled(PointerState::Hovered),
         ControlState::Enabled(PointerState::Pressed),
         ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
         ControlState::Focused(PointerState::Pressed),
         ControlState::Disabled,
     ] {
@@ -661,20 +667,66 @@ fn bundled_windows_311_combo_separates_field_from_indicator() {
         let input = style.control(ControlRole::TextInput, state).patch;
         let indicator = style.control(ControlRole::ComboIndicator, state).patch;
         let button = style.control(ControlRole::Button, state).patch;
-        assert_eq!((field.insets.left, field.insets.top, field.insets.right, field.insets.bottom), (2, 2, 2, 2));
+        assert_eq!((field.insets.left, field.insets.top, field.insets.right, field.insets.bottom), (1, 1, 1, 1));
         let (neocogi_ui::support::NinePatchContent::Image { image: field_image }, neocogi_ui::support::NinePatchContent::Image { image: input_image }) =
             (field.content, input.content)
         else {
-            panic!("combo and input fields use the bundled recessed artwork");
+            panic!("combo and input fields use their authored image patches");
         };
         let (neocogi_ui::support::NinePatchContent::Image { image: indicator_image }, neocogi_ui::support::NinePatchContent::Image { image: button_image }) =
             (indicator.content, button.content)
         else {
             panic!("the unauthored combo indicator reuses the button artwork");
         };
-        assert_eq!(field_image.icon, input_image.icon);
+        assert_ne!(field_image.icon, input_image.icon);
         assert_eq!(indicator_image.icon, button_image.icon);
     }
+}
+
+/// The shipped theme must override a large inherited glyph before the real retained layout
+/// measures its combo; checking the indicator width alone misses the oversized-header defect.
+#[test]
+fn bundled_windows_311_combo_measures_twenty_two_pixels_with_large_base_dropdown() {
+    let mut base = test_atlas();
+    base.tables.size = Size { width: 24, height: 24 };
+    base.pixels = vec![255; 24 * 24 * 4].into();
+    let names = &base.tables.names;
+    let dropdown = base
+        .tables
+        .icons
+        .to_mut()
+        .iter_mut()
+        .find(|icon| &names[icon.name.first as usize..(icon.name.first + icon.name.count) as usize] == b"expand_down")
+        .unwrap();
+    dropdown.rect = Rect { x: 0, y: 0, width: 24, height: 24 };
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-3.11/theme.json");
+    let source = load(&path, &base).unwrap().into_data().into_bundle().unwrap();
+    // SAFETY: the test executable owns this immutable host API for the entire process.
+    let registry = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap();
+    let gfx = crate::support::test_support::gfx_factory(registry);
+    let runtime = crate::runtime::create_runtime_from_assets(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+    let ui = crate::nodes::bind_builtin_nodes(runtime).unwrap();
+    let owner = ui
+        .widgets()
+        .linear(neocogi_ui::FlowDirection::TopToBottom, neocogi_ui::CrossSize::Stretch)
+        .unwrap();
+    let mut column = owner.handle();
+    let window = ui.window("compact combo", Rect { x: 0, y: 0, width: 260, height: 80 }, owner).unwrap();
+    window
+        .set_options(
+            neocogi_ui::WindowOptions::AUTO_SIZE
+                | neocogi_ui::WindowOptions::NO_TITLE
+                | neocogi_ui::WindowOptions::NO_RESIZE
+                | neocogi_ui::WindowOptions::NO_PADDING,
+        )
+        .unwrap();
+    let combo = ui
+        .combo_box_unobserved(window.as_com_ref(), &["Apple"], neocogi_ui::ChoiceSelection::Selected(0))
+        .unwrap();
+    column.insert(0, combo, neocogi_ui::LinearEdge::new(neocogi_ui::LayoutTrack::Content)).unwrap();
+    ui.update(Size { width: 300, height: 100 }).unwrap();
+    assert_eq!(window.snapshot().unwrap().rect.height, 22);
+    window.close().unwrap();
 }
 
 /// Verifies the earlier Windows theme keeps its period title colors inside black frames.
@@ -682,7 +734,7 @@ fn bundled_windows_311_combo_separates_field_from_indicator() {
 fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
     let (loaded, images) = install_bundled_theme("themes/windows-3.11/theme.json");
     assert_eq!(loaded.name(), "Windows 3.11 for Workgroups");
-    assert_eq!(images, 12, "only referenced role-state artwork is baked into the theme atlas");
+    assert_eq!(images, 13, "only referenced role-state artwork is baked into the theme atlas");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 0);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);

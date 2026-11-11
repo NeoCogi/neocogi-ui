@@ -25,6 +25,32 @@
       "size": 14
     }
   },
+  "icons": {
+    "close": {
+      "path": "../../assets/CLOSE.png"
+    },
+    "expand": {
+      "path": "../../assets/PLUS.png"
+    },
+    "collapse": {
+      "path": "../../assets/MINUS.png"
+    },
+    "check": {
+      "path": "../../assets/CHECK.png"
+    },
+    "expand_down": {
+      "path": "icon-expand-down.png"
+    },
+    "open_folder": {
+      "path": "../../assets/OPEN_FOLDER_16.png"
+    },
+    "closed_folder": {
+      "path": "../../assets/CLOSED_FOLDER_16.png"
+    },
+    "file": {
+      "path": "../../assets/FILE_16.png"
+    }
+  },
   "skin": {
     "metrics": {
       "default_cell_width": 96,
@@ -47,7 +73,7 @@
       "scrollbar_size": 16,
       "scrollbar_mode": "end_buttons_fixed",
       "thumb_size": 16,
-      "combo_indicator_width": 24
+      "combo_indicator_width": 16
     },
     "fallback_frame_insets": {
       "left": 1,
@@ -643,45 +669,45 @@
       },
       "combo": {
         "insets": {
-          "left": 2,
-          "top": 2,
-          "right": 2,
-          "bottom": 2
+          "left": 1,
+          "top": 1,
+          "right": 1,
+          "bottom": 1
         },
         "enabled": {
           "normal": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 2,
-                "top": 2,
-                "right": 2,
-                "bottom": 2
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 2,
-                "top": 2,
-                "right": 2,
-                "bottom": 2
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "recessed.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 2,
-                "top": 2,
-                "right": 2,
-                "bottom": 2
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           }
@@ -690,36 +716,36 @@
           "normal": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           },
           "hovered": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           },
           "pressed": {
             "patch": {
               "type": "image",
-              "path": "recessed-focused.png",
+              "path": "combo-field.png",
               "source_insets": {
-                "left": 3,
-                "top": 3,
-                "right": 3,
-                "bottom": 3
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
               }
             }
           }
@@ -727,12 +753,12 @@
         "disabled": {
           "patch": {
             "type": "image",
-            "path": "recessed.png",
+            "path": "combo-field.png",
             "source_insets": {
-              "left": 2,
-              "top": 2,
-              "right": 2,
-              "bottom": 2
+              "left": 1,
+              "top": 1,
+              "right": 1,
+              "bottom": 1
             },
             "tint": [
               184,
