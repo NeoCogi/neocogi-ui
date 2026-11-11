@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Mac OS 9 caption marks at their authored pixel width by supplying a full
+  fourteen-pixel source for each fourteen-pixel title allocation, including its spacing column.
 - Complete the scrollbar-arrow widget frame mapping. This fixes a crash when rendering
   bundled themes in optimized dynamic builds and checks every surface/control mapping.
 - Add a typed caption-bank order to the shared asset contract. Mac OS 9 places zoom left of

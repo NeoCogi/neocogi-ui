@@ -8,10 +8,13 @@ reduces its application-content height to the theme's configured two pixels. Win
 without activation use a pale title and frame state without caption boxes. The surrounding chrome
 uses one continuous geometry: a two-pixel top edge, a twenty-pixel title band delimited by the
 directional black/white and gray/black side rails, a shared horizontal junction, and only then the
-six-layer vertical body frame. Fourteen-pixel metallic caption faces, sixteen-pixel scrollbars, and
+six-layer vertical body frame. Thirteen-pixel metallic caption faces in fourteen-pixel allocations,
+sixteen-pixel scrollbars, and
 a grooved diagonal resize handle complete the window decoration. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
+Each source PNG includes one neutral spacing column inside its caption bank so nine-patch
+renders the embedded mark at its authored width.
 Its raised bevel keeps an upper-left light source, while the interior carries the darker diagonal
 band and pale lower-right reflection visible in period Mac OS 9 captures. Each caption role has
 normal, pressed, and darkened disabled artwork; hovered and focused controls reuse the normal face.

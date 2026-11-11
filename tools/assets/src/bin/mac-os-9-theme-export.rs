@@ -494,7 +494,7 @@ fn window_frame(active: bool) -> Bitmap {
     bitmap
 }
 
-/// Builds one complete thirteen-by-fourteen title-control face with its embedded period mark.
+/// Builds a thirteen-pixel caption face inside its fourteen-pixel layout allocation.
 fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
     let pressed = matches!(treatment, CaptionTreatment::Pressed);
     let disabled = matches!(treatment, CaptionTreatment::Disabled);
@@ -580,7 +580,19 @@ fn caption_button(mark: CaptionMark, treatment: CaptionTreatment) -> Bitmap {
             bitmap.horizontal(3 + offset, 8 + offset, 9 + offset, BLACK);
         }
     }
-    bitmap
+    // The title layout allocates a fourteen-pixel square. Supplying a thirteen-pixel PNG made
+    // nine-patch expand its center column and fatten the embedded marks. Retain the period face
+    // at its authored width and put one neutral spacing pixel on the inner side of each bank.
+    let left_padding = i32::from(!matches!(mark, CaptionMark::Close));
+    let mut padded = Bitmap::new(14, 14, FACE);
+    for y in 0..14 {
+        for x in 0..13 {
+            let index = ((y * 13 + x) * 4) as usize;
+            let pixel = bitmap.pixels[index..index + 4].try_into().expect("one complete RGBA source pixel");
+            padded.set(x + left_padding, y, pixel);
+        }
+    }
+    padded
 }
 
 /// Builds a proportional scroll indicator with fixed thin edges and a stretchable accent center.
@@ -843,11 +855,15 @@ mod tests {
             let normal = caption_button(mark, CaptionTreatment::Normal);
             let pressed = caption_button(mark, CaptionTreatment::Pressed);
             let disabled = caption_button(mark, CaptionTreatment::Disabled);
-            assert_eq!(pixel(&normal, 1, 6), BLACK);
-            assert_eq!(pixel(&disabled, 1, 6), BLACK);
-            assert_eq!(pixel(&normal, 9, 3), SHADOW);
-            assert_eq!(pixel(&pressed, 9, 3), PRESSED_FACE);
-            assert_eq!(pixel(&disabled, 9, 3), CAPTION_DISABLED_FACE);
+            let offset = i32::from(!matches!(mark, CaptionMark::Close));
+            assert_eq!(normal.width, 14);
+            assert_eq!(normal.height, 14);
+            assert_eq!(pixel(&normal, 1 + offset, 6), BLACK);
+            assert_eq!(pixel(&disabled, 1 + offset, 6), BLACK);
+            assert_eq!(pixel(&normal, 9 + offset, 3), SHADOW);
+            assert_eq!(pixel(&pressed, 9 + offset, 3), PRESSED_FACE);
+            assert_eq!(pixel(&disabled, 9 + offset, 3), CAPTION_DISABLED_FACE);
+            assert_eq!(pixel(&normal, if offset == 0 { 13 } else { 0 }, 6), FACE);
             assert_ne!(normal.pixels, pressed.pixels);
             assert_ne!(normal.pixels, disabled.pixels);
         }
@@ -856,12 +872,12 @@ mod tests {
     #[test]
     fn zoom_and_windowshade_marks_keep_their_period_shapes() {
         let zoom = caption_button(CaptionMark::Zoom, CaptionTreatment::Normal);
-        for (x, y) in [(3, 3), (8, 3), (3, 8), (8, 8)] {
+        for (x, y) in [(4, 3), (9, 3), (4, 8), (9, 8)] {
             assert_eq!(pixel(&zoom, x, y), BLACK);
         }
         let shade = caption_button(CaptionMark::WindowShade, CaptionTreatment::Normal);
-        assert_eq!(pixel(&shade, 5, 5), BLACK);
-        assert_eq!(pixel(&shade, 5, 8), BLACK);
-        assert_ne!(pixel(&shade, 5, 6), BLACK);
+        assert_eq!(pixel(&shade, 6, 5), BLACK);
+        assert_eq!(pixel(&shade, 6, 8), BLACK);
+        assert_ne!(pixel(&shade, 6, 6), BLACK);
     }
 }

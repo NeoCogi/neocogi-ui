@@ -1005,7 +1005,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         panic!("Mac OS 9 close states must use baked artwork");
     };
     let close_size = loaded.bundle().atlas().get_icon_size(close_image.icon);
-    assert_eq!((close_size.width, close_size.height), (13, 14));
+    assert_eq!((close_size.width, close_size.height), (14, 14));
     assert_ne!(close_image.icon, pressed_image.icon);
     for role in [
         ControlRole::CloseButton,
@@ -1019,6 +1019,12 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
             let neocogi_ui::support::NinePatchContent::Image { image } = visual.patch.content else {
                 panic!("every Mac caption state must use baked artwork");
             };
+            let size = loaded.bundle().atlas().get_icon_size(image.icon);
+            assert_eq!(
+                (size.width, size.height),
+                (14, 14),
+                "caption artwork must not stretch inside its fourteen-pixel allocation"
+            );
             image.icon
         };
         let normal = image_for(ControlState::Enabled(PointerState::Normal));
