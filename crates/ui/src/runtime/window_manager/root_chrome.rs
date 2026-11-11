@@ -41,7 +41,7 @@ use std::fmt;
 
 use crate::runtime::math::RectExt;
 use crate::runtime::render::Painter;
-use crate::runtime::{AssetChrome, AtlasHandle, CaptionPlacement, CaptionSide, Dimensioni, Recti, Skin, TitleAlignment, WindowOption};
+use crate::runtime::{AssetChrome, AtlasHandle, CaptionBankOrder, CaptionPlacement, CaptionSide, Dimensioni, Recti, Skin, TitleAlignment, WindowOption};
 
 /// Decodes the canonical packed RGBA convention for transient root-chrome painting.
 fn packed_color(value: u32) -> crate::runtime::Color {
@@ -402,8 +402,8 @@ pub(super) fn root_chrome_geometry(
         let caption = root_caption_layout(style.window_chrome(), title.height, frame);
         let extent = caption.extent;
         let button_y = title.y.saturating_add(caption.top_inset);
-        // Allocate buttons in one stable semantic order. Each field independently selects its bank,
-        // allowing recipes beyond the two built-in presets without adding manager mode branches.
+        // Each field independently selects its bank. The order below runs from each bank's outer
+        // edge inward, leaving the close control first and swapping only the other two roles.
         let mut leading_x = title.x.saturating_add(caption.leading_inset.min(title.width));
         let mut trailing_x = title.x.saturating_add(title.width.saturating_sub(caption.trailing_inset.min(title.width)));
         let mut allocate = |button| match caption_side(style.window_chrome(), button) {
@@ -412,8 +412,19 @@ pub(super) fn root_chrome_geometry(
             _ => unreachable!("canonical validation accepts only declared caption sides"),
         };
         let close = (!options.intersects(WindowOption::NO_CLOSE)).then(|| allocate(RootCaptionButton::Close));
-        let maximize = options.intersects(WindowOption::MAXIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Maximize));
-        let minimize = options.intersects(WindowOption::MINIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Minimize));
+        let (maximize, minimize) = match style.window_chrome().bank_order {
+            CaptionBankOrder::MaximizeThenMinimize => {
+                let maximize = options.intersects(WindowOption::MAXIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Maximize));
+                let minimize = options.intersects(WindowOption::MINIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Minimize));
+                (maximize, minimize)
+            }
+            CaptionBankOrder::MinimizeThenMaximize => {
+                let minimize = options.intersects(WindowOption::MINIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Minimize));
+                let maximize = options.intersects(WindowOption::MAXIMIZE_BUTTON).then(|| allocate(RootCaptionButton::Maximize));
+                (maximize, minimize)
+            }
+            _ => unreachable!("canonical validation accepts only declared caption bank orders"),
+        };
         (close, maximize, minimize)
     } else {
         (None, None, None)
@@ -949,8 +960,8 @@ mod tests {
         let geometry = RootChromeGeometry {
             title: Some(title),
             close: Some(Recti::new(20, 33, 12, 12)),
-            minimize: Some(Recti::new(156, 33, 12, 12)),
-            maximize: Some(Recti::new(168, 33, 12, 12)),
+            maximize: Some(Recti::new(156, 33, 12, 12)),
+            minimize: Some(Recti::new(168, 33, 12, 12)),
             ..RootChromeGeometry::default()
         };
 
@@ -1211,6 +1222,39 @@ mod tests {
         assert_eq!(close.x, title.x);
         assert_eq!(close.y - title.y, 3);
         assert_eq!(title.y + title.height - close.y - close.height, 3);
+    }
+
+    /// Caption order is selected by the shared chrome record and preserves each semantic role.
+    #[test]
+    fn caption_bank_order_places_mac_windowshade_outside_zoom_and_keeps_windows_order() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let mut skin = crate::runtime::test_support::test_skin(&atlas);
+        let options = WindowOption::FRAME | WindowOption::MAXIMIZE_BUTTON | WindowOption::MINIMIZE_BUTTON;
+        let geometry_for = |skin: &Skin, options| {
+            root_chrome_geometry(
+                Recti::new(10, 20, 180, 110),
+                Dimensioni::new(20, 20),
+                None,
+                "ordered",
+                options,
+                RootFrameKind::Window,
+                skin,
+                &atlas,
+            )
+        };
+        let windows = geometry_for(&skin, options);
+        let (close, maximize, minimize) = (windows.close.unwrap(), windows.maximize.unwrap(), windows.minimize.unwrap());
+        assert_eq!(minimize.x + minimize.width, maximize.x);
+        assert_eq!(maximize.x + maximize.width, close.x);
+
+        *skin.window_chrome_mut() = crate::runtime::test_support::classic_mac_chrome(crate::runtime::color(0, 0, 0, 255));
+        let mac = geometry_for(&skin, options);
+        let (close, maximize, minimize) = (mac.close.unwrap(), mac.maximize.unwrap(), mac.minimize.unwrap());
+        assert!(close.x < maximize.x);
+        assert_eq!(maximize.x + maximize.width, minimize.x);
+        let one_button = geometry_for(&skin, WindowOption::FRAME | WindowOption::MINIMIZE_BUTTON);
+        assert_eq!(one_button.minimize.unwrap().x, minimize.x);
+        assert!(one_button.maximize.is_none());
     }
 
     /// A period Windows 95 frame needs two title pixels beyond its four-pixel side rail.

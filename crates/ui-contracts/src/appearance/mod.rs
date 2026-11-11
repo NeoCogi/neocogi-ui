@@ -89,6 +89,7 @@ pub fn default_chrome() -> AssetChrome {
         close_side: CaptionSide::Trailing,
         minimize_side: CaptionSide::Trailing,
         maximize_side: CaptionSide::Trailing,
+        bank_order: CaptionBankOrder::MaximizeThenMinimize,
         placement: CaptionPlacement::OuterEqual,
         edge_spacing: 2,
         minimum_extent: 0,

@@ -2,7 +2,7 @@
 
 This bundled theme reconstructs the late Mac OS 9 Platinum visual language through the crate's
 typed appearance catalog. Active windows use centered labels over interrupted horizontal racing
-stripes, a blank leading close box, compact trailing windowshade and zoom boxes, and a four-pixel
+stripes, a blank leading close box, compact trailing zoom and windowshade boxes (left to right), and a four-pixel
 unstriped field between each caption bank and the stripes. Minimizing preserves the window and
 reduces its application-content height to the theme's configured two pixels. Windows
 without activation use a pale title and frame state without caption boxes. The surrounding chrome

@@ -84,6 +84,10 @@ fn test_atlas() -> AssetData {
 #[test]
 fn caption_placement_and_spacing_are_validated_before_bundle_publication() {
     let mut data = test_atlas();
+    data.tables.chrome.bank_order = 2u8.into();
+    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+
+    data.tables.chrome.bank_order = CaptionBankOrder::MaximizeThenMinimize;
     data.tables.chrome.placement = 2u8.into();
     assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
 
@@ -524,6 +528,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
+    assert_eq!(loaded.bundle().skin().window_chrome().bank_order, CaptionBankOrder::MaximizeThenMinimize);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsProportional);
     for state in [
         ControlState::Enabled(PointerState::Normal),
@@ -608,6 +613,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 0);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
+    assert_eq!(loaded.bundle().skin().window_chrome().bank_order, CaptionBankOrder::MaximizeThenMinimize);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsFixed);
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
     assert_eq!((insets.left, insets.top, insets.right, insets.bottom), (23, 23, 23, 23));
@@ -761,6 +767,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(chrome.close_side, CaptionSide::Leading);
     assert_eq!(chrome.edge_spacing, 3);
     assert_eq!(chrome.placement, CaptionPlacement::TitleCentered);
+    assert_eq!(chrome.bank_order, CaptionBankOrder::MinimizeThenMaximize);
     assert_eq!(chrome.inner_spacing, 4);
     assert_eq!(chrome.minimized_content_height, 2);
     assert_eq!(chrome.show_without_activation, 0);

@@ -136,6 +136,10 @@ impl AssetTables {
                 .iter()
                 .any(|side| !matches!(*side, CaptionSide::Leading | CaptionSide::Trailing))
             || !matches!(chrome.placement, CaptionPlacement::OuterEqual | CaptionPlacement::TitleCentered)
+            || !matches!(
+                chrome.bank_order,
+                CaptionBankOrder::MaximizeThenMinimize | CaptionBankOrder::MinimizeThenMaximize
+            )
             || chrome.show_without_activation > 1
             || chrome.has_backdrop > 1
             || [

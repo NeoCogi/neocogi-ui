@@ -265,6 +265,15 @@ struct AssetMetrics {
     }
 
 #[version(1)]
+/// Order of maximize and minimize controls, allocated from each bank's outer edge inward.
+    enum CaptionBankOrder: u8 {
+        /// Allocate maximize before minimize, the conventional Windows order.
+        MaximizeThenMinimize = 0,
+        /// Allocate minimize before maximize, the classic Mac order.
+        MinimizeThenMaximize = 1,
+    }
+
+#[version(1)]
 /// Complete caption and title geometry; boolean fields accept only zero or one.
 struct AssetChrome {
     /// Leading or centered title placement.
@@ -275,6 +284,8 @@ struct AssetChrome {
     minimize_side: CaptionSide,
     /// Leading or trailing maximize button bank.
     maximize_side: CaptionSide,
+    /// Order of the maximize and minimize controls within their selected banks.
+    bank_order: CaptionBankOrder,
     /// Edge reference used by every caption bank.
     placement: CaptionPlacement,
     /// Pixels of clearance from the selected edge reference.

@@ -215,6 +215,7 @@
         "close_side": "leading",
         "minimize_side": "trailing",
         "maximize_side": "trailing",
+        "bank_order": "minimize_then_maximize",
         "edge_spacing": 3,
         "minimum_extent": 1,
         "inner_spacing": 4,

@@ -248,7 +248,10 @@ those rules requires a schema bump even when the C record layout is unchanged. T
 ordinary neocogi-com interface signatures separately validate the actual
 pointer/vtable/record ABI.
 
-The current bulk asset schema is **4**. Schema 4 adds the scrollbar-arrow control role
+The current bulk asset schema is **5**. Schema 5 adds a typed caption-bank order to
+`AssetChrome`: close is allocated first, then maximize/minimize are allocated in the
+selected order from each bank's outer edge inward. The default is maximize then minimize;
+the Mac OS 9 theme selects minimize then maximize. Schema 4 adds the scrollbar-arrow control role
 to the dense appearance table. Schema 3 replaced source-slice rejection with proportional
 shrinking and a visible diagnostic in GFX. Older semantic
 schemas are rejected before table allocation. The authoring JSON schema remains
@@ -370,7 +373,7 @@ allocation; decoding, naming and packing commit together. Malformed images and
 capacity/packing failures leave a reusable draft and do not claim a name.
 `IAssetBuilder` declaration revision 3 adds this operation; runtime/descriptor
 discovery v1 and core ABI v1 are unchanged; the dense scrollbar-arrow role advances the
-bulk asset schema to 4. Rebuild GFX, Skin
+bulk asset schema to 4 (and the later caption-bank order advances it to 5). Rebuild GFX, Skin
 and their consumers together through the ordinary generated contract graph.
 
 `derive_builder(size, base, options)` copies a validated base catalog into a new

@@ -161,6 +161,7 @@ pub fn data() -> AssetData {
                 close_side: CaptionSide::Trailing,
                 minimize_side: CaptionSide::Leading,
                 maximize_side: CaptionSide::Trailing,
+                bank_order: CaptionBankOrder::MinimizeThenMaximize,
                 placement: CaptionPlacement::TitleCentered,
                 edge_spacing: 3,
                 minimum_extent: 11,

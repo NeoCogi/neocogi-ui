@@ -46,7 +46,9 @@ pub use crate::support::render::{Color, color};
 pub use icons::{IconRef, IconRole};
 pub use palette::FlatPalette;
 pub use resources::ResourceCatalog;
-pub use neocogi_ui::abi::core::{AssetChrome, AssetMetrics, CaptionPlacement, CaptionSide, ChromeRole, ControlRole, MenuRole, SurfaceRole, TitleAlignment};
+pub use neocogi_ui::abi::core::{
+    AssetChrome, AssetMetrics, CaptionBankOrder, CaptionPlacement, CaptionSide, ChromeRole, ControlRole, MenuRole, SurfaceRole, TitleAlignment,
+};
 pub use skin::Skin;
 pub use skin::SkinRevision;
 pub use typography::{FontRef, FontRole};

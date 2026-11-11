@@ -1337,6 +1337,17 @@ pub enum CaptionPlacementDocument {
     TitleCentered,
 }
 
+/// JSON ordering of minimize and maximize from the outer edge of each caption bank inward.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptionBankOrderDocument {
+    /// Allocate maximize before minimize, retaining the conventional Windows order.
+    #[default]
+    MaximizeThenMinimize,
+    /// Allocate minimize before maximize, placing Mac windowshade at the outer edge.
+    MinimizeThenMaximize,
+}
+
 /// Asset-document fields controlling caption-button geometry and visibility.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -1347,6 +1358,8 @@ pub struct CaptionButtonsDocument {
     pub minimize_side: CaptionButtonSideDocument,
     /// Edge used by the maximize or restore button.
     pub maximize_side: CaptionButtonSideDocument,
+    /// Order of maximize and minimize within their selected caption banks.
+    pub bank_order: CaptionBankOrderDocument,
     /// Reference from which the caption edge clearance is measured.
     pub placement: CaptionPlacementDocument,
     /// Clearance in pixels from the selected reference.
@@ -1366,6 +1379,7 @@ impl Default for CaptionButtonsDocument {
             close_side: CaptionButtonSideDocument::Trailing,
             minimize_side: CaptionButtonSideDocument::Trailing,
             maximize_side: CaptionButtonSideDocument::Trailing,
+            bank_order: CaptionBankOrderDocument::MaximizeThenMinimize,
             placement: CaptionPlacementDocument::OuterEqual,
             edge_spacing: 2,
             minimum_extent: 0,
@@ -1416,6 +1430,10 @@ impl WindowChromeDocument {
             close_side: compile_caption_side(captions.close_side),
             minimize_side: compile_caption_side(captions.minimize_side),
             maximize_side: compile_caption_side(captions.maximize_side),
+            bank_order: match captions.bank_order {
+                CaptionBankOrderDocument::MaximizeThenMinimize => CaptionBankOrder::MaximizeThenMinimize,
+                CaptionBankOrderDocument::MinimizeThenMaximize => CaptionBankOrder::MinimizeThenMaximize,
+            },
             placement: match captions.placement {
                 CaptionPlacementDocument::OuterEqual => CaptionPlacement::OuterEqual,
                 CaptionPlacementDocument::TitleCentered => CaptionPlacement::TitleCentered,
