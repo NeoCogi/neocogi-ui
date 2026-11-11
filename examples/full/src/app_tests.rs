@@ -580,6 +580,57 @@ async fn popup_scrolling_checks(host: &Host, size: Size) -> Result<(), HostError
     render_frame(host, size).await
 }
 
+/// The down arrow must remain clickable above the grow box, which must independently resize
+/// both axes. Exercise the actual window/scroll pair rather than only its configured mode.
+fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowAbi>, scroll: &mut ScrollAreaWidget) -> Result<(), HostError> {
+    let metrics = host.ui.assets()?.metrics()?;
+    let original = window.snapshot()?.rect;
+    window.raise()?;
+    scroll.set_offset(Point::default())?;
+    host.ui.update(size)?;
+    assert!(scroll.info()?.maximum.y > 0, "the window must have a vertical scroll range");
+    let corner = Point {
+        x: original.x + original.width - metrics.window_border.right - metrics.scrollbar_size / 2,
+        y: original.y + original.height - metrics.window_border.bottom - metrics.scrollbar_size / 2,
+    };
+    let arrow = Point {
+        y: corner.y - metrics.scrollbar_size,
+        ..corner
+    };
+    for event in [
+        UiInput::Pointer(arrow),
+        UiInput::Down { position: arrow, buttons: 1 },
+        UiInput::Up { position: arrow, buttons: 1 },
+    ] {
+        host.ui.input(event, "")?;
+    }
+    host.ui.update(size)?;
+    assert!(scroll.info()?.requested.y > 0, "the down arrow above the grow box must scroll this window");
+    assert_eq!(window.snapshot()?.rect, original, "the down arrow must not hit the resize target");
+    let dragged = Point { x: corner.x + 12, y: corner.y + 10 };
+    for event in [
+        UiInput::Pointer(corner),
+        UiInput::Down { position: corner, buttons: 1 },
+        UiInput::Pointer(dragged),
+        UiInput::Up { position: dragged, buttons: 1 },
+    ] {
+        host.ui.input(event, "")?;
+    }
+    host.ui.update(size)?;
+    assert_eq!(
+        window.snapshot()?.rect,
+        Rect {
+            width: original.width + 12,
+            height: original.height + 10,
+            ..original
+        }
+    );
+    window.set_rect(original)?;
+    scroll.scroll_to_end()?;
+    host.ui.update(size)?;
+    Ok(())
+}
+
 /// Exercises application-level composition against real runtime, platform and decoder objects.
 async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events::EventMessage>), HostError> {
     let (host, state, events) = create(crate::host_runtime())?;
@@ -601,11 +652,23 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
         render_frame(&host, size).await?;
         state = app.state();
         assert_eq!(state.ui.assets()?.metrics()?, theme.load(crate::host_runtime(), base.as_com_ref())?.metrics()?);
+        for window in [&state.demo, &state.metrics_window] {
+            assert_eq!(
+                window.snapshot()?.options.contains(WindowOptions::NO_PADDING),
+                theme == Theme::MacOs9,
+                "each window-filling scroll area owns the Mac content padding without insetting its scrollbars"
+            );
+        }
         assert_eq!(
-            state.demo.snapshot()?.options.contains(WindowOptions::NO_PADDING),
-            theme == Theme::MacOs9,
-            "the window-filling scroll area owns the Mac content padding without insetting its scrollbars"
+            state.log_scroll.layout_mode()?,
+            neocogi_ui_contracts::abi::nodes::ScrollAreaLayoutMode::Standalone
         );
+        if theme == Theme::MacOs9 {
+            let demo = state.demo.clone();
+            window_scroll_corner_checks(&host, size, &demo, &mut state.sample_scroll)?;
+            let metrics_window = state.metrics_window.clone();
+            window_scroll_corner_checks(&host, size, &metrics_window, &mut state.metrics_scroll)?;
+        }
         for (choice, item) in &state.themes {
             assert_eq!(item.mark()?, MenuMark::Radio { selected: *choice == theme });
         }

@@ -21,7 +21,8 @@ their independent frames.
 
 Ordinary window content has a four-pixel margin on every side. A window-filling scroll area uses
 `WindowOptions::NO_PADDING` on its window and supplies its own four-pixel viewport padding, so
-the scrollbars and grow box keep their shared frame edges.
+the scrollbars and grow box keep their shared frame edges. The full demo applies this paired
+policy to both the control sampler and Skin Metrics window; the nested log area keeps its own frame.
 Popup menus use a crisp one-pixel black perimeter, a directional inner bevel, and black selections
 with white text.
 Each caption face retains three title pixels above and below it.
