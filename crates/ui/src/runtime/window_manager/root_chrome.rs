@@ -41,7 +41,10 @@ use std::fmt;
 
 use crate::runtime::math::RectExt;
 use crate::runtime::render::Painter;
-use crate::runtime::{AssetChrome, AtlasHandle, CaptionBankOrder, CaptionPlacement, CaptionSide, Dimensioni, Recti, Skin, TitleAlignment, WindowOption};
+use crate::runtime::{
+    AssetChrome, AtlasHandle, CaptionBankOrder, CaptionPlacement, CaptionSide, Dimensioni, FontId, Recti, Skin, TitleAlignment, Vec2i, WidgetOption,
+    WindowOption,
+};
 
 /// Decodes the canonical packed RGBA convention for transient root-chrome painting.
 fn packed_color(value: u32) -> crate::runtime::Color {
@@ -603,6 +606,30 @@ fn root_title_text_rect(title: Recti, geometry: RootChromeGeometry, chrome: &Ass
     }
 }
 
+/// Centers title glyphs within the drawable title rows while retaining full-width bank spacing.
+fn root_title_text_position(
+    style: &Skin,
+    atlas: &AtlasHandle,
+    font: FontId,
+    name: &str,
+    text: Recti,
+    title_content: Option<Recti>,
+    options: WidgetOption,
+) -> Vec2i {
+    let content = title_content.unwrap_or(text);
+    let drawable = Recti::new(text.x, content.y, text.width, content.height);
+    let mut position = crate::runtime::ui_node::text_layout::control_text_position_with_font(style, atlas, font, name, drawable, options);
+    let line_height = atlas.get_font_height(font) as i32;
+    if (content.y != text.y || content.height != text.height) && content.height >= line_height {
+        // A one-pixel remainder belongs below the glyphs only when the title has no reserved
+        // separator. With an authored content cell, round the free space to the nearest pixel.
+        // This moves the Mac title above its two separator rows without moving Windows 3.11,
+        // whose one excluded row leaves an odd three-pixel free span around this font.
+        position.y = content.y.saturating_add(content.height.saturating_sub(line_height).saturating_add(1) / 2);
+    }
+    position
+}
+
 /// Returns the innermost edge of each non-empty caption bank.
 fn root_caption_bank_edges(geometry: RootChromeGeometry, chrome: &AssetChrome) -> (Option<i32>, Option<i32>) {
     let captions = [
@@ -769,13 +796,13 @@ pub(super) fn record_root_overlay(
                 _ => unreachable!("canonical validation accepts only declared title alignments"),
             };
             let title_font = style.resolve_font_role(atlas, crate::runtime::FontRole::Title);
-            let position = crate::runtime::ui_node::text_layout::control_text_position_with_font(style, atlas, title_font, name, text, options);
+            let position = root_title_text_position(style, atlas, title_font, name, text, title_content, options);
             if let Some((backdrop, horizontal_padding)) = title_backdrop
                 && let Some(title_content) = title_content
             {
                 // Keep the backdrop inside the title patch's content cell. Fixed patch rows such
                 // as Platinum's lower shadow and black separator must remain uninterrupted beneath
-                // the label even though text alignment still uses the complete title allocation.
+                // the label. Horizontal alignment still uses the complete title allocation.
                 let measured = atlas.get_text_size(title_font, name);
                 let horizontal_padding = horizontal_padding.max(0);
                 let desired_label = Recti::new(
@@ -975,6 +1002,33 @@ mod tests {
             text.x.saturating_mul(2).saturating_add(text.width),
             title.x.saturating_mul(2).saturating_add(title.width)
         );
+    }
+
+    /// Only the two-row Mac separator changes the title baseline for the bundled even-height font.
+    #[test]
+    fn title_text_uses_drawable_patch_rows_without_shifting_one_row_windows_separator() {
+        let atlas = crate::runtime::test_support::test_atlas();
+        let skin = crate::runtime::test_support::test_skin(&atlas);
+        let font = skin.resolve_font_role(&atlas, crate::runtime::FontRole::Title);
+        let title = Recti::new(20, 30, 100, 20);
+        let position_for = |height| {
+            root_title_text_position(
+                &skin,
+                &atlas,
+                font,
+                "Title",
+                title,
+                Some(Recti::new(title.x, title.y, title.width, height)),
+                WidgetOption::ALIGN_CENTER,
+            )
+        };
+        assert_eq!(atlas.get_font_height(font), 10);
+        let windows_95 = position_for(20);
+        let windows_311 = position_for(19);
+        let mac_os_9 = position_for(18);
+        assert_eq!(windows_311.y, windows_95.y);
+        assert_eq!(mac_os_9.y, windows_95.y - 1);
+        assert_eq!(mac_os_9.x, windows_95.x);
     }
 
     #[test]

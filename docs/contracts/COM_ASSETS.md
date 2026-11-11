@@ -257,6 +257,12 @@ shrinking and a visible diagnostic in GFX. Older semantic
 schemas are rejected before table allocation. The authoring JSON schema remains
 separate and unchanged.
 
+Window title text uses the title patch's drawable vertical content cell. A reserved
+separator row is excluded before centering; an odd remaining pixel rounds toward
+the bottom edge. Horizontal centering still uses the full title allocation after
+reserving caption banks. A title patch with no vertical insets keeps its previous
+position.
+
 | Storage | Bound and interpretation |
 | --- | --- |
 | Pixels | Positive `i32` dimensions; checked `width * height * 4`, at most 64 MiB; row-major uncompressed RGBA |

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Center window title text within the title patch's drawable rows. Mac OS 9 labels move
+  one pixel above their two-row separator; Windows 95 and 3.11 labels stay in place.
 - Keep Mac OS 9 caption marks at their authored pixel width by supplying a full
   fourteen-pixel source for each fourteen-pixel title allocation, including its spacing column.
 - Complete the scrollbar-arrow widget frame mapping. This fixes a crash when rendering
