@@ -41,7 +41,7 @@ default or a document field.
 
 `Loader::new(..., grid_limits)` and `ReloadSlot::new(..., grid_limits)` carry the
 host's policy into every built-in Grid construction, including custom-registry
-loader variants. A JSON/NCB recipe cannot increase it. Serialization checks the
+loader variants. A S-expression/NCB recipe cannot increase it. Serialization checks the
 portable recipe; compilation checks this host's runtime policy. Thus the same
 valid saved document can compile under a larger host and be rejected under a
 smaller one. A failed reload preserves the existing component and its handles.
@@ -167,7 +167,7 @@ This resolves A28 findings 03–04 and consolidated audit group 02.
   tracks; insert/replace/set-edge/set-columns/set-rows/remove/clear; unchanged
   geometry and metadata after rejection; exact owner identity and successful
   retry; preserved old subtree; reflowing removal; host rejection after planning.
-- Document/runtime tests: typed and binary construction, JSON-round-tripped
+- Document/runtime tests: typed and binary construction, S-expression-round-tripped
   rejected recipes, host-dependent capacity, and failed reload preservation.
 
 Sources: [placement and preparation](../../crates/ui/src/nodes/containers/grid.rs),

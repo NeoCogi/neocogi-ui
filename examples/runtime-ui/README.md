@@ -26,13 +26,13 @@ Its build stages the selected native providers beside that executable.
 ```sh
 cargo build -p neocogi-runtime-ui-example
 cargo run -p neocogi-runtime-ui-example
-cargo run -p neocogi-runtime-ui-example -- path/to/form.ui.json
+cargo run -p neocogi-runtime-ui-example -- path/to/form.ui.sexp
 cargo build -p neocogi-runtime-ui-example --no-default-features --features monolith,glow,embed-assets
 cargo check -p neocogi-runtime-ui-example --target wasm32-unknown-unknown --no-default-features --features webgl
 ```
 
 With no path the same loader receives the built-in authored document. Native
-paths may contain editable JSON or the binary exported by the designer. The
+paths may contain editable S-expression or the binary exported by the designer. The
 application requires the Save event and concrete title widget; layout changes
 are allowed, while removing or changing either capability fails candidate binding
 and preserves the current view. Browser builds start with the built-in document; byte fetching

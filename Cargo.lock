@@ -1036,7 +1036,6 @@ dependencies = [
  "neocogi-platform-contracts",
  "rs-math3d",
  "serde",
- "serde_json",
  "tempfile",
  "trybuild",
 ]

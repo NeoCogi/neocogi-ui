@@ -43,8 +43,8 @@ contracts and must not be substituted for one another.
 
 | Authored value | Loader behavior | Button / example Counter result |
 | --- | --- | --- |
-| `None` / JSON `null` | Leave the constructor configuration alone | Provider's `FRAME` |
-| `Some(0)` / JSON `0` | Call `replace_flags(NONE)` | No requested flags |
+| `None` / S-expression `nil` | Leave the constructor configuration alone | Provider's `FRAME` |
+| `Some(0)` / S-expression `(some 0)` | Call `replace_flags(NONE)` | No requested flags |
 | `Some(ALIGN_RIGHT.raw())` | Replace the entire requested mask | `ALIGN_RIGHT`, without `FRAME` |
 
 There is no `WidgetSpec::default_options()` table. This applies equally to built-in
@@ -110,7 +110,7 @@ compiler widget-specific semantics.
 Real generated COM tests cover direct factory and facade defaults, explicit zero
 and nonzero replacements, selective edits, effective scrolling flags, dropped
 observers, runtime shutdown, and Form size independence. Loader tests cover typed,
-JSON and binary absence/replacement semantics and saving after live application
+S-expression and binary absence/replacement semantics and saving after live application
 edits. Existing scrolling/enablement regressions remain in the runtime suite.
 
 Offscreen designer tests cover every palette entry, first flag edits, freezing and

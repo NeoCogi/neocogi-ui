@@ -36,14 +36,14 @@ fn fixture(actual: String, filename: &str, compiled: &str) {
 /// Exact fixture equality keeps the compiled artifact synchronized with the generator's output.
 #[test]
 fn generated_bindings_compile_for_every_public_contract_and_escaped_name() {
-    let document = Document::from_json(include_bytes!("fixtures/bindings.ui.json")).unwrap();
+    let document = Document::from_sexp(include_bytes!("fixtures/bindings.ui.sexp")).unwrap();
     fixture(document.rust_bindings().unwrap(), "full_bindings.rs", include_str!("fixtures/full_bindings.rs"));
 }
 
 /// Empty documents still produce valid optional fields and a callable binding function.
 #[test]
 fn empty_public_contract_generates_a_valid_module() {
-    let document = Document::from_json(include_bytes!("fixtures/empty.ui.json")).unwrap();
+    let document = Document::from_sexp(include_bytes!("fixtures/empty.ui.sexp")).unwrap();
     fixture(
         document.rust_bindings().unwrap(),
         "empty_bindings.rs",
@@ -94,7 +94,7 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
         "custom_bindings.rs",
         include_str!("fixtures/custom_bindings.rs"),
     );
-    assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
+    assert_eq!(Document::from_sexp(&document.to_sexp().unwrap()).unwrap(), document);
     assert_eq!(Document::from_binary(&document.to_binary().unwrap()).unwrap(), document);
     let events: Vec<_> = neocogi_ui_samples::abi::CounterAbi::EVENT_SOURCE
         .events
@@ -172,7 +172,7 @@ mod eventless;
 /// Two buttons share one concrete receiver implementation; no widget needs a mapper.
 #[test]
 fn form_fields_need_no_queue_or_handler_generation() {
-    let document = Document::from_json(include_bytes!("fixtures/shared.ui.json")).unwrap();
+    let document = Document::from_sexp(include_bytes!("fixtures/shared.ui.sexp")).unwrap();
     let source = document.rust_bindings().unwrap();
     assert!(!source.contains("FormQueue"));
     assert!(!source.contains("impl neocogi_ui::events::IEventReceiver"));
@@ -235,7 +235,7 @@ fn form_fields_allow_rust_aliases_and_independent_event_revisions() {
     }
     let mut registry = CustomWidgetRegistry::new();
     registry.register(Rc::new(Catalog(metadata.clone()))).unwrap();
-    let mut document = Document::from_json(include_bytes!("fixtures/shared.ui.json")).unwrap();
+    let mut document = Document::from_sexp(include_bytes!("fixtures/shared.ui.sexp")).unwrap();
     document.root.children[1].node = Node::new(
         "alias",
         WidgetSpec::Custom {

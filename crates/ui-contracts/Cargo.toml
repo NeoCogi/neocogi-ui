@@ -22,7 +22,6 @@ neocogi-platform-contracts.workspace = true
 neocogi-com = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 neocogi-idl = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }

@@ -6,8 +6,8 @@ use neocogi_ui::document::*;
 fn authored_documents_round_trip_both_formats() {
     let mut document = Document::new("Editable form");
     document.root.find_mut("title").unwrap().style.font = Some("body".into());
-    let json = document.to_json().unwrap();
-    assert_eq!(Document::from_json(&json).unwrap(), document);
+    let source = document.to_sexp().unwrap();
+    assert_eq!(Document::from_sexp(&source).unwrap(), document);
     let binary = document.to_binary().unwrap();
     assert_eq!(Document::from_binary(&binary).unwrap(), document);
     for end in 0..binary.len() {
@@ -94,36 +94,31 @@ fn style_capabilities_match_document_validation() {
 #[test]
 fn visual_connections_are_not_part_of_the_document_schema() {
     let document = Document::new("application handlers");
-    let mut source: serde_json::Value = serde_json::from_slice(&document.to_json().unwrap()).unwrap();
-    assert!(source.get("connections").is_none());
-    source["connections"] = serde_json::json!([]);
-    assert!(Document::from_json(&serde_json::to_vec(&source).unwrap()).is_err());
+    let source = String::from_utf8(document.to_sexp().unwrap()).unwrap();
+    assert!(!source.contains("(connections "));
+    let forged = format!("{} (connections ()))", source.strip_suffix(')').unwrap());
+    assert!(Document::from_sexp(forged.as_bytes()).is_err());
 }
 
 /// Removed command declarations fail explicitly; no loader may silently discard setter exports.
 #[test]
 fn removed_inputs_and_previous_document_revisions_are_rejected() {
     let document = Document::new("widget methods");
-    let source: serde_json::Value = serde_json::from_slice(&document.to_json().unwrap()).unwrap();
-    assert!(source.get("inputs").is_none());
-    for obsolete in [
-        serde_json::json!([]),
-        serde_json::json!([
-            {"name": "title", "node": "title", "kind": "Text"}
-        ]),
-    ] {
-        let mut legacy = source.clone();
-        legacy["inputs"] = obsolete;
-        let error = Document::from_json(&serde_json::to_vec(&legacy).unwrap()).unwrap_err();
+    let source = String::from_utf8(document.to_sexp().unwrap()).unwrap();
+    assert!(!source.contains("(inputs "));
+    for obsolete in ["()", "((record (name \"title\") (node \"title\") (kind \"Text\")))"] {
+        let forged = format!("{} (inputs {obsolete}))", source.strip_suffix(')').unwrap());
+        let error = Document::from_sexp(forged.as_bytes()).unwrap_err();
         assert!(error.contains("unknown field `inputs`"), "{error}");
     }
-    let mut legacy = source;
-    legacy["version"] = serde_json::json!(VERSION - 1);
+    let mut legacy = document.clone();
+    legacy.version = VERSION - 1;
     assert!(
-        Document::from_json(&serde_json::to_vec(&legacy).unwrap())
+        Document::from_sexp(&neocogi_ui::sexp::to_vec(&legacy).unwrap())
             .unwrap_err()
             .contains("Unsupported UI document revision")
     );
+    assert!(Document::from_sexp(br#"{"version":7}"#).is_err(), "retired JSON has no fallback");
 
     // The persistence envelope and inner document each carry an independent
     // revision. Reject either mismatch before publishing any widget tree.
@@ -160,8 +155,8 @@ fn binary_admission_includes_outer_state_and_matches_saved_round_trip() {
     let bytes = document.to_binary().unwrap();
     assert_eq!(Document::from_binary(&bytes).unwrap(), document);
     document.name.push('x');
-    document.validate().unwrap(); // Shape and JSON policy remain distinct.
-    assert!(document.to_json().is_ok());
+    document.validate().unwrap(); // Shape and S-expression policy remain distinct.
+    assert!(document.to_sexp().is_ok());
     assert!(document.validate_binary().is_err());
     assert!(document.to_binary().is_err());
 }
@@ -184,25 +179,25 @@ fn binary_admission_charges_aggregate_fields_and_portable_text_growth() {
     document.validate_binary_with_text_reserve(1).unwrap();
 }
 
-/// Pretty JSON has its own symmetric byte envelope. Exact acceptance uses actual
+/// Pretty S-expression text has its own symmetric byte envelope. Exact acceptance uses actual
 /// escaping, not a sum of Rust string lengths, and never changes binary policy.
 #[test]
-fn json_byte_limit_counts_escaped_text_and_aggregate_overhead() {
+fn sexp_byte_limit_counts_escaped_text_and_aggregate_overhead() {
     let mut document = Document::new("");
-    let base = document.to_json().unwrap().len();
+    let base = document.to_sexp().unwrap().len();
     let available = MAX_BYTES - base;
     document.name = "\n".repeat(available / 2);
     if !available.is_multiple_of(2) {
         document.name.push('x');
     }
-    let exact = document.to_json().unwrap();
+    let exact = document.to_sexp().unwrap();
     assert_eq!(exact.len(), MAX_BYTES);
-    assert_eq!(Document::from_json(&exact).unwrap(), document);
+    assert_eq!(Document::from_sexp(&exact).unwrap(), document);
     document.name.push('x');
-    assert!(document.to_json().is_err());
+    assert!(document.to_sexp().is_err());
     let mut excessive = exact;
     excessive.push(b' ');
-    assert!(Document::from_json(&excessive).is_err());
+    assert!(Document::from_sexp(&excessive).is_err());
 }
 
 // This final integration-test executable owns one embedded runtime.
@@ -221,12 +216,12 @@ fn persisted_menu_and_fixed_layout_limits_match_runtime_admission() {
         },
     );
     document.outputs.clear();
-    document.to_json().unwrap();
+    document.to_sexp().unwrap();
     document.to_binary().unwrap();
     if let WidgetSpec::Combo { labels, .. } = &mut document.root.widget {
         labels.push("overflow".into());
     }
-    assert!(document.to_json().is_err());
+    assert!(document.to_sexp().is_err());
     assert!(document.to_binary().is_err());
     for weight in [1e30, f32::MIN_POSITIVE] {
         document.root = Node::new(

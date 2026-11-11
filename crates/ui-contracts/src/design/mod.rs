@@ -6,8 +6,6 @@
 //! and descriptor references never cross the plugin boundary.
 #![deny(missing_docs)]
 
-pub mod bounded_json;
-
 use neocogi_com::idl_metadata::{InterfaceMetadata, MethodType, TypeShape};
 use neocogi_ui_contracts::abi::core::{EventSourceMetadata, IEventAbi};
 use serde::{Deserialize, Serialize};

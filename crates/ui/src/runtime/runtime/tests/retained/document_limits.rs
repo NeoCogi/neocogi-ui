@@ -1,7 +1,7 @@
 //! Admission tests use the real loader, generated catalog calls and allocation counters.
-use super::*;
 use neocogi_ui::UiEventSource;
-use neocogi_ui::document::{design::DesignWidgetManifest, *};
+use super::*;
+use neocogi_ui::document::{*, design::DesignWidgetManifest};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -234,7 +234,7 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
     }
     document.root.children.reverse(); // Counting Button precedes the silent Custom.
     document.outputs[0].name = "title".into(); // A label may equal another node's key.
-    assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
+    assert_eq!(Document::from_sexp(&document.to_sexp().unwrap()).unwrap(), document);
     assert_eq!(Document::from_binary(&document.to_binary().unwrap()).unwrap(), document);
     document.rust_bindings_with(&registry).unwrap();
     let (queue, _inbox) = neocogi_ui::events::channel();
@@ -420,14 +420,14 @@ fn oversized_document_exports_do_not_allocate_proportional_buffers() {
         assert!(allocations.bytes < 16 * 1024, "binary allocated a rejected buffer: {allocations:?}");
     }
     let measured = crate::runtime::test_support::AllocationMeasurement::begin();
-    let rejected = document.to_json();
+    let rejected = document.to_sexp();
     let allocations = measured.finish();
     assert!(rejected.is_err());
-    assert!(allocations.bytes < 16 * 1024, "JSON allocated a rejected buffer: {allocations:?}");
+    assert!(allocations.bytes < 16 * 1024, "S-expression allocated a rejected buffer: {allocations:?}");
 }
 
 /// Exact binary admission survives real construction, snapshot and decoding; a
-/// one-byte excess fails even though the document remains under the JSON ceiling.
+/// one-byte excess fails even though the document remains under the S-expression ceiling.
 #[test]
 fn exact_binary_recipe_constructs_and_saves_but_next_byte_is_rejected() {
     let fixture = Headless::standard();

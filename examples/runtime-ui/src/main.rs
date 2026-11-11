@@ -26,7 +26,7 @@ fn required_fields(component: &neocogi_ui::document::Component) -> Result<(), Nc
 }
 
 impl State {
-    /// Loads authored JSON or deployed binary, then binds before publication.
+    /// Loads authored S-expression or deployed binary, then binds before publication.
     fn reload(&mut self) -> Result<neocogi_ui::document::Reloaded, String> {
         let document = match &self.path {
             Some(path) => {
@@ -34,7 +34,7 @@ impl State {
                 if bytes.starts_with(b"NCB") {
                     Document::from_binary(&bytes)?
                 } else {
-                    Document::from_json(&bytes)?
+                    Document::from_sexp(&bytes)?
                 }
             }
             None => Document::new("Runtime-loaded UI"),
@@ -190,9 +190,9 @@ mod tests {
     #[test]
     fn production_reload_and_handler_preserve_required_fields_and_origins() {
         let temporary = tempfile::tempdir().unwrap();
-        let path = temporary.path().join("form.json");
+        let path = temporary.path().join("form.ui.sexp");
         let valid = Document::new("accepted");
-        std::fs::write(&path, valid.to_json().unwrap()).unwrap();
+        std::fs::write(&path, valid.to_sexp().unwrap()).unwrap();
         let (mut state, registry, ui) = application(path.clone());
         let first = state.reload().unwrap().generation;
         let old_save = state.slot.component().unwrap().widget::<ButtonAbi>("save").unwrap();
@@ -216,7 +216,7 @@ mod tests {
                 3 => candidate.root.children.retain(|child| child.node.key != "title"),
                 _ => unreachable!(),
             }
-            std::fs::write(&path, candidate.to_json().unwrap()).unwrap();
+            std::fs::write(&path, candidate.to_sexp().unwrap()).unwrap();
             assert!(state.reload().is_err(), "case {failure}");
             assert!(state.slot.accepts(first));
             assert_eq!(state.slot.component().unwrap().save(&registry).unwrap(), old_recipe);
@@ -242,7 +242,7 @@ mod tests {
         let mut replacement = valid;
         replacement.name = "layout-only replacement".into();
         replacement.root.children.reverse();
-        std::fs::write(&path, replacement.to_json().unwrap()).unwrap();
+        std::fs::write(&path, replacement.to_sexp().unwrap()).unwrap();
         let second = state.reload().unwrap().generation;
         assert_ne!(first, second);
         assert!(!state.slot.accepts(first));

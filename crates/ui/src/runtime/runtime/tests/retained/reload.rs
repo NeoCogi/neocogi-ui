@@ -1090,8 +1090,8 @@ fn loaded_grid_uses_host_limits_on_both_construction_paths() {
         // The portable recipe can be valid for another host. Admission, not
         // serialization, applies this application's specific resource ceilings.
         let bytes = document.to_binary().unwrap();
-        let json = Document::from_json(&document.to_json().unwrap()).unwrap();
-        assert!(loader.compile(&json).is_err());
+        let source = Document::from_sexp(&document.to_sexp().unwrap()).unwrap();
+        assert!(loader.compile(&source).is_err());
         assert_eq!(loader.load(&bytes).err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
     }
     let larger = Loader::new(fixture.ui.clone(), None, Resources::new(), GridLimits { max_columns: 2, max_rows: 3 }).unwrap();
@@ -1142,7 +1142,7 @@ fn authored_flag_absence_and_explicit_masks_round_trip_without_live_state() {
         assert_eq!(Document::from_binary(&bytes).unwrap(), document);
         let loaded = loader.load(&bytes).unwrap();
         assert_eq!(loaded.root().unwrap().requested_flags().unwrap(), expected);
-        assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
+        assert_eq!(Document::from_sexp(&document.to_sexp().unwrap()).unwrap(), document);
     }
 }
 

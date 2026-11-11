@@ -465,23 +465,36 @@ impl Document {
         }
         Ok(())
     }
-    /// Reads a bounded editable JSON document using this same typed schema.
-    pub fn from_json(bytes: &[u8]) -> Result<Self, String> {
+    /// Reads a bounded editable S-expression document using this same typed schema.
+    pub fn from_sexp(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_BYTES {
             return Err("UI document exceeds the byte limit".into());
         }
-        let result: Self = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+        let result: Self = crate::sexp::from_slice_with_limits(
+            bytes,
+            crate::sexp::Limits {
+                max_bytes: MAX_BYTES,
+                ..Default::default()
+            },
+        )
+        .map_err(|error| error.to_string())?;
         result.validate()?;
         Ok(result)
     }
-    /// Emits readable editable source under the JSON byte policy. Exact counting
+    /// Emits readable editable source under the S-expression byte policy. Exact counting
     /// rejects oversized output without materializing it, including escaped text.
     /// Binary saveability is checked separately by validate_binary()/the loader.
-    pub fn to_json(&self) -> Result<Vec<u8>, String> {
+    pub fn to_sexp(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
-        use neocogi_ui_contracts::design::bounded_json::{self, Format};
-        bounded_json::encoded_len(self, MAX_BYTES, Format::Pretty)?;
-        bounded_json::to_vec(self, MAX_BYTES, Format::Pretty)
+        crate::sexp::to_vec_with_limits(
+            self,
+            crate::sexp::Limits {
+                max_bytes: MAX_BYTES,
+                ..Default::default()
+            },
+            crate::sexp::Format::Pretty,
+        )
+        .map_err(|error| error.to_string())
     }
 }
 
