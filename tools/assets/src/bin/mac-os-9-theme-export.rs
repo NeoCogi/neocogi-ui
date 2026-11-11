@@ -123,6 +123,8 @@ const CAPTION_DISABLED_BAND: Pixel = [102, 102, 102, 255];
 const PRESSED_FACE: Pixel = [184, 185, 184, 255];
 /// Secondary bevel shadow.
 const SHADOW: Pixel = [169, 169, 169, 255];
+/// Native right title rail and lower body shadow before the outer black keyline.
+const FRAME_SHADOW: Pixel = [153, 153, 153, 255];
 /// Deep bevel shadow and active-title racing stripe.
 const DARK_SHADOW: Pixel = [138, 138, 138, 255];
 /// Disabled outline used instead of the enabled black edge.
@@ -140,9 +142,9 @@ const WINDOW_TITLE_RAIL: i32 = 2;
 /// Fixed width of each layered body-frame side and bottom cell.
 const WINDOW_FRAME_EDGE: i32 = 6;
 /// Stretchable body-side row followed by the six fixed bottom rows of period Platinum windows.
-/// Digits are 0=black, 1=153, 2=204, 3=white; the right side has two black edge pixels.
+/// Digits are 0=black, 1=153, 2=204, 3=white; the stretch row has black inner and outer keylines.
 const WINDOW_BODY_ROWS: [&[u8; 13]; 7] = [
-    b"0322102322100",
+    b"0322102032210",
     b"0322233222100",
     b"0322222222100",
     b"0322222222100",
@@ -496,13 +498,13 @@ fn window_frame(active: bool) -> Bitmap {
     let title_bottom = WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT;
     let width = WINDOW_FRAME_EDGE * 2 + 1;
     let height = title_bottom + 1 + WINDOW_FRAME_EDGE;
-    let title_fill = if active { FACE } else { INACTIVE_FACE };
+    let title_fill = if active { CAPTION_FACE } else { INACTIVE_FACE };
     let mut bitmap = Bitmap::new(width as u32, height as u32, title_fill);
 
     // Draw the complete body perimeter first. The single row after `title_bottom` supplies the
     // vertically stretchable side cells, and the final six rows retain the fixed lower corners.
     let layers = if active {
-        [BLACK, WHITE, FACE, FACE, SHADOW, BLACK]
+        [BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK]
     } else {
         [INACTIVE_EDGE, INACTIVE_FACE, INACTIVE_FACE, INACTIVE_FACE, INACTIVE_FACE, INACTIVE_EDGE]
     };
@@ -519,24 +521,24 @@ fn window_frame(active: bool) -> Bitmap {
         }
         bitmap.vertical(0, WINDOW_FRAME_TOP, title_bottom - 2, BLACK);
         bitmap.vertical(1, 1, title_bottom - 2, WHITE);
-        bitmap.set(width - 2, 1, FACE);
-        bitmap.vertical(width - 2, WINDOW_FRAME_TOP, title_bottom - 2, SHADOW);
+        bitmap.set(width - 2, 1, CAPTION_FACE);
+        bitmap.vertical(width - 2, WINDOW_FRAME_TOP, title_bottom - 2, FRAME_SHADOW);
         bitmap.vertical(width - 1, WINDOW_FRAME_TOP, title_bottom - 2, BLACK);
 
         // The shadow rule reaches into each fixed corner without cutting across either outer rail.
         // These six-pixel crops match Platinum9's top-left and top-right title terminators.
-        bitmap.horizontal(WINDOW_TITLE_RAIL, width - WINDOW_TITLE_RAIL - 1, title_bottom - 2, FACE);
-        bitmap.horizontal(4, 7, title_bottom - 2, SHADOW);
+        bitmap.horizontal(WINDOW_TITLE_RAIL, width - WINDOW_TITLE_RAIL - 1, title_bottom - 2, CAPTION_FACE);
+        bitmap.horizontal(4, 7, title_bottom - 2, FRAME_SHADOW);
         bitmap.set(0, title_bottom - 2, BLACK);
         bitmap.set(1, title_bottom - 2, WHITE);
-        bitmap.set(width - 2, title_bottom - 2, SHADOW);
+        bitmap.set(width - 2, title_bottom - 2, FRAME_SHADOW);
         bitmap.set(width - 1, title_bottom - 2, BLACK);
 
         // The black lower rule occupies the stretchable center while both fixed corners transition
         // to the ordinary six-layer body profile on the same row.
         bitmap.set(WINDOW_FRAME_EDGE, title_bottom - 1, BLACK);
         bitmap.set(WINDOW_FRAME_EDGE + 2, title_bottom - 1, WHITE);
-        bitmap.set(width - 2, title_bottom - 1, SHADOW);
+        bitmap.set(width - 2, title_bottom - 1, FRAME_SHADOW);
     } else {
         for y in WINDOW_FRAME_TOP..title_bottom - 1 {
             bitmap.horizontal(1, width - 2, y, INACTIVE_FACE);
@@ -926,25 +928,29 @@ mod tests {
     fn window_title_band_retains_platinum_side_rails_and_body_transitions() {
         let active = window_frame(true);
         assert_eq!((active.width, active.height), (13, 29));
-        assert_eq!(pixel(&active, 11, 1), FACE);
+        assert_eq!(pixel(&active, 11, 1), CAPTION_FACE);
         for y in WINDOW_FRAME_TOP..=WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT - 2 {
             assert_eq!(pixel(&active, 0, y), BLACK);
             assert_eq!(pixel(&active, 1, y), WHITE);
-            assert_eq!(pixel(&active, 11, y), SHADOW);
+            assert_eq!(pixel(&active, 11, y), FRAME_SHADOW);
             assert_eq!(pixel(&active, 12, y), BLACK);
         }
         assert_eq!(
             (0..6).map(|x| pixel(&active, x, 20)).collect::<Vec<_>>(),
-            vec![BLACK, WHITE, FACE, FACE, SHADOW, SHADOW]
+            vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, FRAME_SHADOW]
         );
         assert_eq!(
             (7..13).map(|x| pixel(&active, x, 20)).collect::<Vec<_>>(),
-            vec![SHADOW, FACE, FACE, FACE, SHADOW, BLACK]
+            vec![FRAME_SHADOW, CAPTION_FACE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK]
         );
-        let body_side = vec![BLACK, WHITE, FACE, FACE, SHADOW, BLACK];
+        let body_side = vec![BLACK, WHITE, CAPTION_FACE, CAPTION_FACE, FRAME_SHADOW, BLACK];
         assert_eq!((0..6).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), body_side);
         assert_eq!((7..13).map(|x| pixel(&active, x, 21)).collect::<Vec<_>>(), body_side);
         assert_eq!(pixel(&active, WINDOW_FRAME_EDGE, 21), BLACK);
+        for active in [true, false] {
+            let frame = window_frame(active);
+            assert_eq!((7..13).map(|x| pixel(&frame, x, 22)).collect::<Vec<_>>(), body_side);
+        }
 
         let inactive = window_frame(false);
         for y in WINDOW_FRAME_TOP..=WINDOW_FRAME_TOP + WINDOW_TITLE_HEIGHT - 2 {
@@ -965,9 +971,9 @@ mod tests {
             assert_eq!(row(bottom + 4), [0; 13]);
             assert_eq!(row(bottom + 5), [255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
             assert_eq!(pixel(&frame, 0, bottom - 1), BLACK);
-            assert_eq!(pixel(&frame, 11, bottom - 1), BLACK);
+            assert_eq!(pixel(&frame, 11, bottom - 1), FRAME_SHADOW);
             assert_eq!(pixel(&frame, 12, bottom - 1), BLACK);
-            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 255, 204, 204, 153, 0, 0]);
+            assert_eq!(row(bottom - 1), [0, 255, 204, 204, 153, 0, 204, 0, 255, 204, 204, 153, 0]);
         }
     }
 

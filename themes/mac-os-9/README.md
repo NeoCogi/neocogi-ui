@@ -13,9 +13,10 @@ sixteen-pixel scrollbars, and
 a grooved diagonal resize handle complete the window decoration. Popup menus use a crisp one-pixel
 black perimeter, a directional inner bevel, and black selections with white text.
 Each caption face retains three title pixels above and below it.
-The window frame's lower six rows and asymmetric side rails follow the unscaled Help Center,
-Finder, and Appearance captures: both body edges have a white inner highlight, while the right
-edge ends in a gray shadow and two black pixels. Its bottom rule has a gray transition, a
+The window frame's lower six rows and side rails follow the unscaled Help Center,
+Finder, and Appearance captures: both body edges start with a black inner keyline followed by
+white and gray layers, a gray shadow, and a black outer keyline. The active title rail uses the
+reference's 204-gray field and 153-gray shadow. Its bottom rule has a gray transition, a
 dark shadow row, and two black rows, with the lower-left outside pixels left white.
 The title label centers within the eighteen drawable rows above the two-row separator.
 Each source PNG includes one neutral spacing column inside its caption bank so nine-patch
