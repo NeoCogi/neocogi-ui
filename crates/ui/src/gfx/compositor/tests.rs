@@ -237,9 +237,9 @@ fn compositor_extreme_patch_sides_cover_an_ordinary_destination() {
 fn compositor_source_shrink_overlays_pink_and_preserves_valid_frame_work() {
     let base = test_bundle();
     let info = base.info().unwrap();
-    assert_eq!(info.schema, 3);
+    assert_eq!(info.schema, neocogi_ui_contracts::gfx::abi::ASSET_SCHEMA_VERSION);
     assert!(info.rgba_bytes().is_ok());
-    assert_eq!(AssetInfo { schema: 2, ..info }.rgba_bytes(), Err(NC_E_INVALID_ARG));
+    assert_eq!(AssetInfo { schema: info.schema - 1, ..info }.rgba_bytes(), Err(NC_E_INVALID_ARG));
     let mut stored = data(&base);
     let icon = stored.tables.icons.iter().position(|i| stored.tables.name(i.name) == Ok("close")).unwrap() as u32;
     let destination = Rect { x: 0, y: 0, width: 100, height: 20 };

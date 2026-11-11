@@ -29,6 +29,8 @@ inherit the application's default icon set.
 
 The visual research references were the
 [Apple Mac OS 8 Human Interface Guidelines](https://dev.os9.ca/techpubs/mac/pdf/HIGOS8Guidelines.pdf),
+[GUIdebook's Mac OS 9.0 screenshots](https://guidebookgallery.org/screenshots/macos90/),
+[WinWorld's Mac OS 9.2 capture](https://winworldpc.com/screenshot/316cc2bf-c39c-24c5-bd11-c3a4e284a2ef/896ea2ea-5c95-11e9-9db4-fa163e9022f0),
 [Platinum9 GTK and XFWM theme](https://github.com/grassmunk/Platinum9),
 the [Platinum GTK reconstruction](https://github.com/eyaltoledano/platinum), and the
 [classic-stylesheets Mac OS 9 theme](https://github.com/nielssp/classic-stylesheets). These sources
@@ -51,8 +53,10 @@ span containing the outer edge, the title's two-pixel side rails, and the title/
 but only two above the integrated title. The active title source is 8x20 pixels with a two-pixel fixed
 bottom span, so its bands repeat across the title allocation while its shadow and black lower rule
 remain continuous beneath the centered label backdrop.
-Scrollbars reserve a sixteen-pixel neutral gray arrow button at each end and use the traditional
-square scroll box. The scroll box has its own Lavender accent face and a darker pressed state,
-while the arrows keep the ordinary gray button artwork. This is the theme's default Platinum
-accent choice; a different system Appearance accent would require different theme art.
-Proportional Mac OS 8.5/9 scroll boxes remain possible by selecting the alternate thumb policy.
+Scrollbars use the Mac OS 8.5/9 Smart Scrolling layout: both sixteen-pixel arrows sit at the bottom
+of a vertical bar or the right of a horizontal bar, after a proportional shaft. The scroll box has
+its own bright Lavender accent face with thin fixed edges, a centered three-line grip, and a darker
+pressed state. The open shaft is gray; a bar with no range has a pale shaft and no indicator. The
+paired arrows use separate neutral faces for normal, pressed, and disabled states; arrows at a
+scroll limit dim independently. Lavender is the theme's authored Appearance accent choice; a
+different system accent would require different theme art.

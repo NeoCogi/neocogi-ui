@@ -164,6 +164,7 @@ fn flat_control_visual(frame_insets: Insets, palette: &FlatPalette, role: Contro
     let transparent = Color { r: 0, g: 0, b: 0, a: 0 };
     let mut patch = match role {
         ControlRole::Button
+        | ControlRole::ScrollbarArrow
         | ControlRole::Combo
         | ControlRole::SliderThumb
         | ControlRole::CloseButton
@@ -202,6 +203,8 @@ fn flat_control_visual(frame_insets: Insets, palette: &FlatPalette, role: Contro
     // Content-color selection is separate from patch grouping because item selection has its own
     // contrast policy. Caption symbols belong to button faces, not the title text behind them.
     let content_color = match role {
+        // A thumb has no semantic label. Themes opt into a centered grip by supplying its color.
+        ControlRole::ScrollbarThumb => transparent,
         ControlRole::Item => match state {
             ControlState::Disabled => palette.disabled_foreground,
             ControlState::Enabled(PointerState::Normal) => palette.text,
@@ -260,6 +263,26 @@ mod tests {
             flat_chrome_visual(Insets::default(), &palette, ChromeRole::Title, ChromeState::Disabled).content_color,
             rgba(palette.disabled_title_foreground)
         );
+    }
+
+    /// A thumb's optional grip stays absent for flat and unrelated authored themes.
+    #[test]
+    fn flat_thumb_has_no_grip_color_in_any_state() {
+        let palette = FlatPalette::default();
+        for state in [
+            ControlState::Enabled(PointerState::Normal),
+            ControlState::Enabled(PointerState::Hovered),
+            ControlState::Enabled(PointerState::Pressed),
+            ControlState::Focused(PointerState::Normal),
+            ControlState::Focused(PointerState::Hovered),
+            ControlState::Focused(PointerState::Pressed),
+            ControlState::Disabled,
+        ] {
+            assert_eq!(
+                flat_control_visual(Insets::default(), &palette, ControlRole::ScrollbarThumb, state).content_color,
+                rgba(Color { r: 0, g: 0, b: 0, a: 0 })
+            );
+        }
     }
 }
 

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add a shared trailing-arrow proportional scrollbar mode and select it for the Mac OS 9
+  Smart Scrolling layout in both orientations.
+- Add a dedicated scrollbar-arrow appearance role. The Mac theme supplies separate normal,
+  pressed and disabled artwork, while other themes retain their authored button faces.
+  Mac scrollers hide the indicator when there is no range and dim arrows at their limits.
+- Match Mac OS 9 active and disabled scrollbar colors against period screenshots, including
+  a proportional Lavender indicator, gray open shaft, and pale no-range shaft.
+- Draw a theme-opted three-line grip at the center of proportional scrollbar thumbs using the
+  existing thumb content color; flat and other bundled themes keep a transparent grip color.
 - Use control text colors for fallback caption symbols so the Windows 95 raised gray caption
   buttons have black marks while active title labels remain white.
 - Correct Mac OS 9 caption-box shading to follow its upper-left light source and give the

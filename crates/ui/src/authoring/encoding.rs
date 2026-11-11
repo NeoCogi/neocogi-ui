@@ -22,6 +22,7 @@ fn scrollbar_mode<S: Serializer>(mode: &ScrollbarMode, serializer: S) -> Result<
         ScrollbarMode::Plain => "plain",
         ScrollbarMode::EndButtonsFixed => "end_buttons_fixed",
         ScrollbarMode::EndButtonsProportional => "end_buttons_proportional",
+        ScrollbarMode::TrailingButtonsProportional => "trailing_buttons_proportional",
         _ => return Err(S::Error::custom("invalid scrollbar mode")),
     };
     serializer.serialize_str(token)
@@ -33,6 +34,7 @@ fn read_scrollbar_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Scr
         "plain" => Ok(ScrollbarMode::Plain),
         "end_buttons_fixed" => Ok(ScrollbarMode::EndButtonsFixed),
         "end_buttons_proportional" => Ok(ScrollbarMode::EndButtonsProportional),
+        "trailing_buttons_proportional" => Ok(ScrollbarMode::TrailingButtonsProportional),
         _ => Err(D::Error::custom("unknown scrollbar mode")),
     }
 }

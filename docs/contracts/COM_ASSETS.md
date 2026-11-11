@@ -248,8 +248,9 @@ those rules requires a schema bump even when the C record layout is unchanged. T
 ordinary neocogi-com interface signatures separately validate the actual
 pointer/vtable/record ABI.
 
-The current bulk asset schema is **3**. Schema 3 replaces source-slice rejection
-with proportional shrinking and a visible diagnostic in GFX. Older semantic
+The current bulk asset schema is **4**. Schema 4 adds the scrollbar-arrow control role
+to the dense appearance table. Schema 3 replaced source-slice rejection with proportional
+shrinking and a visible diagnostic in GFX. Older semantic
 schemas are rejected before table allocation. The authoring JSON schema remains
 separate and unchanged.
 
@@ -262,6 +263,14 @@ separate and unchanged.
 | Named assets | Fonts and icons combined: at most 16,384 records, including retained inherited resources |
 | Names | Each nonempty UTF-8 name: at most 2,048 bytes, without terminators; total storage is bounded by the actual named-asset count times 2,048 (at most 32 MiB) |
 | Visuals | One generated named-state record per dense surface/control/menu/chrome role; control pointer states remain nested under enabled and focused branches |
+
+`ScrollbarArrow` has its own control visuals for both orientations. When a theme omits
+that role, its authored `Button` visuals fill every arrow state. The scrollbar paints
+the direction mark with the arrow visual's content color. `ScrollbarThumb` keeps an
+optional centered grip in its content color: transparent suppresses it, and a theme
+can supply a visible color without changing the thumb's proportional geometry.
+`TrailingButtonsProportional` places both arrows after the shaft and dims each arrow
+at its range limit; a range of zero hides the thumb and uses the disabled shaft state.
 
 Fonts partition the glyph table in declaration order. Names partition their byte
 table in font-then-icon order. Gaps, overlapping ranges, arithmetic overflow,
@@ -360,7 +369,8 @@ index or counter to roll back. Existing combined font/icon admission runs before
 allocation; decoding, naming and packing commit together. Malformed images and
 capacity/packing failures leave a reusable draft and do not claim a name.
 `IAssetBuilder` declaration revision 3 adds this operation; runtime/descriptor
-discovery v1, core ABI v1 and bulk asset schema3 are unchanged. Rebuild GFX, Skin
+discovery v1 and core ABI v1 are unchanged; the dense scrollbar-arrow role advances the
+bulk asset schema to 4. Rebuild GFX, Skin
 and their consumers together through the ordinary generated contract graph.
 
 `derive_builder(size, base, options)` copies a validated base catalog into a new

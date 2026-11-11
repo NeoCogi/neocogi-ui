@@ -525,6 +525,29 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!(loaded.bundle().skin().window_chrome().edge_spacing, 2);
     assert_eq!(loaded.bundle().skin().window_chrome().placement, CaptionPlacement::TitleCentered);
     assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsProportional);
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ] {
+        let arrow = loaded.bundle().skin().control(ControlRole::ScrollbarArrow, state);
+        let button = loaded.bundle().skin().control(ControlRole::Button, state);
+        let (neocogi_ui::support::NinePatchContent::Image { image: arrow_image }, neocogi_ui::support::NinePatchContent::Image { image: button_image }) =
+            (arrow.patch.content, button.patch.content)
+        else {
+            panic!("Windows 95 arrow and button states must use baked artwork");
+        };
+        assert_eq!(
+            arrow_image.icon, button_image.icon,
+            "themes without arrow artwork reuse button artwork in every state"
+        );
+        assert_eq!(arrow.patch.insets.left, button.patch.insets.left);
+        assert_eq!(arrow.content_color.r, button.content_color.r);
+    }
     let atlas = loaded.bundle().atlas();
     assert_eq!((atlas.width(), atlas.height()), (512, 256));
     assert_eq!(
@@ -732,7 +755,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
-    assert_eq!(images, 31, "each shared PNG path must be baked exactly once");
+    assert_eq!(images, 36, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
     assert_eq!(chrome.title_alignment, TitleAlignment::Centered);
     assert_eq!(chrome.close_side, CaptionSide::Leading);
@@ -742,7 +765,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_eq!(chrome.minimized_content_height, 2);
     assert_eq!(chrome.show_without_activation, 0);
     assert_eq!(loaded.bundle().skin().metrics().title_height, 20);
-    assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::EndButtonsFixed);
+    assert_eq!(loaded.bundle().skin().metrics().scrollbar_mode, ScrollbarMode::TrailingButtonsProportional);
     for (role, expected_size) in [
         (FontRole::Body, 12),
         (FontRole::Small, 10),
@@ -821,6 +844,49 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     };
     let button_size = loaded.bundle().atlas().get_icon_size(button_image.icon);
     assert_eq!((button_size.width, button_size.height), (17, 17));
+    let arrow_icons = [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+        ControlState::Disabled,
+    ]
+    .map(|state| {
+        let visual = loaded.bundle().skin().control(ControlRole::ScrollbarArrow, state);
+        let neocogi_ui::support::NinePatchContent::Image { image } = visual.patch.content else {
+            panic!("Mac OS 9 arrow faces must use their own baked state artwork");
+        };
+        image.icon
+    });
+    assert_ne!(arrow_icons[0], button_image.icon);
+    assert_eq!(arrow_icons[0], arrow_icons[1]);
+    assert_eq!(arrow_icons[0], arrow_icons[3]);
+    assert_eq!(arrow_icons[2], arrow_icons[5]);
+    assert_ne!(arrow_icons[0], arrow_icons[2]);
+    assert_ne!(arrow_icons[0], arrow_icons[6]);
+    let disabled_arrow_color = loaded
+        .bundle()
+        .skin()
+        .control(ControlRole::ScrollbarArrow, ControlState::Disabled)
+        .content_color;
+    assert_eq!(
+        (disabled_arrow_color.r, disabled_arrow_color.g, disabled_arrow_color.b, disabled_arrow_color.a),
+        (136, 136, 136, 255)
+    );
+    let track_icon = |state| {
+        let patch = loaded.bundle().skin().control(ControlRole::ScrollbarTrack, state).patch;
+        let neocogi_ui::support::NinePatchContent::Image { image } = patch.content else {
+            panic!("Mac OS 9 scrollbar tracks must use baked shaft artwork");
+        };
+        image.icon
+    };
+    assert_eq!(
+        track_icon(ControlState::Enabled(PointerState::Normal)),
+        track_icon(ControlState::Focused(PointerState::Pressed))
+    );
+    assert_ne!(track_icon(ControlState::Enabled(PointerState::Normal)), track_icon(ControlState::Disabled));
     let thumb_normal = loaded
         .bundle()
         .skin()
@@ -842,6 +908,26 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
     assert_ne!(thumb_normal, button_image.icon, "the scroll indicator has its own accent artwork");
     assert_ne!(thumb_normal, thumb_pressed, "pressing the indicator darkens its accent");
     assert_eq!(thumb_normal, thumb_focused, "focusing the indicator retains the period accent");
+    for state in [
+        ControlState::Enabled(PointerState::Normal),
+        ControlState::Enabled(PointerState::Hovered),
+        ControlState::Enabled(PointerState::Pressed),
+        ControlState::Focused(PointerState::Normal),
+        ControlState::Focused(PointerState::Hovered),
+        ControlState::Focused(PointerState::Pressed),
+    ] {
+        let color = loaded.bundle().skin().control(ControlRole::ScrollbarThumb, state).content_color;
+        assert_eq!((color.r, color.g, color.b, color.a), (0, 0, 0, 255));
+    }
+    assert_eq!(
+        loaded
+            .bundle()
+            .skin()
+            .control(ControlRole::ScrollbarThumb, ControlState::Disabled)
+            .content_color
+            .a,
+        0
+    );
     let thumb_size = loaded.bundle().atlas().get_icon_size(thumb_normal);
     assert_eq!((thumb_size.width, thumb_size.height), (17, 17));
     let disabled_thumb = loaded.bundle().skin().control(ControlRole::ScrollbarThumb, ControlState::Disabled).patch;

@@ -71,7 +71,7 @@
         "bottom": 6
       },
       "scrollbar_size": 16,
-      "scrollbar_mode": "end_buttons_fixed",
+      "scrollbar_mode": "trailing_buttons_proportional",
       "thumb_size": 16
     },
     "fallback_frame_insets": {
@@ -160,15 +160,15 @@
         255
       ],
       "scrollbar_track": [
-        213,
-        214,
-        213,
+        170,
+        170,
+        170,
         255
       ],
       "scrollbar_thumb": [
         153,
         153,
-        204,
+        255,
         255
       ],
       "control_focus": [
@@ -957,63 +957,32 @@
         }
       },
       "scrollbar_track": {
-        "insets": {
-          "left": 3,
-          "top": 3,
-          "right": 3,
-          "bottom": 3
-        },
+        "insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 },
         "enabled": {
-          "normal": {
-            "patch": {
-              "type": "image",
-              "path": "recessed.png",
-              "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
-              }
-            }
-          },
-          "hovered": {
-            "patch": {
-              "type": "image",
-              "path": "recessed.png",
-              "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
-              }
-            }
-          },
-          "pressed": {
-            "patch": {
-              "type": "image",
-              "path": "recessed.png",
-              "source_insets": {
-                "left": 4,
-                "top": 4,
-                "right": 4,
-                "bottom": 4
-              }
-            }
-          }
+          "normal": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } },
+          "hovered": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } },
+          "pressed": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } }
         },
-        "focused": {},
-        "disabled": {
-          "patch": {
-            "type": "image",
-            "path": "recessed.png",
-            "source_insets": {
-              "left": 4,
-              "top": 4,
-              "right": 4,
-              "bottom": 4
-            }
-          }
-        }
+        "focused": {
+          "normal": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } },
+          "hovered": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } },
+          "pressed": { "patch": { "type": "image", "path": "scrollbar-track.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } }
+        },
+        "disabled": { "patch": { "type": "image", "path": "scrollbar-track-disabled.png", "source_insets": { "left": 1, "top": 1, "right": 1, "bottom": 1 } } }
+      },
+      "scrollbar_arrow": {
+        "insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 },
+        "enabled": {
+          "normal": { "patch": { "type": "image", "path": "scrollbar-arrow.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
+          "hovered": { "patch": { "type": "image", "path": "scrollbar-arrow.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
+          "pressed": { "patch": { "type": "image", "path": "scrollbar-arrow-pressed.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } }
+        },
+        "focused": {
+          "normal": { "patch": { "type": "image", "path": "scrollbar-arrow.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
+          "hovered": { "patch": { "type": "image", "path": "scrollbar-arrow.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } },
+          "pressed": { "patch": { "type": "image", "path": "scrollbar-arrow-pressed.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } }
+        },
+        "disabled": { "content_color": [136, 136, 136, 255], "patch": { "type": "image", "path": "scrollbar-arrow-disabled.png", "source_insets": { "left": 3, "top": 3, "right": 3, "bottom": 3 } } }
       },
       "scrollbar_thumb": {
         "insets": {
@@ -1024,76 +993,82 @@
         },
         "enabled": {
           "normal": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "hovered": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "pressed": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb-pressed.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           }
         },
         "focused": {
           "normal": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "hovered": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           },
           "pressed": {
+            "content_color": [0, 0, 0, 255],
             "patch": {
               "type": "image",
               "path": "scrollbar-thumb-pressed.png",
               "source_insets": {
-                "left": 5,
-                "top": 5,
-                "right": 5,
-                "bottom": 5
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
               }
             }
           }

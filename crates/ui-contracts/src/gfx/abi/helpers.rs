@@ -100,8 +100,8 @@ impl Default for Insets {
 
 /// Bulk asset semantic schema, including role order and structured appearance interpretation.
 /// Bump when role ordering, named appearance fields, or mandatory resource meaning changes.
-/// Schema 3 permits oversized nonnegative image slices and requires shrink diagnostics.
-pub const ASSET_SCHEMA_VERSION: u32 = 3;
+/// Schema 4 adds the scrollbar-arrow role; schema 3 permitted oversized image slices.
+pub const ASSET_SCHEMA_VERSION: u32 = 4;
 
 /// Maximum uncompressed RGBA storage accepted by all asset consumers.
 pub const MAX_ASSET_PIXELS_BYTES: usize = neocogi_platform_contracts::render::abi::MAX_IMAGE_BYTES;

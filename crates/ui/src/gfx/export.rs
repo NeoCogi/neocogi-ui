@@ -221,6 +221,7 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
             ScrollbarMode::Plain => "Plain",
             ScrollbarMode::EndButtonsFixed => "EndButtonsFixed",
             ScrollbarMode::EndButtonsProportional => "EndButtonsProportional",
+            ScrollbarMode::TrailingButtonsProportional => "TrailingButtonsProportional",
             _ => unreachable!("validated scrollbar mode"),
         }
     )?;

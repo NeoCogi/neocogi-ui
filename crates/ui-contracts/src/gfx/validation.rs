@@ -293,7 +293,7 @@ pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
     }
     if !matches!(
         metrics.scrollbar_mode,
-        ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional
+        ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional | ScrollbarMode::TrailingButtonsProportional
     ) {
         return Err(NC_E_INVALID_ARG);
     }

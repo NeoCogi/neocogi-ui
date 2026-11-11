@@ -761,6 +761,11 @@ impl ThemeRecipe {
                 *control_visual_mut(&mut appearance.controls[role_index], state) = visual;
             }
         }
+        // Themes without a dedicated scrollbar-arrow role retain their authored command-button
+        // face and states. An explicit arrow role can then vary independently by theme.
+        if !appearances.control.contains_key(&ControlRole::ScrollbarArrow) {
+            appearance.controls[ControlRole::ScrollbarArrow.raw() as usize] = appearance.controls[ControlRole::Button.raw() as usize];
+        }
         for (role, document) in &appearances.menu {
             let name = format!("menu.{role:?}");
             let destination_insets = destination_insets(&name, document.insets, appearance.menus[role.raw() as usize].normal.insets)?;

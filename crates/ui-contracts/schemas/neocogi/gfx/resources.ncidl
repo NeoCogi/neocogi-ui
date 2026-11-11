@@ -111,6 +111,8 @@ enum ControlRole: u8 {
     RestoreButton = 12,
     /// Visible bottom-right resize grip.
     ResizeGrip = 13,
+    /// Scrollbar arrow face for either axis; the direction mark is painted by the scrollbar.
+    ScrollbarArrow = 14,
 }
 
 #[version(1)]
@@ -205,6 +207,8 @@ enum ScrollbarMode: u8 {
     EndButtonsFixed = 1,
     /// One arrow at each end and a proportional scroll box.
     EndButtonsProportional = 2,
+    /// Both arrows at the trailing end and a proportional scroll box (Smart Scrolling).
+    TrailingButtonsProportional = 3,
 }
 
 #[version(1)]

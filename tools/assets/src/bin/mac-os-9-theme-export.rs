@@ -56,9 +56,16 @@ const PALE: Pixel = [241, 242, 241, 255];
 /// Standard Platinum window and control fill.
 const FACE: Pixel = [213, 214, 213, 255];
 /// Default Platinum Lavender accent used for the scroll indicator, not its arrow buttons.
-const LAVENDER: Pixel = [153, 153, 204, 255];
+const LAVENDER: Pixel = [153, 153, 255, 255];
 /// Darker Lavender center used while the scroll indicator is pressed.
 const PRESSED_LAVENDER: Pixel = [119, 119, 170, 255];
+/// Gray shaft visible after the proportional indicator in an enabled Mac scrollbar.
+const SCROLL_TRACK: Pixel = [170, 170, 170, 255];
+/// Pale shaft used when the scrollbar has no movable range.
+const SCROLL_DISABLED_TRACK: Pixel = [238, 238, 238, 255];
+/// Raised arrow face and its lower-right shadow in an enabled Platinum scroller.
+const SCROLL_ARROW_FACE: Pixel = [221, 221, 221, 255];
+const SCROLL_ARROW_SHADOW: Pixel = [187, 187, 187, 255];
 /// Pressed control and menu-bar fill.
 const PRESSED_FACE: Pixel = [184, 185, 184, 255];
 /// Secondary bevel shadow.
@@ -245,6 +252,11 @@ fn export_theme(output_dir: &Path) -> Result<(), Box<dyn Error>> {
         ("caption-restore-pressed.png", caption_button(CaptionMark::Restore, true)),
         ("scrollbar-thumb.png", scrollbar_thumb(false)),
         ("scrollbar-thumb-pressed.png", scrollbar_thumb(true)),
+        ("scrollbar-track.png", scrollbar_track(false)),
+        ("scrollbar-track-disabled.png", scrollbar_track(true)),
+        ("scrollbar-arrow.png", scrollbar_arrow(ControlTreatment::Raised)),
+        ("scrollbar-arrow-pressed.png", scrollbar_arrow(ControlTreatment::Pressed)),
+        ("scrollbar-arrow-disabled.png", scrollbar_arrow(ControlTreatment::Disabled)),
         ("menu-bar.png", menu_bar()),
         ("menu-popup.png", menu_popup()),
         ("menu-selection.png", Bitmap::new(1, 1, BLACK)),
@@ -510,15 +522,46 @@ fn caption_button(mark: CaptionMark, pressed: bool) -> Bitmap {
     bitmap
 }
 
-/// Builds an accent-colored scroll indicator using the same raised bevel as other Platinum
-/// controls. Its interior alone takes the accent, so arrows keep their neutral button faces.
+/// Builds a proportional scroll indicator with fixed thin edges and a stretchable accent center.
 fn scrollbar_thumb(pressed: bool) -> Bitmap {
-    let mut bitmap = raised_control(if pressed { ControlTreatment::Pressed } else { ControlTreatment::Raised });
     let accent = if pressed { PRESSED_LAVENDER } else { LAVENDER };
-    // Source cells 0..4 and 12..16 remain the fixed bevel; the seven-pixel center stretches
-    // cleanly through the existing nine-patch role for either scrollbar orientation.
-    for y in 5..12 {
-        bitmap.horizontal(5, 11, y, accent);
+    let mut bitmap = Bitmap::new(17, 17, accent);
+    bitmap.outline(0, BLACK);
+    bitmap.horizontal(1, 15, 1, if pressed { SHADOW } else { WHITE });
+    bitmap.vertical(1, 1, 15, if pressed { SHADOW } else { WHITE });
+    bitmap.horizontal(1, 15, 15, if pressed { WHITE } else { DARK_SHADOW });
+    bitmap.vertical(15, 1, 15, if pressed { WHITE } else { DARK_SHADOW });
+    bitmap
+}
+
+/// Builds an axis-neutral one-pixel shaft whose center stretches behind the scroll indicator.
+fn scrollbar_track(disabled: bool) -> Bitmap {
+    let mut bitmap = Bitmap::new(3, 3, if disabled { SCROLL_DISABLED_TRACK } else { SCROLL_TRACK });
+    bitmap.outline(0, BLACK);
+    bitmap
+}
+
+/// Builds a flat, axis-neutral Platinum scroll-arrow face; the scrollbar paints its direction.
+fn scrollbar_arrow(treatment: ControlTreatment) -> Bitmap {
+    let pressed = matches!(treatment, ControlTreatment::Pressed);
+    let disabled = matches!(treatment, ControlTreatment::Disabled);
+    let fill = if disabled {
+        SCROLL_DISABLED_TRACK
+    } else if pressed {
+        SCROLL_ARROW_SHADOW
+    } else {
+        SCROLL_ARROW_FACE
+    };
+    let mut bitmap = Bitmap::new(17, 17, fill);
+    bitmap.vertical(0, 0, 16, BLACK);
+    bitmap.vertical(16, 0, 16, BLACK);
+    bitmap.horizontal(1, 15, 0, if disabled { DARK_SHADOW } else { BLACK });
+    bitmap.horizontal(1, 15, 16, if disabled { DARK_SHADOW } else { BLACK });
+    if !disabled {
+        bitmap.horizontal(1, 15, 1, if pressed { SCROLL_ARROW_SHADOW } else { WHITE });
+        bitmap.vertical(1, 1, 15, if pressed { SCROLL_ARROW_SHADOW } else { WHITE });
+        bitmap.horizontal(1, 15, 15, if pressed { WHITE } else { SCROLL_ARROW_SHADOW });
+        bitmap.vertical(15, 1, 15, if pressed { WHITE } else { SCROLL_ARROW_SHADOW });
     }
     bitmap
 }
@@ -719,10 +762,17 @@ mod tests {
         assert_eq!(pixel(&neutral_button, 8, 8), FACE);
         assert_eq!(pixel(&thumb, 8, 8), LAVENDER);
         assert_eq!(pixel(&pressed, 8, 8), PRESSED_LAVENDER);
-        assert_eq!(
-            pixel(&thumb, 8, 0),
-            pixel(&neutral_button, 8, 0),
-            "the accent does not replace the raised bevel"
-        );
+        assert_eq!(pixel(&thumb, 8, 0), BLACK);
+        assert_eq!(pixel(&thumb, 8, 1), WHITE);
+        assert_eq!(pixel(&scrollbar_track(false), 1, 1), SCROLL_TRACK);
+        assert_eq!(pixel(&scrollbar_track(true), 1, 1), SCROLL_DISABLED_TRACK);
+        let arrow = scrollbar_arrow(ControlTreatment::Raised);
+        let pressed_arrow = scrollbar_arrow(ControlTreatment::Pressed);
+        let disabled_arrow = scrollbar_arrow(ControlTreatment::Disabled);
+        assert_eq!(pixel(&arrow, 8, 8), SCROLL_ARROW_FACE);
+        assert_eq!(pixel(&pressed_arrow, 8, 8), SCROLL_ARROW_SHADOW);
+        assert_eq!(pixel(&disabled_arrow, 8, 8), SCROLL_DISABLED_TRACK);
+        assert_eq!(pixel(&disabled_arrow, 0, 8), BLACK);
+        assert_ne!(pixel(&arrow, 8, 8), pixel(&disabled_arrow, 8, 8));
     }
 }

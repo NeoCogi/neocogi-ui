@@ -138,6 +138,12 @@ pub struct ScrollbarGeometry {
     view_len: i64,
     /// Whether a track click moves one page instead of centering the thumb.
     page_track: bool,
+    /// Whether the paired trailing arrows use range-aware disabled states.
+    smart_arrows: bool,
+    /// Whether the minimum-offset arrow can move content.
+    can_scroll_start: bool,
+    /// Whether the maximum-offset arrow can move content.
+    can_scroll_end: bool,
 }
 
 /// Multiplies before dividing in a wider domain and clamps the signed result to one coordinate.
@@ -160,24 +166,31 @@ impl ScrollbarGeometry {
     ) -> Self {
         // Normalize every external length once so later mapping functions operate on valid ranges.
         let bounds_len = axis.rect_len(bounds).max(0);
-        // Short allocations keep both arrows equally sized and leave any remaining shaft between them.
+        // Short allocations keep both arrows equally sized and leave any remaining shaft beside them.
         let cross_len = match axis {
             ScrollbarAxis::Vertical => bounds.width,
             ScrollbarAxis::Horizontal => bounds.height,
         };
         let button_len = match style.mode {
             ScrollbarMode::Plain => 0,
-            ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional => cross_len.max(0).min(bounds_len / 2),
+            ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional | ScrollbarMode::TrailingButtonsProportional => {
+                cross_len.max(0).min(bounds_len / 2)
+            }
             _ => unreachable!("validated scrollbar mode"),
         };
-        let start_button = (button_len > 0).then(|| axis.with_len(bounds, button_len));
+        let trailing_pair = style.mode == ScrollbarMode::TrailingButtonsProportional;
+        let start_button = (button_len > 0).then(|| {
+            let start = if trailing_pair { bounds_len - 2 * button_len } else { 0 };
+            axis.with_len(axis.translate(bounds, start), button_len)
+        });
         let end_button = (button_len > 0).then(|| axis.with_len(axis.translate(bounds, bounds_len - button_len), button_len));
-        let track = axis.with_len(axis.translate(bounds, button_len), bounds_len - button_len * 2);
+        let track = axis.with_len(axis.translate(bounds, if trailing_pair { 0 } else { button_len }), bounds_len - button_len * 2);
         let track_len = axis.rect_len(track);
         let view_len = view_len.into().max(0);
         let content_len = content_len.into().max(0);
         let offset = offset.into();
         let max_offset = scrollbar_max_scroll(content_len, view_len);
+        let clamped_offset = offset.clamp(0, max_offset);
 
         // Proportional length represents the visible fraction; the style minimum preserves usability.
         let proportional = if content_len > 0 {
@@ -186,7 +199,11 @@ impl ScrollbarGeometry {
         } else {
             track_len
         };
-        let thumb_len = if style.mode == ScrollbarMode::EndButtonsFixed && max_offset > 0 {
+        let thumb_len = if style.mode == ScrollbarMode::TrailingButtonsProportional && max_offset == 0 {
+            // The Platinum inactive scroller keeps its pale shaft and dim arrows, without an
+            // indicator that falsely suggests a draggable range.
+            0
+        } else if style.mode == ScrollbarMode::EndButtonsFixed && max_offset > 0 {
             style.min_thumb_len.max(0).min(track_len)
         } else {
             proportional.max(style.min_thumb_len.max(0)).min(track_len)
@@ -196,7 +213,7 @@ impl ScrollbarGeometry {
         // Map clamped content offset into thumb travel using the same integer ratio inverted by drag.
         let thumb_offset = if max_offset > 0 && thumb_travel > 0 {
             // thumb_offset = clamped_content_offset * thumb_travel / maximum_content_offset.
-            scaled_ratio(offset.clamp(0, max_offset), i64::from(thumb_travel), max_offset) as i32
+            scaled_ratio(clamped_offset, i64::from(thumb_travel), max_offset) as i32
         } else {
             0
         };
@@ -213,6 +230,9 @@ impl ScrollbarGeometry {
             thumb_travel,
             view_len,
             page_track: style.mode != ScrollbarMode::Plain,
+            smart_arrows: trailing_pair,
+            can_scroll_start: clamped_offset > 0,
+            can_scroll_end: clamped_offset < max_offset,
         }
     }
 
@@ -244,6 +264,17 @@ impl ScrollbarGeometry {
     /// Returns the painted and hit-tested thumb rectangle.
     pub fn thumb(self) -> Recti {
         self.thumb
+    }
+
+    /// Resolves one arrow's range and interaction state without affecting the sibling arrow.
+    fn arrow_state(self, base: ControlState, part: ScrollbarPart, pressed: bool) -> ControlState {
+        let can_scroll = match part {
+            ScrollbarPart::StartButton => self.can_scroll_start,
+            ScrollbarPart::EndButton => self.can_scroll_end,
+            ScrollbarPart::Thumb | ScrollbarPart::TrackBefore | ScrollbarPart::TrackAfter => unreachable!("only arrows request arrow state"),
+        };
+        let base = if self.smart_arrows && !can_scroll { ControlState::Disabled } else { base };
+        child_state(base, pressed)
     }
 
     /// Classifies a pointer once so every consumer uses the same non-overlapping hit regions.
@@ -334,22 +365,75 @@ pub fn scrollbar_max_scroll(content_len: i64, view_len: i64) -> i64 {
 /// pressed artwork. A menu-row capture must not depress every scrollbar child.
 pub fn paint_scrollbar(ctx: &mut WidgetPaintCtx<'_>, geometry: ScrollbarGeometry, pressed: Option<ScrollbarPart>) {
     let base = ctx.control_state();
-    let _ = ctx.draw_control_state(ControlRole::ScrollbarTrack, child_state(base, false), geometry.track());
-    let _ = ctx.draw_control_state(
-        ControlRole::ScrollbarThumb,
-        child_state(base, pressed == Some(ScrollbarPart::Thumb)),
-        geometry.thumb(),
-    );
+    let track_base = if geometry.smart_arrows && geometry.max_offset == 0 {
+        ControlState::Disabled
+    } else {
+        base
+    };
+    let _ = ctx.draw_control_state(ControlRole::ScrollbarTrack, child_state(track_base, false), geometry.track());
+    if geometry.thumb.width > 0 && geometry.thumb.height > 0 {
+        let thumb_state = child_state(base, pressed == Some(ScrollbarPart::Thumb));
+        let _ = ctx.draw_control_state(ControlRole::ScrollbarThumb, thumb_state, geometry.thumb());
+        let grip_color = ctx.skin().control(ControlRole::ScrollbarThumb, thumb_state).content_color;
+        if grip_color.a > 0 {
+            if let Some(lines) = thumb_grip_rects(geometry.axis, geometry.thumb()) {
+                for line in lines {
+                    ctx.draw_rect(line, grip_color);
+                }
+            }
+        }
+    }
     if let Some(button) = geometry.start_button() {
-        let state = child_state(base, pressed == Some(ScrollbarPart::StartButton));
-        let content = ctx.draw_control_state(ControlRole::Button, state, button).unwrap_or(button);
-        paint_arrow(ctx, geometry.axis, content, true, ctx.skin().control(ControlRole::Button, state).content_color);
+        let state = geometry.arrow_state(base, ScrollbarPart::StartButton, pressed == Some(ScrollbarPart::StartButton));
+        let content = ctx.draw_control_state(ControlRole::ScrollbarArrow, state, button).unwrap_or(button);
+        paint_arrow(
+            ctx,
+            geometry.axis,
+            content,
+            true,
+            ctx.skin().control(ControlRole::ScrollbarArrow, state).content_color,
+        );
     }
     if let Some(button) = geometry.end_button() {
-        let state = child_state(base, pressed == Some(ScrollbarPart::EndButton));
-        let content = ctx.draw_control_state(ControlRole::Button, state, button).unwrap_or(button);
-        paint_arrow(ctx, geometry.axis, content, false, ctx.skin().control(ControlRole::Button, state).content_color);
+        let state = geometry.arrow_state(base, ScrollbarPart::EndButton, pressed == Some(ScrollbarPart::EndButton));
+        let content = ctx.draw_control_state(ControlRole::ScrollbarArrow, state, button).unwrap_or(button);
+        paint_arrow(
+            ctx,
+            geometry.axis,
+            content,
+            false,
+            ctx.skin().control(ControlRole::ScrollbarArrow, state).content_color,
+        );
     }
+}
+
+/// Returns three centered one-pixel grip lines perpendicular to thumb travel when they fit.
+fn thumb_grip_rects(axis: ScrollbarAxis, thumb: Recti) -> Option<[Recti; 3]> {
+    let cross = match axis {
+        ScrollbarAxis::Vertical => thumb.width,
+        ScrollbarAxis::Horizontal => thumb.height,
+    };
+    if axis.rect_len(thumb) < 10 || cross < 8 {
+        return None;
+    }
+    let span = 6.min(cross - 2);
+    Some(std::array::from_fn(|index| {
+        let shift = i32::try_from(index).unwrap() * 2 - 2;
+        match axis {
+            ScrollbarAxis::Vertical => Recti::new(
+                thumb.x.saturating_add((thumb.width - span) / 2),
+                thumb.y.saturating_add(thumb.height / 2).saturating_add(shift),
+                span,
+                1,
+            ),
+            ScrollbarAxis::Horizontal => Recti::new(
+                thumb.x.saturating_add(thumb.width / 2).saturating_add(shift),
+                thumb.y.saturating_add((thumb.height - span) / 2),
+                1,
+                span,
+            ),
+        }
+    }))
 }
 
 /// Preserves disabled and focus ownership while assigning pressed artwork to one child only.
@@ -527,6 +611,84 @@ mod tests {
         let pointer = Vec2i::new(80, 8);
         assert_eq!(plain.track_offset(ScrollbarPart::TrackAfter, pointer, 0), plain.centered_offset(pointer));
         assert_eq!(classic.track_offset(ScrollbarPart::TrackAfter, pointer, 0), 25);
+    }
+
+    /// Smart Scrolling places both arrows after the proportional shaft on either axis.
+    #[test]
+    fn trailing_buttons_partition_both_axes_and_route_each_part() {
+        for axis in [ScrollbarAxis::Horizontal, ScrollbarAxis::Vertical] {
+            let bounds = Recti::new(
+                4,
+                7,
+                if axis == ScrollbarAxis::Horizontal { 100 } else { 16 },
+                if axis == ScrollbarAxis::Vertical { 100 } else { 16 },
+            );
+            let bar = ScrollbarGeometry::new(axis, bounds, 25, 100, 25, ScrollbarStyle::new(16, ScrollbarMode::TrailingButtonsProportional));
+            let start = bar.start_button().unwrap();
+            let end = bar.end_button().unwrap();
+            assert_eq!(axis.origin(bar.track()), axis.origin(bounds));
+            assert_eq!(axis.rect_len(bar.track()), 68);
+            assert_eq!(axis.origin(start), axis.origin(bounds) + 68);
+            assert_eq!(axis.origin(end), axis.origin(bounds) + 84);
+            assert_eq!(axis.rect_len(bar.thumb()), 17);
+            let center = |rect: Recti| Vec2i::new(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            assert_eq!(bar.part_at(center(start)), Some(ScrollbarPart::StartButton));
+            assert_eq!(bar.part_at(center(end)), Some(ScrollbarPart::EndButton));
+            assert_eq!(bar.arrow_offset(ScrollbarPart::StartButton, 25, 5), 20);
+            assert_eq!(bar.arrow_offset(ScrollbarPart::EndButton, 25, 5), 30);
+        }
+    }
+
+    /// Smart Scrolling omits a meaningless indicator and dims only arrows at their range limit.
+    #[test]
+    fn trailing_buttons_distinguish_empty_start_middle_and_end_states() {
+        let bounds = Recti::new(4, 7, 16, 100);
+        let style = ScrollbarStyle::new(16, ScrollbarMode::TrailingButtonsProportional);
+        let base = ControlState::Enabled(PointerState::Normal);
+        let empty = ScrollbarGeometry::new(ScrollbarAxis::Vertical, bounds, 100, 100, 0, style);
+        assert_eq!(empty.thumb().height, 0);
+        assert_eq!(empty.arrow_state(base, ScrollbarPart::StartButton, false), ControlState::Disabled);
+        assert_eq!(empty.arrow_state(base, ScrollbarPart::EndButton, false), ControlState::Disabled);
+        assert_eq!(empty.part_at(Vec2i::new(12, 20)), Some(ScrollbarPart::TrackAfter));
+
+        let start = ScrollbarGeometry::new(ScrollbarAxis::Vertical, bounds, 25, 100, 0, style);
+        assert_eq!(start.thumb().height, 17);
+        assert_eq!(start.arrow_state(base, ScrollbarPart::StartButton, false), ControlState::Disabled);
+        assert_eq!(
+            start.arrow_state(base, ScrollbarPart::EndButton, true),
+            ControlState::Enabled(PointerState::Pressed)
+        );
+
+        let middle = ScrollbarGeometry::new(ScrollbarAxis::Vertical, bounds, 25, 100, 25, style);
+        assert_eq!(middle.arrow_state(base, ScrollbarPart::StartButton, false), base);
+        assert_eq!(middle.arrow_state(base, ScrollbarPart::EndButton, false), base);
+
+        let end = ScrollbarGeometry::new(ScrollbarAxis::Vertical, bounds, 25, 100, 75, style);
+        assert_eq!(
+            end.arrow_state(base, ScrollbarPart::StartButton, true),
+            ControlState::Enabled(PointerState::Pressed)
+        );
+        assert_eq!(end.arrow_state(base, ScrollbarPart::EndButton, false), ControlState::Disabled);
+    }
+
+    /// An opt-in grip remains centered as the proportional thumb changes length or orientation.
+    #[test]
+    fn thumb_grip_lines_fit_and_follow_both_axes() {
+        for length in [16, 31, 80] {
+            let vertical = thumb_grip_rects(ScrollbarAxis::Vertical, Recti::new(4, 7, 16, length)).unwrap();
+            assert_eq!(
+                vertical.map(|line| (line.x, line.y, line.width, line.height)),
+                [(9, 7 + length / 2 - 2, 6, 1), (9, 7 + length / 2, 6, 1), (9, 7 + length / 2 + 2, 6, 1),]
+            );
+            let horizontal = thumb_grip_rects(ScrollbarAxis::Horizontal, Recti::new(4, 7, length, 16)).unwrap();
+            assert_eq!(
+                horizontal.map(|line| (line.x, line.y, line.width, line.height)),
+                [(4 + length / 2 - 2, 12, 1, 6), (4 + length / 2, 12, 1, 6), (4 + length / 2 + 2, 12, 1, 6),]
+            );
+        }
+        assert!(thumb_grip_rects(ScrollbarAxis::Vertical, Recti::new(0, 0, 16, 0)).is_none());
+        assert!(thumb_grip_rects(ScrollbarAxis::Horizontal, Recti::new(0, 0, 8, 16)).is_none());
+        assert!(thumb_grip_rects(ScrollbarAxis::Vertical, Recti::new(i32::MAX - 4, i32::MAX - 4, 16, 80)).is_some());
     }
 
     /// Tiny allocations cannot overlap or overflow even when both buttons consume the full axis.
