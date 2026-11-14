@@ -13,6 +13,7 @@ pub fn register(runtime: neocogi_com::Runtime) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("executable has no parent"))?
         .join("lib");
     let filenames = [
+        neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_SERIALIZATION_LIBRARY_neocogi_com_serialization_dylib"),
         neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_UI_LIBRARY_nc_ui"),
         neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_PLATFORM_LIBRARY_nc_platform"),
         #[cfg(feature = "extension")]

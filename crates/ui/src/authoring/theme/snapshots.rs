@@ -4,12 +4,12 @@ use super::*;
 /// Palette editing copies the skin section and leaves all other recipes shared.
 #[test]
 fn candidate_sections_preserve_old_versions_and_json_values() {
-    let original = ThemeDocument::from_bytes(
+    let original = ThemeDocument::from_bytes(&crate::test_formats(),
         Path::new("theme.json"),
         br#"{"schema_version":3,"name":"Shared","fonts":{"$some":{"texture_width":512,"texture_height":512,"body":{"path":"font.ttf","size":12},"small":{"path":"font.ttf","size":12},"title":{"path":"font.ttf","size":12},"heading":{"path":"font.ttf","size":12},"mono":{"path":"font.ttf","size":12}}},"icons":{"$some":{"close":{"path":"close.png"},"expand":{"path":"close.png"},"collapse":{"path":"close.png"},"check":{"path":"close.png"},"expand_down":{"path":"close.png"},"open_folder":{"path":"close.png"},"closed_folder":{"path":"close.png"},"file":{"path":"close.png"}}}}"#,
     )
     .unwrap();
-    let bytes = original.to_bytes().unwrap();
+    let bytes = original.to_bytes(&crate::test_formats()).unwrap();
     let mut next = original.clone();
     assert!(Arc::ptr_eq(&original.skin, &next.skin));
     next.skin_mut().palette.button.r ^= 255;
@@ -17,16 +17,19 @@ fn candidate_sections_preserve_old_versions_and_json_values() {
     assert!(Arc::ptr_eq(&original.appearances, &next.appearances));
     assert!(Arc::ptr_eq(original.fonts.as_ref().unwrap(), next.fonts.as_ref().unwrap()));
     assert!(Arc::ptr_eq(original.icons.as_ref().unwrap(), next.icons.as_ref().unwrap()));
-    assert_eq!(original.to_bytes().unwrap(), bytes);
+    assert_eq!(original.to_bytes(&crate::test_formats()).unwrap(), bytes);
     assert_ne!(original, next);
-    assert_eq!(ThemeDocument::from_bytes(Path::new("theme.json"), &next.to_bytes().unwrap()).unwrap(), next);
+    assert_eq!(
+        ThemeDocument::from_bytes(&crate::test_formats(), Path::new("theme.json"), &next.to_bytes(&crate::test_formats()).unwrap()).unwrap(),
+        next
+    );
     next.fonts_mut().unwrap().body.size += 1;
     next.icons_mut().unwrap().close.path = PathBuf::from("new.png");
     next.appearances_mut().control.insert(ControlRole::Button, Default::default());
     assert!(!Arc::ptr_eq(original.fonts.as_ref().unwrap(), next.fonts.as_ref().unwrap()));
     assert!(!Arc::ptr_eq(original.icons.as_ref().unwrap(), next.icons.as_ref().unwrap()));
     assert!(!Arc::ptr_eq(&original.appearances, &next.appearances));
-    assert_eq!(original.to_bytes().unwrap(), bytes);
+    assert_eq!(original.to_bytes(&crate::test_formats()).unwrap(), bytes);
 }
 
 /// Shared documents can be read on workers while one owner builds a new candidate.

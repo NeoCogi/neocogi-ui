@@ -67,9 +67,10 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
     let imported = ImportedAssets::read(base.as_com_ref(), None).unwrap();
     let assets: ComPtr<AssetLoaderAbi> = AssetLoaderObject::from_value(AssetLoaderObject::default()).query().unwrap();
     let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(AssetPublisherObject::default()).query().unwrap();
-    let loader: ComPtr<ThemeLoaderAbi> = ThemeLoaderObject::from_value(ThemeLoaderObject::new(assets.as_com_ref(), publisher.as_com_ref()).unwrap())
-        .query()
-        .unwrap();
+    let loader: ComPtr<ThemeLoaderAbi> =
+        ThemeLoaderObject::from_value(ThemeLoaderObject::new(&crate::test_formats(), assets.as_com_ref(), publisher.as_com_ref()).unwrap())
+            .query()
+            .unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs");
     for theme_name in ["windows-3.11", "windows-95", "mac-os-9"] {
         let path = NativePath::new(&root.join("themes").join(theme_name).join("theme.json"));
@@ -115,9 +116,10 @@ fn original_application_artwork_names_survive_first_and_repeated_theme_loads() {
     let base = original.clone().into_bundle().unwrap();
     let assets: ComPtr<AssetLoaderAbi> = AssetLoaderObject::from_value(AssetLoaderObject::default()).query().unwrap();
     let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(AssetPublisherObject::default()).query().unwrap();
-    let loader: ComPtr<ThemeLoaderAbi> = ThemeLoaderObject::from_value(ThemeLoaderObject::new(assets.as_com_ref(), publisher.as_com_ref()).unwrap())
-        .query()
-        .unwrap();
+    let loader: ComPtr<ThemeLoaderAbi> =
+        ThemeLoaderObject::from_value(ThemeLoaderObject::new(&crate::test_formats(), assets.as_com_ref(), publisher.as_com_ref()).unwrap())
+            .query()
+            .unwrap();
     let temporary = tempfile::tempdir().unwrap();
     let white = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/assets/WHITE.png");
     for name in ["first.png", "second.png"] {
@@ -160,7 +162,7 @@ fn original_application_artwork_names_survive_first_and_repeated_theme_loads() {
         }
         #[cfg(feature = "builder")]
         {
-            let offline = super::theme::load(&path, &original).unwrap();
+            let offline = super::theme::load(&crate::test_formats(), &path, &original).unwrap();
             assert_eq!(actual.pixels, offline.data().pixels);
             assert_eq!(actual.tables.names, offline.data().tables.names);
             assert_eq!(actual.tables.icons, offline.data().tables.icons);

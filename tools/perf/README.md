@@ -5,7 +5,7 @@ Linux measurements require `perf`, a C compiler, Vulkan development headers and
 loader, and access to the native graphics session.
 
 Build the published dependency set with the exact release pins: Platform
-0.3.0-alpha.1, COM 0.2.0 and rs-math3d 0.21.0. No local override is needed:
+0.3.0-alpha.2, COM 0.3.0-alpha.1 and rs-math3d 0.21.0. No local override is needed:
 
 ```sh
 cargo build --locked --profile min-size -p neocogi-demo-full --no-default-features --features dynamic,vulkan

@@ -7,9 +7,10 @@ use neocogi_ui_contracts::design::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_B
 
 /// Encodes validated metadata within the catalog's complete byte ceiling.
 /// The canonical version is declared by the contracts; older catalog revisions are not accepted.
-pub fn encode(manifest: &DesignWidgetManifest) -> Result<Vec<u8>, String> {
+pub fn encode(formats: &neocogi_ui_contracts::serialization::Formats, manifest: &DesignWidgetManifest) -> Result<Vec<u8>, String> {
     manifest.validate()?;
     super::to_vec_with_limits(
+        formats,
         manifest,
         Limits {
             bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
@@ -19,8 +20,9 @@ pub fn encode(manifest: &DesignWidgetManifest) -> Result<Vec<u8>, String> {
     .map_err(|error| error.to_string())
 }
 /// Decodes bounded owned metadata and validates every graph/path before registry publication.
-pub fn decode(bytes: &[u8]) -> Result<DesignWidgetManifest, String> {
+pub fn decode(formats: &neocogi_ui_contracts::serialization::Formats, bytes: &[u8]) -> Result<DesignWidgetManifest, String> {
     let manifest: DesignWidgetManifest = super::from_slice_with_limits(
+        formats,
         bytes,
         Limits {
             bytes: MAX_DESIGN_DESCRIPTOR_BYTES,

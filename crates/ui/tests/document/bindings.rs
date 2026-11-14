@@ -36,16 +36,20 @@ fn fixture(actual: String, filename: &str, compiled: &str) {
 /// Exact fixture equality keeps the compiled artifact synchronized with the generator's output.
 #[test]
 fn generated_bindings_compile_for_every_public_contract_and_escaped_name() {
-    let document = Document::from_json(include_bytes!("fixtures/bindings.ui.json")).unwrap();
-    fixture(document.rust_bindings().unwrap(), "full_bindings.rs", include_str!("fixtures/full_bindings.rs"));
+    let document = Document::from_json(&crate::test_formats(), include_bytes!("fixtures/bindings.ui.json")).unwrap();
+    fixture(
+        document.rust_bindings(&crate::test_formats()).unwrap(),
+        "full_bindings.rs",
+        include_str!("fixtures/full_bindings.rs"),
+    );
 }
 
 /// Empty documents still produce valid optional fields and a callable binding function.
 #[test]
 fn empty_public_contract_generates_a_valid_module() {
-    let document = Document::from_json(include_bytes!("fixtures/empty.ui.json")).unwrap();
+    let document = Document::from_json(&crate::test_formats(), include_bytes!("fixtures/empty.ui.json")).unwrap();
     fixture(
-        document.rust_bindings().unwrap(),
+        document.rust_bindings(&crate::test_formats()).unwrap(),
         "empty_bindings.rs",
         include_str!("fixtures/empty_bindings.rs"),
     );
@@ -81,7 +85,7 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
     let mut registry = CustomWidgetRegistry::new();
     registry
         .register(Rc::new(CounterFactory {
-            defaults: neocogi_ui::document::design::encode_settings("Custom").unwrap(),
+            defaults: neocogi_ui::document::design::encode_settings(&crate::test_formats(), "Custom").unwrap(),
         }))
         .unwrap();
     let mut document = Document::new("custom");
@@ -90,12 +94,18 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
         node: Node::new("extension", registry.default_spec("example.button").unwrap()),
     });
     fixture(
-        document.rust_bindings_with(&registry).unwrap(),
+        document.rust_bindings_with(&crate::test_formats(), &registry).unwrap(),
         "custom_bindings.rs",
         include_str!("fixtures/custom_bindings.rs"),
     );
-    assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
-    assert_eq!(Document::from_binary(&document.to_binary().unwrap()).unwrap(), document);
+    assert_eq!(
+        Document::from_json(&crate::test_formats(), &document.to_json(&crate::test_formats()).unwrap()).unwrap(),
+        document
+    );
+    assert_eq!(
+        Document::from_binary(&crate::test_formats(), &document.to_binary(&crate::test_formats()).unwrap()).unwrap(),
+        document
+    );
     let events: Vec<_> = neocogi_ui_samples::abi::CounterAbi::EVENT_SOURCE
         .events
         .iter()
@@ -107,12 +117,17 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
     );
     assert_eq!(events[1].fields[0].name, "value");
     assert_eq!(events[1].fields[0].ty, neocogi_ui::document::design::DesignValueType::Scalar("u32".into()));
-    assert!(document.rust_bindings().unwrap_err().contains("not registered"));
+    assert!(document.rust_bindings(&crate::test_formats()).unwrap_err().contains("not registered"));
     let WidgetSpec::Custom { settings, .. } = &mut document.root.children.last_mut().unwrap().node.widget else {
         unreachable!()
     };
     settings.resize(neocogi_ui::document::design::MAX_SETTINGS_BYTES + 1, 0);
-    assert!(registry.validate_document(&document).unwrap_err().contains("byte limit"));
+    assert!(
+        registry
+            .validate_document(&crate::test_formats(), &document)
+            .unwrap_err()
+            .contains("byte limit")
+    );
 }
 
 /// Registry registration rejects an advertised getter missing from its value graph.
@@ -172,8 +187,8 @@ mod eventless;
 /// Two buttons share one concrete receiver implementation; no widget needs a mapper.
 #[test]
 fn form_fields_need_no_queue_or_handler_generation() {
-    let document = Document::from_json(include_bytes!("fixtures/shared.ui.json")).unwrap();
-    let source = document.rust_bindings().unwrap();
+    let document = Document::from_json(&crate::test_formats(), include_bytes!("fixtures/shared.ui.json")).unwrap();
+    let source = document.rust_bindings(&crate::test_formats()).unwrap();
     assert!(!source.contains("FormQueue"));
     assert!(!source.contains("impl neocogi_ui::events::IEventReceiver"));
     assert!(!source.contains("bindings.insert::<"));
@@ -194,7 +209,7 @@ fn eventless_form_compiles_without_a_queue_object() {
         },
     );
     document.outputs.clear();
-    let source = document.rust_bindings().unwrap();
+    let source = document.rust_bindings(&crate::test_formats()).unwrap();
     assert!(!source.contains("struct FormQueue"));
     fixture(source, "eventless_bindings.rs", include_str!("fixtures/eventless_bindings.rs"));
 }
@@ -235,7 +250,7 @@ fn form_fields_allow_rust_aliases_and_independent_event_revisions() {
     }
     let mut registry = CustomWidgetRegistry::new();
     registry.register(Rc::new(Catalog(metadata.clone()))).unwrap();
-    let mut document = Document::from_json(include_bytes!("fixtures/shared.ui.json")).unwrap();
+    let mut document = Document::from_json(&crate::test_formats(), include_bytes!("fixtures/shared.ui.json")).unwrap();
     document.root.children[1].node = Node::new(
         "alias",
         WidgetSpec::Custom {
@@ -243,7 +258,7 @@ fn form_fields_allow_rust_aliases_and_independent_event_revisions() {
             settings: vec![],
         },
     );
-    let source = document.rust_bindings_with(&registry).unwrap();
+    let source = document.rust_bindings_with(&crate::test_formats(), &registry).unwrap();
     assert!(!source.contains("impl neocogi_ui::events::IEventReceiver"));
     fixture(source, "alias_bindings.rs", include_str!("fixtures/alias_bindings.rs"));
 
@@ -256,3 +271,8 @@ fn form_fields_allow_rust_aliases_and_independent_event_revisions() {
 
 // This final integration-test executable owns one embedded runtime.
 extern crate neocogi_com_host as _;
+
+/// Explicit static provider owned only by this test executable.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}

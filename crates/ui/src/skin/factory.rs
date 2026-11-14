@@ -12,9 +12,13 @@ use neocogi_com::{ComPtr, ComRef, NcStatus};
 use neocogi_ui_contracts::gfx::abi::{AssetLoaderAbi, AssetPublisherAbi};
 use neocogi_ui_contracts::appearance::skin::*;
 
-/// Stateless activation root for cohesive skin compilation services.
+/// Host-bound activation root for cohesive skin compilation services.
 #[neocogi_com::com_object(neocogi_ui_contracts::appearance::skin::SkinPluginFactory)]
-struct SkinPluginFactoryObject;
+struct SkinPluginFactoryObject {
+    /// Supplied host access selects the composition's serialization provider.
+    #[cfg(feature = "theme-json")]
+    runtime: neocogi_com::Runtime,
+}
 
 impl SkinPluginFactory for SkinPluginFactoryObject {
     /// Creates a compiler that delegates generic revision publication to the supplied GFX root.
@@ -26,7 +30,12 @@ impl SkinPluginFactory for SkinPluginFactoryObject {
     fn theme_loader(&self, assets: ComRef<'_, AssetLoaderAbi>, publisher: ComRef<'_, AssetPublisherAbi>) -> Result<ComPtr<ThemeLoaderAbi>, NcStatus> {
         #[cfg(feature = "theme-json")]
         {
-            ThemeLoaderObject::from_value(ThemeLoaderObject::new(assets, publisher)?).query()
+            ThemeLoaderObject::from_value(ThemeLoaderObject::new(
+                &neocogi_ui_contracts::services::serialization(self.runtime)?,
+                assets,
+                publisher,
+            )?)
+            .query()
         }
         #[cfg(not(feature = "theme-json"))]
         {
@@ -37,6 +46,13 @@ impl SkinPluginFactory for SkinPluginFactoryObject {
 }
 
 /// Acquires one owned root; object construction remains on its typed methods.
-pub(crate) fn factory() -> Result<neocogi_com::ComPtr<neocogi_ui_contracts::appearance::skin::SkinPluginFactoryAbi>, neocogi_com::NcStatus> {
-    SkinPluginFactoryObject::from_value(SkinPluginFactoryObject).query()
+pub(crate) fn factory(
+    runtime: neocogi_com::Runtime,
+) -> Result<neocogi_com::ComPtr<neocogi_ui_contracts::appearance::skin::SkinPluginFactoryAbi>, neocogi_com::NcStatus> {
+    let _ = runtime;
+    SkinPluginFactoryObject::from_value(SkinPluginFactoryObject {
+        #[cfg(feature = "theme-json")]
+        runtime,
+    })
+    .query()
 }

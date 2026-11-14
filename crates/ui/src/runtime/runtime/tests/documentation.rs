@@ -36,9 +36,10 @@ fn documented_onboarding_reload_and_event_dispatch_execute() {
     fs::write(
         project.path().join("Cargo.toml"),
         format!(
-            "[package]\nname='documented-form-events'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}{}{}neocogi-ui={{path={:?},features=['test-support','document']}}\nneocogi-ui-contracts={{path={:?}}}\n",
+            "[package]\nname='documented-form-events'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}{}{}{}neocogi-ui={{path={:?},features=['test-support','document']}}\nneocogi-ui-contracts={{path={:?}}}\n",
             com_dependencies::dependency("neocogi-com", &["std", "macros", "runtime"]),
             com_dependencies::dependency("neocogi-com-host", &[]),
+            com_dependencies::dependency("neocogi-com-serialization", &["std", "plugin", "json"]),
             com_dependencies::dependency("neocogi-platform", &["glow"]),
             root.join("crates/ui"), root.join("crates/ui-contracts"),
         ),
@@ -47,7 +48,7 @@ fn documented_onboarding_reload_and_event_dispatch_execute() {
     let mut implementation = format!(
         "{}\n#[cfg(test)]\n#[allow(dead_code)]\nmod generated {{\n{}\n}}\n",
         include_str!("fixtures/document_readme.rs"),
-        document.rust_bindings().unwrap()
+        document.rust_bindings(&crate::test_formats()).unwrap()
     );
     // Repeating the public blocks exercises reload and stale-generation filtering
     // without a second copy of their implementation in the fixture.

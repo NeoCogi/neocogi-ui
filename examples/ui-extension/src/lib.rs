@@ -312,7 +312,10 @@ fn shrink(mut limit: AxisLimit, inset: i32) -> AxisLimit {
 
 #[com_object(neocogi_ui_samples::abi::ExtensionProvider)]
 /// Stateless shorthand factory creates the interface-based inset container.
-pub struct ExtensionProviderObject;
+pub struct ExtensionProviderObject {
+    /// Selected by the host composition, retained for catalog and settings sessions.
+    formats: neocogi_ui_contracts::serialization::Formats,
+}
 impl IDesignWidgetCatalog for ExtensionProviderObject {
     /// The example publishes its leaf counter; its inset is a container and
     /// cannot be represented by the document's custom leaf schema.
@@ -325,9 +328,13 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         if index != 0 || output.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        let manifest = DesignWidgetManifest::from_source("example.counter", settings::Settings::default().encode()?, &CounterAbi::EVENT_SOURCE)
-            .map_err(|_| NC_E_INVALID_ARG)?;
-        let bytes = neocogi_ui::json::catalog::encode(&manifest).map_err(|_| NC_E_INVALID_ARG)?;
+        let manifest = DesignWidgetManifest::from_source(
+            "example.counter",
+            settings::Settings::default().encode(&self.formats)?,
+            &CounterAbi::EVENT_SOURCE,
+        )
+        .map_err(|_| NC_E_INVALID_ARG)?;
+        let bytes = neocogi_ui::json::catalog::encode(&self.formats, &manifest).map_err(|_| NC_E_INVALID_ARG)?;
         let required = u32::try_from(bytes.len()).map_err(|_| NC_E_INVALID_ARG)?;
         if output.capacity() >= bytes.len() {
             output.extend_from_slice(&bytes)?;
@@ -346,7 +353,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         if index != 0 || settings.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        let settings = settings::Settings::decode(settings.as_slice())?;
+        let settings = settings::Settings::decode(&self.formats, settings.as_slice())?;
         // Catalog transport carries a COM receiver, never an untyped event payload.
         // Validate the selected product's exact queue before allocating any widget.
         CounterObject::create(
@@ -370,7 +377,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         if index != 0 || settings.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        settings::create(widgets, settings.as_slice())
+        settings::create(&self.formats, widgets, settings.as_slice())
     }
 }
 
@@ -399,6 +406,15 @@ impl ExtensionProvider for ExtensionProviderObject {
 }
 /// Acquires one owned root; object construction remains on its typed methods.
 #[neocogi_com::plugin(name = "neocogi.example.ui-extension")]
-fn acquire_root(_runtime: ::neocogi_com::Runtime) -> Result<neocogi_com::ComPtr<neocogi_ui_samples::abi::ExtensionProviderAbi>, neocogi_com::NcStatus> {
-    ExtensionProviderObject::from_value(ExtensionProviderObject).query()
+fn acquire_root(runtime: ::neocogi_com::Runtime) -> Result<neocogi_com::ComPtr<neocogi_ui_samples::abi::ExtensionProviderAbi>, neocogi_com::NcStatus> {
+    ExtensionProviderObject::from_value(ExtensionProviderObject {
+        formats: neocogi_ui_contracts::services::serialization(runtime)?,
+    })
+    .query()
+}
+
+#[cfg(test)]
+/// Explicit static test provider; target composition never calls this helper.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
 }

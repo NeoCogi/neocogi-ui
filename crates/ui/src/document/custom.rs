@@ -85,8 +85,8 @@ impl CustomWidgetRegistry {
     /// Admits the complete persistent recipe and checks custom provider availability.
     /// Binary and settings budgets are checked before recipe cloning or any provider
     /// call; local and independently loaded factories follow the same policy.
-    pub fn validate_document(&self, document: &Document) -> Result<(), String> {
-        document.validate_binary()?;
+    pub fn validate_document(&self, formats: &neocogi_ui_contracts::serialization::Formats, document: &Document) -> Result<(), String> {
+        document.validate_binary(formats)?;
         self.validate_node(&document.root)?;
         document.validate_output_eligibility(|key| {
             let node = document.root.find(key).ok_or_else(|| format!("Missing display node {key}"))?;

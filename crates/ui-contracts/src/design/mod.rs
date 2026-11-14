@@ -26,23 +26,23 @@ pub fn validate_settings_size(settings: &[u8]) -> Result<(), String> {
 }
 
 /// Shared symmetric NCB policy for plugin settings; other budgets retain COM defaults.
-fn settings_limits() -> neocogi_com_serialization::ncb::Limits {
-    neocogi_com_serialization::ncb::Limits {
+fn settings_limits() -> neocogi_com::serialization::Limits {
+    neocogi_com::serialization::Limits {
         bytes: MAX_SETTINGS_BYTES,
         ..Default::default()
     }
 }
 
 /// Encodes a provider's concrete persistent settings without a reflective property model.
-pub fn encode_settings<T: ComSerialize + ?Sized>(settings: &T) -> Result<Vec<u8>, String> {
-    neocogi_com_serialization::ncb::to_vec_with_limits(settings, settings_limits()).map_err(|error| error.to_string())
+pub fn encode_settings<T: ComSerialize + ?Sized>(formats: &crate::serialization::Formats, settings: &T) -> Result<Vec<u8>, String> {
+    formats.ncb(settings_limits()).serialize(settings).map_err(|error| error.to_string())
 }
 
 /// Decodes a provider's concrete settings with the encoder's exact limits.
 /// Providers must additionally reject unsupported revisions and invalid values.
-pub fn decode_settings<T: ComDeserialize>(bytes: &[u8]) -> Result<T, String> {
+pub fn decode_settings<T: ComDeserialize>(formats: &crate::serialization::Formats, bytes: &[u8]) -> Result<T, String> {
     validate_settings_size(bytes)?;
-    neocogi_com_serialization::ncb::from_slice_with_limits(bytes, settings_limits()).map_err(|error| error.to_string())
+    formats.ncb(settings_limits()).deserialize(bytes).map_err(|error| error.to_string())
 }
 
 /// Revision 14 uses COM JSON transport for concrete COM event interfaces and getters.
@@ -528,26 +528,26 @@ mod tests {
         };
         // Header, three record fields, revision, two UTF-8 bytes, and the boolean.
         let expected = b"NCB\x01\x03\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\xc3\xa9\x01";
-        assert_eq!(encode_settings(&settings).unwrap(), expected);
-        assert_eq!(decode_settings::<Settings>(expected).unwrap(), settings);
+        assert_eq!(encode_settings(&crate::test_formats(), &settings).unwrap(), expected);
+        assert_eq!(decode_settings::<Settings>(&crate::test_formats(), expected).unwrap(), settings);
         for end in 0..expected.len() {
-            assert!(decode_settings::<Settings>(&expected[..end]).is_err(), "prefix {end}");
+            assert!(decode_settings::<Settings>(&crate::test_formats(), &expected[..end]).is_err(), "prefix {end}");
         }
         let mut trailing = expected.to_vec();
         trailing.push(0);
-        assert!(decode_settings::<Settings>(&trailing).is_err());
+        assert!(decode_settings::<Settings>(&crate::test_formats(), &trailing).is_err());
     }
 
     /// Both directions enforce the same complete-document byte budget, including framing.
     #[test]
     fn settings_codec_enforces_the_exact_byte_limit() {
         let mut payload = vec![0u8; MAX_SETTINGS_BYTES - 8];
-        let bytes = encode_settings(&payload).unwrap();
+        let bytes = encode_settings(&crate::test_formats(), &payload).unwrap();
         assert_eq!(bytes.len(), MAX_SETTINGS_BYTES);
-        assert_eq!(decode_settings::<Vec<u8>>(&bytes).unwrap(), payload);
+        assert_eq!(decode_settings::<Vec<u8>>(&crate::test_formats(), &bytes).unwrap(), payload);
         payload.push(0);
-        assert!(encode_settings(&payload).is_err());
-        assert!(decode_settings::<Vec<u8>>(&vec![0; MAX_SETTINGS_BYTES + 1]).is_err());
+        assert!(encode_settings(&crate::test_formats(), &payload).is_err());
+        assert!(decode_settings::<Vec<u8>>(&crate::test_formats(), &vec![0; MAX_SETTINGS_BYTES + 1]).is_err());
     }
 
     /// Every admitted shape fits the entire wire envelope; named graph traversal stays separate.
@@ -616,7 +616,7 @@ mod tests {
         let mut manifest = DesignWidgetManifest {
             version: DESIGN_DESCRIPTOR_VERSION,
             kind: "example.counter".into(),
-            defaults: encode_settings(&0i32).unwrap(),
+            defaults: encode_settings(&crate::test_formats(), &0i32).unwrap(),
             interface: DesignInterface {
                 iid: [1; 16],
                 signature: [2; 32],
@@ -799,15 +799,15 @@ mod tests {
     /// Both NCB directions admit exactly the same byte boundary and reject trailing data.
     #[test]
     fn settings_encoding_and_decoding_share_the_exact_byte_boundary() {
-        let overhead = encode_settings("").unwrap().len();
+        let overhead = encode_settings(&crate::test_formats(), "").unwrap().len();
         let text = "x".repeat(MAX_SETTINGS_BYTES - overhead);
-        let bytes = encode_settings(text.as_str()).unwrap();
+        let bytes = encode_settings(&crate::test_formats(), text.as_str()).unwrap();
         assert_eq!(bytes.len(), MAX_SETTINGS_BYTES);
-        assert_eq!(decode_settings::<String>(&bytes).unwrap(), text);
-        assert!(encode_settings((text + "x").as_str()).is_err());
+        assert_eq!(decode_settings::<String>(&crate::test_formats(), &bytes).unwrap(), text);
+        assert!(encode_settings(&crate::test_formats(), (text + "x").as_str()).is_err());
         let mut excessive = bytes;
         excessive.push(0);
-        assert!(decode_settings::<String>(&excessive).is_err());
-        assert!(decode_settings::<bool>(&[2]).is_err());
+        assert!(decode_settings::<String>(&crate::test_formats(), &excessive).is_err());
+        assert!(decode_settings::<bool>(&crate::test_formats(), &[2]).is_err());
     }
 }

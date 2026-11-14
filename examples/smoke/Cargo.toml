@@ -19,7 +19,7 @@ wgpu = ["neocogi-demo-host/wgpu"]
 extension = []
 dynamic-extension = ["extension", "dynamic", "neocogi-demo-host/dynamic-extension"]
 monolith-extension = ["extension", "monolith", "neocogi-demo-host/monolith-extension"]
-benchmark = ["embed-assets", "monolith", "dep:neocogi-ui", "dep:neocogi-platform"]
+benchmark = ["embed-assets", "dep:neocogi-ui", "dep:neocogi-platform"]
 embed-assets = ["neocogi-demo-assets/embed-assets"]
 
 [dependencies]

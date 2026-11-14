@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 
+from contract_check_support import registry_dependency
+
 ROOT = Path(__file__).resolve().parent.parent
 PROFILES = '''
 [profile.release]
@@ -45,8 +47,7 @@ edition = "2024"
 [workspace]
 [dependencies]
 neocogi-ui-contracts = {{ path = {rust_path(ROOT / 'crates/ui-contracts')}, features = ["compiled-assets"] }}
-neocogi-com = {{ version = "=0.2.0", features = ["std", "runtime"] }}
-neocogi-com-host = "=0.2.0"
+{registry_dependency(ROOT, "neocogi-com", ["std", "runtime"])}{registry_dependency(ROOT, "neocogi-com-host")}
 {extra}
 {PROFILES}
 '''

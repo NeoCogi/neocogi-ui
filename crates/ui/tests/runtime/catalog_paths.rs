@@ -31,9 +31,10 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
         }
     }
     let dependencies = format!(
-        "[dependencies]\n{}{}neocogi-ui-contracts={{path={:?}}}\nneocogi-ui={{path={:?},features=['document']}}\n",
+        "[dependencies]\n{}{}{}neocogi-ui-contracts={{path={:?}}}\nneocogi-ui={{path={:?},features=['document']}}\n",
         com_dependencies::dependency("neocogi-com", &["std", "macros", "runtime"]),
         com_dependencies::dependency("neocogi-com-host", &[]),
+        com_dependencies::dependency("neocogi-com-serialization", &["std", "plugin", "json"]),
         root.join("crates/ui-contracts"),
         root.join("crates/ui"),
     );

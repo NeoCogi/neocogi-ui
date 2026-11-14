@@ -567,6 +567,7 @@ fn register(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
 #[cfg(any(target_arch = "wasm32", feature = "monolith"))]
 fn register(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
     let descriptors = [
+        neocogi_com_serialization::plugin_descriptor(),
         neocogi_ui::plugin_descriptor(),
         neocogi_platform::platform::plugin_descriptor(),
         #[cfg(feature = "monolith-extension")]

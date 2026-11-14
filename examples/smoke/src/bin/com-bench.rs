@@ -244,8 +244,11 @@ fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
 /// Reports benchmark failures with the same size-independent formatting as the demos.
 fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args_os().skip(1);
-    let library = arguments.next().ok_or("usage: neocogi-com-bench <UI-library> <single|deep|wide> [--counts]")?;
-    let shape = arguments.next().ok_or("missing shape")?.into_string().map_err(|_| "invalid shape")?;
+    let shape = arguments
+        .next()
+        .ok_or("usage: neocogi-com-bench <single|deep|wide> [--counts]")?
+        .into_string()
+        .map_err(|_| "invalid shape")?;
     if !matches!(shape.as_str(), "single" | "deep" | "wide") {
         return Err("invalid shape".into());
     }
@@ -258,10 +261,9 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
         return Err("extra argument".into());
     }
     let start = Instant::now();
-    // SAFETY: This development benchmark accepts a trusted workspace-built matching UI plugin.
-    unsafe {
-        runtime.load_plugin_library(std::path::PathBuf::from(library));
-    }
+    // The selected composition owns every provider; benchmarking does not mix
+    // a separately loaded UI with a statically selected host/provider graph.
+    neocogi_demo_host::initialize(runtime)?;
     let loaded = start.elapsed();
     let start = Instant::now();
     let assets = neocogi_demo_assets::load_bundle(runtime)?;

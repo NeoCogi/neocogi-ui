@@ -776,9 +776,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-com"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efb67c917542a64aafdd68c101e04f3c3aab57ebdc2abc9a53580b08b2c893c3"
+checksum = "17e7fb30f381640047e9b25a72ecb329961f7a468b209b5f76210c14af29052c"
 dependencies = [
  "neocogi-com-core",
  "neocogi-com-macros",
@@ -786,26 +786,25 @@ dependencies = [
 
 [[package]]
 name = "neocogi-com-core"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08aa660b9d94018e5a2ff14f5ce9184b48b74b7181af8ad1f0eb5a6cbb090161"
+checksum = "73d0b32336745a9fc1d6d7b2df93638bde022cce3634e3e0f9108dda04a9aca7"
 
 [[package]]
 name = "neocogi-com-host"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31444b29c3953a9253300a4989f930790e8a48608ec71d55cea0e018453e3f0"
+checksum = "a19843c5ba61529a25c2a292cfa759550a02257bf2d7bc943f3c77457aafc910"
 dependencies = [
  "neocogi-com",
  "neocogi-com-core",
- "neocogi-com-serialization",
 ]
 
 [[package]]
 name = "neocogi-com-macros"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ccfb32543a9455117f697226a25115682122a95331ecaf9f291ddb724718849"
+checksum = "2c5e0e450a37a4d73224e5fc77962041f7e66280bf3d78a9c4ae3be125625f70"
 dependencies = [
  "neocogi-idl",
  "syn 2.0.119",
@@ -813,11 +812,21 @@ dependencies = [
 
 [[package]]
 name = "neocogi-com-serialization"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db561691179249b1852cc5f31741ecb6ff328e68ee444ff0310c9b5956624ea5"
+checksum = "2254b68afd6d0a4093c3f5b6344c8e9bd37d796cabe35ef29a69f742ece2b090"
 dependencies = [
  "neocogi-com",
+]
+
+[[package]]
+name = "neocogi-com-serialization-dylib"
+version = "0.3.0-alpha.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dede77e36968c2993c63f1938527a4573b6e987e24e6db2afc41e42c2838c330"
+dependencies = [
+ "neocogi-com",
+ "neocogi-com-serialization",
 ]
 
 [[package]]
@@ -868,6 +877,7 @@ name = "neocogi-demo-host"
 version = "0.2.0"
 dependencies = [
  "neocogi-com",
+ "neocogi-com-serialization",
  "neocogi-demo-assets",
  "neocogi-demo-plugins",
  "neocogi-example-ui-extension",
@@ -887,6 +897,7 @@ dependencies = [
  "neocogi-cargo-runtime-probe",
  "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-serialization-dylib",
  "neocogi-example-ui-extension-dylib",
  "neocogi-idl",
  "neocogi-platform-contracts",
@@ -917,6 +928,7 @@ name = "neocogi-example-ui-extension"
 version = "0.2.0"
 dependencies = [
  "neocogi-com",
+ "neocogi-com-serialization",
  "neocogi-ui",
  "neocogi-ui-contracts",
  "neocogi-ui-samples",
@@ -932,9 +944,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-idl"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11e51f5c963bcaee7eda54517b138321c1b21ec40bfc458ebe0ae13ea8c0cd93"
+checksum = "ad62a2460af5c1e6641d30a8a9ae648dcd49803bf875350d43bb22f2f1e7f272"
 dependencies = [
  "neocogi-com-core",
  "prettyplease",
@@ -947,9 +959,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3cef5dffa4261ef7853331f4e8c3e03c69d8612a74728f31fc1931c599a98156"
+checksum = "2806ba2ce14d35b7ca6d16dff428f9181ea6157b4f7d23c4b5821930dada5168"
 dependencies = [
  "ash",
  "ash-window",
@@ -970,9 +982,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-contracts"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cfef3ce2bc0766f881278a10aa14d4b982291da4caf6e1547505f45c13a889e"
+checksum = "66390bf92e0c47a22045719cd0eb6ace61c23265400f46a3aa14cf52b763edc0"
 dependencies = [
  "neocogi-com",
  "neocogi-idl",
@@ -987,9 +999,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-dylib"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10fc44fe97eb605d6039fcd6983b45d240374a7af96511eab50a91b28813a6cf"
+checksum = "4a532d42d7bcadffc92810f1b43e7fa9566d2ddbd4503fef329fe7473e3e89db"
 dependencies = [
  "neocogi-com",
  "neocogi-platform",
@@ -1001,6 +1013,7 @@ version = "0.2.0"
 dependencies = [
  "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-serialization",
  "neocogi-demo-assets",
  "neocogi-demo-host",
  "neocogi-ui",

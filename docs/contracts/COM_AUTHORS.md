@@ -127,7 +127,7 @@ processor. It returns `WeakLocalCom<Dispatcher<Processor>>`; `upgrade()?` return
 an optional strong local owner without borrowing the value. The promoted owner's
 `try_borrow` methods enforce the same gate, and final strong release expires the
 weak handle. Concrete local types stay inside Rust; IDL transports shared weak
-interface references as `WeakComPtr<I>`. See [typed local ownership](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/crates/com/README.md).
+interface references as `WeakComPtr<I>`. See [typed local ownership](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/com/README.md).
 
 For coalesced publication, implement `MessageProcessor::apply_pending_changes` (or the
 host's `AppState::apply_pending_changes`) and return `ApplyOutcome::ChangesApplied`
@@ -1231,13 +1231,13 @@ results and converted writable buffers; the maximum must fit before dispatch.
 Your implementation still prepares its own fallible work before committing.
 Completion does not allocate replacement buffers, and all converted outputs are
 validated before any is published. Direct numeric buffers remain in-place.
-[Prepared output completion](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_OUTPUT_COMPLETION.md) explains the IDL/Rust
+[Prepared output completion](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_COMPLETION.md) explains the IDL/Rust
 contract, its conservative enum limit, and failure-injection tests.
 
 Fresh private builders may deliberately discard returned candidates after a
 failed ABI call, provided those candidates cannot own an active receiver. There
 is no implicit tuple-to-status conversion that would hide that decision. See
-[ABI v2](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/abi-v2.md) for wire slots, forwarding, multiple inputs
+[ABI v2](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md) for wire slots, forwarding, multiple inputs
 and the requirement to return valid output after accepting ownership.
 
 For construction code that deliberately abandons failed candidates, convert to
@@ -1257,7 +1257,7 @@ input. Providers implement `NcOutputWriter<'_, T>`, write using `push` or
 `NcOutputBuffer<T>::output(offset, capacity)` and read its published `as_slice()`
 after success. Short results expose only their initialized prefix. A true
 transformation takes a distinct `&[T]` input and output argument. See
-[the complete contract](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_OUTPUT_BUFFERS.md) for forwarding, allocation-free
+[the complete contract](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_BUFFERS.md) for forwarding, allocation-free
 identity storage, failure semantics, wire validation, and ABI v2.
 
 Private content created by `WidgetFactory::dispatching_leaf` receives a borrowed
@@ -1284,7 +1284,7 @@ callbacks. Failed measurements propagate normally and leave layout retryable.
 
 ### Pre-release declaration baseline
 
-COM/IDL 0.2.0 derives compatibility from declaration structure; declaration-version
+COM/IDL 0.3.0-alpha.1 derives compatibility from declaration structure; declaration-version
 attributes are deprecated and ignored. Workspace-authored declarations omit them.
 Rebuild all generated providers and consumers together when a declaration changes.
 The SDK-derived structural fingerprint distinguishes incompatible contracts.

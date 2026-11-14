@@ -259,12 +259,12 @@ fn combo_layout_and_documents_share_the_menu_entry_ceiling() {
         },
     );
     document.outputs.clear();
-    document.validate_binary().unwrap();
-    document.to_binary().unwrap();
+    document.validate_binary(&crate::test_formats()).unwrap();
+    document.to_binary(&crate::test_formats()).unwrap();
     if let neocogi_ui::document::WidgetSpec::Combo { labels, .. } = &mut document.root.widget {
         labels.push("overflow".into());
     }
-    assert!(document.validate_binary().is_err());
+    assert!(document.validate_binary(&crate::test_formats()).is_err());
     for count in [1, 8, 32, 64] {
         let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
         let root = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();

@@ -41,8 +41,12 @@ use neocogi_ui_contracts::abi::library::{UiLibraryFactory, UiLibraryFactoryAbi};
 use neocogi_ui_contracts::abi::nodes::NodesPluginFactoryAbi;
 
 #[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::library::UiLibraryFactory))]
-/// Stateless root; getters create independently owned typed factories, never retain a UI tree.
-struct LibraryFactory;
+/// Host-bound root; getters create independently owned typed factories, never retain a UI tree.
+struct LibraryFactory {
+    /// Explicit host access supplied during root acquisition, never discovered globally.
+    #[cfg(feature = "skin")]
+    runtime: neocogi_com::Runtime,
+}
 impl UiLibraryFactory for LibraryFactory {
     /// Returns an independently owned retained-runtime service when selected.
     fn ui(&self) -> Result<ComPtr<UiPluginFactoryAbi>, NcStatus> {
@@ -81,7 +85,7 @@ impl UiLibraryFactory for LibraryFactory {
     fn skin(&self) -> Result<ComPtr<SkinPluginFactoryAbi>, NcStatus> {
         #[cfg(feature = "skin")]
         {
-            skin::factory()
+            skin::factory(self.runtime)
         }
         #[cfg(not(feature = "skin"))]
         {
@@ -92,8 +96,13 @@ impl UiLibraryFactory for LibraryFactory {
 
 /// One bootstrap identity supplies every enabled service, without implementation plugin dependencies.
 #[neocogi_com::plugin(name = "neocogi.ui")]
-fn acquire_root(_runtime: neocogi_com::Runtime) -> Result<ComPtr<UiLibraryFactoryAbi>, NcStatus> {
-    LibraryFactory::from_value(LibraryFactory).query()
+fn acquire_root(runtime: neocogi_com::Runtime) -> Result<ComPtr<UiLibraryFactoryAbi>, NcStatus> {
+    let _ = runtime;
+    LibraryFactory::from_value(LibraryFactory {
+        #[cfg(feature = "skin")]
+        runtime,
+    })
+    .query()
 }
 
 #[cfg(test)]
@@ -101,3 +110,9 @@ extern crate neocogi_com_host as _;
 
 #[cfg(all(test, feature = "test-support"))]
 mod test_allocator;
+
+#[cfg(test)]
+/// Explicit static provider owned only by this test executable.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}

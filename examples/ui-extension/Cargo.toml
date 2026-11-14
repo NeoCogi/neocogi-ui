@@ -22,3 +22,6 @@ neocogi-ui-contracts = { workspace = true }
 neocogi-ui.workspace = true
 
 [target."cfg(not(target_arch = \"wasm32\"))".dependencies]
+
+[dev-dependencies]
+neocogi-com-serialization = { workspace = true, features = ["plugin", "json"] }

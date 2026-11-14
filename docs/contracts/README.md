@@ -7,19 +7,19 @@ These guides define current behavior. For component responsibilities see
 ## COM and IDL
 
 - [COM author responsibilities](COM_AUTHORS.md).
-- [Current COM ABI](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/abi-v2.md) and
-  [local typed ownership](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/crates/com/README.md), including `WeakLocalCom`.
-- [Object/interface storage](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_INTERFACE_STORAGE.md) and
-  [lifetime errors](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_LIFETIME_ERRORS.md).
-- [IDL language and generation](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/IDL_MODULES.md),
-  [generic values](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/IDL_GENERIC_VALUES.md),
+- [Current COM ABI](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md) and
+  [local typed ownership](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/com/README.md), including `WeakLocalCom`.
+- [Object/interface storage](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_INTERFACE_STORAGE.md) and
+  [lifetime errors](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_LIFETIME_ERRORS.md).
+- [IDL language and generation](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/IDL_MODULES.md),
+  [generic values](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/IDL_GENERIC_VALUES.md),
   [event metadata](UI_EVENT_METADATA.md), and
-  [generated identifier hygiene](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_GENERATED_IDENTIFIER_HYGIENE.md).
-- [Recursive wire values](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/RECURSIVE_VALUE_CONTRACT.md),
-  [directional output buffers](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_OUTPUT_BUFFERS.md), and
-  [consuming-call output completion](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_OUTPUT_COMPLETION.md).
-- [NCB persistence](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/SERIALIZATION_FORMATS.md) and
-  [independent-build compatibility](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/abi-v2.md#independent-build-compatibility).
+  [generated identifier hygiene](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_GENERATED_IDENTIFIER_HYGIENE.md).
+- [Recursive wire values](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/RECURSIVE_VALUE_CONTRACT.md),
+  [directional output buffers](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_BUFFERS.md), and
+  [consuming-call output completion](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_COMPLETION.md).
+- [NCB persistence](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/SERIALIZATION_FORMATS.md) and
+  [independent-build compatibility](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md#independent-build-compatibility).
 
 ## Events and UI ownership
 

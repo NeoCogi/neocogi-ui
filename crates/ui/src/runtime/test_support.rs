@@ -67,5 +67,8 @@ pub(crate) use neocogi_ui::support::test_support::assets;
 #[cfg(all(test, feature = "test-support"))]
 pub(crate) fn host_runtime() -> neocogi_com::Runtime {
     // SAFETY: this explicit host owns the complete immutable process-lived graph.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host")
+    let runtime = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host");
+    // SAFETY: This test executable retains its explicitly selected static provider.
+    unsafe { runtime.register_plugin_descriptor(neocogi_com_serialization::plugin_descriptor()).unwrap() };
+    runtime
 }

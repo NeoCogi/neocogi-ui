@@ -1,6 +1,7 @@
 //! Product-boundary regressions for documents wrapped in COM persistence records.
 
 use super::*;
+use neocogi_com_serialization::ncb as binary;
 
 /// A leaf ObjectRecord has 21 values besides its state bytes: the record itself,
 /// the UUID array and 16 elements, the schema scalar, and both vector containers.
@@ -13,14 +14,14 @@ fn maximum_authored_depth_remains_saveable_with_the_builtin_codec() {
     document.outputs.clear();
     document.root = Node::new("leaf", WidgetSpec::Button { text: "deep leaf".into() });
     for depth in 1..=MAX_DEPTH {
-        document.validate_binary().unwrap();
-        let encoded = document.to_binary().unwrap();
-        assert_eq!(Document::from_binary(&encoded).unwrap(), document);
+        document.validate_binary(&crate::test_formats()).unwrap();
+        let encoded = document.to_binary(&crate::test_formats()).unwrap();
+        assert_eq!(Document::from_binary(&crate::test_formats(), &encoded).unwrap(), document);
         let mut parent = Node::new(format!("level{depth}"), WidgetSpec::Scroll { enabled: true });
         parent.children.push(Child { edge: Edge::Pane, node: document.root });
         document.root = parent;
     }
-    assert!(document.validate_binary().is_err());
+    assert!(document.validate_binary(&crate::test_formats()).is_err());
 }
 
 /// Encodes a validated inner document independently of the envelope's byte vector.
@@ -44,13 +45,13 @@ fn oversized_binary_document_is_rejected_before_returning_saved_bytes() {
     let initialization = record(&document);
     assert!(initialization.state.len() < MAX_BYTES);
     assert!(initialization.state.len() > limits().binary.values);
-    assert!(document.to_binary().is_err());
+    assert!(document.to_binary(&crate::test_formats()).is_err());
 
     // Construct the former unloadable artifact under a deliberately larger
     // writer policy and prove the ordinary document reader still rejects it.
     let permissive = binary::Limits { values: 2_000_000, ..limits().binary };
     let encoded = binary::to_vec_with_limits(&initialization, permissive).unwrap();
-    assert!(Document::from_binary(&encoded).is_err());
+    assert!(Document::from_binary(&crate::test_formats(), &encoded).is_err());
 }
 
 /// A successfully saved document at the exact cumulative boundary reopens; one
@@ -64,15 +65,15 @@ fn binary_document_round_trips_at_its_exact_value_boundary() {
     let name_len = limits().binary.values - ENVELOPE_VALUES - base_len;
     document.name = "x".repeat(name_len);
     assert_eq!(record(&document).state.len() + ENVELOPE_VALUES, limits().binary.values);
-    let encoded = document.to_binary().unwrap();
-    assert_eq!(Document::from_binary(&encoded).unwrap(), document);
+    let encoded = document.to_binary(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_binary(&crate::test_formats(), &encoded).unwrap(), document);
 
     document.name.push('x');
-    assert!(document.to_binary().is_err());
+    assert!(document.to_binary(&crate::test_formats()).is_err());
     let permissive = binary::Limits {
         values: limits().binary.values + 1,
         ..limits().binary
     };
     let oversized = binary::to_vec_with_limits(&record(&document), permissive).unwrap();
-    assert!(Document::from_binary(&oversized).is_err());
+    assert!(Document::from_binary(&crate::test_formats(), &oversized).is_err());
 }

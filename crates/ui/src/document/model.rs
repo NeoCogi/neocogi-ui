@@ -454,11 +454,12 @@ impl Document {
         Ok(())
     }
     /// Reads a bounded editable COM JSON document using this same typed schema.
-    pub fn from_json(bytes: &[u8]) -> Result<Self, String> {
+    pub fn from_json(formats: &neocogi_ui_contracts::serialization::Formats, bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_BYTES {
             return Err("UI document exceeds the byte limit".into());
         }
         let result: Self = crate::json::from_slice_with_limits(
+            formats,
             bytes,
             crate::json::Limits {
                 bytes: MAX_BYTES,
@@ -472,9 +473,11 @@ impl Document {
     /// Emits readable editable source under the COM JSON byte policy. Exact counting
     /// rejects oversized output without materializing it, including escaped text.
     /// Binary saveability is checked separately by validate_binary()/the loader.
-    pub fn to_json(&self) -> Result<Vec<u8>, String> {
+    pub fn to_json(&self, formats: &neocogi_ui_contracts::serialization::Formats) -> Result<Vec<u8>, String> {
+        self.admit_payload(MAX_BYTES)?;
         self.validate()?;
         crate::json::to_vec_with_limits(
+            formats,
             self,
             crate::json::Limits {
                 bytes: MAX_BYTES,

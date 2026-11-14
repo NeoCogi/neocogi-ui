@@ -1,8 +1,11 @@
 # COM JSON documents
 
-`neocogi_ui::json` selects the published `neocogi-com-serialization/json`
-provider. Its helpers call `serialization::Format::{serialize,deserialize}`
-using `ComSerialize` and `ComDeserialize`. The SDK owns syntax, traversal,
+`neocogi_ui::json` accepts `&neocogi_ui::serialization::Formats` from the
+application composition. Native `dynamic` builds obtain it through
+`services::serialization(runtime)` from `neocogi-com-serialization-dylib`.
+Monolithic applications register the static provider before acquiring the same
+capabilities. UI/contracts contain no codec implementation or fallback. Its helpers call `serialization::Format::{serialize,deserialize}`
+using `ComSerialize` and `ComDeserialize`. The SDK provider owns syntax, traversal,
 resource limits and diagnostics. UI contains no JSON parser, writer or Serde bridge.
 
 | Concrete value | JSON representation |
@@ -37,5 +40,5 @@ error or parser object crosses a plugin boundary.
 remain in `neocogi-ui-contracts`. Opaque plugin settings and saved UI components
 use the SDK's separate NCB-v1 codec.
 
-See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/SERIALIZATION_FORMATS.md)
+See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/SERIALIZATION_FORMATS.md)
 for the provider protocol, supported values and exact limit/diagnostic semantics.

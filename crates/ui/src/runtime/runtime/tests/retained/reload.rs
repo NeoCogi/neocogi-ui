@@ -20,7 +20,7 @@ fn slot_with_grid_limits(ids: &mut ReloadIds, ui: &Ui, limits: GridLimits) -> Re
     let root_owner = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
     let mut root = root_owner.handle();
     let owner = window(ui, "runtime documents", Rect { x: 10, y: 10, width: 400, height: 400 }, root_owner);
-    let mut slot = ReloadSlot::new(ids, ui.clone(), owner, limits).unwrap();
+    let mut slot = ReloadSlot::new(&crate::test_formats(), ids, ui.clone(), owner, limits).unwrap();
     root.insert(0, slot.take_widget().unwrap(), LinearEdge::new(LayoutTrack::Flex { weight: 1.0 }))
         .unwrap();
     slot
@@ -38,7 +38,11 @@ fn failed_reload_preserves_live_widget_handles_and_authored_save() {
     title.set_text("Application value").unwrap();
     assert_eq!(title.text().unwrap(), "Application value");
     assert_eq!(
-        Document::from_binary(&slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+        Document::from_binary(
+            &crate::test_formats(),
+            &slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()
+        )
+        .unwrap(),
         document
     );
     assert!(slot.component().unwrap().widget::<CheckboxAbi>("title").is_err());
@@ -250,7 +254,11 @@ fn all_builtin_document_controls_construct_and_reload() {
         .unwrap_or_else(|error| panic!("{name}: {error}"));
         fixture.frame(VIEW).unwrap();
         assert_eq!(
-            Document::from_binary(&slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+            Document::from_binary(
+                &crate::test_formats(),
+                &slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()
+            )
+            .unwrap(),
             document
         );
     }
@@ -358,7 +366,7 @@ fn widget_setters_validate_values_and_remain_separate_from_event_delivery() {
         }
         assert_eq!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty));
         assert_eq!(
-            Document::from_binary(&component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+            Document::from_binary(&crate::test_formats(), &component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
             document
         );
     }
@@ -467,8 +475,8 @@ fn authored_form_rectangles_survive_binary_reload_and_route_real_clicks() {
         edge: Edge::Position { x: 120, y: 80, width: 100, height: 32 },
         node: Node::new("save", WidgetSpec::Button { text: "Save".into() }),
     });
-    let bytes = document.to_binary().unwrap();
-    assert_eq!(Document::from_binary(&bytes).unwrap(), document);
+    let bytes = document.to_binary(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_binary(&crate::test_formats(), &bytes).unwrap(), document);
     let (sender, events) = std::sync::mpsc::channel();
     slot.reload(
         &document,
@@ -505,6 +513,7 @@ fn typed_and_binary_preparation_have_equivalent_authored_state() {
     let fixture = Headless::standard();
     let document = Document::new("preparation paths");
     let loader = Loader::new(
+        &crate::test_formats(),
         fixture.ui.clone(),
         None,
         Resources::new(),
@@ -512,7 +521,7 @@ fn typed_and_binary_preparation_have_equivalent_authored_state() {
     )
     .unwrap();
     let typed = loader.compile(&document).unwrap();
-    let binary = loader.load(&document.to_binary().unwrap()).unwrap();
+    let binary = loader.load(&document.to_binary(&crate::test_formats()).unwrap()).unwrap();
     assert_ne!(
         typed.root().unwrap().as_interface().as_raw().object,
         binary.root().unwrap().as_interface().as_raw().object
@@ -522,7 +531,7 @@ fn typed_and_binary_preparation_have_equivalent_authored_state() {
         title.set_text("runtime override").unwrap();
         assert_eq!(title.text().unwrap(), "runtime override");
         assert_eq!(
-            Document::from_binary(&component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+            Document::from_binary(&crate::test_formats(), &component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
             document
         );
     }
@@ -639,7 +648,7 @@ fn selection_offset_and_position_setters_preserve_configuration_and_retire() {
     assert_eq!(split.settings().unwrap().position, 150);
     assert!(events.try_recv().is_err());
     assert_eq!(
-        Document::from_binary(&component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+        Document::from_binary(&crate::test_formats(), &component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
         document
     );
     slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
@@ -657,8 +666,8 @@ fn application_handles_real_click_and_closed_form_retires() {
     document.outputs.clear();
     // Application behavior is queued explicitly; documents do not contain executable routes.
     let (sender, messages) = std::sync::mpsc::channel();
-    let bytes = document.to_binary().unwrap();
-    assert_eq!(Document::from_binary(&bytes).unwrap(), document);
+    let bytes = document.to_binary(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_binary(&crate::test_formats(), &bytes).unwrap(), document);
     slot.reload(
         &document,
         Resources::new(),
@@ -810,6 +819,7 @@ fn textbox_enum_stream_drives_form_action_and_public_sink() {
 fn construction_bindings_reject_duplicate_unknown_and_nonemitting_sources() {
     let fixture = Headless::standard();
     let loader = Loader::new(
+        &crate::test_formats(),
         fixture.ui.clone(),
         None,
         Resources::new(),
@@ -867,8 +877,9 @@ fn construction_bindings_reject_duplicate_unknown_and_nonemitting_sources() {
 fn typed_and_binary_candidates_own_constructor_mappings_and_preserve_recipe_bytes() {
     let fixture = Headless::standard();
     let document = Document::new("observed recipe");
-    let bytes = document.to_binary().unwrap();
+    let bytes = document.to_binary(&crate::test_formats()).unwrap();
     let loader = Loader::new(
+        &crate::test_formats(),
         fixture.ui.clone(),
         None,
         Resources::new(),
@@ -932,6 +943,7 @@ fn compiled_metadata_can_drop_before_the_actual_root_is_mounted() {
         let fixture = Headless::standard();
         let document = Document::new("independent recipe lifetime");
         let loader = Loader::new(
+            &crate::test_formats(),
             fixture.ui.clone(),
             None,
             Resources::new(),
@@ -945,7 +957,7 @@ fn compiled_metadata_can_drop_before_the_actual_root_is_mounted() {
         )
         .unwrap();
         let mut compiled = match binary {
-            true => loader.load_with_events(&document.to_binary().unwrap(), events).unwrap(),
+            true => loader.load_with_events(&document.to_binary(&crate::test_formats()).unwrap(), events).unwrap(),
             false => loader.compile_with_events(&document, events).unwrap(),
         };
         let root = compiled.take_root().unwrap();
@@ -1007,6 +1019,7 @@ mod form_methods;
 fn failed_component_mount_returns_its_unmounted_root_for_retry() {
     let fixture = Headless::standard();
     let loader = Loader::new(
+        &crate::test_formats(),
         fixture.ui.clone(),
         None,
         Resources::new(),
@@ -1062,14 +1075,14 @@ fn grid_document(spans: &[(u32, u32)]) -> Document {
 fn loaded_grid_uses_host_limits_on_both_construction_paths() {
     let fixture = Headless::standard();
     let limits = GridLimits { max_columns: 2, max_rows: 2 };
-    let loader = Loader::new(fixture.ui.clone(), None, Resources::new(), limits).unwrap();
+    let loader = Loader::new(&crate::test_formats(), fixture.ui.clone(), None, Resources::new(), limits).unwrap();
     let exact = grid_document(&[(1, 2)]);
     let typed = loader.compile(&exact).unwrap();
-    let binary = loader.load(&exact.to_binary().unwrap()).unwrap();
+    let binary = loader.load(&exact.to_binary(&crate::test_formats()).unwrap()).unwrap();
     for component in [typed, binary] {
         assert_eq!(component.widget::<GridAbi>("grid").unwrap().limits().unwrap(), limits);
         assert_eq!(
-            Document::from_binary(&component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+            Document::from_binary(&crate::test_formats(), &component.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
             exact
         );
     }
@@ -1089,12 +1102,19 @@ fn loaded_grid_uses_host_limits_on_both_construction_paths() {
     ] {
         // The portable recipe can be valid for another host. Admission, not
         // serialization, applies this application's specific resource ceilings.
-        let bytes = document.to_binary().unwrap();
-        let source = Document::from_json(&document.to_json().unwrap()).unwrap();
+        let bytes = document.to_binary(&crate::test_formats()).unwrap();
+        let source = Document::from_json(&crate::test_formats(), &document.to_json(&crate::test_formats()).unwrap()).unwrap();
         assert!(loader.compile(&source).is_err());
         assert_eq!(loader.load(&bytes).err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
     }
-    let larger = Loader::new(fixture.ui.clone(), None, Resources::new(), GridLimits { max_columns: 2, max_rows: 3 }).unwrap();
+    let larger = Loader::new(
+        &crate::test_formats(),
+        fixture.ui.clone(),
+        None,
+        Resources::new(),
+        GridLimits { max_columns: 2, max_rows: 3 },
+    )
+    .unwrap();
     assert!(larger.compile(&grid_document(&[(1, 2), (1, 1)])).is_ok());
 }
 
@@ -1122,7 +1142,14 @@ fn rejected_grid_reload_preserves_published_component() {
 #[test]
 fn authored_flag_absence_and_explicit_masks_round_trip_without_live_state() {
     let fixture = Headless::standard();
-    let loader = Loader::new(fixture.ui.clone(), None, Resources::new(), GridLimits { max_columns: 64, max_rows: 256 }).unwrap();
+    let loader = Loader::new(
+        &crate::test_formats(),
+        fixture.ui.clone(),
+        None,
+        Resources::new(),
+        GridLimits { max_columns: 64, max_rows: 256 },
+    )
+    .unwrap();
     let direct = fixture.ui.widgets().button_unobserved("Save").unwrap();
     for flags in [None, Some(0), Some((WidgetOptions::ALIGN_RIGHT | WidgetOptions::NO_INTERACT).raw())] {
         let mut document = Document {
@@ -1139,10 +1166,13 @@ fn authored_flag_absence_and_explicit_masks_round_trip_without_live_state() {
         // Live application edits cannot convert authored absence into a saved mask.
         widget.replace_flags(WidgetOptions::ALIGN_CENTER).unwrap();
         let bytes = component.save(&crate::runtime::test_support::host_runtime()).unwrap();
-        assert_eq!(Document::from_binary(&bytes).unwrap(), document);
+        assert_eq!(Document::from_binary(&crate::test_formats(), &bytes).unwrap(), document);
         let loaded = loader.load(&bytes).unwrap();
         assert_eq!(loaded.root().unwrap().requested_flags().unwrap(), expected);
-        assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
+        assert_eq!(
+            Document::from_json(&crate::test_formats(), &document.to_json(&crate::test_formats()).unwrap()).unwrap(),
+            document
+        );
     }
 }
 
@@ -1152,7 +1182,7 @@ fn authored_flag_absence_and_explicit_masks_round_trip_without_live_state() {
 fn detached_slot(ids: &mut ReloadIds, ui: &Ui) -> ReloadSlot {
     let root = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
     let parent = window(ui, "reload identity", Rect { x: 0, y: 0, width: 300, height: 200 }, root);
-    ReloadSlot::new(ids, ui.clone(), parent, GridLimits { max_columns: 64, max_rows: 256 }).unwrap()
+    ReloadSlot::new(&crate::test_formats(), ids, ui.clone(), parent, GridLimits { max_columns: 64, max_rows: 256 }).unwrap()
 }
 
 /// Two UI runtimes may feed one application inbox. Payload-only messages still

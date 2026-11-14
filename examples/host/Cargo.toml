@@ -16,14 +16,15 @@ monolith-extension = ["monolith", "dep:neocogi-example-ui-extension"]
 glow = ["neocogi-platform?/glow", "neocogi-demo-plugins?/glow"]
 vulkan = ["neocogi-platform?/vulkan", "neocogi-demo-plugins?/vulkan"]
 wgpu = ["neocogi-platform?/wgpu", "neocogi-demo-plugins?/wgpu"]
-webgl = ["dep:neocogi-ui", "neocogi-ui/ui", "neocogi-ui/gfx", "dep:neocogi-platform", "neocogi-platform/webgl"]
+webgl = ["dep:neocogi-ui", "neocogi-ui/ui", "neocogi-ui/gfx", "dep:neocogi-platform", "dep:neocogi-com-serialization", "neocogi-platform/webgl"]
 png-assets = []
 skin = ["dep:neocogi-ui", "neocogi-ui/skin"]
-monolith = ["neocogi-com/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
+monolith = ["dep:neocogi-com-serialization", "neocogi-com/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
 monolith-gfx = ["monolith", "neocogi-ui/builder"]
 monolith-skin = ["monolith", "skin", "neocogi-ui/theme-json"]
 
 [dependencies]
+neocogi-com-serialization = { workspace = true, features = ["plugin", "json"], optional = true }
 neocogi-platform-contracts = { workspace = true }
 neocogi-demo-assets = { workspace = true }
 neocogi-com = { workspace = true, features = ["std", "macros"] }

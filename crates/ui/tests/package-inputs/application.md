@@ -7,7 +7,7 @@ static implementation and one thin UI shared library; Platform has its own servi
 
 [NeoCogi Platform](https://github.com/NeoCogi/neocogi-platform) supplies native/browser
 platform services, generic graphics resources, shader compilation and renderer
-backends through the published `0.3.0-alpha.1` prerelease.
+backends through the published `0.3.0-alpha.2` prerelease.
 
 The coordinated UI release is `0.2.0`. See the
 [release guide](docs/project/RELEASING.md) for archive qualification and publishing.
@@ -46,7 +46,7 @@ Mac OS 9 themes. Select a theme from **View → Theme** in the Demo Window.
 
 The [COM SDK, host implementation, IDL compiler and inspector](https://github.com/NeoCogi/neocogi-com)
 are maintained together. All COM dependencies use the exact published crates.io
-release `0.2.0`; see the
+release `0.3.0-alpha.1`; see the
 [dependency guide](docs/guides/COM_DEPENDENCY.md) for updates and validation.
 
 ## Build and run
@@ -57,8 +57,8 @@ SDL2 and the libraries for their selected graphics backend; see
 [backend prerequisites](crates/ui/docs/runtime/BACKENDS.md).
 The checked-in lockfile fixes the standalone dependency graph.
 
-Platform packages use exact `=0.3.0-alpha.1` requirements, COM/IDL use
-`=0.2.0`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
+Platform packages use exact `=0.3.0-alpha.2` requirements, COM/IDL use
+`=0.3.0-alpha.1`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
 use the exact UI release `=0.2.0`. All release tests are package-contained;
 normalized archives need no restored dependency declarations.
 Cargo downloads the pinned packages from crates.io; no companion checkout or
@@ -74,7 +74,9 @@ cargo run --locked -p neocogi-runtime-ui-example
 
 Native defaults select dynamic providers and Glow. Build Vulkan or WGPU with
 `--no-default-features --features dynamic,vulkan` or `dynamic,wgpu`.
-Resources and providers are staged beside the executable by Cargo. The
+The linkage choice includes the UI, Platform and serialization providers: all
+three use DLLs with `dynamic` and linked descriptors with `monolith`. Resources
+and providers are staged beside the executable by Cargo. The
 [native guide](docs/guides/COM_NATIVE.md) covers deployment and debugging;
 [examples](docs/guides/EXAMPLES.md) maps features to source.
 
@@ -101,7 +103,7 @@ this ABI migration:
 ```toml
 [dependencies]
 neocogi-ui = { path = "path/to/neocogi-ui/crates/ui", version = "=0.2.0" }
-neocogi-com = { version = "=0.2.0" }
+neocogi-com = { version = "=0.3.0-alpha.1" }
 ```
 
 With an initialized `Ui`, the facade creates and edits the actual objects:

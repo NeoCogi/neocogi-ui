@@ -207,7 +207,11 @@ mod tests {
     /// Missing generated fields inherit their canonical IDL defaults without mirror records.
     #[test]
     fn generated_metrics_and_palette_keep_their_defaults() {
-        let value: ThemeSkinDocument = crate::json::from_str(r#"{"metrics":{"padding":7},"palette":{"text":{"r":1,"g":2,"b":3,"a":4}}}"#).unwrap();
+        let value: ThemeSkinDocument = crate::json::from_str(
+            &crate::test_formats(),
+            r#"{"metrics":{"padding":7},"palette":{"text":{"r":1,"g":2,"b":3,"a":4}}}"#,
+        )
+        .unwrap();
         let mut expected = ThemeSkinDocument::default();
         expected.metrics.padding = 7;
         expected.palette.text = Color { r: 1, g: 2, b: 3, a: 4 };
@@ -224,7 +228,7 @@ mod tests {
             r#"{"palette":{"text":{"r":0,"g":0,"b":0}}}"#,
             r#"{"fallback_frame_insets":{"left":1}}"#,
         ] {
-            assert!(crate::json::from_str::<ThemeSkinDocument>(source).is_err(), "{source}");
+            assert!(crate::json::from_str::<ThemeSkinDocument>(&crate::test_formats(), source).is_err(), "{source}");
         }
     }
 
@@ -235,13 +239,14 @@ mod tests {
             r#"{"control":{"$map":[["button",{}],["button",{}]]}}"#,
             r#"{"control":{"$map":[["buton",{}]]}}"#,
         ] {
-            assert!(crate::json::from_str::<AppearanceCatalogDocument>(source).is_err());
+            assert!(crate::json::from_str::<AppearanceCatalogDocument>(&crate::test_formats(), source).is_err());
         }
-        let value: AppearanceCatalogDocument = crate::json::from_str(r#"{"control":{"$map":[["button",{}]]}}"#).unwrap();
+        let value: AppearanceCatalogDocument = crate::json::from_str(&crate::test_formats(), r#"{"control":{"$map":[["button",{}]]}}"#).unwrap();
         assert_eq!(value.control.len(), 1);
         assert!(value.control.contains_key(&ControlRole::Button));
         assert_eq!(
-            crate::json::from_slice::<AppearanceCatalogDocument>(&crate::json::to_vec(&value).unwrap()).unwrap(),
+            crate::json::from_slice::<AppearanceCatalogDocument>(&crate::test_formats(), &crate::json::to_vec(&crate::test_formats(), &value).unwrap())
+                .unwrap(),
             value
         );
     }
@@ -260,8 +265,8 @@ mod tests {
                 tint: Some(color),
             },
         ] {
-            let json = crate::json::to_vec(&patch).unwrap();
-            assert_eq!(crate::json::from_slice::<PatchDocument>(&json).unwrap(), patch);
+            let json = crate::json::to_vec(&crate::test_formats(), &patch).unwrap();
+            assert_eq!(crate::json::from_slice::<PatchDocument>(&crate::test_formats(), &json).unwrap(), patch);
             let binary = neocogi_com_serialization::ncb::to_vec(&patch).unwrap();
             assert_eq!(neocogi_com_serialization::ncb::from_slice::<PatchDocument>(&binary).unwrap(), patch);
         }
@@ -271,12 +276,12 @@ mod tests {
     #[test]
     fn shared_sections_use_values_and_the_current_json_schema() {
         let original = ThemeDocument::new("COM JSON");
-        let bytes = original.to_bytes().unwrap();
-        let restored = ThemeDocument::from_bytes(Path::new("theme.json"), &bytes).unwrap();
+        let bytes = original.to_bytes(&crate::test_formats()).unwrap();
+        let restored = ThemeDocument::from_bytes(&crate::test_formats(), Path::new("theme.json"), &bytes).unwrap();
         assert_eq!(original, restored);
         assert!(!Arc::ptr_eq(&original.skin, &restored.skin));
         assert!(!Arc::ptr_eq(&original.appearances, &restored.appearances));
-        assert!(ThemeDocument::from_bytes(Path::new("theme.json"), br#"{"schema_version":2,"name":"Old"}"#).is_err());
+        assert!(ThemeDocument::from_bytes(&crate::test_formats(), Path::new("theme.json"), br#"{"schema_version":2,"name":"Old"}"#).is_err());
     }
 
     /// Raw IDL integers remain portable values; the theme boundary enforces its closed domain.
@@ -291,10 +296,10 @@ mod tests {
                 document.skin_mut().metrics.window_scroll_layout = WindowScrollLayout::from_raw(255);
                 "skin.metrics.window_scroll_layout"
             };
-            assert!(matches!(document.to_bytes(), Err(ThemeLoadError::InvalidValue { location: actual, .. }) if actual == location));
+            assert!(matches!(document.to_bytes(&crate::test_formats()), Err(ThemeLoadError::InvalidValue { location: actual, .. }) if actual == location));
             // Bypass document validation through ordinary value traversal to model external input.
-            let bytes = crate::json::to_vec(&document).unwrap();
-            assert!(matches!(ThemeDocument::from_bytes(Path::new("theme.json"), &bytes),
+            let bytes = crate::json::to_vec(&crate::test_formats(), &document).unwrap();
+            assert!(matches!(ThemeDocument::from_bytes(&crate::test_formats(), Path::new("theme.json"), &bytes),
                 Err(ThemeLoadError::InvalidValue { location: actual, .. }) if actual == location));
         }
     }
@@ -307,7 +312,7 @@ mod tests {
         let icon = IconDocument {
             path: std::ffi::OsString::from_vec(vec![b'a', 255]).into(),
         };
-        let error = crate::json::to_vec(&icon).unwrap_err();
+        let error = crate::json::to_vec(&crate::test_formats(), &icon).unwrap_err();
         assert_eq!(error.status, neocogi_com::NC_E_INVALID_ARG);
         assert!(error.message.contains("UTF-8"));
         assert!(!error.path.is_empty());

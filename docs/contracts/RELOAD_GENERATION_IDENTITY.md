@@ -46,10 +46,10 @@ by that application, including slots in different UI runtimes:
 ```rust,ignore
 let mut reload_ids = ReloadIds::new();
 let mut first = ReloadSlot::new(
-    &mut reload_ids, ui.clone(), parent_window.clone(), grid_limits,
+    &formats, &mut reload_ids, ui.clone(), parent_window.clone(), grid_limits,
 )?;
 let mut second = ReloadSlot::new(
-    &mut reload_ids, ui.clone(), parent_window.clone(), grid_limits,
+    &formats, &mut reload_ids, ui.clone(), parent_window.clone(), grid_limits,
 )?;
 ```
 

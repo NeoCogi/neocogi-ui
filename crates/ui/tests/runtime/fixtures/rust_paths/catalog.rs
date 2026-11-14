@@ -14,7 +14,12 @@ struct Catalog {
 }
 impl IDesignWidgetCatalog for Catalog {
     /// This test provider offers construction/metadata only, without a settings editor.
-    fn create_editor(&self, _: u32, _: neocogi_com::ComRef<'_, neocogi_ui_contracts::UiFactoryAbi>, _: neocogi_com::NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com::NcStatus> {
+    fn create_editor(
+        &self,
+        _: u32,
+        _: neocogi_com::ComRef<'_, neocogi_ui_contracts::UiFactoryAbi>,
+        _: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
+    ) -> Result<neocogi_com::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com::NcStatus> {
         Err(neocogi_com::NC_E_NOINTERFACE)
     }
 
@@ -35,7 +40,13 @@ impl IDesignWidgetCatalog for Catalog {
     }
 
     /// Source generation must never construct a widget or require a running UI.
-    fn create_widget(&self, _: u32, _: ComRef<'_, IWidgetHostAbi>, _: NcCopyFromBufferOffset<'_, u8>, _: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>) -> Result<neocogi_com::ComBox<IWidgetAbi>, NcStatus> {
+    fn create_widget(
+        &self,
+        _: u32,
+        _: ComRef<'_, IWidgetHostAbi>,
+        _: NcCopyFromBufferOffset<'_, u8>,
+        _: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
+    ) -> Result<neocogi_com::ComBox<IWidgetAbi>, NcStatus> {
         panic!("catalog inspection must not construct widgets")
     }
 }
@@ -43,9 +54,9 @@ impl IDesignWidgetCatalog for Catalog {
 /// Owns the catalog object for the registry's ordinary COM discovery call.
 fn register(registry: &mut CustomWidgetRegistry, manifest: &DesignWidgetManifest) -> Result<(), String> {
     let catalog = Catalog::from_value(Catalog {
-        bytes: neocogi_ui::json::to_vec(manifest).unwrap(),
+        bytes: neocogi_ui::json::to_vec(&crate::test_formats(), manifest).unwrap(),
     });
-    registry.register_catalog(catalog.query::<IDesignWidgetCatalogAbi>().unwrap())
+    registry.register_catalog(&crate::test_formats(), catalog.query::<IDesignWidgetCatalogAbi>().unwrap())
 }
 
 /// Publishes two valid spellings and verifies malformed external paths fail before export.
@@ -66,7 +77,7 @@ fn main() {
         let mut document = Document::new("paths");
         document.outputs.clear();
         document.root = Node::new("counter", registry.default_spec("example.counter").unwrap());
-        std::fs::write(destination.join(file), document.rust_bindings_with(&registry).unwrap()).unwrap();
+        std::fs::write(destination.join(file), document.rust_bindings_with(&crate::test_formats(), &registry).unwrap()).unwrap();
     }
     // COM transport accepts arbitrary producer bytes. Both admission paths must
     // reject invalid Rust syntax, and a failed discovery must publish no kinds.
@@ -91,3 +102,8 @@ fn main() {
 
 // The fixture final executable explicitly owns its process runtime.
 extern crate neocogi_com_host as _;
+
+/// The standalone generator owns its static composition explicitly.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}

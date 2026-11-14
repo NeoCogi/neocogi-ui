@@ -26,6 +26,10 @@ fn final_libraries_export_their_real_descriptors() {
         "neocogi.platform.glow"
     };
     let providers = [
+        (
+            neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_SERIALIZATION_LIBRARY_neocogi_com_serialization_dylib"),
+            "nc.serialization",
+        ),
         (neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_UI_LIBRARY_nc_ui"), "neocogi.ui"),
         (
             neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_PLATFORM_LIBRARY_nc_platform"),
@@ -94,8 +98,8 @@ fn cargo_host_and_plugin_share_one_runtime_catalog() {
     assert_eq!(runtime.plugins().unwrap().len(), count);
     assert_eq!(
         count,
-        2 + usize::from(cfg!(feature = "extension")),
-        "one UI library plus Platform and the selected extension"
+        3 + usize::from(cfg!(feature = "extension")),
+        "one UI, Platform and serialization library plus the selected extension"
     );
     // SAFETY: Cargo supplies this trusted, independently compiled test DLL.
     let executable = std::env::current_exe().unwrap();
@@ -199,4 +203,133 @@ fn isolated_test(name: &str, environment: &[(&str, &str)]) -> std::process::Outp
 fn host_runtime() -> neocogi_com::Runtime {
     // SAFETY: this explicit host owns the complete immutable process-lived graph.
     unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host")
+}
+
+/// Loaded NCB/JSON factories remain valid after dropping their shared selection root.
+#[test]
+fn loaded_serialization_supplies_both_formats_and_owned_diagnostics() {
+    const CHILD: &str = "NEOCOGI_LOADED_SERIALIZATION_TEST";
+    if std::env::var_os(CHILD).is_none() {
+        let output = isolated_test("loaded_serialization_supplies_both_formats_and_owned_diagnostics", &[(CHILD, "1")]);
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    use neocogi_com::serialization::{Format, ISerializationPluginAbi, Limits};
+    use neocogi_com::{ComSerialize, ComDeserialize, NcCopyFromBufferOffset};
+    #[derive(Debug, PartialEq, ComSerialize, ComDeserialize)]
+    struct State {
+        revision: u32,
+        label: String,
+        values: Vec<i32>,
+    }
+    let runtime = host_runtime();
+    neocogi_demo_plugins::register(runtime).unwrap();
+    let provider = runtime
+        .acquire_plugin_root::<ISerializationPluginAbi>(guid_from_qualified_name("nc.serialization"))
+        .unwrap();
+    let json = Format::new(provider.format(NcCopyFromBufferOffset::new(0, b"json")).unwrap(), Limits::default());
+    let binary = Format::new(provider.default_format().unwrap(), Limits::default());
+    drop(provider);
+    let state = State {
+        revision: 1,
+        label: "COM JSON é".into(),
+        values: vec![1, -2, 3],
+    };
+    for format in [&json, &binary] {
+        let bytes = format.serialize(&state).unwrap();
+        assert_eq!(format.deserialize::<State>(&bytes).unwrap(), state);
+        assert!(format.deserialize::<State>(&bytes[..bytes.len() - 1]).is_err());
+        let mut trailing = bytes;
+        trailing.push(b'x');
+        assert!(format.deserialize::<State>(&trailing).is_err());
+    }
+    let error = json.deserialize::<State>(br#"{"revision":1,"label":false,"values":[]}"#).unwrap_err();
+    assert!(!error.to_string().is_empty());
+    let state_bytes = binary.serialize(&state).unwrap();
+    assert!(state_bytes.starts_with(b"NCB\x01"));
+    persistence_fixture::round_trip(runtime, state_bytes);
+}
+
+/// Native dynamic startup cannot replace a missing serializer with linked code.
+#[test]
+fn missing_serialization_library_fails_without_a_static_fallback() {
+    const CHILD: &str = "NEOCOGI_MISSING_SERIALIZATION_TEST";
+    if std::env::var_os(CHILD).is_none() {
+        let output = isolated_test("missing_serialization_library_fails_without_a_static_fallback", &[(CHILD, "1")]);
+        assert!(!output.status.success(), "a required provider must fail startup");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("neocogi_com_serialization_dylib"),
+            "{:?}",
+            output
+        );
+        return;
+    }
+    let executable = std::env::current_exe().unwrap();
+    let filename = neocogi_ui_native_artifacts::stage_library!("CARGO_CDYLIB_FILE_SERIALIZATION_LIBRARY_neocogi_com_serialization_dylib");
+    std::fs::remove_file(executable.parent().unwrap().join("lib").join(filename)).unwrap();
+    neocogi_demo_plugins::register(host_runtime()).unwrap();
+    panic!("missing dynamic serialization unexpectedly registered");
+}
+
+/// Semantic state stays in this host; the selected DLL owns envelope encoding.
+mod persistence_fixture {
+    use neocogi_com::{ComPtr, ComRef, IUnknown, INcBytesAbi, NcBytes, NcCopyFromBufferOffset, NcGuid, NcStatus};
+    use neocogi_com::persistence::*;
+    /// Stable identity for one test-owned opaque byte recipe.
+    const KIND: NcGuid = neocogi_com::guid_from_qualified_name("nc.tests.dynamic-serialization.state");
+
+    #[neocogi_com::com_object(IPersistable)]
+    /// Ordinary shared owner exercised through the host's real persistence table.
+    struct Value {
+        /// Opaque semantic initialization copied through the persistence ABI.
+        bytes: Vec<u8>,
+    }
+    impl IPersistable for Value {
+        fn type_id(&self) -> Result<NcGuid, NcStatus> {
+            Ok(KIND)
+        }
+        fn schema_version(&self) -> Result<u32, NcStatus> {
+            Ok(1)
+        }
+        fn save_state(&self) -> Result<ComPtr<INcBytesAbi>, NcStatus> {
+            Ok(NcBytes::from_vec(self.bytes.clone()))
+        }
+        fn child_count(&self) -> Result<u32, NcStatus> {
+            Ok(0)
+        }
+        fn child(&self, _: u32) -> Result<ComPtr<IUnknown>, NcStatus> {
+            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        }
+    }
+    #[neocogi_com::com_object(IPersistenceFactory)]
+    /// Reconstruction accepts only this recipe's revision and empty child set.
+    struct Factory;
+    impl IPersistenceFactory for Factory {
+        fn validate(&self, version: u32, bytes: NcCopyFromBufferOffset<'_, u8>, count: u32) -> Result<(), NcStatus> {
+            if version == 1 && bytes.offset() == 0 && count == 0 {
+                Ok(())
+            } else {
+                Err(neocogi_com::NC_E_INVALID_ARG)
+            }
+        }
+        fn restore(&self, version: u32, bytes: NcCopyFromBufferOffset<'_, u8>, children: ComRef<'_, IObjectChildrenAbi>) -> Result<ComPtr<IUnknown>, NcStatus> {
+            self.validate(version, bytes, children.count()?)?;
+            Value::from_value(Value { bytes: bytes.as_slice().to_vec() }).query()
+        }
+    }
+    /// Both snapshot and restore traverse host callbacks and the configured NCB provider.
+    pub(super) fn round_trip(runtime: neocogi_com::Runtime, bytes: Vec<u8>) {
+        let value: ComPtr<IUnknown> = Value::from_value(Value { bytes: bytes.clone() }).query().unwrap();
+        let envelope = neocogi_com::persistence::snapshot(&runtime, value.as_com_ref()).unwrap();
+        let mut registry = FactoryRegistry::new(&runtime).unwrap();
+        registry.register(KIND, Factory::from_value(Factory).query().unwrap()).unwrap();
+        let restored = registry.restore(&envelope).unwrap().query::<IPersistableAbi>().unwrap();
+        use neocogi_com::INcBytesComPtrExt;
+        assert_eq!(restored.save_state().unwrap().to_vec().unwrap(), bytes);
+    }
 }

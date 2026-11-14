@@ -8,7 +8,7 @@ The caller still owns any input it allocated before calling these APIs.
 
 ## One binary policy in both directions
 
-The binary codec retains symmetric accounting and NCB-v1 bytes. COM 0.2.0 uses
+The binary codec retains symmetric accounting and NCB-v1 bytes. COM 0.3.0-alpha.1 uses
 the builtin serialization protocol and a fixed 128-value scope stack. The document
 policy now states that effective ceiling explicitly; authored ownership depth
 remains 32. Both limits must pass independently.
@@ -37,40 +37,29 @@ Grid geometry continues to use its separate constructor-selected policy.
 
 ## Admission before copying
 
-`Document::validate_binary()` measures the actual inner encoding, checks the leaf
-persistence envelope and validates the authored tree. It does not allocate either
-encoded buffer. `CustomWidgetRegistry::validate_document()` additionally checks
-registered custom schemas. The loader completes that admission before cloning
-the recipe, validating/consuming constructor receivers or calling providers.
-Reload's application receiver-preparation callback still runs after reserving an
-attempt and before invoking the loader; its independently owned work is unchanged.
+`Document::validate_binary(&formats)` checks borrowed raw payload and ownership
+bounds, validates the authored tree, and asks the selected COM NCB provider to
+encode both the typed document and its canonical `ObjectRecord` envelope.
+`CustomWidgetRegistry::validate_document(&formats, document)` additionally checks
+registered custom schemas. All admission completes before the loader clones the
+recipe or calls a widget constructor. Rejected candidates preserve publication.
 
-```mermaid
-flowchart TD
-    D[Borrowed typed document] --> B[Measure inner binary encoding]
-    B --> E[Check outer record including every state byte]
-    E --> S[Validate tree and all custom settings sizes and registered kinds]
-    S --> C[Clone admitted recipe]
-    C --> W[Construct and bind candidate widgets]
-    W --> P[Publish replacement]
-    B -->|error| R[Return error and retain active component]
-    E -->|error| R
-    S -->|error| R
-```
+The raw check counts borrowed UTF-8 and opaque settings bytes without copying
+fields or allocating proportional buffers. It is a conservative lower bound,
+not a second wire-size formula: fields, framing, escaping and exact cumulative
+budgets remain the provider's responsibility. Custom settings are checked against
+their own ceiling during this traversal. Ownership depth and node counts bound
+its recursion before structural indexes are built.
 
-`binary::encoded_len_with_limits` runs the same encoder used by `to_vec_with_limits`,
-with output storage disabled. It shares the encoder/decoder structural budget;
-there is no second size formula over document fields. `ObjectRecord::encoded_leaf_len`
-uses the same field serializer as an owned record, visiting a virtual byte sequence
-without allocating dummy state. Measurement still performs bounded traversal work;
-it is not a constant-time promise. Custom `ComSerialize` implementations can
-allocate internally, but the document's generated serialization needs no output
-buffer during this check.
+The owning provider API can buffer bounded temporary output during exact checks;
+it does not expose the static codec's allocation-free measurement helper.
+`validate_binary_with_text_reserve(&formats, additional_bytes)` reserves bounded
+state bytes and submits the actual canonical envelope to that same provider.
+No local parser, NCB writer or static measuring codec is linked into UI/contracts.
 
-`Document::to_binary()` performs that same admission before creating even its inner
-temporary buffer. Ordinary encoding and decoding remain responsible for enforcing
-the same budgets themselves. Measurement is not permission for later unchecked
-writes or for changing the input after validation.
+`Document::to_binary(&formats)` uses this same bounded inner and outer encoding.
+Only a complete successful document is returned. Validation does not grant
+permission to change data after admission or bypass subsequent provider checks.
 
 `Document::validate()` remains structural validation, including the custom-settings
 transport bound. It does not imply binary saveability or available factories.
@@ -84,7 +73,7 @@ binary export and the designer's accepted-edit path reject that source explicitl
 compact output, bounded document sessions and immutable diagnostics. Appends are
 admitted against the selected byte ceiling; failed calls expose no partial
 JSON document. JSON does not provide an allocation-free measurement pass.
-NCB preflight and live-object construction admission remain separate contracts.
+NCB admission and live-object construction admission remain separate contracts.
 
 | Representation | Limit and scope |
 | --- | --- |
@@ -111,8 +100,8 @@ trees/type expressions are structurally validated before traversal through the C
 
 ## Designer state and portable resources
 
-The designer uses the shared JSON counter instead of a separate `JsonSizeBudget`.
-Before accepting a revision it checks binary saveability and pretty JSON capacity.
+Authoring clients use the selected COM provider's bounded JSON writer.
+Before accepting a revision they check binary saveability and compact JSON capacity.
 Portable asset names can lengthen existing image-key strings, so both representations
 reserve that potential growth before history/preview publication. Binary reservation
 charges additional inner bytes and their outer state-vector values; JSON reservation
@@ -123,7 +112,8 @@ existing string contents may grow by at most the supplied UTF-8 byte count. It d
 cover new fields, nodes, variants or collections. Such changes require validating the
 new document. Reservation does not establish the semantic validity of future names
 or custom-settings contents; the designer uses it only for portable image keys.
-Overflow or insufficient inner/outer budget fails without copying it.
+Overflow and impossible raw payload growth reject before copying input. Exact
+inner/outer provider checks may allocate bounded temporary output.
 
 Previously accepted oversized source is no longer accepted for construction or editor
 publication merely because it fits JSON. The original binary limits are deliberately

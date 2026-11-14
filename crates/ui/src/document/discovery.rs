@@ -70,7 +70,7 @@ impl CustomWidgetRegistry {
     ///
     /// Metadata is copied through `describe` into bounded owned records. The
     /// registry validates every record before publishing any new palette kind.
-    pub fn register_catalog(&mut self, catalog: ComPtr<IDesignWidgetCatalogAbi>) -> Result<(), String> {
+    pub fn register_catalog(&mut self, formats: &neocogi_ui_contracts::serialization::Formats, catalog: ComPtr<IDesignWidgetCatalogAbi>) -> Result<(), String> {
         let count = catalog.widget_count().map_err(|status| format!("Widget catalog count failed: {status}"))?;
         if count > MAX_CATALOG_WIDGETS {
             return Err("Widget catalog exceeds kind limit".into());
@@ -90,7 +90,7 @@ impl CustomWidgetRegistry {
             if written != required || bytes.len() != required {
                 return Err("Widget catalog changed a description during discovery".into());
             }
-            let manifest = crate::json::catalog::decode(&bytes)?;
+            let manifest = crate::json::catalog::decode(formats, &bytes)?;
             candidate.register(Rc::new(CatalogWidgetFactory {
                 catalog: catalog.clone(),
                 index,

@@ -60,9 +60,10 @@ cargo run -p neocogi-demo-full --no-default-features --features dynamic,vulkan
 cargo run -p neocogi-demo-full --no-default-features --features monolith,vulkan,embed-assets
 ```
 
-Dynamic composition requests UI and Platform DLLs as Cargo artifact dependencies;
+The linkage choice applies to every runtime provider. Dynamic composition requests
+UI, Platform and `neocogi-com-serialization-dylib` DLLs as Cargo artifact dependencies;
 an independent extension adds its own DLL. Monoliths register the same static
-service roots. Browser `webgl` uses static registration and embedded resources.
+service roots, including NCB/JSON serialization. Browser `webgl` uses static registration and embedded resources.
 The full browser demo enables the live Skin compiler for its appearance editor.
 Optional native theme parsing is selected with `monolith-skin` or the dynamic
 composition's `skin` feature. Do not enable both native linkage modes.
@@ -71,7 +72,7 @@ Cargo builds providers in the application's target profile. The thin dylibs alon
 own discovery exports; ordinary Rust implementation dependencies remain rlibs.
 `scripts/package-native.py` delegates exact distribution layout to Platform's
 build API. Development profile directories can retain stale files; distributions
-contain only the selected application, UI/Platform providers, optional extension
+contain only the selected application, UI/Platform/serialization providers, optional extension
 and resources. See [native builds](COM_NATIVE.md) and [examples](EXAMPLES.md).
 
 `embed-assets` compiles fonts, PNGs and themes under `OUT_DIR`; native defaults read

@@ -6,16 +6,16 @@ use neocogi_ui::document::*;
 fn authored_documents_round_trip_both_formats() {
     let mut document = Document::new("Editable form");
     document.root.find_mut("title").unwrap().style.font = Some("body".into());
-    let source = document.to_json().unwrap();
-    assert_eq!(Document::from_json(&source).unwrap(), document);
-    let binary = document.to_binary().unwrap();
-    assert_eq!(Document::from_binary(&binary).unwrap(), document);
+    let source = document.to_json(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_json(&crate::test_formats(), &source).unwrap(), document);
+    let binary = document.to_binary(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_binary(&crate::test_formats(), &binary).unwrap(), document);
     for end in 0..binary.len() {
-        assert!(Document::from_binary(&binary[..end]).is_err());
+        assert!(Document::from_binary(&crate::test_formats(), &binary[..end]).is_err());
     }
     let mut trailing = binary;
     trailing.push(0);
-    assert!(Document::from_binary(&trailing).is_err());
+    assert!(Document::from_binary(&crate::test_formats(), &trailing).is_err());
 }
 
 /// Invalid names, topology and event aliases fail before creating any widget.
@@ -94,41 +94,44 @@ fn style_capabilities_match_document_validation() {
 #[test]
 fn visual_connections_are_not_part_of_the_document_schema() {
     let document = Document::new("application handlers");
-    let source = String::from_utf8(document.to_json().unwrap()).unwrap();
+    let source = String::from_utf8(document.to_json(&crate::test_formats()).unwrap()).unwrap();
     assert!(!source.contains("\"connections\""));
     let forged = format!("{},\"connections\":[]}}", source.strip_suffix('}').unwrap());
-    assert!(Document::from_json(forged.as_bytes()).is_err());
+    assert!(Document::from_json(&crate::test_formats(), forged.as_bytes()).is_err());
 }
 
 /// Removed command declarations fail explicitly; no loader may silently discard setter exports.
 #[test]
 fn removed_inputs_and_previous_document_revisions_are_rejected() {
     let document = Document::new("widget methods");
-    let source = String::from_utf8(document.to_json().unwrap()).unwrap();
+    let source = String::from_utf8(document.to_json(&crate::test_formats()).unwrap()).unwrap();
     assert!(!source.contains("\"inputs\""));
     for obsolete in ["[]", r#"[{"name":"title","node":"title","kind":"Text"}]"#] {
         let forged = format!("{},\"inputs\":{obsolete}}}", source.strip_suffix('}').unwrap());
-        let error = Document::from_json(forged.as_bytes()).unwrap_err();
+        let error = Document::from_json(&crate::test_formats(), forged.as_bytes()).unwrap_err();
         assert!(!error.is_empty());
     }
     let mut legacy = document.clone();
     legacy.version = VERSION - 1;
     assert!(
-        Document::from_json(&neocogi_ui::json::to_vec(&legacy).unwrap())
+        Document::from_json(&crate::test_formats(), &neocogi_ui::json::to_vec(&crate::test_formats(), &legacy).unwrap())
             .unwrap_err()
             .contains("Unsupported UI document revision")
     );
-    assert!(Document::from_json(br#"{"version":7}"#).is_err(), "incomplete COM JSON is rejected");
+    assert!(
+        Document::from_json(&crate::test_formats(), br#"{"version":7}"#).is_err(),
+        "incomplete COM JSON is rejected"
+    );
 
     // The persistence envelope and inner document each carry an independent
     // revision. Reject either mismatch before publishing any widget tree.
     use neocogi_com_serialization::ncb as binary;
     use neocogi_com::persistence::ObjectRecord;
-    let bytes = document.to_binary().unwrap();
+    let bytes = document.to_binary(&crate::test_formats()).unwrap();
     let mut envelope: ObjectRecord = binary::from_slice(&bytes).unwrap();
     envelope.schema_version = VERSION - 1;
     assert!(
-        Document::from_binary(&binary::to_vec(&envelope).unwrap())
+        Document::from_binary(&crate::test_formats(), &binary::to_vec(&envelope).unwrap())
             .unwrap_err()
             .contains("Unsupported UI component recipe or revision")
     );
@@ -137,7 +140,7 @@ fn removed_inputs_and_previous_document_revisions_are_rejected() {
     legacy.version = VERSION - 1;
     envelope.state = binary::to_vec(&legacy).unwrap();
     assert!(
-        Document::from_binary(&binary::to_vec(&envelope).unwrap())
+        Document::from_binary(&crate::test_formats(), &binary::to_vec(&envelope).unwrap())
             .unwrap_err()
             .contains("Unsupported UI document revision")
     );
@@ -152,14 +155,14 @@ fn binary_admission_includes_outer_state_and_matches_saved_round_trip() {
     // Envelope: one record, UUID sequence + 16 bytes, revision, state sequence,
     // and empty children sequence = 21 values before the state's byte values.
     document.name = "x".repeat(1_000_000 - 21 - base);
-    document.validate_binary().unwrap();
-    let bytes = document.to_binary().unwrap();
-    assert_eq!(Document::from_binary(&bytes).unwrap(), document);
+    document.validate_binary(&crate::test_formats()).unwrap();
+    let bytes = document.to_binary(&crate::test_formats()).unwrap();
+    assert_eq!(Document::from_binary(&crate::test_formats(), &bytes).unwrap(), document);
     document.name.push('x');
     document.validate().unwrap(); // Shape and S-expression policy remain distinct.
-    assert!(document.to_json().is_ok());
-    assert!(document.validate_binary().is_err());
-    assert!(document.to_binary().is_err());
+    assert!(document.to_json(&crate::test_formats()).is_ok());
+    assert!(document.validate_binary(&crate::test_formats()).is_err());
+    assert!(document.to_binary(&crate::test_formats()).is_err());
 }
 
 /// Whole-document accounting cannot be evaded through multiple moderate strings;
@@ -172,12 +175,12 @@ fn binary_admission_charges_aggregate_fields_and_portable_text_growth() {
         text: "b".repeat(600_000),
         wrapping: Wrapping::None,
     };
-    assert!(document.validate_binary().is_err());
+    assert!(document.validate_binary(&crate::test_formats()).is_err());
     document.name.clear();
-    document.validate_binary().unwrap();
-    assert!(document.validate_binary_with_text_reserve(600_000).is_err());
-    assert!(document.validate_binary_with_text_reserve(usize::MAX).is_err());
-    document.validate_binary_with_text_reserve(1).unwrap();
+    document.validate_binary(&crate::test_formats()).unwrap();
+    assert!(document.validate_binary_with_text_reserve(&crate::test_formats(), 600_000).is_err());
+    assert!(document.validate_binary_with_text_reserve(&crate::test_formats(), usize::MAX).is_err());
+    document.validate_binary_with_text_reserve(&crate::test_formats(), 1).unwrap();
 }
 
 /// Pretty S-expression text has its own symmetric byte envelope. Exact acceptance uses actual
@@ -185,20 +188,20 @@ fn binary_admission_charges_aggregate_fields_and_portable_text_growth() {
 #[test]
 fn sexp_byte_limit_counts_escaped_text_and_aggregate_overhead() {
     let mut document = Document::new("");
-    let base = document.to_json().unwrap().len();
+    let base = document.to_json(&crate::test_formats()).unwrap().len();
     let available = MAX_BYTES - base;
     document.name = "\n".repeat(available / 2);
     if !available.is_multiple_of(2) {
         document.name.push('x');
     }
-    let exact = document.to_json().unwrap();
+    let exact = document.to_json(&crate::test_formats()).unwrap();
     assert_eq!(exact.len(), MAX_BYTES);
-    assert_eq!(Document::from_json(&exact).unwrap(), document);
+    assert_eq!(Document::from_json(&crate::test_formats(), &exact).unwrap(), document);
     document.name.push('x');
-    assert!(document.to_json().is_err());
+    assert!(document.to_json(&crate::test_formats()).is_err());
     let mut excessive = exact;
     excessive.push(b' ');
-    assert!(Document::from_json(&excessive).is_err());
+    assert!(Document::from_json(&crate::test_formats(), &excessive).is_err());
 }
 
 // This final integration-test executable owns one embedded runtime.
@@ -217,13 +220,13 @@ fn persisted_menu_and_fixed_layout_limits_match_runtime_admission() {
         },
     );
     document.outputs.clear();
-    document.to_json().unwrap();
-    document.to_binary().unwrap();
+    document.to_json(&crate::test_formats()).unwrap();
+    document.to_binary(&crate::test_formats()).unwrap();
     if let WidgetSpec::Combo { labels, .. } = &mut document.root.widget {
         labels.push("overflow".into());
     }
-    assert!(document.to_json().is_err());
-    assert!(document.to_binary().is_err());
+    assert!(document.to_json(&crate::test_formats()).is_err());
+    assert!(document.to_binary(&crate::test_formats()).is_err());
     for weight in [1e30, f32::MIN_POSITIVE] {
         document.root = Node::new(
             "grid",
@@ -234,4 +237,9 @@ fn persisted_menu_and_fixed_layout_limits_match_runtime_admission() {
         );
         assert!(document.validate().is_err());
     }
+}
+
+/// Explicit static provider owned only by this test executable.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
 }

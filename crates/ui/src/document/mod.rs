@@ -31,3 +31,5 @@ extern crate neocogi_com_host as _;
 pub mod receiver_fixture {
     include!(env!("IDL_RETAINER_BINDINGS"));
 }
+
+mod admission;

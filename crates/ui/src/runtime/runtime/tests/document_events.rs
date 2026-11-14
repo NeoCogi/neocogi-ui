@@ -30,13 +30,13 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
     let window = ui.window("document events", RECT, root_owner).unwrap();
     let mut ids = ReloadIds::new();
     let limits = neocogi_ui::GridLimits { max_columns: 64, max_rows: 256 };
-    let mut slot = ReloadSlot::new(&mut ids, ui.clone(), window.clone(), limits).unwrap();
+    let mut slot = ReloadSlot::new(&crate::test_formats(), &mut ids, ui.clone(), window.clone(), limits).unwrap();
     root.insert(0, slot.take_widget().unwrap(), LinearEdge::new(LayoutTrack::Flex { weight: 1.0 }))
         .unwrap();
-    let document = Document::from_json(include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/package-inputs/document/shared.ui.json"
-    )))
+    let document = Document::from_json(
+        &crate::test_formats(),
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/package-inputs/document/shared.ui.json")),
+    )
     .unwrap();
     let custom = CustomWidgetRegistry::new();
     let (send, messages) = std::sync::mpsc::channel();
@@ -47,7 +47,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
             Resources::new(),
             |generation| {
                 let queue = document_receiver(generation, send.clone())?;
-                let bindings = EventBindings::all(&document, &custom, queue.as_com_ref())?;
+                let bindings = EventBindings::all(&crate::test_formats(), &document, &custom, queue.as_com_ref())?;
                 receiver = Some(queue);
                 Ok(bindings)
             },
@@ -56,12 +56,19 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         .unwrap()
         .generation;
     let mut form = generated::bind(slot.component().unwrap()).unwrap();
-    let mut foreign_slot = ReloadSlot::new(&mut ids, ui.clone(), window.clone(), limits).unwrap();
+    let mut foreign_slot = ReloadSlot::new(&crate::test_formats(), &mut ids, ui.clone(), window.clone(), limits).unwrap();
     let foreign = foreign_slot
         .reload(
             &document,
             Resources::new(),
-            |generation| EventBindings::all(&document, &custom, document_receiver(generation, send.clone())?.as_com_ref()),
+            |generation| {
+                EventBindings::all(
+                    &crate::test_formats(),
+                    &document,
+                    &custom,
+                    document_receiver(generation, send.clone())?.as_com_ref(),
+                )
+            },
             |_, _| Ok(()),
         )
         .unwrap()
@@ -111,7 +118,14 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         .reload(
             &document,
             Resources::new(),
-            |generation| EventBindings::all(&document, &custom, document_receiver(generation, send.clone())?.as_com_ref()),
+            |generation| {
+                EventBindings::all(
+                    &crate::test_formats(),
+                    &document,
+                    &custom,
+                    document_receiver(generation, send.clone())?.as_com_ref(),
+                )
+            },
             |_, _| Ok(()),
         )
         .unwrap()

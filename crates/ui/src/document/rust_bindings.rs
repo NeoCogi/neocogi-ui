@@ -64,15 +64,15 @@ impl WidgetSpec {
 
 impl Document {
     /// Generates optional typed widget fields; event dispatch uses the common COM inbox.
-    pub fn rust_bindings(&self) -> Result<String, String> {
-        self.rust_bindings_with(&CustomWidgetRegistry::new())
+    pub fn rust_bindings(&self, formats: &neocogi_ui_contracts::serialization::Formats) -> Result<String, String> {
+        self.rust_bindings_with(formats, &CustomWidgetRegistry::new())
     }
 
     /// Generates fields with custom interface types read from IDL-generated COM metadata.
     /// Registry entries are immutable after COM path validation at registration.
     /// Rust compilation still checks crate availability, types and trait implementations.
-    pub fn rust_bindings_with(&self, custom: &CustomWidgetRegistry) -> Result<String, String> {
-        custom.validate_document(self)?;
+    pub fn rust_bindings_with(&self, formats: &neocogi_ui_contracts::serialization::Formats, custom: &CustomWidgetRegistry) -> Result<String, String> {
+        custom.validate_document(formats, self)?;
         let mut nodes = Vec::new();
         collect_nodes(&self.root, &mut nodes);
         let mut source = String::from("// Generated optional widget fields from a validated UI document.\n");

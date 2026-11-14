@@ -70,5 +70,13 @@ pub mod build;
 pub mod design;
 /// Canonical immutable graphics values, validation and publication helpers.
 pub mod gfx;
+/// Explicit NCB/JSON format capabilities; implementations belong to the composition.
+pub mod serialization;
 /// Typed activation helpers for the one consolidated library root.
 pub mod services;
+
+#[cfg(test)]
+/// Explicit static provider owned only by this test executable.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}

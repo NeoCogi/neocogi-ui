@@ -52,8 +52,13 @@ impl EventBindings {
 impl EventBindings {
     /// Binds every emitting widget in one document to the same receiver.
     /// Custom event declarations come from the validated provider catalog.
-    pub fn all(document: &Document, custom: &CustomWidgetRegistry, queue: neocogi_com::ComRef<'_, IEventReceiverAbi>) -> Result<Self, NcStatus> {
-        custom.validate_document(document).map_err(|_| NC_E_INVALID_ARG)?;
+    pub fn all(
+        formats: &neocogi_ui_contracts::serialization::Formats,
+        document: &Document,
+        custom: &CustomWidgetRegistry,
+        queue: neocogi_com::ComRef<'_, IEventReceiverAbi>,
+    ) -> Result<Self, NcStatus> {
+        custom.validate_document(formats, document).map_err(|_| NC_E_INVALID_ARG)?;
         let mut bindings = Self::new();
         let mut pending = vec![&document.root];
         while let Some(node) = pending.pop() {
@@ -185,15 +190,18 @@ mod tests {
     /// Whole-document convenience obeys the same generic-borrow capture contract.
     #[test]
     fn all_bindings_reject_exclusive_and_retain_shared_receivers() {
-        let document = Document::from_json(include_bytes!("../../tests/document/fixtures/shared.ui.json")).unwrap();
+        let document = Document::from_json(&crate::test_formats(), include_bytes!("../../tests/document/fixtures/shared.ui.json")).unwrap();
         let custom = CustomWidgetRegistry::new();
-        custom.validate_document(&document).unwrap();
+        custom.validate_document(&crate::test_formats(), &document).unwrap();
         let exclusive = ExclusiveReceiver::into_box(ExclusiveReceiver).query::<IEventReceiverAbi>().unwrap();
-        assert!(matches!(EventBindings::all(&document, &custom, exclusive.as_com_ref()), Err(NC_E_INVALID_ARG)));
+        assert!(matches!(
+            EventBindings::all(&crate::test_formats(), &document, &custom, exclusive.as_com_ref()),
+            Err(NC_E_INVALID_ARG)
+        ));
         assert!(exclusive.downgrade().is_alive());
         let (shared, _inbox) = neocogi_ui::events::channel();
         let weak = shared.downgrade().unwrap();
-        let bindings = EventBindings::all(&document, &custom, shared.as_com_ref()).unwrap();
+        let bindings = EventBindings::all(&crate::test_formats(), &document, &custom, shared.as_com_ref()).unwrap();
         assert!(bindings.receivers.contains_key("first"));
         drop(shared);
         assert!(weak.upgrade().unwrap().is_some());

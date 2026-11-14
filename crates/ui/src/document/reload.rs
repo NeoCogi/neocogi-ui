@@ -62,6 +62,8 @@ pub struct Reloaded {
 
 /// Owns one ordinary container slot and the component currently mounted inside it.
 pub struct ReloadSlot {
+    /// Explicit serialization factories shared by every candidate and loaded recipe.
+    formats: neocogi_ui_contracts::serialization::Formats,
     /// Existing runtime owns rendering and input; reload owns no extra event loop.
     ui: Ui,
     /// Stable host window required by controls with child popups.
@@ -86,13 +88,20 @@ impl ReloadSlot {
     /// matching receiver after updates, including across component reloads. IDs must
     /// come from the application's shared dispatch-domain allocator, not a fresh local.
     /// Exhausted IDs return NC_E_OUT_OF_RANGE before constructing the slot widget.
-    pub fn new(ids: &mut ReloadIds, ui: Ui, parent: ComPtr<IWindowAbi>, grid_limits: GridLimits) -> Result<Self, NcStatus> {
-        Self::new_with_custom(ids, ui, parent, crate::document::CustomWidgetRegistry::new(), grid_limits)
+    pub fn new(
+        formats: &neocogi_ui_contracts::serialization::Formats,
+        ids: &mut ReloadIds,
+        ui: Ui,
+        parent: ComPtr<IWindowAbi>,
+        grid_limits: GridLimits,
+    ) -> Result<Self, NcStatus> {
+        Self::new_with_custom(formats, ids, ui, parent, crate::document::CustomWidgetRegistry::new(), grid_limits)
     }
     /// Creates a reload slot with application-installed custom COM widget factories.
     /// Uses the same shared-ID contract as new(); a reserved ID is never returned
     /// to the allocator, including when subsequent container construction fails.
     pub fn new_with_custom(
+        formats: &neocogi_ui_contracts::serialization::Formats,
         ids: &mut ReloadIds,
         ui: Ui,
         parent: ComPtr<IWindowAbi>,
@@ -103,6 +112,7 @@ impl ReloadSlot {
         let last_attempt = ids.reserve_slot()?;
         let slot = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch)?;
         Ok(Self {
+            formats: formats.clone(),
             ui,
             parent,
             slot: slot.handle(),
@@ -149,8 +159,15 @@ impl ReloadSlot {
         bind: impl FnOnce(&Component, Generation) -> Result<(), NcStatus>,
     ) -> Result<Reloaded, String> {
         let generation = self.last_attempt.reserve_next().map_err(|error| error.to_string())?;
-        let loader = Loader::new_with_custom(self.ui.clone(), Some(self.parent.clone()), resources, self.custom.clone(), self.grid_limits)
-            .map_err(|error| error.to_string())?;
+        let loader = Loader::new_with_custom(
+            &self.formats,
+            self.ui.clone(),
+            Some(self.parent.clone()),
+            resources,
+            self.custom.clone(),
+            self.grid_limits,
+        )
+        .map_err(|error| error.to_string())?;
         let receivers = events(generation).map_err(|error| error.to_string())?;
         let mut candidate = loader.compile_with_events(document, receivers)?;
         bind(&candidate, generation).map_err(|error| error.to_string())?;

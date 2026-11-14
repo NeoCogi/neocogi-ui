@@ -2,12 +2,17 @@
 
 ## Unreleased
 
-- Migrate to COM/host/IDL and serialization 0.2.0, with Platform 0.3.0-alpha.1.
+- Migrate to COM/host/IDL and serialization 0.3.0-alpha.1, with Platform 0.3.0-alpha.2.
   Rebuild every provider and host for COM ABI v2. Documents and settings retain
   NCB-v1 bytes through the builtin codec; shader sources use S-expressions.
   Platform audio/window hosting and compilation are builtin, and each test
   assembly explicitly selects one renderer. All companion versions resolve from
   crates.io with committed checksums.
+- Select serialization through explicit owned `Formats` capabilities. Native
+  `dynamic` builds load the serialization DLL alongside UI and Platform;
+  `monolith` and browser builds register all providers statically. UI/contracts
+  contain no codec implementation or fallback. Document admission checks borrowed
+  payloads before the provider performs bounded inner/envelope encoding.
 - Replace the UI's S-expression/Serde text codec with the COM JSON provider.
   Editable UI files use `.ui.json`, themes use schema 3 in `theme.json`, and
   plugin catalogs use descriptor revision 14. Generated GFX value codecs own

@@ -35,8 +35,9 @@ mod tests {
         let window = ui
             .window("README", Rect { x: 20, y: 20, width: 400, height: 200 }, root_owner)
             .map_err(|(status, _root)| status)?;
+        let formats = crate::test_formats();
         let mut ids = ReloadIds::new();
-        let mut slot = ReloadSlot::new(&mut ids, ui.clone(), window.clone(), GridLimits { max_columns: 64, max_rows: 256 })?;
+        let mut slot = ReloadSlot::new(&formats, &mut ids, ui.clone(), window.clone(), GridLimits { max_columns: 64, max_rows: 256 })?;
         root.insert(0, slot.take_widget()?, LinearEdge::new(LayoutTrack::Flex { weight: 1.0 }))
             .map_err(|(status, _slot)| status)?;
         let document = Document::new("README events");
@@ -94,4 +95,10 @@ extern crate neocogi_com_host as _;
 fn host_runtime() -> neocogi_com::Runtime {
     // SAFETY: its linked implementation owns the complete immutable process-lived graph.
     unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap()
+}
+
+#[cfg(test)]
+/// The standalone walkthrough explicitly owns its static provider.
+fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
+    neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
 }

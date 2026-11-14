@@ -155,7 +155,7 @@ use std::fs;
 fn install_bundled_theme(relative_path: &str) -> (TestTheme, usize) {
     // Resolve from the Cargo manifest so tests remain independent of the process working dir.
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs").join(relative_path);
-    let loaded = load(path.as_path(), &test_atlas()).expect("bundled theme must load through the complete entry point");
+    let loaded = load(&crate::test_formats(), path.as_path(), &test_atlas()).expect("bundled theme must load through the complete entry point");
     let loaded = TestTheme::new(loaded);
     let image_count = loaded
         .bundle()
@@ -180,7 +180,7 @@ fn install_definition(document: ThemeDocument, base: &AssetData) -> LoadedTheme 
 fn in_memory_theme_uses_the_supplied_asset_provider() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
     let definition = fs::read(&path).expect("read bundled theme definition for test");
-    let loaded = load_bytes(path.as_path(), definition.as_slice(), &test_atlas(), &mut FileAssets)
+    let loaded = load_bytes(&crate::test_formats(), path.as_path(), definition.as_slice(), &test_atlas(), &mut FileAssets)
         .expect("in-memory theme must resolve every asset through the supplied provider");
     let loaded = TestTheme::new(loaded);
 
@@ -200,7 +200,7 @@ fn in_memory_theme_uses_the_supplied_asset_provider() {
 fn offline_and_supplied_gfx_entrypoints_publish_equivalent_complete_revisions() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
     let base = test_atlas();
-    let offline = load(path.as_path(), &base).expect("offline entrypoint must execute the theme recipe");
+    let offline = load(&crate::test_formats(), path.as_path(), &base).expect("offline entrypoint must execute the theme recipe");
 
     let base_bundle = base.clone().into_bundle().expect("test base must publish");
     let loader: ComPtr<AssetLoaderAbi> = AssetLoaderObject::from_value(AssetLoaderObject::default())
@@ -209,8 +209,14 @@ fn offline_and_supplied_gfx_entrypoints_publish_equivalent_complete_revisions() 
     let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(AssetPublisherObject::default())
         .query()
         .expect("AssetPublisherObject declares AssetPublisher");
-    let runtime_bundle = load_with_gfx(path.as_path(), base_bundle.as_com_ref(), loader.as_com_ref(), publisher.as_com_ref())
-        .expect("plugin-facing entrypoint must execute the theme recipe");
+    let runtime_bundle = load_with_gfx(
+        &crate::test_formats(),
+        path.as_path(),
+        base_bundle.as_com_ref(),
+        loader.as_com_ref(),
+        publisher.as_com_ref(),
+    )
+    .expect("plugin-facing entrypoint must execute the theme recipe");
     let runtime = AssetData::read(runtime_bundle.as_com_ref()).expect("runtime output must be canonical portable data");
 
     assert_eq!(offline.name(), "Windows 95");
@@ -236,7 +242,7 @@ fn invalid_recipe_image_reports_the_shared_executor_diagnostic() {
     base.tables.size = Size { width: 64, height: 64 };
     base.pixels = vec![255; 64 * 64 * 4].into();
     base.validate().expect("expanded test base must remain canonical");
-    let error = match load_bytes(Path::new("theme.json"), definition, &base, &mut InvalidImageSource) {
+    let error = match load_bytes(&crate::test_formats(), Path::new("theme.json"), definition, &base, &mut InvalidImageSource) {
         Ok(_) => panic!("invalid image bytes must fail in the common GFX executor"),
         Err(error) => error,
     };
@@ -338,13 +344,18 @@ fn solid_patch_compiles_without_rebuilding_the_atlas() {
 /// Shadow offsets and appearance states survive COM JSON persistence and real bundle publication.
 #[test]
 fn window_shadow_recipe_preserves_offset_and_inactive_transparency() {
-    let document = ThemeDocument::from_bytes(
+    let document = ThemeDocument::from_bytes(&crate::test_formats(),
         Path::new("theme.json"),
         br#"{"schema_version":3,"name":"Outside shadow","skin":{"window_chrome":{"shadow_offset":{"x":-2,"y":3}}},"appearances":{"chrome":{"$map":[["window_shadow",{"active":{"$some":{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":0,"g":0,"b":0,"a":255}}}}}}}]]}}}"#,
     )
     .unwrap();
     assert_eq!(
-        ThemeDocument::from_bytes(Path::new("theme.json"), &document.to_bytes().unwrap()).unwrap(),
+        ThemeDocument::from_bytes(
+            &crate::test_formats(),
+            Path::new("theme.json"),
+            &document.to_bytes(&crate::test_formats()).unwrap()
+        )
+        .unwrap(),
         document
     );
     let loaded = TestTheme::new(install_definition(document, &test_atlas()));
@@ -366,10 +377,7 @@ fn window_shadow_recipe_preserves_offset_and_inactive_transparency() {
 #[test]
 fn patch_variants_reject_meaningless_field_combinations() {
     let invalid_states = [
-        (
-            r#"{"source_insets":{"$some":{"left":1,"top":1,"right":1,"bottom":1}}}"#,
-            "source_insets",
-        ),
+        (r#"{"source_insets":{"$some":{"left":1,"top":1,"right":1,"bottom":1}}}"#, "source_insets"),
         (
             r#"{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":1,"g":2,"b":3,"a":255},"path":"unused.png"}}}}"#,
             "path",
@@ -381,9 +389,8 @@ fn patch_variants_reject_meaningless_field_combinations() {
     ];
 
     for (state, rejected_field) in invalid_states {
-        let source = format!(
-            r#"{{"schema_version":3,"name":"Invalid patch","appearances":{{"surface":{{"$map":[["panel",{{"normal":{{"$some":{state}}}}}]]}}}}}}"#
-        );
+        let source =
+            format!(r#"{{"schema_version":3,"name":"Invalid patch","appearances":{{"surface":{{"$map":[["panel",{{"normal":{{"$some":{state}}}}}]]}}}}}}"#);
         let error = match ThemeDocument::parse_for_test(&source) {
             Ok(_) => panic!("meaningless `{rejected_field}` combination must be rejected"),
             Err(error) => error,
@@ -398,9 +405,7 @@ fn patch_variants_reject_meaningless_field_combinations() {
 /// Verifies the strict schema rejects misspelled fields instead of silently ignoring them.
 #[test]
 fn unknown_json_fields_are_rejected() {
-    let error = match ThemeDocument::parse_for_test(
-        r#"{"schema_version":3,"name":"Broken","appearences":{}}"#,
-    ) {
+    let error = match ThemeDocument::parse_for_test(r#"{"schema_version":3,"name":"Broken","appearences":{}}"#) {
         Ok(_) => panic!("misspelled root field must be rejected"),
         Err(error) => error,
     };
@@ -410,9 +415,7 @@ fn unknown_json_fields_are_rejected() {
 /// Verifies the loader accepts exactly the current schema without maintaining compatibility branches.
 #[test]
 fn a_different_theme_schema_is_not_accepted_as_a_compatibility_format() {
-    let error = match ThemeDocument::parse_for_test(
-        r#"{"schema_version":99,"name":"Future"}"#,
-    ) {
+    let error = match ThemeDocument::parse_for_test(r#"{"schema_version":99,"name":"Future"}"#) {
         Ok(_) => panic!("a future schema must not enter the current compiler"),
         Err(error) => error,
     };
@@ -430,9 +433,7 @@ fn a_different_theme_schema_is_not_accepted_as_a_compatibility_format() {
 /// Verifies the removed composition feature cannot silently return through a permissive root.
 #[test]
 fn extends_is_rejected_as_an_unknown_schema_field() {
-    let error = match ThemeDocument::parse_for_test(
-        r#"{"schema_version":3,"name":"Child","extends":"parent.json"}"#,
-    ) {
+    let error = match ThemeDocument::parse_for_test(r#"{"schema_version":3,"name":"Child","extends":"parent.json"}"#) {
         Ok(_) => panic!("a parent link must not be accepted by the single-file schema"),
         Err(error) => error,
     };
@@ -444,14 +445,14 @@ fn extends_is_rejected_as_an_unknown_schema_field() {
 /// Verifies misspelled appearance keys are rejected directly by the concrete role enum.
 #[test]
 fn unknown_appearance_role_key_is_rejected_during_decode() {
-    let error = match ThemeDocument::parse_for_test(
-        r#"{"schema_version":3,"name":"Broken role","appearances":{"control":{"$map":[["buton",{}]]}}}"#,
-    ) {
+    let error = match ThemeDocument::parse_for_test(r#"{"schema_version":3,"name":"Broken role","appearances":{"control":{"$map":[["buton",{}]]}}}"#) {
         Ok(_) => panic!("an unknown control role must not enter theme compilation"),
         Err(error) => error,
     };
 
-    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.message.contains("unknown appearance role") && source.path.contains("control")));
+    assert!(
+        matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.message.contains("unknown appearance role") && source.path.contains("control"))
+    );
 }
 
 /// Verifies a declared font catalog is complete rather than silently borrowing a missing role
@@ -723,7 +724,7 @@ fn bundled_windows_311_combo_measures_twenty_two_pixels_with_large_base_dropdown
         .unwrap();
     dropdown.rect = Rect { x: 0, y: 0, width: 24, height: 24 };
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-3.11/theme.json");
-    let source = load(&path, &base).unwrap().into_data().into_bundle().unwrap();
+    let source = load(&crate::test_formats(), &path, &base).unwrap().into_data().into_bundle().unwrap();
     // SAFETY: the test executable owns this immutable host API for the entire process.
     let registry = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap();
     let gfx = crate::support::test_support::gfx_factory(registry);
@@ -1320,12 +1321,12 @@ fn shipped_documents_round_trip_without_anchoring_authored_paths() {
     let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(AssetPublisherObject::default()).query().unwrap();
     for name in ["windows-3.11", "windows-95", "mac-os-9"] {
         let path = root.join(name).join("theme.json");
-        let document = ThemeDocument::from_bytes(&path, &fs::read(&path).unwrap()).unwrap();
+        let document = ThemeDocument::from_bytes(&crate::test_formats(), &path, &fs::read(&path).unwrap()).unwrap();
         assert_eq!(document.schema_version, THEME_SCHEMA_VERSION);
         assert!(document.fonts.as_ref().unwrap().body.path.is_relative());
         let before = document.clone();
-        let bytes = document.to_bytes().unwrap();
-        let reopened = ThemeDocument::from_bytes(&path, &bytes).unwrap();
+        let bytes = document.to_bytes(&crate::test_formats()).unwrap();
+        let reopened = ThemeDocument::from_bytes(&crate::test_formats(), &path, &bytes).unwrap();
         assert_eq!(document, reopened);
         let original = document
             .compile(&path, base.as_com_ref(), loader.as_com_ref(), publisher.as_com_ref(), &mut FileAssets)
@@ -1362,8 +1363,8 @@ fn complete_visual_fields_round_trip_and_override_only_the_selected_state() {
             ..Default::default()
         },
     );
-    let bytes = document.to_bytes().unwrap();
-    let restored = ThemeDocument::from_bytes(Path::new("theme.json"), &bytes).unwrap();
+    let bytes = document.to_bytes(&crate::test_formats()).unwrap();
+    let restored = ThemeDocument::from_bytes(&crate::test_formats(), Path::new("theme.json"), &bytes).unwrap();
     assert_eq!(document, restored);
     let compiled = install_definition(restored, &test_atlas());
     let control = compiled.data.tables.controls[ControlRole::Button.raw() as usize];
@@ -1392,7 +1393,7 @@ fn complete_visual_fields_round_trip_and_override_only_the_selected_state() {
 /// An invalid editable draft returns a field diagnostic rather than publishing a broken visual.
 #[test]
 fn negative_state_insets_are_rejected_before_publication() {
-    let document = ThemeDocument::from_bytes(
+    let document = ThemeDocument::from_bytes(&crate::test_formats(),
         Path::new("theme.json"),
         br#"{"schema_version":3,"name":"Invalid geometry","appearances":{"surface":{"$map":[["panel",{"normal":{"$some":{"insets":{"$some":{"left":-1,"top":0,"right":0,"bottom":0}}}}}]]}}}"#,
     )
@@ -1476,7 +1477,7 @@ fn live_compiler_reuses_resources_and_never_accumulates_generated_images() {
         }
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
-    let mut document = ThemeDocument::from_bytes(&path, &fs::read(&path).unwrap()).unwrap();
+    let mut document = ThemeDocument::from_bytes(&crate::test_formats(), &path, &fs::read(&path).unwrap()).unwrap();
     let base = test_atlas().into_bundle().unwrap();
     let loader = AssetLoaderObject::from_value(AssetLoaderObject::default()).query().unwrap();
     let publisher = AssetPublisherObject::from_value(AssetPublisherObject::default()).query().unwrap();
@@ -1561,12 +1562,12 @@ fn documented_theme_snippets_use_com_json() {
         .skip(1)
         .map(|section| section.split("```").next().unwrap())
         .collect::<Vec<_>>();
-    let document = ThemeDocument::from_bytes(Path::new("example.json"), snippets[0].as_bytes()).unwrap();
+    let document = ThemeDocument::from_bytes(&crate::test_formats(), Path::new("example.json"), snippets[0].as_bytes()).unwrap();
     assert_eq!(document.name, "Example");
     assert_eq!(document.skin.metrics.padding, 4);
-    let visual: VisualOverrideDocument = crate::json::from_str(snippets[1]).unwrap();
+    let visual: VisualOverrideDocument = crate::json::from_str(&crate::test_formats(), snippets[1]).unwrap();
     assert!(matches!(visual.patch, Some(PatchDocument::Image { .. })));
-    assert!(ThemeDocument::from_bytes(Path::new("example.json"), br#"{"schema_version":2,"name":"Retired"}"#).is_err());
+    assert!(ThemeDocument::from_bytes(&crate::test_formats(), Path::new("example.json"), br#"{"schema_version":2,"name":"Retired"}"#).is_err());
 }
 
 /// A source preflight rejects a borrowed oversize name before cloning an editable snapshot.
@@ -1575,7 +1576,7 @@ fn oversized_theme_source_does_not_clone_the_rejected_name() {
     let mut document = ThemeDocument::new("small");
     document.name = "x".repeat(MAX_ASSET_PIXELS_BYTES + 1);
     let measurement = crate::test_allocator::AllocationMeasurement::begin();
-    let rejected = document.to_bytes();
+    let rejected = document.to_bytes(&crate::test_formats());
     let allocations = measurement.finish();
     assert!(rejected.is_err());
     assert!(allocations.bytes < 16 * 1024, "rejection copied an oversize name: {allocations:?}");

@@ -1,6 +1,7 @@
 //! COM reconstruction and explicit authored snapshots, independent from file transport.
 use crate::document::{*, build::Construction};
-use neocogi_com_serialization::ncb as binary;
+use neocogi_ui_contracts::serialization::Formats;
+use neocogi_com::serialization::Limits as BinaryLimits;
 use neocogi_com::{ComPtr, IUnknown, NcStatus, NcGuid, NcBytes, INcBytesAbi, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE};
 use neocogi_com::persistence::{ObjectRecord, IPersistable};
 use neocogi_ui::{Ui, Widget, OwnedWidget, IWidgetAbi, IWindowAbi, ITextureAbi};
@@ -34,10 +35,10 @@ impl Resources {
 /// Binary limits permit a complete typed document inside one COM initialization record.
 fn limits() -> neocogi_com::persistence::Limits {
     neocogi_com::persistence::Limits {
-        binary: binary::Limits {
+        binary: BinaryLimits {
             bytes: MAX_BYTES,
             elements: MAX_BYTES,
-            // COM 0.2's NCB protocol has a fixed 128-value scope stack.
+            // The COM NCB provider has a fixed 128-value scope stack.
             depth: 128,
             values: 1_000_000,
         },
@@ -46,57 +47,60 @@ fn limits() -> neocogi_com::persistence::Limits {
     }
 }
 impl Document {
-    /// Checks structural validity and both binary layers without allocating output.
-    /// Successful admission guarantees saveability under the current persistence
-    /// policy, not resource availability or successful widget/provider construction.
-    pub fn validate_binary(&self) -> Result<(), String> {
-        self.validate_binary_with_text_reserve(0)
+    /// Validates both bounded provider encodings and structural constraints.
+    /// The owning COM writer may buffer output; no widget or resource is constructed.
+    pub fn validate_binary(&self, formats: &Formats) -> Result<(), String> {
+        self.validate_binary_with_text_reserve(formats, 0)
     }
 
-    /// Also reserves growth in existing string payloads, for portable image-key
-    /// rewriting by authoring tools. The caller must bound added UTF-8 bytes and
-    /// preserve the value/collection shape; inserting fields or nodes requires a
-    /// fresh validation of that changed document. This reserves binary resources,
-    /// not future property/name validity; those semantic rules still apply after
-    /// a rewrite. No document or output is copied.
-    pub fn validate_binary_with_text_reserve(&self, additional_bytes: usize) -> Result<(), String> {
-        let policy = limits().binary;
-        // The serializer's finite value/depth budgets protect this traversal even
-        // before structural validation can build name indexes or format errors.
-        let state = binary::encoded_len_with_limits(self, policy).map_err(|error| error.to_string())?;
+    /// Reserves additional UTF-8 payload bytes without changing collection shape.
+    /// The selected provider checks both the inner value and its byte-vector envelope.
+    /// This uses bounded temporary buffers, including the reserved state bytes.
+    pub fn validate_binary_with_text_reserve(&self, formats: &Formats, additional_bytes: usize) -> Result<(), String> {
+        let record = self.binary_record(formats, additional_bytes)?;
+        formats.validate_ncb(&record, limits().binary).map_err(|error| error.to_string())
+    }
+
+    /// Creates the single canonical persistence envelope after bounded inner encoding.
+    fn binary_record(&self, formats: &Formats, additional_bytes: usize) -> Result<ObjectRecord, String> {
+        self.admit_payload(
+            limits()
+                .binary
+                .bytes
+                .min(limits().binary.values)
+                .checked_sub(additional_bytes)
+                .ok_or("UI document exceeds the binary byte limit")?,
+        )?;
+        self.validate()?;
+        let mut state = formats.ncb(limits().binary).serialize(self).map_err(|error| error.to_string())?;
         let reserved = state
+            .len()
             .checked_add(additional_bytes)
-            .filter(|size| *size <= policy.bytes)
+            .filter(|size| *size <= limits().binary.bytes)
             .ok_or("UI document exceeds the binary byte limit")?;
-        // A Vec<u8> envelope charges every state byte as a value. Checking only
-        // the inner encoding would miss the stricter outer cumulative budget.
-        binary::encoded_leaf_len(reserved, policy).map_err(|error| error.to_string())?;
-        self.validate()
+        state.resize(reserved, 0);
+        Ok(ObjectRecord {
+            type_id: DOCUMENT_TYPE.to_uuid_bytes(),
+            schema_version: VERSION,
+            state,
+            children: vec![],
+        })
     }
 
-    /// Wraps admitted initialization in the existing COM persistence envelope.
-    /// Preflight both layers before allocating even the temporary inner encoding.
-    pub fn to_binary(&self) -> Result<Vec<u8>, String> {
-        self.validate_binary()?;
-        let state = binary::to_vec_with_limits(self, limits().binary).map_err(|error| error.to_string())?;
-        binary::to_vec_with_limits(
-            &ObjectRecord {
-                type_id: DOCUMENT_TYPE.to_uuid_bytes(),
-                schema_version: VERSION,
-                state,
-                children: vec![],
-            },
-            limits().binary,
-        )
-        .map_err(|error| error.to_string())
+    /// Saves one complete provider-checked envelope; failures publish no output.
+    pub fn to_binary(&self, formats: &Formats) -> Result<Vec<u8>, String> {
+        formats
+            .ncb(limits().binary)
+            .serialize(&self.binary_record(formats, 0)?)
+            .map_err(|error| error.to_string())
     }
     /// Reads portable bytes independently of widget creation or renderer services.
-    pub fn from_binary(bytes: &[u8]) -> Result<Self, String> {
-        let record: ObjectRecord = binary::from_slice_with_limits(bytes, limits().binary).map_err(|error| error.to_string())?;
+    pub fn from_binary(formats: &Formats, bytes: &[u8]) -> Result<Self, String> {
+        let record: ObjectRecord = formats.ncb(limits().binary).deserialize(bytes).map_err(|error| error.to_string())?;
         if record.type_id != DOCUMENT_TYPE.to_uuid_bytes() || record.schema_version != VERSION || !record.children.is_empty() {
             return Err("Unsupported UI component recipe or revision".into());
         }
-        let document: Self = binary::from_slice_with_limits(&record.state, limits().binary).map_err(|error| error.to_string())?;
+        let document: Self = formats.ncb(limits().binary).deserialize(&record.state).map_err(|error| error.to_string())?;
         document.validate()?;
         Ok(document)
     }
@@ -111,11 +115,18 @@ impl Loader {
     /// Binds construction services; application receivers are supplied separately to each construction attempt.
     /// The parent window is needed only for controls that own popups. Grid ceilings
     /// belong to this host policy, not the document; every compiled Grid uses them.
-    pub fn new(ui: Ui, parent: Option<ComPtr<IWindowAbi>>, resources: Resources, grid_limits: neocogi_ui::GridLimits) -> Result<Self, NcStatus> {
-        Self::new_with_custom(ui, parent, resources, crate::document::CustomWidgetRegistry::new(), grid_limits)
+    pub fn new(
+        formats: &Formats,
+        ui: Ui,
+        parent: Option<ComPtr<IWindowAbi>>,
+        resources: Resources,
+        grid_limits: neocogi_ui::GridLimits,
+    ) -> Result<Self, NcStatus> {
+        Self::new_with_custom(formats, ui, parent, resources, crate::document::CustomWidgetRegistry::new(), grid_limits)
     }
     /// Binds trusted custom COM factories alongside the ordinary built-in constructors.
     pub fn new_with_custom(
+        formats: &Formats,
         ui: Ui,
         parent: Option<ComPtr<IWindowAbi>>,
         resources: Resources,
@@ -125,6 +136,7 @@ impl Loader {
         grid_limits.validate()?;
         Ok(Self {
             services: Services {
+                formats: formats.clone(),
                 ui,
                 parent,
                 resources,
@@ -140,7 +152,7 @@ impl Loader {
     /// Checks binary saveability and custom payload budgets before cloning the
     /// recipe. Receiver validation then precedes construction of any widget.
     pub fn compile_with_events(&self, document: &Document, events: EventBindings) -> Result<Component, String> {
-        self.services.custom.validate_document(document)?;
+        self.services.custom.validate_document(&self.services.formats, document)?;
         self.services.construct(document.clone(), events).map_err(|error| error.to_string())
     }
     /// Decodes external or embedded binary data before using the same typed construction routine.
@@ -149,8 +161,11 @@ impl Loader {
     }
     /// Decodes persistence data separately from this attempt's live application receivers.
     pub fn load_with_events(&self, bytes: &[u8], events: EventBindings) -> Result<Component, NcStatus> {
-        let document = Document::from_binary(bytes).map_err(|_| NC_E_INVALID_ARG)?;
-        self.services.custom.validate_document(&document).map_err(|_| NC_E_INVALID_ARG)?;
+        let document = Document::from_binary(&self.services.formats, bytes).map_err(|_| NC_E_INVALID_ARG)?;
+        self.services
+            .custom
+            .validate_document(&self.services.formats, &document)
+            .map_err(|_| NC_E_INVALID_ARG)?;
         self.services.construct(document, events)
     }
 }
@@ -159,6 +174,8 @@ impl Loader {
 /// Dropping this result destroys its unmounted root; weak lookups cannot retain it.
 /// successful attachment transfers the root owner into the tree.
 pub struct Component {
+    /// Same format capabilities retained by the loaded recipe for later metadata changes.
+    formats: Formats,
     /// Unmounted root is moved exactly once into its parent. The metadata index
     /// below contains observers only and never prolongs a mounted subtree.
     root_owner: Option<OwnedWidget<IWidgetAbi>>,
@@ -172,7 +189,7 @@ impl Component {
     /// Independently supplied components may decline this optional capability. Callers must
     /// prove resources/bindings are unchanged; this validates the exact authored constructor tree.
     pub fn replace_metadata(&mut self, document: &Document) -> Result<(), NcStatus> {
-        let bytes = document.to_binary().map_err(|_| NC_E_INVALID_ARG)?;
+        let bytes = document.to_binary(&self.formats).map_err(|_| NC_E_INVALID_ARG)?;
         self.object
             .query::<contracts::IUiComponentMetadataAbi>()?
             .replace_metadata(NcCopyFromBufferOffset::new(0, &bytes))
@@ -238,6 +255,8 @@ impl Mountable for &mut Component {
 /// or publication destroys the candidate owner even when observers were retained.
 #[neocogi_com::com_object(interfaces(contracts::IUiComponent, contracts::IUiComponentMetadata, neocogi_com::persistence::IPersistable))]
 struct Loaded {
+    /// Persistence provider outlives the metadata and every save operation.
+    formats: Formats,
     /// Exact authored values; intentionally independent of live interactive state.
     document: Document,
     /// Real tree root, attached only when the host commits the candidate.
@@ -252,7 +271,7 @@ impl contracts::IUiComponentMetadata for Loaded {
             return Err(NC_E_INVALID_ARG);
         }
         self.root.node_interface()?.host()?.check_mutation()?;
-        let document = Document::from_binary(bytes.as_slice()).map_err(|_| NC_E_INVALID_ARG)?;
+        let document = Document::from_binary(&self.formats, bytes.as_slice()).map_err(|_| NC_E_INVALID_ARG)?;
         if document.version != self.document.version || document.root != self.document.root {
             return Err(NC_E_INVALID_ARG);
         }
@@ -294,7 +313,7 @@ impl IPersistable for Loaded {
     /// Saves typed constructor data instead of transient widget memory.
     fn save_state(&self) -> Result<ComPtr<INcBytesAbi>, NcStatus> {
         Ok(NcBytes::from_vec(
-            binary::to_vec_with_limits(&self.document, limits().binary).map_err(|_| NC_E_INVALID_ARG)?,
+            self.formats.ncb(limits().binary).serialize(&self.document).map_err(|_| NC_E_INVALID_ARG)?,
         ))
     }
     /// The complete private tree belongs to this component's typed initialization.
@@ -309,6 +328,8 @@ impl IPersistable for Loaded {
 
 /// One concrete construction context serves in-memory editing and persisted binary loading.
 struct Services {
+    /// Explicit factories supplied at loader construction.
+    formats: Formats,
     /// Runtime-bound widget construction authority.
     ui: Ui,
     /// Window owner for combo popups, absent for detached standalone forms.
@@ -335,11 +356,13 @@ impl Services {
         };
         let root = construction.build(&document.root)?;
         let object = Loaded::from_value(Loaded {
+            formats: self.formats.clone(),
             document,
             root: root.handle(),
             nodes: construction.nodes,
         });
         Ok(Component {
+            formats: self.formats.clone(),
             interface: object.query()?,
             object,
             root_owner: Some(root),

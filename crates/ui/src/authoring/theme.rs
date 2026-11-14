@@ -582,21 +582,21 @@ impl ThemeDocument {
     }
 
     /// Parses a document without rewriting its authored resource paths.
-    pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
+    pub fn from_bytes(formats: &neocogi_ui_contracts::serialization::Formats, path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
         // The current COM JSON schema is the only accepted source format.
         // Semantic validation precedes any external resource lookup.
-        let document: Self = crate::json::from_slice_with_limits(bytes, theme_text_limits())
+        let document: Self = crate::json::from_slice_with_limits(formats, bytes, theme_text_limits())
             .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         document.validate_header()?;
         Ok(document)
     }
 
     /// Writes the current schema while retaining relative paths and optional overrides.
-    pub fn to_bytes(&self) -> Result<Vec<u8>, ThemeLoadError> {
+    pub fn to_bytes(&self, formats: &neocogi_ui_contracts::serialization::Formats) -> Result<Vec<u8>, ThemeLoadError> {
         // Compilation is the caller's validation boundary for resource-dependent
         // fields; serialization itself never reads files or constructs an atlas.
         self.validate_header()?;
-        crate::json::to_vec_with_limits(self, theme_text_limits()).map_err(ThemeLoadError::DefinitionWrite)
+        crate::json::to_vec_with_limits(formats, self, theme_text_limits()).map_err(ThemeLoadError::DefinitionWrite)
     }
 
     /// Compiles a snapshot through the supplied services, leaving authoring data unchanged.
@@ -617,16 +617,16 @@ impl ThemeDocument {
     }
 
     /// Reads, validates, and anchors every asset in one COM JSON theme definition.
-    fn read(path: &Path) -> Result<Self, ThemeLoadError> {
+    fn read(formats: &neocogi_ui_contracts::serialization::Formats, path: &Path) -> Result<Self, ThemeLoadError> {
         // The file path is retained verbatim in diagnostics. Its lexical parent is sufficient to
         // anchor assets because one document is now their only possible owner.
         let bytes = read_asset_file(path).map_err(|source| ThemeLoadError::DefinitionRead { path: path.to_path_buf(), source })?;
-        Self::read_bytes(path, bytes.as_slice())
+        Self::read_bytes(formats, path, bytes.as_slice())
     }
 
     /// Parses one definition supplied by an embedding host and anchors its assets to `path`.
-    fn read_bytes(path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
-        let mut definition = Self::from_bytes(path, bytes)?;
+    fn read_bytes(formats: &neocogi_ui_contracts::serialization::Formats, path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
+        let mut definition = Self::from_bytes(formats, path, bytes)?;
 
         let directory = path.parent().unwrap_or_else(|| Path::new("."));
         definition.resolve_paths(directory);
@@ -704,7 +704,7 @@ impl ThemeDocument {
     fn parse_for_test(source: &str) -> Result<Self, ThemeLoadError> {
         // A synthetic relative path keeps schema diagnostics and asset anchoring deterministic.
         let path = Path::new("theme.json");
-        let mut definition: Self = crate::json::from_slice_with_limits(source.as_bytes(), theme_text_limits())
+        let mut definition: Self = crate::json::from_slice_with_limits(&crate::test_formats(), source.as_bytes(), theme_text_limits())
             .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         definition.validate_header()?;
         definition.resolve_paths(Path::new("."));
@@ -960,18 +960,24 @@ impl DerivedResourceRecipe {
 /// execution, and visual publication remain private stages that cannot be called out of order or
 /// supplied with mismatched intermediate values.
 #[cfg(feature = "builder")]
-pub fn load(path: &Path, base: &AssetData) -> Result<LoadedTheme, ThemeLoadError> {
+pub fn load(formats: &neocogi_ui_contracts::serialization::Formats, path: &Path, base: &AssetData) -> Result<LoadedTheme, ThemeLoadError> {
     // Offline construction instantiates the same concrete GFX services used by the plugin path;
     // no dynamic plugin load is needed and no second native builder algorithm exists in Skin.
-    let definition = ThemeDocument::read(path)?;
+    let definition = ThemeDocument::read(formats, path)?;
     load_offline(definition, base, &mut FileAssets)
 }
 
 /// Compiles an in-memory definition through an explicit source for referenced assets.
 #[cfg(feature = "builder")]
-pub fn load_bytes(path: &Path, bytes: &[u8], base: &AssetData, source: &mut impl AssetSource) -> Result<LoadedTheme, ThemeLoadError> {
+pub fn load_bytes(
+    formats: &neocogi_ui_contracts::serialization::Formats,
+    path: &Path,
+    bytes: &[u8],
+    base: &AssetData,
+    source: &mut impl AssetSource,
+) -> Result<LoadedTheme, ThemeLoadError> {
     // Supplied bytes change only document and resource I/O; execution remains the common recipe.
-    let definition = ThemeDocument::read_bytes(path, bytes)?;
+    let definition = ThemeDocument::read_bytes(formats, path, bytes)?;
     load_offline(definition, base, source)
 }
 
@@ -1003,12 +1009,13 @@ fn load_offline(definition: ThemeDocument, base: &AssetData, source: &mut impl A
 /// during this infrequent loading operation, and the resulting portable bundle contains no
 /// parser, builder, filesystem, or provider-specific object.
 pub fn load_with_gfx(
+    formats: &neocogi_ui_contracts::serialization::Formats,
     path: &Path,
     base: ComRef<'_, IAssetBundleAbi>,
     loader: ComRef<'_, AssetLoaderAbi>,
     publisher: ComRef<'_, AssetPublisherAbi>,
 ) -> Result<ComPtr<IAssetBundleAbi>, ThemeLoadError> {
-    let definition = ThemeDocument::read(path)?;
+    let definition = ThemeDocument::read(formats, path)?;
     let (_, bundle) = execute_definition(definition, base, loader, publisher, &mut FileAssets)?.into_parts();
     Ok(bundle)
 }

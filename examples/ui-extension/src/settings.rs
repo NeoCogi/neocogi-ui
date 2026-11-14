@@ -46,15 +46,15 @@ impl Settings {
         }
     }
     /// Both editor and constructor decode the same complete schema and budgets.
-    pub(super) fn decode(bytes: &[u8]) -> Result<Self, NcStatus> {
-        let settings: Self = neocogi_ui_contracts::design::decode_settings(bytes).map_err(|_| NC_E_INVALID_ARG)?;
+    pub(super) fn decode(formats: &neocogi_ui_contracts::serialization::Formats, bytes: &[u8]) -> Result<Self, NcStatus> {
+        let settings: Self = neocogi_ui_contracts::design::decode_settings(formats, bytes).map_err(|_| NC_E_INVALID_ARG)?;
         settings.validate()?;
         Ok(settings)
     }
     /// Encodes only an accepted typed value under the shared NCB transport ceiling.
-    pub(super) fn encode(&self) -> Result<Vec<u8>, NcStatus> {
+    pub(super) fn encode(&self, formats: &neocogi_ui_contracts::serialization::Formats) -> Result<Vec<u8>, NcStatus> {
         self.validate()?;
-        neocogi_ui_contracts::design::encode_settings(self).map_err(|_| NC_E_INVALID_ARG)
+        neocogi_ui_contracts::design::encode_settings(formats, self).map_err(|_| NC_E_INVALID_ARG)
     }
     /// The bounded mode starts within its own legal interval.
     pub(super) fn initial(&self) -> u32 {
@@ -83,6 +83,8 @@ impl Settings {
 #[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::document::IDesignSettingsEditor), ownership = exclusive)]
 /// Draft controller: the inspector owns the view after transfer; these controls are weak.
 struct Editor {
+    /// Keeps the selected NCB provider alive while drafts can be saved.
+    formats: neocogi_ui_contracts::serialization::Formats,
     /// Unmounted controls held only until take_view transfers their sole ownership.
     view: Option<ComBox<IWidgetAbi>>,
     /// Draft increment text; parsing is deferred until the explicit Apply operation.
@@ -115,7 +117,7 @@ impl IDesignSettingsEditor for Editor {
                 },
             },
         };
-        let bytes = settings.encode()?;
+        let bytes = settings.encode(&self.formats)?;
         if output.capacity() >= bytes.len() {
             output.extend_from_slice(&bytes)?;
         }
@@ -138,8 +140,12 @@ fn text(widgets: &WidgetFactory, root: &mut OwnedWidget<LinearAbi>, label: &str,
 }
 /// Fully constructs a draft before publishing its controller. No queue or RefCell is needed:
 /// native controls own editing state and settings() reads them after input dispatch returns.
-pub(super) fn create(widgets: ComRef<'_, UiFactoryAbi>, bytes: &[u8]) -> Result<ComBox<IDesignSettingsEditorAbi>, NcStatus> {
-    let settings = Settings::decode(bytes)?;
+pub(super) fn create(
+    formats: &neocogi_ui_contracts::serialization::Formats,
+    widgets: ComRef<'_, UiFactoryAbi>,
+    bytes: &[u8],
+) -> Result<ComBox<IDesignSettingsEditorAbi>, NcStatus> {
+    let settings = Settings::decode(formats, bytes)?;
     let widgets = WidgetFactory::from_interface(widgets.try_add_ref()?);
     let mut root = widgets.linear(FlowDirection::TopToBottom, CrossSize::Stretch)?;
     let step = text(&widgets, &mut root, "Increment", settings.step)?;
@@ -154,6 +160,7 @@ pub(super) fn create(widgets: ComRef<'_, UiFactoryAbi>, bytes: &[u8]) -> Result<
     let maximum = text(&widgets, &mut root, "Maximum", maximum)?;
     let view = root.into_interface().query::<IWidgetAbi>().map_err(|(status, _root)| status)?;
     Editor::into_box(Editor {
+        formats: formats.clone(),
         view: Some(view),
         step,
         bounded,
@@ -172,7 +179,7 @@ mod tests {
     fn nested_settings_round_trip_and_enforce_revision_and_semantics() {
         for mode in [Mode::Unlimited, Mode::Bounded { minimum: 10, maximum: 20 }] {
             let settings = Settings { revision: 1, step: 3, mode };
-            let decoded = Settings::decode(&settings.encode().unwrap()).unwrap();
+            let decoded = Settings::decode(&crate::test_formats(), &settings.encode(&crate::test_formats()).unwrap()).unwrap();
             assert_eq!(decoded.step, 3);
             assert_eq!(decoded.initial(), settings.initial());
             assert_eq!(decoded.next(19), settings.next(19));
@@ -187,17 +194,17 @@ mod tests {
             },
         ] {
             // Bypass semantic encode only to construct a well-formed but invalid provider input.
-            let bytes = neocogi_ui_contracts::design::encode_settings(&settings).unwrap();
-            assert!(Settings::decode(&bytes).is_err());
-            assert!(settings.encode().is_err());
+            let bytes = neocogi_ui_contracts::design::encode_settings(&crate::test_formats(), &settings).unwrap();
+            assert!(Settings::decode(&crate::test_formats(), &bytes).is_err());
+            assert!(settings.encode(&crate::test_formats()).is_err());
         }
-        let bytes = Settings::default().encode().unwrap();
+        let bytes = Settings::default().encode(&crate::test_formats()).unwrap();
         for end in 0..bytes.len() {
-            assert!(Settings::decode(&bytes[..end]).is_err());
+            assert!(Settings::decode(&crate::test_formats(), &bytes[..end]).is_err());
         }
         let mut trailing = bytes;
         trailing.push(0);
-        assert!(Settings::decode(&trailing).is_err());
-        assert!(Settings::decode(&vec![0; neocogi_ui_contracts::design::MAX_SETTINGS_BYTES + 1]).is_err());
+        assert!(Settings::decode(&crate::test_formats(), &trailing).is_err());
+        assert!(Settings::decode(&crate::test_formats(), &vec![0; neocogi_ui_contracts::design::MAX_SETTINGS_BYTES + 1]).is_err());
     }
 }

@@ -29,5 +29,6 @@ name = "neocogi-example-ui"
 path = "src/main.rs"
 
 [dev-dependencies]
+neocogi-com-serialization = { workspace = true, features = ["plugin", "json"] }
 tempfile = { workspace = true }
 neocogi-ui = { workspace = true, features = ["test-support", "ui"] }

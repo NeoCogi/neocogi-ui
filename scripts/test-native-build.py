@@ -11,7 +11,8 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PROVIDERS = {"nc_ui", "nc_platform"}
+PROVIDERS = {"nc_ui": "neocogi_ui", "nc_platform": "neocogi_platform",
+             "neocogi_com_serialization_dylib": "neocogi_com_serialization"}
 
 
 class NativeBuildProfiles(unittest.TestCase):
@@ -37,30 +38,34 @@ class NativeBuildProfiles(unittest.TestCase):
         self.assertEqual(expected["strip"], {"resolved": {"Named": "symbols"}})
         self.assertEqual(expected["trim_paths"], "all")
         artifacts = [u for u in units if u["target"]["name"] in PROVIDERS and u["target"]["kind"] == ["cdylib"]]
-        self.assertEqual({u["target"]["name"] for u in artifacts}, PROVIDERS)
+        self.assertEqual({u["target"]["name"] for u in artifacts}, set(PROVIDERS))
         self.assertEqual(len(artifacts), len(PROVIDERS), "one provider artifact per target graph")
         implementations = []
         for unit in artifacts:
             self.assertIn("-dylib@", unit["pkg_id"], "only a final package owns a discovery export")
-            dependency = "neocogi_platform" if unit["target"]["name"] == "nc_platform" else "neocogi_ui"
+            dependency = PROVIDERS[unit["target"]["name"]]
             implementation = units[next(edge["index"] for edge in unit["dependencies"] if edge["extern_crate_name"] == dependency)]
             self.assertEqual(implementation["target"]["crate_types"], ["rlib"])
             self.assertNotIn("dynamic-plugin", implementation["features"])
             implementations.append(implementation)
-        # Follow ordinary Rust edges from the app, stopping at independently linked DLLs.
-        # Their implementation rlibs belong inside the DLL, never the dynamic executable.
-        visited = set()
-        pending = [units.index(application)]
-        while pending:
-            index = pending.pop()
-            if index in visited:
+        # Inspect target Rust linkage only: build scripts and procedural macros
+        # are separate host executables and may explicitly use static codecs.
+        for root in [application, *implementations]:
+            if root["target"]["name"] == "neocogi_com_serialization":
                 continue
-            visited.add(index)
-            unit = units[index]
-            if unit["target"]["kind"] == ["cdylib"]:
-                continue
-            self.assertNotIn(unit["target"]["name"], PROVIDERS, "dynamic host must not link implementation providers")
-            pending.extend(edge["index"] for edge in unit["dependencies"])
+            visited = set()
+            pending = [units.index(root)]
+            while pending:
+                index = pending.pop()
+                if index in visited:
+                    continue
+                visited.add(index)
+                unit = units[index]
+                if unit["target"]["kind"] in (["cdylib"], ["custom-build"], ["proc-macro"]) or unit["mode"] == "run-custom-build":
+                    continue
+                self.assertNotIn(unit["target"]["name"], {"neocogi_com_serialization", "neocogi_ui", "neocogi_platform"} - {root["target"]["name"]},
+                                 f"{root['target']['name']} must consume provider capabilities instead of linking implementation code")
+                pending.extend(edge["index"] for edge in unit["dependencies"])
         for unit in artifacts + implementations:
             with self.subTest(provider=unit["target"]["name"]):
                 for key in ("opt_level", "panic", "lto", "codegen_units", "strip", "trim_paths"):
@@ -91,6 +96,29 @@ class NativeBuildProfiles(unittest.TestCase):
                     self.assertEqual(unit["profile"]["panic"], "unwind", unit["target"]["name"])
                     flags = ["-Zfmt-debug=full"] if unit["pkg_id"] in compiler_packages else []
                     self.assertEqual(unit["profile"].get("rustflags", []), flags, unit["target"]["name"])
+
+    def test_monolith_links_all_providers_without_dll_artifacts(self):
+        """One linkage choice owns UI, Platform and serialization consistently."""
+        result = subprocess.run(
+            ["cargo", "build", "--locked", "--offline", "-p", "neocogi-demo-full", "--profile", "min-size",
+             "--no-default-features", "--features", "monolith,vulkan", "-Zunstable-options", "--unit-graph"],
+            cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        units = json.loads(result.stdout)["units"]
+        self.assertFalse([unit for unit in units if unit["target"]["kind"] == ["cdylib"]])
+        application = next(i for i,unit in enumerate(units) if unit["target"]["name"] == "neocogi-demo-full")
+        found,visited,pending = set(),set(),[application]
+        while pending:
+            index = pending.pop()
+            if index in visited:
+                continue
+            visited.add(index)
+            unit = units[index]
+            if unit["target"]["kind"] in (["custom-build"], ["proc-macro"]) or unit["mode"] == "run-custom-build":
+                continue
+            found.add(unit["target"]["name"])
+            pending.extend(edge["index"] for edge in unit["dependencies"])
+        self.assertTrue(set(PROVIDERS.values()) <= found)
 
     def test_release_artifacts_use_the_target_profile(self):
         """Artifact-only providers share release settings, never build overrides."""

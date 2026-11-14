@@ -70,7 +70,7 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for ContractCatalog {
             return Err(neocogi_com::NC_E_INVALID_ARG);
         }
         let entry = self.entries.get(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
-        let text: String = design::decode_settings(settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
         let receiver = match events.to_owned()? {
             neocogi_ui::events::EventBinding::Unobserved => None,
             neocogi_ui::events::EventBinding::Observed(receiver) => Some(receiver),
@@ -107,15 +107,15 @@ fn catalog_description_count_must_match_the_initialized_bytes() {
             ui: fixture.ui.clone(),
             calls: calls.clone(),
             entries: vec![CatalogEntry {
-                bytes: crate::json::catalog::encode(&contract_manifest(
-                    if accepted { "count.valid" } else { "count.invalid" },
-                    CatalogProduct::Button,
-                ))
+                bytes: crate::json::catalog::encode(
+                    &crate::test_formats(),
+                    &contract_manifest(if accepted { "count.valid" } else { "count.invalid" }, CatalogProduct::Button),
+                )
                 .unwrap(),
                 product: CatalogProduct::Button,
             }],
         });
-        assert_eq!(registry.register_catalog(catalog.query().unwrap()).is_ok(), accepted);
+        assert_eq!(registry.register_catalog(&crate::test_formats(), catalog.query().unwrap()).is_ok(), accepted);
     }
     assert_eq!(registry.kinds().collect::<Vec<_>>(), vec!["count.valid"]);
     assert_eq!(calls.load(Ordering::Relaxed), 0);
@@ -127,7 +127,7 @@ fn contract_manifest(kind: &str, product: CatalogProduct) -> DesignWidgetManifes
         CatalogProduct::Button => &ButtonAbi::EVENT_SOURCE,
         CatalogProduct::Text => &TextBlockAbi::EVENT_SOURCE,
     };
-    DesignWidgetManifest::from_source(kind, design::encode_settings("initial").unwrap(), source).unwrap()
+    DesignWidgetManifest::from_source(kind, design::encode_settings(&crate::test_formats(), "initial").unwrap(), source).unwrap()
 }
 
 /// Real COM catalog registration must preserve the entire old registry on a later invalid record.
@@ -143,11 +143,11 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: crate::json::catalog::encode(&original).unwrap(),
+            bytes: crate::json::catalog::encode(&crate::test_formats(), &original).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
-    registry.register_catalog(catalog.query().unwrap()).unwrap();
+    registry.register_catalog(&crate::test_formats(), catalog.query().unwrap()).unwrap();
     let before: Vec<_> = registry.kinds().map(str::to_owned).collect();
     let mut deepest = contract_manifest("contract.deep", CatalogProduct::Button);
     let mut ty = DesignValueType::Scalar("u32".into());
@@ -165,31 +165,31 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         unreachable!()
     };
     fields[0].ty = DesignValueType::Array(Box::new(ty), 1);
-    assert!(crate::json::catalog::encode(&invalid).is_err());
+    assert!(crate::json::catalog::encode(&crate::test_formats(), &invalid).is_err());
     let failing = ContractCatalog::from_value(ContractCatalog {
         extra_count: 0,
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: crate::json::catalog::encode(&deepest).unwrap(),
+                bytes: crate::json::catalog::encode(&crate::test_formats(), &deepest).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
                 bytes: crate::json::to_vec_with_limits(
+                    &crate::test_formats(),
                     &invalid,
                     crate::json::Limits {
                         bytes: design::MAX_DESIGN_DESCRIPTOR_BYTES,
                         ..crate::json::limits()
                     },
-
                 )
                 .unwrap(),
                 product: CatalogProduct::Button,
             },
         ],
     });
-    assert!(registry.register_catalog(failing.query().unwrap()).is_err());
+    assert!(registry.register_catalog(&crate::test_formats(), failing.query().unwrap()).is_err());
     assert_eq!(registry.kinds().collect::<Vec<_>>(), before.iter().map(String::as_str).collect::<Vec<_>>());
     assert_eq!(registry.interface("contract.original").unwrap(), &original.interface);
     let valid = ContractCatalog::from_value(ContractCatalog {
@@ -197,11 +197,11 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: crate::json::catalog::encode(&deepest).unwrap(),
+            bytes: crate::json::catalog::encode(&crate::test_formats(), &deepest).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
-    registry.register_catalog(valid.query().unwrap()).unwrap();
+    registry.register_catalog(&crate::test_formats(), valid.query().unwrap()).unwrap();
     assert_eq!(registry.interface("contract.deep").unwrap(), &deepest.interface);
     assert_eq!(calls.load(Ordering::Relaxed), 0);
 }
@@ -218,28 +218,35 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: crate::json::catalog::encode(&contract_manifest("contract.button", CatalogProduct::Button)).unwrap(),
+                bytes: crate::json::catalog::encode(&crate::test_formats(), &contract_manifest("contract.button", CatalogProduct::Button)).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
-                bytes: crate::json::catalog::encode(&contract_manifest("contract.silent", CatalogProduct::Text)).unwrap(),
+                bytes: crate::json::catalog::encode(&crate::test_formats(), &contract_manifest("contract.silent", CatalogProduct::Text)).unwrap(),
                 product: CatalogProduct::Text,
             },
         ],
     });
-    registry.register_catalog(catalog.query().unwrap()).unwrap();
+    registry.register_catalog(&crate::test_formats(), catalog.query().unwrap()).unwrap();
     let mut document = Document::new("custom labels");
     for (key, kind) in [("save", "contract.button"), ("title", "contract.silent")] {
         document.root.find_mut(key).unwrap().widget = registry.default_spec(kind).unwrap();
     }
     document.root.children.reverse(); // Counting Button precedes the silent Custom.
     document.outputs[0].name = "title".into(); // A label may equal another node's key.
-    assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
-    assert_eq!(Document::from_binary(&document.to_binary().unwrap()).unwrap(), document);
-    document.rust_bindings_with(&registry).unwrap();
+    assert_eq!(
+        Document::from_json(&crate::test_formats(), &document.to_json(&crate::test_formats()).unwrap()).unwrap(),
+        document
+    );
+    assert_eq!(
+        Document::from_binary(&crate::test_formats(), &document.to_binary(&crate::test_formats()).unwrap()).unwrap(),
+        document
+    );
+    document.rust_bindings_with(&crate::test_formats(), &registry).unwrap();
     let (queue, _inbox) = neocogi_ui::events::channel();
-    EventBindings::all(&document, &registry, queue.as_com_ref()).unwrap();
+    EventBindings::all(&crate::test_formats(), &document, &registry, queue.as_com_ref()).unwrap();
     let loader = Loader::new_with_custom(
+        &crate::test_formats(),
         fixture.ui.clone(),
         None,
         Resources::new(),
@@ -259,7 +266,7 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
     let mut invalid = valid.clone();
     invalid.outputs[0].node = "title".into();
     assert!(
-        Document::from_binary(&invalid.to_binary().unwrap()).is_ok(),
+        Document::from_binary(&crate::test_formats(), &invalid.to_binary(&crate::test_formats()).unwrap()).is_ok(),
         "pure persistence cannot resolve custom kind events"
     );
     assert!(component.replace_metadata(&invalid).is_err());
@@ -268,9 +275,9 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
     assert_eq!(save.label().unwrap(), "live state");
     calls.store(0, Ordering::Relaxed);
     assert!(loader.compile(&invalid).is_err());
-    assert!(loader.load(&invalid.to_binary().unwrap()).is_err());
-    assert!(invalid.rust_bindings_with(&registry).is_err());
-    assert!(EventBindings::all(&invalid, &registry, queue.as_com_ref()).is_err());
+    assert!(loader.load(&invalid.to_binary(&crate::test_formats()).unwrap()).is_err());
+    assert!(invalid.rust_bindings_with(&crate::test_formats(), &registry).is_err());
+    assert!(EventBindings::all(&crate::test_formats(), &invalid, &registry, queue.as_com_ref()).is_err());
     assert_eq!(
         calls.load(Ordering::Relaxed),
         0,
@@ -282,8 +289,8 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
         settings: vec![],
     };
     assert!(loader.compile(&unknown).is_err());
-    assert!(unknown.rust_bindings_with(&registry).is_err());
-    assert!(EventBindings::all(&unknown, &registry, queue.as_com_ref()).is_err());
+    assert!(unknown.rust_bindings_with(&crate::test_formats(), &registry).is_err());
+    assert!(EventBindings::all(&crate::test_formats(), &unknown, &registry, queue.as_com_ref()).is_err());
     assert_eq!(calls.load(Ordering::Relaxed), 0);
     invalid.outputs.clear();
     loader.compile(&invalid).unwrap(); // Silent Custom remains legal without an alias.
@@ -340,7 +347,7 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for BudgetCatalog {
         if index != 0 || settings.offset() != 0 {
             return Err(neocogi_com::NC_E_INVALID_ARG);
         }
-        let text: String = design::decode_settings(settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
         self.ui
             .widgets()
             .text_block(&text, TextWrapping::None)?
@@ -352,18 +359,26 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for BudgetCatalog {
 
 /// Registers through COM discovery, retaining only the observer used for assertions.
 fn catalog_loader(ui: &Ui) -> (Loader, Document, Arc<AtomicUsize>) {
-    let settings = design::encode_settings("").unwrap();
+    let settings = design::encode_settings(&crate::test_formats(), "").unwrap();
     let manifest = DesignWidgetManifest::from_source("test.text", settings.clone(), &TextBlockAbi::EVENT_SOURCE).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let catalog = BudgetCatalog::from_value(BudgetCatalog {
         ui: ui.clone(),
-        description: neocogi_ui::json::catalog::encode(&manifest).unwrap(),
+        description: neocogi_ui::json::catalog::encode(&crate::test_formats(), &manifest).unwrap(),
         calls: calls.clone(),
     });
     let mut registry = CustomWidgetRegistry::new();
-    registry.register_catalog(catalog.query().unwrap()).unwrap();
+    registry.register_catalog(&crate::test_formats(), catalog.query().unwrap()).unwrap();
     assert!(registry.create_editor("test.text", ui, &settings).unwrap().is_none());
-    let loader = Loader::new_with_custom(ui.clone(), None, Resources::new(), registry, GridLimits { max_columns: 64, max_rows: 256 }).unwrap();
+    let loader = Loader::new_with_custom(
+        &crate::test_formats(),
+        ui.clone(),
+        None,
+        Resources::new(),
+        registry,
+        GridLimits { max_columns: 64, max_rows: 256 },
+    )
+    .unwrap();
     let document = Document {
         version: VERSION,
         name: "catalog admission".into(),
@@ -382,7 +397,7 @@ fn oversized_typed_recipes_and_settings_never_enter_catalog_constructors() {
     let valid = loader.compile(&document).unwrap();
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     let bytes = valid.save(&crate::runtime::test_support::host_runtime()).unwrap();
-    assert_eq!(Document::from_binary(&bytes).unwrap(), document);
+    assert_eq!(Document::from_binary(&crate::test_formats(), &bytes).unwrap(), document);
     loader.load(&bytes).unwrap();
     assert_eq!(calls.load(Ordering::Relaxed), 2);
 
@@ -414,13 +429,13 @@ fn oversized_document_exports_do_not_allocate_proportional_buffers() {
     for bytes in [2 * 1024 * 1024, MAX_BYTES + 1] {
         document.name = "x".repeat(bytes);
         let measured = crate::runtime::test_support::AllocationMeasurement::begin();
-        let rejected = document.to_binary();
+        let rejected = document.to_binary(&crate::test_formats());
         let allocations = measured.finish();
         assert!(rejected.is_err());
         assert!(allocations.bytes < 16 * 1024, "binary allocated a rejected buffer: {allocations:?}");
     }
     let measured = crate::runtime::test_support::AllocationMeasurement::begin();
-    let rejected = document.to_json();
+    let rejected = document.to_json(&crate::test_formats());
     let allocations = measured.finish();
     assert!(rejected.is_err());
     assert!(allocations.bytes < 16 * 1024, "COM JSON allocated a rejected buffer: {allocations:?}");
@@ -431,13 +446,20 @@ fn oversized_document_exports_do_not_allocate_proportional_buffers() {
 #[test]
 fn exact_binary_recipe_constructs_and_saves_but_next_byte_is_rejected() {
     let fixture = Headless::standard();
-    let loader = Loader::new(fixture.ui.clone(), None, Resources::new(), GridLimits { max_columns: 64, max_rows: 256 }).unwrap();
+    let loader = Loader::new(
+        &crate::test_formats(),
+        fixture.ui.clone(),
+        None,
+        Resources::new(),
+        GridLimits { max_columns: 64, max_rows: 256 },
+    )
+    .unwrap();
     let mut document = Document::new("");
     let base = neocogi_com_serialization::ncb::encoded_len_with_limits(&document, neocogi_com_serialization::ncb::Limits::default()).unwrap();
     document.name = "x".repeat(1_000_000 - 21 - base);
     let accepted = loader.compile(&document).unwrap();
     assert_eq!(
-        Document::from_binary(&accepted.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+        Document::from_binary(&crate::test_formats(), &accepted.save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
         document
     );
     document.name.push('x');
@@ -452,7 +474,14 @@ fn unsaveable_reload_preserves_published_form_and_queued_identity() {
     let root = fixture.ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
     let parent = window(&fixture.ui, "admission", Rect { x: 0, y: 0, width: 100, height: 100 }, root);
     let mut ids = ReloadIds::new();
-    let mut slot = ReloadSlot::new(&mut ids, fixture.ui.clone(), parent, GridLimits { max_columns: 64, max_rows: 256 }).unwrap();
+    let mut slot = ReloadSlot::new(
+        &crate::test_formats(),
+        &mut ids,
+        fixture.ui.clone(),
+        parent,
+        GridLimits { max_columns: 64, max_rows: 256 },
+    )
+    .unwrap();
     let mut document = Document::new("accepted");
     let first = slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
     let mut title = slot.component().unwrap().widget::<TextBlockAbi>("title").unwrap();

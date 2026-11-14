@@ -19,10 +19,10 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
     let mut fixture = Headless::standard();
     let mut ids = ReloadIds::new();
     let mut slot = slot(&mut ids, &fixture.ui);
-    let document = Document::from_json(include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/package-inputs/document/bindings.ui.json"
-    )))
+    let document = Document::from_json(
+        &crate::test_formats(),
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/package-inputs/document/bindings.ui.json")),
+    )
     .unwrap();
     let (send, events) = std::sync::mpsc::channel();
     let mut candidate = None;
@@ -31,6 +31,7 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
         Resources::new(),
         |generation| {
             EventBindings::all(
+                &crate::test_formats(),
                 &document,
                 &neocogi_ui::document::CustomWidgetRegistry::new(),
                 neocogi_ui::document::document_receiver(generation, send.clone())?.as_com_ref(),
@@ -98,7 +99,11 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
     fixture.frame(VIEW).unwrap();
     assert!(matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
     assert_eq!(
-        Document::from_binary(&slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()).unwrap(),
+        Document::from_binary(
+            &crate::test_formats(),
+            &slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap()
+        )
+        .unwrap(),
         document
     );
 
@@ -120,10 +125,10 @@ fn generated_event_handler_uses_widget_methods_after_receiving_the_user_event() 
     let mut fixture = Headless::standard();
     let mut ids = ReloadIds::new();
     let mut slot = slot(&mut ids, &fixture.ui);
-    let document = Document::from_json(include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/package-inputs/document/empty.ui.json"
-    )))
+    let document = Document::from_json(
+        &crate::test_formats(),
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/package-inputs/document/empty.ui.json")),
+    )
     .unwrap();
     let (send, events) = std::sync::mpsc::channel();
     slot.reload(
@@ -131,6 +136,7 @@ fn generated_event_handler_uses_widget_methods_after_receiving_the_user_event() 
         Resources::new(),
         |generation| {
             EventBindings::all(
+                &crate::test_formats(),
                 &document,
                 &neocogi_ui::document::CustomWidgetRegistry::new(),
                 neocogi_ui::document::document_receiver(generation, send.clone())?.as_com_ref(),

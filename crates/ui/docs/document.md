@@ -5,6 +5,13 @@ COM widget factories. JSON is editable source; the NCB persistence envelope is
 suitable for embedding or deployment. The loader performs no file I/O. Both
 representations use schema revision 7, and earlier revisions are rejected.
 
+Serialization entrypoints take an explicit `&neocogi_ui::serialization::Formats`.
+Acquire it from the application's registered provider with
+`neocogi_ui::services::serialization(runtime)?`. Pass the same context to
+`Document::from_json`, `from_binary`, `to_json`, `to_binary`, `rust_bindings`,
+`Loader::new` and `ReloadSlot::new`. Loaders and slots retain the supplied factories;
+they do not register providers or select a static fallback.
+
 Binary save and load apply the same byte, collection, value, and nesting limits.
 `Document::to_binary` and `Component::save` reject over-budget initialization
 instead of returning bytes that their corresponding readers cannot accept under
@@ -12,14 +19,13 @@ the same policy. The 16 MiB byte ceiling does not override the one-million-value
 limit: the persistence envelope stores the encoded document as `Vec<u8>`, so each
 state byte counts as one collection element and one value, alongside the outer
 record's other values. This is intentional collection accounting, not an implicit
-binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/SERIALIZATION_FORMATS.md).
+binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/SERIALIZATION_FORMATS.md).
 
-Typed `Loader::compile` uses `Document::validate_binary()` before cloning the recipe
-or calling any widget factory. It checks both persistence layers without allocating
-encoded output. `Document::to_binary()` uses the same preflight before its temporary
-inner encoding. Shape validation alone (`Document::validate`) does not promise binary
-saveability; the current outer value budget permits at most 999,979 encoded state
-bytes. JSON source retains its independent 16 MiB policy.
+Typed `Loader::compile` validates borrowed payload and ownership limits, then
+asks the supplied NCB provider to check both binary layers before cloning the
+recipe. Oversized borrowed fields reject without proportional output buffers;
+exact provider checks can allocate bounded temporary buffers. The loader retains
+its explicit `Formats` context for saves, metadata replacement and reloads.
 
 Document JSON and catalog descriptions use bounded JSON format sessions. Custom
 settings are opaque NCB bytes, with a separate 64 KiB snapshot ceiling. Providers
@@ -46,8 +52,8 @@ route expression, or route editor.
 
 ## Loading and typed widget access
 
-Use `Loader::new(ui, parent_window, resources, grid_limits)` or
-`ReloadSlot::new(&mut reload_ids, ui, parent_window, grid_limits)`. The loader returns a `Component` whose
+Use `Loader::new(&formats, ui, parent_window, resources, grid_limits)` or
+`ReloadSlot::new(&formats, &mut reload_ids, ui, parent_window, grid_limits)`. The loader returns a `Component` whose
 concrete children can be queried before mounting. Supply `EventBindings` to
 `compile_with_events` or `load_with_events` before construction; plain `compile`
 and `load` select permanently unobserved widgets. Delivery errors
@@ -108,7 +114,7 @@ Generated bindings resolve widgets by node key.
 ## Optional typed fields and common event handling
 
 The designer's **File → Export Rust bindings…** command calls
-`Document::rust_bindings()`. The command-line equivalent is:
+`Document::rust_bindings(&formats)`. The command-line equivalent is:
 
 ```sh
 cargo run -p neocogi-ui --all-features --example export_bindings -- form.ui.json > bindings.rs
@@ -133,7 +139,7 @@ let mut candidate_form = None;
 slot.reload(&document, resources,
     |generation| {
         let queue = document_receiver(generation, sender.clone())?;
-        EventBindings::all(&document, &registry, queue.as_com_ref())
+        EventBindings::all(&formats, &document, &registry, queue.as_com_ref())
     },
     |component, _| { candidate_form = Some(generated::bind(component)?); Ok(()) },
 )?;
@@ -272,10 +278,10 @@ redo. No generic reflected setter invocation or full IDL reconstruction is neede
 See [the settings contract](../../../docs/contracts/PLUGIN_DESIGNER_SETTINGS.md) and the
 [independent example](../../../examples/ui-extension/src/settings.rs).
 
-`Document::rust_bindings_with(&registry)` generates optional concrete widget fields
+`Document::rust_bindings_with(&formats, &registry)` generates optional concrete widget fields
 using the owned IDL interface metadata from the registry. Event handling uses
 common receivers and concrete COM getters independently of those fields.
-The plain `rust_bindings()` helper and the command-line example use an empty
+The plain `rust_bindings(&formats)` helper and the command-line example use an empty
 registry and therefore handle built-in documents only. The designer's Rust
 export uses its active registry.
 

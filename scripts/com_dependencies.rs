@@ -22,6 +22,12 @@ pub fn dependency(package: &str, features: &[&str]) -> String {
                 .any(|key| declaration.contains(&format!("{key} = "))),
         "COM fixtures require an exact crates.io version"
     );
-    let table = declaration.trim_end().strip_suffix('}').expect("inline COM dependency table");
+    // Fixtures select their own feature set, including for the serialization
+    // provider whose workspace declaration already enables std.
+    let declaration = match declaration.find(", features = [") {
+        Some(index) => &declaration[..index],
+        None => declaration.trim_end().strip_suffix('}').expect("inline COM dependency table"),
+    };
+    let table = declaration;
     format!("{table}, features = {features:?} }}\n")
 }

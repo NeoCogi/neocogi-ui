@@ -26,7 +26,7 @@ the Cargo package and `--bin` selects one executable:
 | `neocogi-demo-basic` | `neocogi-demo-calculator` | `calculator` |
 | `neocogi-demo-basic` | `neocogi-demo-cube` | `backend-frame-cube` |
 | `neocogi-demo-smoke` | `neocogi-demo-smoke` | `smoke` |
-| `neocogi-demo-smoke` | `neocogi-com-bench` | Direct Cargo; requires `benchmark` |
+| `neocogi-demo-smoke` | `neocogi-com-bench` | Direct Cargo; requires `benchmark`, one linkage mode and one renderer |
 | `neocogi-runtime-ui-example` | `neocogi-example-ui` | `runtime-ui` |
 | `neocogi-asset-tools` | `neocogi-atlas-export` | Direct Cargo |
 | `neocogi-asset-tools` | `neocogi-mac-os-9-theme-export` | Direct Cargo; requires `png_source` |
@@ -36,6 +36,17 @@ Windows adds `.exe`. Browser binary targets use the same base names with `.wasm`
 For example, `cargo build -p neocogi-demo-basic --bin neocogi-demo-calculator`
 builds the calculator and its native Cargo dependencies. The
 [short native library names](COM_NATIVE.md#profiles-and-output) remain unchanged.
+
+The CPU harness uses the selected provider composition and accepts `single`,
+`deep` or `wide` as its workload argument. For example:
+
+```sh
+cargo run --locked -p neocogi-demo-smoke --profile min-size --no-default-features --features benchmark,dynamic,vulkan --bin neocogi-com-bench -- single
+```
+
+Use `monolith` in place of `dynamic` to link every provider statically. Timings
+exclude composition setup; keep matching libraries beside a retained dynamic
+benchmark executable when comparing builds.
 
 The full demo preserves the fullscreen layer-zero X-Y grid beneath content-clipped
 floating children. Left-drag the grid to orbit, use its wheel to zoom, or choose

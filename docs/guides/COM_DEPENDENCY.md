@@ -1,8 +1,8 @@
 # COM dependency
 
 NeoCogi UI consumes the published COM SDK, host implementation and IDL compiler
-at exactly `0.2.0` from crates.io. The root `Cargo.toml` selects
-`=0.2.0` for `neocogi-com`, `neocogi-com-host` and `neocogi-idl`.
+at exactly `0.3.0-alpha.1` from crates.io. The root `Cargo.toml` selects
+`=0.3.0-alpha.1` for `neocogi-com`, `neocogi-com-host` and `neocogi-idl`.
 There is no local SDK fork, Git dependency or path override.
 
 `neocogi-com` supplies caller/provider contracts, owned handles, object macros
@@ -12,8 +12,10 @@ explicitly link `neocogi-com-host`, whose Rust crate is `neocogi_com_host`.
 supplied `Runtime` handle; enabling `neocogi-com/runtime` selects clients only.
 `neocogi-idl` generates bindings from the subsystem-owned `.ncidl` sources.
 The SDK's core and macros resolve transitively from the same published release.
-`neocogi-com-serialization = "=0.2.0"` supplies the NCB codec formerly
-exported as `neocogi_com::binary`. Typed value traits now traverse the
+`neocogi-com-serialization-dylib = "=0.3.0-alpha.1"` supplies both runtime codecs
+for dynamic native applications. Monoliths explicitly link and register
+`neocogi-com-serialization`; UI/contracts depend only on the COM format interfaces.
+Build-time asset generators own their static provider independently of target linkage. Typed value traits now traverse the
 builtin COM serializer/deserializer protocol; UI documents and plugin settings
 retain NCB-v1 bytes and their existing symmetric budgets. Editable UI/theme documents and plugin catalogs use the same SDK
 JSON provider through `ComSerialize` and `ComDeserialize`; UI owns no text codec.
@@ -27,7 +29,7 @@ complete cache can select `CARGO_NET_OFFLINE=true`.
 
 ## Platform dependencies
 
-The three published Platform packages use exact `=0.3.0-alpha.1` registry requirements.
+The three published Platform packages use exact `=0.3.0-alpha.2` registry requirements.
 Math uses `rs-math3d = "=0.21.0"`. Update all three packages together:
 
 - `neocogi-platform-contracts` owns renderer, shader, audio and platform contracts,
@@ -81,17 +83,17 @@ cargo check --locked -p neocogi-demo-full --target wasm32-unknown-unknown --no-d
 
 The document receiver schema belongs to `crates/ui/schemas`.
 SDK unit/ABI/compiler-floor/archive/sanitizer checks belong to the companion
-workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/tools/xtask/README.md).
+workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/tools/xtask/README.md).
 
 ## Inspector
 
 The inspector is published with the SDK. Install the matching release:
 
 ```sh
-cargo install neocogi-inspect --version '=0.2.0' --locked
+cargo install neocogi-inspect --version '=0.3.0-alpha.1' --locked
 neocogi-inspect dump path/to/plugin.so
 ```
 
-See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/tools/neocogi-inspect/README.md)
+See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/tools/neocogi-inspect/README.md)
 for metadata, compatibility and load-order commands. The UI examples exercise
 this workspace as callers and providers.

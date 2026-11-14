@@ -18,7 +18,7 @@ field destruction determine widget and descendant lifetime. Logical window
 capabilities can remain allocated after their widgets are gone. Their operations
 report `NC_E_CLOSED`; calls through weak observers of destroyed widget owners
 report `NC_E_DROPPED`. The precise status and concurrent ownership rules remain in
-[COM lifetime errors](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/COM_LIFETIME_ERRORS.md).
+[COM lifetime errors](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_LIFETIME_ERRORS.md).
 
 ## Acceptance and commit boundary
 

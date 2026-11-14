@@ -6,6 +6,13 @@ use neocogi_com::{ComPtr, NcGuid, NcStatus, Runtime, guid_from_qualified_name};
 /// Sole implementation identity for linked and dynamically loaded UI libraries.
 pub const LIBRARY_PLUGIN_ID: NcGuid = guid_from_qualified_name("neocogi.ui");
 
+/// Acquires both formats from the serialization provider registered by this host.
+/// Missing providers are errors; this helper never loads or registers a fallback.
+pub fn serialization(runtime: Runtime) -> Result<crate::serialization::Formats, NcStatus> {
+    let provider = runtime.acquire_plugin_root::<neocogi_com::serialization::ISerializationPluginAbi>(guid_from_qualified_name("nc.serialization"))?;
+    crate::serialization::Formats::new(provider.as_com_ref())
+}
+
 /// Acquires the canonical root; registration remains the final application's responsibility.
 pub fn library(runtime: Runtime) -> Result<ComPtr<UiLibraryFactoryAbi>, NcStatus> {
     runtime.acquire_plugin_root(LIBRARY_PLUGIN_ID)

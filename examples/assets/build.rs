@@ -84,7 +84,8 @@ fn full_demo_assets(base: &AssetData) -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed={}", workspace.join("themes").display());
     println!("cargo:rerun-if-changed={}", workspace.join("assets").display());
     for &(generated, definition) in recipe_data::THEMES {
-        let loaded = theme::load(&workspace.join(definition), base)?;
+        let formats = neocogi_ui::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref())?;
+        let loaded = theme::load(&formats, &workspace.join(definition), base)?;
         write_rust(loaded.data(), &output.join(format!("{generated}.rs")))?;
     }
     Ok(())
@@ -93,6 +94,8 @@ fn full_demo_assets(base: &AssetData) -> Result<(), Box<dyn Error>> {
 /// Stages recipe inputs through Platform's build API and reports its exact relative file set.
 /// Packaging reads that same build's Cargo JSON event; no persistent output ownership ledger is needed.
 fn stage_recipe() -> Result<(), Box<dyn Error>> {
+    #[cfg(feature = "external-themes")]
+    let formats = neocogi_ui::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref())?;
     use std::collections::BTreeMap;
     println!("cargo:rerun-if-changed=src/recipe_data.rs");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize()?;
@@ -113,7 +116,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
         for &(name, relative) in recipe_data::THEMES {
             let definition = build_paths::source(&root, std::path::Path::new("resources"), std::path::Path::new(relative))?;
             println!("cargo:rerun-if-changed={}", definition.display());
-            let mut theme = neocogi_ui::authoring::theme::ThemeDocument::from_bytes(&definition, &std::fs::read(&definition)?)?;
+            let mut theme = neocogi_ui::authoring::theme::ThemeDocument::from_bytes(&formats, &definition, &std::fs::read(&definition)?)?;
             let mut failure = None;
             theme.visit_resource_paths_mut(|path| {
                 let result = (|| -> Result<(), Box<dyn Error>> {
@@ -134,7 +137,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
                 return Err(error);
             }
             let staged = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo provides OUT_DIR")?).join(format!("{name}-adjacent.json"));
-            let bytes = theme.to_bytes()?;
+            let bytes = theme.to_bytes(&formats)?;
             // This generated input is tracked by the staging build API. Preserve its
             // timestamp when the normalized recipe is unchanged so cached builds settle.
             if std::fs::read(&staged).ok().as_deref() != Some(bytes.as_slice()) {
@@ -173,9 +176,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
         }
     }
     let paths: Vec<_> = files.keys().collect();
-    let format = neocogi_com::serialization::Format::new(
-        neocogi_com_serialization::json::factory(), neocogi_com::serialization::Limits::default(),
-    );
+    let format = neocogi_com::serialization::Format::new(neocogi_com_serialization::json::factory(), neocogi_com::serialization::Limits::default());
     let manifest = String::from_utf8(format.serialize(&paths)?)?;
     println!("cargo:rustc-env=NEOCOGI_RESOURCE_FILES={manifest}");
     Ok(())

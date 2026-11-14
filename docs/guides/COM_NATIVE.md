@@ -3,7 +3,7 @@
 Cargo owns application compilation, dependency resolution, feature selection and
 native artifact paths through one workspace lockfile. UI contracts, the static SDK
 and its thin final dylib are ordinary packages. Native compositions request the
-UI and Platform cdylib artifacts directly. IDL generation belongs to each
+UI, Platform and serialization cdylib artifacts directly. IDL generation belongs to each
 consumer’s build script, reading shared subsystem sources.
 
 ## Build and run
@@ -128,7 +128,7 @@ Other rendering failures preserve their original operation/status and stop the l
 
 Host services and loaded provider code remain process/Wasm-instance-lived, so
 returned COM objects and browser callbacks can outlive main's invocation.
-See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/examples/com-plugin/README.md).
+See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/examples/com-plugin/README.md).
 
 ## Interfaces and implementation
 
@@ -152,8 +152,8 @@ The macro generates `plugin_descriptor()` for static registration. These reusabl
 packages leave its optional dynamic export gate undeclared; the final `*-dylib`
 package alone exports `nc_get_plugin_descriptor_v2` and delegates to that descriptor. No `class`/`factory`
 IDL roles or factory bootstrap traits are required. A finished service is also a
-valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/IDL_MODULES.md) and the
-[macro reference](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/crates/macros/README.md).
+valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/IDL_MODULES.md) and the
+[macro reference](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/macros/README.md).
 
 Consumers need generated interface definitions, not a Rust dependency on their
 implementors. NCIDL imports read declarations at generation time. A public
@@ -281,7 +281,7 @@ this nightly development workspace keep their normal prebuilt standard library.
 The `cargo build-min-size` alias is only shorthand for `cargo build --profile min-size`;
 there is no separate target, wrapper, output layout or hidden compiler policy.
 
-Platform's builtin JSON compiler emits native shaders directly for Glow
+Platform's builtin S-expression compiler emits native shaders directly for Glow
 and Vulkan. Its code does not depend on diagnostic `Debug` formatting, so these
 packages use the ordinary min-size stripping policy. WGPU retains its Naga
 translation dependencies and their full Debug-formatting exceptions for native
@@ -296,7 +296,7 @@ packages add only symbol ownership, with no duplicate metadata, factories, runti
 generated workspace or dependency resolver.
 
 The host implementation Rust target is `neocogi_com_host`. Native provider names
-are `nc_ui` and `nc_platform`, plus `nc_ui_extension` when that independent example
+are `nc_ui`, `nc_platform` and `neocogi_com_serialization_dylib`, plus `nc_ui_extension` when that independent example
 is selected. Only the selected binary and deployment copies are staged in the
 `target/<profile>` directory when no explicit target is selected. Dependency DLLs
 remain in Cargo's artifact directories as compiler inputs, with deployment copies

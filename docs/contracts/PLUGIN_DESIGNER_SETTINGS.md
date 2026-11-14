@@ -109,7 +109,7 @@ explicit close state, event port or runtime settings attachment is introduced.
    The provider must return stable bytes while the host performs the two calls
    without dispatching UI input. A changed length is rejected. This is a trusted
    in-process plugin contract, not a sandbox against arbitrary native code.
-3. `encode_settings` and `decode_settings` use identical NCB byte, value, element
+3. `encode_settings(&formats, value)` and `decode_settings(&formats, bytes)` use identical NCB byte, value, element
    and depth limits. The host stores opaque bytes; the provider validates its
    concrete schema/revision and semantics, including on direct constructor calls.
 4. Apply prepares the candidate document/history and constructs its preview through

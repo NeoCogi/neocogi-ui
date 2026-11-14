@@ -29,7 +29,6 @@ runtime = ["neocogi-com/runtime"]
 test-support = ["ui", "gfx", "skin", "document", "neocogi-ui-contracts/test-support", "dep:neocogi-platform", "neocogi-platform/test-support"]
 
 [dependencies]
-neocogi-com-serialization = { workspace = true, features = ["json"] }
 neocogi-ui-contracts.workspace = true
 neocogi-platform-contracts.workspace = true
 neocogi-com = { workspace = true, features = ["macros", "std"] }
@@ -46,6 +45,7 @@ neocogi-ui-contracts = { workspace = true, features = ["build-support"] }
 neocogi-idl.workspace = true
 
 [dev-dependencies]
+neocogi-com-serialization = { workspace = true, features = ["plugin", "json"] }
 neocogi-idl.workspace = true
 neocogi-com-host.workspace = true
 neocogi-platform = { workspace = true, features = ["test-support"] }
