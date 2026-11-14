@@ -1,0 +1,2979 @@
+{
+  "schema_version": 1,
+  "qualification_date": "2026-11-14",
+  "baseline_revision": "54803f182099d8f821e785d6f84c5ab082b9b107",
+  "candidate_revision": "e1e457afb28a59facc63ed0ae20f748650b86d12",
+  "baseline_dependencies": {
+    "neocogi-com": "0.1.0",
+    "neocogi-platform": "0.2.0",
+    "rs-math3d": "0.21.0"
+  },
+  "candidate_dependencies": {
+    "neocogi-com": "0.2.0",
+    "neocogi-com-serialization": "0.2.0",
+    "neocogi-platform": "0.3.0-alpha.1",
+    "rs-math3d": "0.21.0"
+  },
+  "platform": {
+    "os": "Linux 7.0.0-42-generic x86_64",
+    "cpu": "Intel Core Ultra 7 155H",
+    "gpu": "Intel Meteor Lake-P Arc 8086:7d55",
+    "rustc": "1.101.0-nightly (c1070d693 2026-09-28)",
+    "toolchain": "nightly-2026-09-29"
+  },
+  "configuration": {
+    "profile": "min-size",
+    "no_default_features": true,
+    "full_demo_features": [
+      "dynamic",
+      "vulkan"
+    ],
+    "cpu_benchmark_features": [
+      "benchmark",
+      "vulkan"
+    ],
+    "compile_during_measurement": false,
+    "order": "alternating baseline/candidate each repetition"
+  },
+  "vulkan": {
+    "repetitions_per_build": 7,
+    "presentations_per_run": 15000,
+    "warmup_presentations": 1000,
+    "cpu_affinity": "2-11",
+    "summary": {
+      "baseline": {
+        "median_fps": 1281.633,
+        "fps_range": [
+          395.664,
+          1652.085
+        ],
+        "median_full_process_cpu_ms_per_frame": 0.661108
+      },
+      "candidate": {
+        "median_fps": 1635.808,
+        "fps_range": [
+          1421.65,
+          1765.754
+        ],
+        "median_full_process_cpu_ms_per_frame": 0.618188
+      }
+    },
+    "gate": {
+      "baseline": "baseline",
+      "threshold_percent": 2.0,
+      "comparisons": {
+        "candidate": {
+          "fps_regression_percent": -27.634666086157257,
+          "cpu_regression_percent": -6.492131391542689,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    "runs": [
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 0,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.473534151,
+        "fps": 1652.085,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6238833333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.309296831
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.204539281
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.267551955
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.083956004
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001510763
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 0,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.557851369,
+        "fps": 1635.808,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.618188,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.545679515
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.206946448
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.265403003
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.080455154
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.002131594
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 1,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.483052842,
+        "fps": 1650.231,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6252493333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.32112472
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.201566504
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.263136775
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.081895796
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001753805
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 1,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.82018536,
+        "fps": 1587.155,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.661108,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.308095016
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.204086275
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.273393558
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.085878089
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.000978513
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 2,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 10.922781842,
+        "fps": 1281.633,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.7395106666666666,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.269531805
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.262136141
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.311552032
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.097928835
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001495204
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 2,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 9.688057221,
+        "fps": 1444.975,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6663186666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.050074287
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.230258892
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.286208652
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.088929341
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.00194495
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 3,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 9.847010077,
+        "fps": 1421.65,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6504460000000001,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.471616274
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.243680802
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.284722247
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.088058809
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001938018
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 3,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 11.769830717,
+        "fps": 1189.397,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6506360000000001,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.311062236
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 2.235055336
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.277935739
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.086322595
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.003190675
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 4,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 35.381041407,
+        "fps": 395.664,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.8321206666666666,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.207463478
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 24.249767462
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.413895751
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.112543091
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.002608942
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 4,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 7.928058163,
+        "fps": 1765.754,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5641186666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.631098825
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.196100062
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.23565707
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.074875814
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001575419
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 5,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.090009446,
+        "fps": 1730.406,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6074846666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.334478215
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.192073018
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.248503623
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.077079114
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001463769
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 5,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 17.062712405,
+        "fps": 820.444,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6672033333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.260304178
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 8.218179058
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.296956203
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.088747498
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001617038
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-upgrade-evidence/baseline/neocogi-demo-full",
+        "repetition": 6,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.64659147,
+        "fps": 1619.019,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.6470473333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 0.382389217
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.21131851
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.271480958
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.087015619
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001606684
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-upgrade-evidence/candidate/neocogi-demo-full",
+        "repetition": 6,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.916480306,
+        "fps": 1570.014,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5917386666666666,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.222688227
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.227711692
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.257741659
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.080209672
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.002325569
+          }
+        ]
+      }
+    ]
+  },
+  "cpu": {
+    "processes_per_shape_and_build": 5,
+    "samples_per_operation_and_process": 7,
+    "cpu_affinity": "2",
+    "iterations": {
+      "single": 65536,
+      "deep": 4096,
+      "wide": 512
+    },
+    "threshold_percent": 2,
+    "aggregation": "median of process medians, each operation independently",
+    "summary": [
+      {
+        "shape": "single",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 2214,
+          "candidate": 2219
+        },
+        "regression_percent": 0.2258355916892496,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2126,
+            2342
+          ],
+          "candidate": [
+            2168,
+            2290
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 2562,
+          "candidate": 2565
+        },
+        "regression_percent": 0.11709601873535203,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2513,
+            2637
+          ],
+          "candidate": [
+            2532,
+            2615
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 2435,
+          "candidate": 2417
+        },
+        "regression_percent": -0.7392197125256628,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2360,
+            2504
+          ],
+          "candidate": [
+            2379,
+            2474
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 8207,
+          "candidate": 7920
+        },
+        "regression_percent": -3.4970147435116394,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            8118,
+            8261
+          ],
+          "candidate": [
+            7718,
+            8470
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 20585,
+          "candidate": 20396
+        },
+        "regression_percent": -0.9181442798154027,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            20524,
+            20738
+          ],
+          "candidate": [
+            20365,
+            20912
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 125830,
+          "candidate": 125022
+        },
+        "regression_percent": -0.6421362155288879,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            125386,
+            127031
+          ],
+          "candidate": [
+            124247,
+            127385
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 44945,
+          "candidate": 44930
+        },
+        "regression_percent": -0.03337412392924177,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            44738,
+            45770
+          ],
+          "candidate": [
+            44766,
+            45610
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 30763,
+          "candidate": 30638
+        },
+        "regression_percent": -0.40633228228715845,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            30639,
+            31543
+          ],
+          "candidate": [
+            30333,
+            31496
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 265009,
+          "candidate": 264444
+        },
+        "regression_percent": -0.21320030640469279,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            264007,
+            270888
+          ],
+          "candidate": [
+            261124,
+            271472
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 609986,
+          "candidate": 608564
+        },
+        "regression_percent": -0.2331201043958342,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            606265,
+            626653
+          ],
+          "candidate": [
+            599513,
+            663070
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 342177,
+          "candidate": 343374
+        },
+        "regression_percent": 0.3498189533487128,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            341375,
+            351649
+          ],
+          "candidate": [
+            341199,
+            369395
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 952351,
+          "candidate": 957037
+        },
+        "regression_percent": 0.4920454748301939,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            942037,
+            982278
+          ],
+          "candidate": [
+            948524,
+            984871
+          ]
+        }
+      }
+    ],
+    "runs": [
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2548,
+          2088,
+          2118,
+          2116,
+          2147,
+          2128,
+          2126
+        ],
+        "median_ns": 2126
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2529,
+          2530,
+          2511,
+          2513,
+          2496,
+          2508,
+          2513
+        ],
+        "median_ns": 2513
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2358,
+          2361,
+          2362,
+          2360,
+          2344,
+          2369,
+          2355
+        ],
+        "median_ns": 2360
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8132,
+          8388,
+          8180,
+          8202,
+          8214,
+          8214,
+          8207
+        ],
+        "median_ns": 8207
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2175,
+          2168,
+          2160,
+          2182,
+          2195,
+          2168,
+          2168
+        ],
+        "median_ns": 2168
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2536,
+          2523,
+          2543,
+          2538,
+          2538,
+          2539,
+          2564
+        ],
+        "median_ns": 2538
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2391,
+          2390,
+          2387,
+          2401,
+          2395,
+          2398,
+          2396
+        ],
+        "median_ns": 2395
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          7845,
+          7884,
+          8000,
+          7832,
+          7832,
+          7872,
+          7881
+        ],
+        "median_ns": 7872
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2209,
+          2217,
+          2206,
+          2219,
+          2227,
+          2245,
+          2224
+        ],
+        "median_ns": 2219
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2595,
+          2616,
+          2565,
+          2565,
+          2555,
+          2557,
+          2556
+        ],
+        "median_ns": 2565
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2415,
+          2417,
+          2428,
+          2405,
+          2415,
+          2433,
+          2421
+        ],
+        "median_ns": 2417
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          7835,
+          8029,
+          8825,
+          8093,
+          7970,
+          7889,
+          7867
+        ],
+        "median_ns": 7970
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2205,
+          2227,
+          2218,
+          2199,
+          2234,
+          2214,
+          2201
+        ],
+        "median_ns": 2214
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2584,
+          2570,
+          2597,
+          2578,
+          2574,
+          2577,
+          2584
+        ],
+        "median_ns": 2578
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2435,
+          2493,
+          2450,
+          2433,
+          2419,
+          2429,
+          2435
+        ],
+        "median_ns": 2435
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8274,
+          8250,
+          8258,
+          8241,
+          8235,
+          8246,
+          8271
+        ],
+        "median_ns": 8250
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2233,
+          2243,
+          2248,
+          2240,
+          2241,
+          2256,
+          2259
+        ],
+        "median_ns": 2243
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2617,
+          2637,
+          2612,
+          2642,
+          2694,
+          2652,
+          2636
+        ],
+        "median_ns": 2637
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2498,
+          2522,
+          2510,
+          2515,
+          2470,
+          2498,
+          2496
+        ],
+        "median_ns": 2498
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8251,
+          8272,
+          8241,
+          8220,
+          8282,
+          8261,
+          8294
+        ],
+        "median_ns": 8261
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2244,
+          2272,
+          2299,
+          2299,
+          2307,
+          2286,
+          2236
+        ],
+        "median_ns": 2286
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2630,
+          2615,
+          2620,
+          2643,
+          2597,
+          2607,
+          2610
+        ],
+        "median_ns": 2615
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2442,
+          2456,
+          2443,
+          2470,
+          2455,
+          2471,
+          2468
+        ],
+        "median_ns": 2456
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          7881,
+          7915,
+          7920,
+          7931,
+          7899,
+          7975,
+          7942
+        ],
+        "median_ns": 7920
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2267,
+          2293,
+          2226,
+          2295,
+          2288,
+          2302,
+          2290
+        ],
+        "median_ns": 2290
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2654,
+          2650,
+          2660,
+          2596,
+          2580,
+          2561,
+          2561
+        ],
+        "median_ns": 2596
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2415,
+          2426,
+          2474,
+          2509,
+          2516,
+          2498,
+          2428
+        ],
+        "median_ns": 2474
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8001,
+          8131,
+          8470,
+          8610,
+          8535,
+          8669,
+          8337
+        ],
+        "median_ns": 8470
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2281,
+          2309,
+          2306,
+          2342,
+          2405,
+          2437,
+          2392
+        ],
+        "median_ns": 2342
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2637,
+          2562,
+          2548,
+          2535,
+          2553,
+          2590,
+          2644
+        ],
+        "median_ns": 2562
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2508,
+          2511,
+          2515,
+          2504,
+          2457,
+          2379,
+          2378
+        ],
+        "median_ns": 2504
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8200,
+          8117,
+          8709,
+          10053,
+          8557,
+          8110,
+          8088
+        ],
+        "median_ns": 8200
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2200,
+          2198,
+          2201,
+          2200,
+          2190,
+          2193,
+          2191
+        ],
+        "median_ns": 2198
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2556,
+          2572,
+          2563,
+          2557,
+          2560,
+          2574,
+          2551
+        ],
+        "median_ns": 2560
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2392,
+          2398,
+          2392,
+          2392,
+          2387,
+          2390,
+          2396
+        ],
+        "median_ns": 2392
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8111,
+          8106,
+          8118,
+          8099,
+          8129,
+          8121,
+          8119
+        ],
+        "median_ns": 8118
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2183,
+          2179,
+          2178,
+          2186,
+          2178,
+          2177,
+          2177
+        ],
+        "median_ns": 2178
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2534,
+          2531,
+          2533,
+          2527,
+          2527,
+          2532,
+          2534
+        ],
+        "median_ns": 2532
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2377,
+          2387,
+          2382,
+          2379,
+          2378,
+          2375,
+          2380
+        ],
+        "median_ns": 2379
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          7722,
+          7728,
+          7718,
+          7713,
+          7714,
+          7725,
+          7704
+        ],
+        "median_ns": 7718
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20603,
+          20579,
+          20612,
+          20579,
+          20509,
+          20541,
+          20549
+        ],
+        "median_ns": 20579
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          126318,
+          126066,
+          125830,
+          125784,
+          125572,
+          125920,
+          125545
+        ],
+        "median_ns": 125830
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          44594,
+          44834,
+          45058,
+          44880,
+          44864,
+          45021,
+          45023
+        ],
+        "median_ns": 44880
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          31181,
+          30905,
+          30817,
+          30763,
+          30678,
+          30543,
+          30509
+        ],
+        "median_ns": 30763
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20328,
+          20372,
+          20365,
+          20363,
+          20326,
+          20424,
+          20422
+        ],
+        "median_ns": 20365
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          125186,
+          124637,
+          124273,
+          124786,
+          124602,
+          124386,
+          124167
+        ],
+        "median_ns": 124602
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          44693,
+          44791,
+          44777,
+          44752,
+          45020,
+          44840,
+          44741
+        ],
+        "median_ns": 44777
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30328,
+          30333,
+          30363,
+          30489,
+          30359,
+          30326,
+          30283
+        ],
+        "median_ns": 30333
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20431,
+          20314,
+          20437,
+          20365,
+          20404,
+          20396,
+          20378
+        ],
+        "median_ns": 20396
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          124061,
+          124049,
+          124432,
+          124333,
+          124247,
+          124016,
+          124614
+        ],
+        "median_ns": 124247
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          44818,
+          44931,
+          45079,
+          44925,
+          44997,
+          45049,
+          45080
+        ],
+        "median_ns": 44997
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30959,
+          30638,
+          30588,
+          30781,
+          30849,
+          30633,
+          30632
+        ],
+        "median_ns": 30638
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20632,
+          20564,
+          20587,
+          20725,
+          20584,
+          20540,
+          20585
+        ],
+        "median_ns": 20585
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          126153,
+          126160,
+          126701,
+          126888,
+          126404,
+          126023,
+          126440
+        ],
+        "median_ns": 126404
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45822,
+          45002,
+          44738,
+          44790,
+          44595,
+          44596,
+          44529
+        ],
+        "median_ns": 44738
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30753,
+          30691,
+          30922,
+          30700,
+          30641,
+          30680,
+          30885
+        ],
+        "median_ns": 30700
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20632,
+          20617,
+          20567,
+          20645,
+          20621,
+          20593,
+          20530
+        ],
+        "median_ns": 20617
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          126190,
+          125714,
+          125425,
+          125170,
+          125096,
+          126599,
+          129445
+        ],
+        "median_ns": 125714
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45368,
+          45503,
+          45207,
+          45089,
+          45292,
+          45104,
+          45422
+        ],
+        "median_ns": 45292
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          31088,
+          31288,
+          31017,
+          30835,
+          30826,
+          30820,
+          30825
+        ],
+        "median_ns": 30835
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20327,
+          20435,
+          20458,
+          20390,
+          20381,
+          20434,
+          20329
+        ],
+        "median_ns": 20390
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          124316,
+          125022,
+          125219,
+          124677,
+          125774,
+          125355,
+          124859
+        ],
+        "median_ns": 125022
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45291,
+          45077,
+          44787,
+          44616,
+          44663,
+          45215,
+          44930
+        ],
+        "median_ns": 44930
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30916,
+          30849,
+          35530,
+          31645,
+          31090,
+          30832,
+          31040
+        ],
+        "median_ns": 31040
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22008,
+          21338,
+          20538,
+          20877,
+          20473,
+          20384,
+          20408
+        ],
+        "median_ns": 20538
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          125334,
+          125440,
+          125026,
+          125176,
+          125138,
+          125327,
+          125492
+        ],
+        "median_ns": 125327
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          44766,
+          44699,
+          44865,
+          44743,
+          45029,
+          44836,
+          44736
+        ],
+        "median_ns": 44766
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30713,
+          30419,
+          30395,
+          30432,
+          30356,
+          30513,
+          30406
+        ],
+        "median_ns": 30419
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20493,
+          20530,
+          20524,
+          20526,
+          20511,
+          20494,
+          20527
+        ],
+        "median_ns": 20524
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          125386,
+          125360,
+          125175,
+          125352,
+          125542,
+          125553,
+          125945
+        ],
+        "median_ns": 125386
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45513,
+          45047,
+          44864,
+          44877,
+          44971,
+          44945,
+          44852
+        ],
+        "median_ns": 44945
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          30689,
+          30621,
+          30635,
+          30620,
+          30639,
+          30639,
+          30732
+        ],
+        "median_ns": 30639
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          20630,
+          20685,
+          20738,
+          20643,
+          20812,
+          21009,
+          21033
+        ],
+        "median_ns": 20738
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          128442,
+          127031,
+          127470,
+          126858,
+          126835,
+          126640,
+          127538
+        ],
+        "median_ns": 127031
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45767,
+          45929,
+          45776,
+          45770,
+          45636,
+          45651,
+          45787
+        ],
+        "median_ns": 45770
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          31659,
+          31487,
+          31568,
+          31607,
+          31501,
+          31482,
+          31543
+        ],
+        "median_ns": 31543
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21122,
+          20960,
+          20860,
+          20734,
+          20888,
+          20912,
+          21181
+        ],
+        "median_ns": 20912
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          127390,
+          127220,
+          127108,
+          127438,
+          127385,
+          127193,
+          127834
+        ],
+        "median_ns": 127385
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          45610,
+          45633,
+          45296,
+          45490,
+          45563,
+          45718,
+          46133
+        ],
+        "median_ns": 45610
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          31496,
+          31481,
+          31507,
+          31457,
+          31531,
+          31533,
+          31469
+        ],
+        "median_ns": 31496
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          271013,
+          270240,
+          271269,
+          269739,
+          270888,
+          270476,
+          278941
+        ],
+        "median_ns": 270888
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          645069,
+          631376,
+          632868,
+          626041,
+          626653,
+          623627,
+          619402
+        ],
+        "median_ns": 626653
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          350350,
+          351428,
+          352054,
+          351649,
+          350745,
+          355650,
+          358396
+        ],
+        "median_ns": 351649
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          983554,
+          982278,
+          979498,
+          983482,
+          983056,
+          981023,
+          979598
+        ],
+        "median_ns": 982278
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          271310,
+          273336,
+          271522,
+          268384,
+          268995,
+          271472,
+          272565
+        ],
+        "median_ns": 271472
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          633295,
+          663070,
+          659017,
+          670465,
+          674524,
+          674332,
+          655749
+        ],
+        "median_ns": 663070
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          364453,
+          369395,
+          365126,
+          376757,
+          380065,
+          375153,
+          367261
+        ],
+        "median_ns": 369395
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1002344,
+          987161,
+          978013,
+          1047976,
+          965921,
+          957317,
+          984871
+        ],
+        "median_ns": 984871
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          279771,
+          281075,
+          263818,
+          272059,
+          266147,
+          265224,
+          266116
+        ],
+        "median_ns": 266147
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          610357,
+          610787,
+          608216,
+          608318,
+          608482,
+          607454,
+          606493
+        ],
+        "median_ns": 608318
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          343695,
+          343267,
+          342738,
+          343460,
+          343891,
+          343374,
+          342888
+        ],
+        "median_ns": 343374
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          953232,
+          953671,
+          955819,
+          964552,
+          960703,
+          959980,
+          957037
+        ],
+        "median_ns": 957037
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          265681,
+          264619,
+          264570,
+          265349,
+          264485,
+          266709,
+          265009
+        ],
+        "median_ns": 265009
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          610304,
+          608846,
+          608213,
+          613952,
+          610163,
+          614241,
+          609242
+        ],
+        "median_ns": 610163
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          343190,
+          341803,
+          341401,
+          342742,
+          342177,
+          342246,
+          341535
+        ],
+        "median_ns": 342177
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          962615,
+          960192,
+          961462,
+          963708,
+          964621,
+          966183,
+          963680
+        ],
+        "median_ns": 963680
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          264007,
+          263723,
+          263721,
+          264194,
+          263856,
+          264684,
+          264018
+        ],
+        "median_ns": 264007
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          607384,
+          608191,
+          608179,
+          614053,
+          608554,
+          622319,
+          611664
+        ],
+        "median_ns": 608554
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          342133,
+          341397,
+          343051,
+          341532,
+          340496,
+          341030,
+          340972
+        ],
+        "median_ns": 341397
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          945131,
+          942430,
+          938552,
+          941354,
+          941628,
+          942037,
+          943058
+        ],
+        "median_ns": 942037
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          262068,
+          261874,
+          261122,
+          261450,
+          260748,
+          261124,
+          260675
+        ],
+        "median_ns": 261124
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          598991,
+          599042,
+          598873,
+          599513,
+          600842,
+          601150,
+          603440
+        ],
+        "median_ns": 599513
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          341199,
+          342265,
+          341252,
+          339259,
+          341665,
+          340365,
+          340769
+        ],
+        "median_ns": 341199
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          952244,
+          951300,
+          948524,
+          949561,
+          947191,
+          944569,
+          943266
+        ],
+        "median_ns": 948524
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          261288,
+          260720,
+          260344,
+          261373,
+          261664,
+          262494,
+          262340
+        ],
+        "median_ns": 261373
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          606310,
+          611568,
+          615195,
+          618487,
+          613967,
+          615942,
+          614981
+        ],
+        "median_ns": 614981
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          347343,
+          346264,
+          349927,
+          342964,
+          341035,
+          341569,
+          342123
+        ],
+        "median_ns": 342964
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          949811,
+          948963,
+          946343,
+          951108,
+          950219,
+          948103,
+          948238
+        ],
+        "median_ns": 948963
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          266773,
+          266505,
+          266621,
+          266839,
+          266338,
+          266608,
+          266463
+        ],
+        "median_ns": 266608
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          610214,
+          609986,
+          608256,
+          609839,
+          610612,
+          610089,
+          607745
+        ],
+        "median_ns": 609986
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          342909,
+          342496,
+          342345,
+          342348,
+          342767,
+          342852,
+          342806
+        ],
+        "median_ns": 342767
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          950359,
+          949180,
+          956743,
+          953404,
+          948434,
+          953871,
+          948286
+        ],
+        "median_ns": 950359
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          265438,
+          263917,
+          264944,
+          264986,
+          264166,
+          265418,
+          265158
+        ],
+        "median_ns": 264986
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          608344,
+          607446,
+          607328,
+          606265,
+          605656,
+          604566,
+          604989
+        ],
+        "median_ns": 606265
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          343574,
+          342597,
+          341010,
+          341375,
+          342110,
+          340719,
+          340742
+        ],
+        "median_ns": 341375
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          955671,
+          950389,
+          951129,
+          955181,
+          954806,
+          952351,
+          950692
+        ],
+        "median_ns": 952351
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          263711,
+          263864,
+          265622,
+          264500,
+          263726,
+          264471,
+          264444
+        ],
+        "median_ns": 264444
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          606989,
+          608643,
+          612841,
+          613908,
+          606154,
+          608564,
+          604701
+        ],
+        "median_ns": 608564
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          347274,
+          345647,
+          347497,
+          347706,
+          344210,
+          344376,
+          345044
+        ],
+        "median_ns": 345647
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          983169,
+          1067211,
+          970929,
+          960647,
+          962170,
+          963546,
+          959832
+        ],
+        "median_ns": 963546
+      }
+    ]
+  },
+  "deployment": {
+    "baseline": {
+      "files": {
+        "neocogi-demo-full": {
+          "bytes": 262552,
+          "sha256": "0199d57fc16275d3ff4ecde624d3c083fb46df09c784bccd20500502d70e273a"
+        },
+        "lib/libnc_platform.so": {
+          "bytes": 1213320,
+          "sha256": "4dc36b23bec314d1cf89f7e33ff8b6b06b06c5782e69f33568c94a6949bea5ef"
+        },
+        "lib/libnc_ui.so": {
+          "bytes": 1000960,
+          "sha256": "76dc10027d4b051eee54f9a4eb1807ec1695a3042f63179543cebbdf779ad23d"
+        }
+      },
+      "total_bytes": 2476832
+    },
+    "candidate": {
+      "files": {
+        "neocogi-demo-full": {
+          "bytes": 280656,
+          "sha256": "aac51e5b190844161d7aae33c926031de65112deb5df2114bb9e1904c09c15ca"
+        },
+        "lib/libnc_platform.so": {
+          "bytes": 419560,
+          "sha256": "41e2ab77222ac7f14bcc75d814ebc29978a338c7de2be84c05bfc5b1ee5d5ed3"
+        },
+        "lib/libnc_ui.so": {
+          "bytes": 1016088,
+          "sha256": "f3e1e2e8cd45c0c213a3e725bed4004647ceada60469c69173523f3f1aa975f0"
+        }
+      },
+      "total_bytes": 1716304
+    }
+  },
+  "common_cpu_harness": {
+    "source": {
+      "bytes": 13178,
+      "sha256": "983cc548dbf2998074bed9e2abcb975ef993dbf52ae3b23e2a0955d5a32726c5"
+    },
+    "fixes": [
+      "remove conflicting static descriptor registration after dynamic load",
+      "return the headless render host driver identity from Recorder"
+    ],
+    "baseline_executable": {
+      "bytes": 1202560,
+      "sha256": "dca33953df9e32ef8350ba2149eab35370ff77fd4ea53e787d5691a1effcdc08"
+    },
+    "candidate_executable": {
+      "bytes": 466368,
+      "sha256": "a7749eb47bf7cdc947481cfb19d96a67058f149c629b13d792d292fd1ed04c6d"
+    }
+  },
+  "raw_evidence_directory": "/tmp/neocogi-upgrade-evidence",
+  "qualified_archive_sha256sums": [
+    "277491fac72498839e78074e7dcc3afbc30acb2192fa546204c4979b4c5e8f8e  /tmp/neocogi-upgrade-evidence/qualified-archives/neocogi-ui-0.2.0.crate",
+    "b7c54e417c1e0b95211406264d17d06b8dba90a030a8fe0ae934e75ef64595f9  /tmp/neocogi-upgrade-evidence/qualified-archives/neocogi-ui-contracts-0.2.0.crate",
+    "a72087d45b1f1784c95b69478be07060c147fba5d26a12a730ddfcf95248f4fe  /tmp/neocogi-upgrade-evidence/qualified-archives/neocogi-ui-dylib-0.2.0.crate"
+  ],
+  "passed": true
+}

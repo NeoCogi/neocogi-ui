@@ -4,8 +4,8 @@ Use the existing `min-size` profile, `dynamic,vulkan` features, and full demo sc
 Linux measurements require `perf`, a C compiler, Vulkan development headers and
 loader, and access to the native graphics session.
 
-Build the published dependency set directly; no local override is needed for
-Platform 0.2.0 or rs-math3d 0.21.0:
+Build the published dependency set with the exact release pins: Platform
+0.3.0-alpha.1, COM 0.2.0 and rs-math3d 0.21.0. No local override is needed:
 
 ```sh
 cargo build --locked --profile min-size -p neocogi-demo-full --no-default-features --features dynamic,vulkan
@@ -29,6 +29,21 @@ executable needs its matching native `lib`, `assets`, and `themes` deployment be
 it. Build or copy each distribution before measurement; keep compilation sequential
 and stop builds while benchmarks run.
 
+Enforce a 2% median FPS-loss and CPU-cost ceiling against a retained baseline:
+
+```sh
+python3 tools/perf/profile_vulkan.py \
+  --exe baseline=/absolute/path/to/baseline/neocogi-demo-full \
+  --exe candidate=/absolute/path/to/candidate/neocogi-demo-full \
+  --baseline baseline --max-regression-percent 2 --runs 7 \
+  --output /tmp/neocogi-vulkan-comparison
+```
+
+The command writes `comparison.json` and exits unsuccessfully if either metric
+exceeds the threshold for any candidate. Keep every run and its range: this
+median gate describes the selected scene, backend, machine and sampling interval,
+and does not establish a bound for other workloads or hosts.
+
 The observer preserves native arguments and results. Warmed FPS includes all CPU
 application work and native waits between presentation calls. `task-clock` measures
 the complete process, including startup and teardown. Vulkan stage wall times
@@ -38,7 +53,10 @@ single presentation thread and queue. Desktop activity and power management can
 affect elapsed time, so retain the full range alongside the median.
 
 Raw logs, all accepted runs and a median/range summary remain in the output directory.
+The [COM 0.2 / Platform 0.3 qualification](../../docs/project/SDK_0_2_PLATFORM_0_3_MIGRATION_2026-11-14.md)
+retains the migration baseline, all twelve CPU workload comparisons and the seven-run
+Vulkan comparison, including executable hashes and every timing sample.
 The source and raw-data locations for the November investigation are recorded in the
 [performance report](../../docs/project/VULKAN_PERFORMANCE_2026-11-04.md).
 The [Platform alpha.2 qualification](../../docs/project/PLATFORM_ALPHA2_QUALIFICATION_2026-11-04.md)
-records the current registry build, deployment size and all repeated timings.
+records that historical registry build, deployment size and all repeated timings.

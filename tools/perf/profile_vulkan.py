@@ -36,7 +36,7 @@ def write_overrides(destination: Path) -> None:
     print(destination)
 
 
-def measure(executables, directory: Path, frames: int, warmup: int, runs: int) -> None:
+def measure(executables, directory: Path, frames: int, warmup: int, runs: int) -> dict:
     """Alternate process order and retain all runs, including slow presentation intervals."""
     directory.mkdir(parents=True, exist_ok=False)
     library = directory / "present-clock.so"
@@ -86,6 +86,29 @@ def measure(executables, directory: Path, frames: int, warmup: int, runs: int) -
         }
     (directory / "summary.json").write_text(json.dumps(summaries, indent=2) + "\n")
     print(json.dumps(summaries, indent=2))
+    return summaries
+
+
+def check_regression(summaries: dict, baseline: str, threshold: float) -> dict:
+    """Gate warmed throughput and whole-process CPU independently against one retained build.
+
+    FPS is a throughput metric: a positive regression means fewer frames per second.
+    CPU is a cost metric: a positive regression means more CPU milliseconds per frame.
+    Keep both signed deltas so improvements remain visible in the retained evidence.
+    """
+    reference = summaries[baseline]
+    comparisons = {}
+    for label, sample in summaries.items():
+        if label == baseline:
+            continue
+        fps = 100 * (1 - sample["median_fps"] / reference["median_fps"])
+        cpu = 100 * (sample["median_full_process_cpu_ms_per_frame"] / reference["median_full_process_cpu_ms_per_frame"] - 1)
+        passed = (sample["median_fps"] >= reference["median_fps"] * (1 - threshold / 100)
+                  and sample["median_full_process_cpu_ms_per_frame"]
+                  <= reference["median_full_process_cpu_ms_per_frame"] * (1 + threshold / 100))
+        comparisons[label] = dict(fps_regression_percent=fps, cpu_regression_percent=cpu, passed=passed)
+    return dict(baseline=baseline, threshold_percent=threshold, comparisons=comparisons,
+                passed=all(row["passed"] for row in comparisons.values()))
 
 
 def main() -> None:
@@ -97,6 +120,9 @@ def main() -> None:
     parser.add_argument("--frames", type=int, default=15000, help="total frames per process (default: 15000)")
     parser.add_argument("--warmup", type=int, default=1000, help="presentations before timing starts (default: 1000)")
     parser.add_argument("--runs", type=int, default=3, help="repetitions per executable (default: 3)")
+    parser.add_argument("--baseline", help="label to compare all other executables against")
+    parser.add_argument("--max-regression-percent", type=float, default=2.0,
+                        help="maximum median FPS loss and CPU cost growth with --baseline (default: 2)")
     args = parser.parse_args()
     if args.local_overrides:
         if args.exe or args.output:
@@ -107,6 +133,10 @@ def main() -> None:
         parser.error("the preload frame clock requires Linux")
     if not args.exe or args.output is None:
         parser.error("provide --exe LABEL=PATH and --output DIRECTORY")
+    if args.baseline and (len(args.exe) < 2 or args.runs < 3):
+        parser.error("a regression comparison requires at least two executables and three runs")
+    if not 0 <= args.max_regression_percent < 100:
+        parser.error("--max-regression-percent must be finite and between zero and 100")
     if not 0 <= args.warmup < args.frames - 1 or not 0 < args.frames <= 0xFFFF_FFFF or args.runs < 1:
         parser.error("require positive runs and warmup + 1 < frames <= u32::MAX")
     executables = []
@@ -117,7 +147,15 @@ def main() -> None:
             parser.error("use unique labels containing letters, digits, hyphens or underscores")
         labels.add(label)
         executables.append((label, Path(path).resolve(strict=True)))
-    measure(executables, args.output.resolve(), args.frames, args.warmup, args.runs)
+    if args.baseline and args.baseline not in labels:
+        parser.error("--baseline must match an --exe label")
+    summaries = measure(executables, args.output.resolve(), args.frames, args.warmup, args.runs)
+    if args.baseline:
+        comparison = check_regression(summaries, args.baseline, args.max_regression_percent)
+        (args.output.resolve() / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
+        print(json.dumps(comparison, indent=2))
+        if not comparison["passed"]:
+            raise SystemExit("performance regression exceeds the configured threshold")
 
 
 if __name__ == "__main__":
