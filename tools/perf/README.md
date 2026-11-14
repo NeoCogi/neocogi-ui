@@ -53,6 +53,9 @@ single presentation thread and queue. Desktop activity and power management can
 affect elapsed time, so retain the full range alongside the median.
 
 Raw logs, all accepted runs and a median/range summary remain in the output directory.
+The [published COM 0.3 / Platform alpha.2 qualification](../../docs/project/DYNAMIC_SERIALIZATION_2026-11-14.md)
+compares the fully dynamic serializer composition with both retained baselines,
+records all three corrected CPU harnesses, and preserves earlier failing trials.
 The [COM 0.2 / Platform 0.3 qualification](../../docs/project/SDK_0_2_PLATFORM_0_3_MIGRATION_2026-11-14.md)
 retains the migration baseline, all twelve CPU workload comparisons and the seven-run
 Vulkan comparison, including executable hashes and every timing sample.

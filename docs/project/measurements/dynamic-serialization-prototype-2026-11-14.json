@@ -1,0 +1,3283 @@
+{
+  "status": "prototype; awaiting an updated published COM host; CPU gate not yet satisfied",
+  "baseline_revision": "0b8248a3",
+  "sdk_base_revision": "39f01063d973e2b8926b73ebda0646dea5cb517d",
+  "sdk_patch_sha256": "3a1fe5db5edd8a7b734d186f2c9ef894929f7b28cc6a19118f561ea4532a4ba5",
+  "compiler": "nightly-2026-09-29; rustc 1.101.0-nightly (c1070d693 2026-09-28)",
+  "configuration": "Linux x86-64; min-size; dynamic,vulkan; rebuilt std/core; immediate-abort",
+  "baseline_size": {
+    "revision": "0b8248a3ce085093f537468deb6eba07249e82c1",
+    "rustc": "rustc 1.101.0-nightly (c1070d693 2026-09-28)",
+    "configuration": "linux-x86_64-nightly-2026-09-29-min-size-dynamic-vulkan",
+    "directory": "/tmp/neocogi-dynamic-serialization-evidence/baseline",
+    "files": {
+      "neocogi-demo-full": {
+        "bytes": 280656,
+        "sha256": "aac51e5b190844161d7aae33c926031de65112deb5df2114bb9e1904c09c15ca",
+        "sections": {
+          ".interp": 28,
+          ".note.ABI-tag": 32,
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1200,
+          ".gnu.version": 100,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 28,
+          ".dynstr": 639,
+          ".rela.dyn": 13728,
+          ".rela.plt": 24,
+          ".rodata": 30772,
+          ".eh_frame_hdr": 20,
+          ".eh_frame": 48,
+          ".text": 222606,
+          ".init": 27,
+          ".fini": 13,
+          ".plt": 32,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 6544,
+          ".dynamic": 448,
+          ".got": 416,
+          ".got.plt": 32,
+          ".relro_padding": 720,
+          ".tm_clone_table": 0,
+          ".data": 304,
+          ".bss": 73,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_platform.so": {
+        "bytes": 419560,
+        "sha256": "41e2ab77222ac7f14bcc75d814ebc29978a338c7de2be84c05bfc5b1ee5d5ed3",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1464,
+          ".gnu.version": 122,
+          ".gnu.version_r": 176,
+          ".gnu.hash": 32,
+          ".dynstr": 1096,
+          ".rela.dyn": 20712,
+          ".rela.plt": 48,
+          ".rodata": 34002,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 349817,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 64,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 7696,
+          ".dynamic": 464,
+          ".got": 496,
+          ".got.plt": 40,
+          ".relro_padding": 680,
+          ".tm_clone_table": 0,
+          ".data": 56,
+          ".bss": 32,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_ui.so": {
+        "bytes": 1016088,
+        "sha256": "f3e1e2e8cd45c0c213a3e725bed4004647ceada60469c69173523f3f1aa975f0",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1008,
+          ".gnu.version": 84,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 32,
+          ".dynstr": 624,
+          ".rela.dyn": 64872,
+          ".rela.plt": 48,
+          ".rodata": 58151,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 861833,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 24968,
+          ".dynamic": 432,
+          ".got": 376,
+          ".got.plt": 40,
+          ".relro_padding": 2184,
+          ".tm_clone_table": 0,
+          ".data": 72,
+          ".bss": 88,
+          ".comment": 186
+        }
+      }
+    },
+    "total_bytes": 1716304,
+    "origin_note": "Retained binary hashes identify the measured artifact; candidate was built from the prepared working tree."
+  },
+  "partial_stock_host_size": {
+    "revision": "0b8248a3ce085093f537468deb6eba07249e82c1",
+    "rustc": "rustc 1.101.0-nightly (c1070d693 2026-09-28)",
+    "configuration": "linux-x86_64-nightly-2026-09-29-min-size-dynamic-vulkan",
+    "directory": "/tmp/neocogi-dynamic-serialization-evidence/candidate-current-sdk",
+    "files": {
+      "neocogi-demo-full": {
+        "bytes": 280960,
+        "sha256": "7f62ff8ed1016a89b05b3d9e263e14a3bcc0ba60dee135a96dae3b83a01a180b",
+        "sections": {
+          ".interp": 28,
+          ".note.ABI-tag": 32,
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1200,
+          ".gnu.version": 100,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 28,
+          ".dynstr": 639,
+          ".rela.dyn": 13728,
+          ".rela.plt": 24,
+          ".rodata": 30812,
+          ".eh_frame_hdr": 20,
+          ".eh_frame": 48,
+          ".text": 222874,
+          ".init": 27,
+          ".fini": 13,
+          ".plt": 32,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 6544,
+          ".dynamic": 448,
+          ".got": 416,
+          ".got.plt": 32,
+          ".relro_padding": 416,
+          ".tm_clone_table": 0,
+          ".data": 304,
+          ".bss": 73,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_platform.so": {
+        "bytes": 419560,
+        "sha256": "41e2ab77222ac7f14bcc75d814ebc29978a338c7de2be84c05bfc5b1ee5d5ed3",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1464,
+          ".gnu.version": 122,
+          ".gnu.version_r": 176,
+          ".gnu.hash": 32,
+          ".dynstr": 1096,
+          ".rela.dyn": 20712,
+          ".rela.plt": 48,
+          ".rodata": 34002,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 349817,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 64,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 7696,
+          ".dynamic": 464,
+          ".got": 496,
+          ".got.plt": 40,
+          ".relro_padding": 680,
+          ".tm_clone_table": 0,
+          ".data": 56,
+          ".bss": 32,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_ui.so": {
+        "bytes": 958592,
+        "sha256": "1679a68e4c72f2abec5c5177eb80c8746b591cbc0074f29de4d2c17a3fd9a925",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1008,
+          ".gnu.version": 84,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 32,
+          ".dynstr": 624,
+          ".rela.dyn": 61848,
+          ".rela.plt": 48,
+          ".rodata": 55743,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 810843,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 23904,
+          ".dynamic": 432,
+          ".got": 376,
+          ".got.plt": 40,
+          ".relro_padding": 2336,
+          ".tm_clone_table": 0,
+          ".data": 72,
+          ".bss": 88,
+          ".comment": 186
+        }
+      },
+      "lib/libneocogi_com_serialization_dylib.so": {
+        "bytes": 126624,
+        "sha256": "87e0b2d413f4020ef7cbd645cdeca5555fb222a14bd3790890d1a16562a017a1",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 384,
+          ".gnu.version": 32,
+          ".gnu.version_r": 48,
+          ".gnu.hash": 32,
+          ".dynstr": 227,
+          ".rela.dyn": 7176,
+          ".rela.plt": 24,
+          ".rodata": 17392,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 95138,
+          ".plt": 32,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 2504,
+          ".dynamic": 416,
+          ".got": 128,
+          ".got.plt": 32,
+          ".relro_padding": 2608,
+          ".tm_clone_table": 0,
+          ".data": 8,
+          ".bss": 1,
+          ".comment": 186
+        }
+      }
+    },
+    "total_bytes": 1785736,
+    "origin_note": "Retained binary hashes identify the measured artifact; candidate was built from the prepared working tree."
+  },
+  "prototype_size": {
+    "revision": "0b8248a3ce085093f537468deb6eba07249e82c1",
+    "rustc": "rustc 1.101.0-nightly (c1070d693 2026-09-28)",
+    "configuration": "linux-x86_64-nightly-2026-09-29-min-size-dynamic-vulkan",
+    "directory": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview",
+    "files": {
+      "neocogi-demo-full": {
+        "bytes": 267192,
+        "sha256": "8c478e700f518e42ce533bd994e66d4429b73e86e1990e34acfc06e7a96ebb11",
+        "sections": {
+          ".interp": 28,
+          ".note.ABI-tag": 32,
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1200,
+          ".gnu.version": 100,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 28,
+          ".dynstr": 639,
+          ".rela.dyn": 12360,
+          ".rela.plt": 24,
+          ".rodata": 30324,
+          ".eh_frame_hdr": 20,
+          ".eh_frame": 48,
+          ".text": 211358,
+          ".init": 27,
+          ".fini": 13,
+          ".plt": 32,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 6136,
+          ".dynamic": 448,
+          ".got": 416,
+          ".got.plt": 32,
+          ".relro_padding": 1896,
+          ".tm_clone_table": 0,
+          ".data": 304,
+          ".bss": 73,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_platform.so": {
+        "bytes": 419560,
+        "sha256": "ca6bdb7b016edb0c061330927cdd1301551c0161c87cd0bd683fa77ebb2953cd",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1464,
+          ".gnu.version": 122,
+          ".gnu.version_r": 176,
+          ".gnu.hash": 32,
+          ".dynstr": 1096,
+          ".rela.dyn": 20712,
+          ".rela.plt": 48,
+          ".rodata": 34002,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 349817,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 64,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 7696,
+          ".dynamic": 464,
+          ".got": 496,
+          ".got.plt": 40,
+          ".relro_padding": 680,
+          ".tm_clone_table": 0,
+          ".data": 56,
+          ".bss": 32,
+          ".comment": 186
+        }
+      },
+      "lib/libnc_ui.so": {
+        "bytes": 958592,
+        "sha256": "344143b7647ab60cbf3a9d9f9994df526b3d298e9b9752d654fd5df47f5bdabe",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 1008,
+          ".gnu.version": 84,
+          ".gnu.version_r": 208,
+          ".gnu.hash": 32,
+          ".dynstr": 624,
+          ".rela.dyn": 61848,
+          ".rela.plt": 48,
+          ".rodata": 55743,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 810843,
+          ".plt": 48,
+          ".tdata": 40,
+          ".tbss": 56,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 23904,
+          ".dynamic": 432,
+          ".got": 376,
+          ".got.plt": 40,
+          ".relro_padding": 2336,
+          ".tm_clone_table": 0,
+          ".data": 72,
+          ".bss": 88,
+          ".comment": 186
+        }
+      },
+      "lib/libneocogi_com_serialization_dylib.so": {
+        "bytes": 126624,
+        "sha256": "87e0b2d413f4020ef7cbd645cdeca5555fb222a14bd3790890d1a16562a017a1",
+        "sections": {
+          ".note.gnu.build-id": 36,
+          ".dynsym": 384,
+          ".gnu.version": 32,
+          ".gnu.version_r": 48,
+          ".gnu.hash": 32,
+          ".dynstr": 227,
+          ".rela.dyn": 7176,
+          ".rela.plt": 24,
+          ".rodata": 17392,
+          ".eh_frame_hdr": 12,
+          ".eh_frame": 28,
+          ".init": 27,
+          ".fini": 13,
+          ".text": 95138,
+          ".plt": 32,
+          ".fini_array": 8,
+          ".init_array": 16,
+          ".data.rel.ro": 2504,
+          ".dynamic": 416,
+          ".got": 128,
+          ".got.plt": 32,
+          ".relro_padding": 2608,
+          ".tm_clone_table": 0,
+          ".data": 8,
+          ".bss": 1,
+          ".comment": 186
+        }
+      }
+    },
+    "total_bytes": 1771968,
+    "origin_note": "Retained binary hashes identify the measured artifact; candidate was built from the prepared working tree."
+  },
+  "vulkan": {
+    "summary": {
+      "baseline": {
+        "median_fps": 839.92,
+        "fps_range": [
+          824.354,
+          1722.723
+        ],
+        "median_full_process_cpu_ms_per_frame": 0.5352713333333333
+      },
+      "candidate": {
+        "median_fps": 847.163,
+        "fps_range": [
+          832.672,
+          1711.91
+        ],
+        "median_full_process_cpu_ms_per_frame": 0.532994
+      }
+    },
+    "gate": {
+      "baseline": "baseline",
+      "threshold_percent": 2.0,
+      "comparisons": {
+        "candidate": {
+          "fps_regression_percent": -0.8623440327650389,
+          "cpu_regression_percent": -0.425454006503867,
+          "passed": true
+        }
+      },
+      "passed": true
+    },
+    "runs": [
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 0,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.126086922,
+        "fps": 1722.723,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5221833333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.096052156
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.191839569
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.224151376
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.073505378
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001968187
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 0,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.177415072,
+        "fps": 1711.91,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5279986666666666,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.09230073
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.192028437
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.224989412
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.073302326
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.001843029
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 1,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 8.579227988,
+        "fps": 1631.732,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5377426666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 1.305147559
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.200903562
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.232934463
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.076359851
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.004530346
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 1,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.667062474,
+        "fps": 839.92,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5399186666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.523138316
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.28324941
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.224862965
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.075475732
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.00563408
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 2,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.620643085,
+        "fps": 842.266,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.530676,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.583544594
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.272831817
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.217128911
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.072977422
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.00604276
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 2,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.524558992,
+        "fps": 847.163,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5307540000000001,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.47231557
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.272368642
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.217982391
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.073877656
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005472004
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 3,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.407053565,
+        "fps": 853.231,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.529662,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.363126306
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.276175724
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.220386957
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.074226071
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005550979
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 3,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.681633334,
+        "fps": 839.186,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5352713333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.56941706
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.279842395
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.222387648
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.07450776
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.004983319
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 4,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.51911457,
+        "fps": 847.443,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.534956,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.41361074
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.278834242
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.222391657
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.073791364
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005930489
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 4,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.530768636,
+        "fps": 846.845,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5373593333333333,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.373240632
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.272170443
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.223786815
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.075252606
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005686119
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 5,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.717195754,
+        "fps": 837.401,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.532994,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.649860372
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.271069916
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.220898784
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.075031076
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005796456
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 5,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.734699738,
+        "fps": 836.525,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5367846666666667,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.606923577
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.278050816
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.222422352
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.074159679
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.006238762
+          }
+        ]
+      },
+      {
+        "label": "baseline",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/baseline/neocogi-demo-full",
+        "repetition": 6,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.981784039,
+        "fps": 824.354,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5396126666666666,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.787940542
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.27810438
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.219982722
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.075395199
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005655814
+          }
+        ]
+      },
+      {
+        "label": "candidate",
+        "executable": "/tmp/neocogi-dynamic-serialization-evidence/candidate-sdk-preview/neocogi-demo-full",
+        "repetition": 6,
+        "presentations": 15000,
+        "warmup": 1000,
+        "intervals": 13999,
+        "seconds": 16.812139246,
+        "fps": 832.672,
+        "failures": 0,
+        "full_process_cpu_ms_per_frame": 0.5413519999999999,
+        "stages": [
+          {
+            "name": "vkWaitForFences",
+            "calls": 14000,
+            "seconds": 9.603862657
+          },
+          {
+            "name": "vkAcquireNextImageKHR",
+            "calls": 14000,
+            "seconds": 0.281840803
+          },
+          {
+            "name": "vkQueueSubmit",
+            "calls": 14000,
+            "seconds": 0.22398759
+          },
+          {
+            "name": "vkQueuePresentKHR",
+            "calls": 14000,
+            "seconds": 0.076712335
+          },
+          {
+            "name": "vkDeviceWaitIdle",
+            "calls": 4,
+            "seconds": 0.005904548
+          }
+        ]
+      }
+    ]
+  },
+  "cpu": {
+    "summary": [
+      {
+        "shape": "single",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 2299,
+          "candidate": 2288
+        },
+        "regression_percent": -0.4784688995215336,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2185,
+            2336
+          ],
+          "candidate": [
+            2270,
+            2308
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 2680,
+          "candidate": 2644
+        },
+        "regression_percent": -1.3432835820895495,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2564,
+            2694
+          ],
+          "candidate": [
+            2632,
+            2771
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 2508,
+          "candidate": 2534
+        },
+        "regression_percent": 1.0366826156299913,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            2428,
+            2521
+          ],
+          "candidate": [
+            2473,
+            2581
+          ]
+        }
+      },
+      {
+        "shape": "single",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 8244,
+          "candidate": 8533
+        },
+        "regression_percent": 3.505579815623494,
+        "passed": false,
+        "ranges_ns": {
+          "baseline": [
+            7956,
+            8499
+          ],
+          "candidate": [
+            8469,
+            8580
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 22072,
+          "candidate": 21615
+        },
+        "regression_percent": -2.0704965567234557,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            21901,
+            22559
+          ],
+          "candidate": [
+            21491,
+            22010
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 134507,
+          "candidate": 131757
+        },
+        "regression_percent": -2.0445032600533763,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            133814,
+            134993
+          ],
+          "candidate": [
+            130898,
+            132908
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 48218,
+          "candidate": 47131
+        },
+        "regression_percent": -2.2543448504707797,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            47959,
+            48597
+          ],
+          "candidate": [
+            46911,
+            48016
+          ]
+        }
+      },
+      {
+        "shape": "deep",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 32644,
+          "candidate": 32537
+        },
+        "regression_percent": -0.3277784585222432,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            32550,
+            33470
+          ],
+          "candidate": [
+            32289,
+            32962
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "unchanged_update",
+        "medians_ns": {
+          "baseline": 289609,
+          "candidate": 276741
+        },
+        "regression_percent": -4.4432320818759035,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            283528,
+            291648
+          ],
+          "candidate": [
+            272960,
+            279623
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "setters_and_layout_update",
+        "medians_ns": {
+          "baseline": 659120,
+          "candidate": 636930
+        },
+        "regression_percent": -3.3666100254885256,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            652201,
+            666558
+          ],
+          "candidate": [
+            629312,
+            641773
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "resize_layout_update",
+        "medians_ns": {
+          "baseline": 373986,
+          "candidate": 360180
+        },
+        "regression_percent": -3.6915820378302877,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            366979,
+            393632
+          ],
+          "candidate": [
+            357682,
+            422888
+          ]
+        }
+      },
+      {
+        "shape": "wide",
+        "operation": "paint_and_bulk_copy",
+        "medians_ns": {
+          "baseline": 1015211,
+          "candidate": 1016893
+        },
+        "regression_percent": 0.1656798438945284,
+        "passed": true,
+        "ranges_ns": {
+          "baseline": [
+            998740,
+            1047804
+          ],
+          "candidate": [
+            991838,
+            1030355
+          ]
+        }
+      }
+    ],
+    "runs": [
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2154,
+          2194,
+          2185,
+          2182,
+          2183,
+          2193,
+          2191
+        ],
+        "median_ns": 2185
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2637,
+          2563,
+          2546,
+          2559,
+          2564,
+          2568,
+          2576
+        ],
+        "median_ns": 2564
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2416,
+          2418,
+          2419,
+          2428,
+          2453,
+          2465,
+          2454
+        ],
+        "median_ns": 2428
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          7988,
+          8092,
+          7956,
+          7916,
+          7946,
+          7911,
+          7969
+        ],
+        "median_ns": 7956
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2272,
+          2281,
+          2284,
+          2290,
+          2300,
+          2276,
+          2268
+        ],
+        "median_ns": 2281
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2646,
+          2634,
+          2622,
+          2616,
+          2687,
+          2644,
+          2627
+        ],
+        "median_ns": 2634
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2475,
+          2465,
+          2467,
+          2472,
+          2475,
+          2474,
+          2473
+        ],
+        "median_ns": 2473
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8336,
+          8513,
+          8476,
+          8400,
+          8688,
+          8468,
+          8469
+        ],
+        "median_ns": 8469
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2270,
+          2261,
+          2258,
+          2274,
+          2270,
+          2294,
+          2286
+        ],
+        "median_ns": 2270
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2660,
+          2627,
+          2631,
+          2643,
+          2636,
+          2632,
+          2617
+        ],
+        "median_ns": 2632
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2475,
+          2487,
+          2475,
+          2476,
+          2494,
+          2540,
+          2552
+        ],
+        "median_ns": 2487
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8679,
+          8476,
+          8533,
+          8568,
+          8464,
+          8457,
+          8559
+        ],
+        "median_ns": 8533
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2334,
+          2344,
+          2336,
+          2360,
+          2304,
+          2296,
+          2279
+        ],
+        "median_ns": 2334
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2664,
+          2684,
+          2688,
+          2713,
+          2803,
+          2667,
+          2685
+        ],
+        "median_ns": 2685
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2501,
+          2498,
+          2481,
+          2474,
+          2508,
+          2491,
+          2489
+        ],
+        "median_ns": 2491
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8402,
+          8498,
+          8410,
+          8416,
+          8484,
+          8444,
+          8418
+        ],
+        "median_ns": 8418
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2266,
+          2268,
+          2265,
+          2300,
+          2302,
+          2299,
+          2305
+        ],
+        "median_ns": 2299
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2678,
+          2675,
+          2636,
+          2650,
+          2639,
+          2646,
+          2666
+        ],
+        "median_ns": 2650
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2512,
+          2512,
+          2512,
+          2501,
+          2508,
+          2483,
+          2488
+        ],
+        "median_ns": 2508
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8112,
+          8134,
+          8286,
+          8291,
+          8169,
+          8296,
+          8244
+        ],
+        "median_ns": 8244
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2289,
+          2273,
+          2290,
+          2279,
+          2281,
+          2288,
+          2300
+        ],
+        "median_ns": 2288
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2666,
+          2679,
+          2729,
+          2700,
+          2705,
+          2758,
+          2695
+        ],
+        "median_ns": 2700
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2538,
+          2509,
+          2532,
+          2516,
+          2547,
+          2534,
+          2545
+        ],
+        "median_ns": 2534
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8580,
+          8504,
+          8489,
+          8725,
+          8683,
+          8527,
+          8656
+        ],
+        "median_ns": 8580
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2343,
+          2336,
+          2371,
+          2292,
+          2268,
+          2259,
+          2261
+        ],
+        "median_ns": 2292
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2641,
+          2644,
+          2634,
+          2642,
+          2680,
+          2676,
+          2652
+        ],
+        "median_ns": 2644
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2549,
+          2608,
+          2714,
+          2766,
+          2581,
+          2556,
+          2568
+        ],
+        "median_ns": 2581
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8761,
+          8795,
+          8519,
+          8548,
+          8454,
+          8488,
+          8750
+        ],
+        "median_ns": 8548
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2374,
+          2336,
+          2331,
+          2390,
+          2381,
+          2333,
+          2329
+        ],
+        "median_ns": 2336
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2689,
+          2681,
+          2661,
+          2655,
+          2659,
+          2680,
+          2680
+        ],
+        "median_ns": 2680
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2525,
+          2519,
+          2522,
+          2523,
+          2516,
+          2505,
+          2497
+        ],
+        "median_ns": 2519
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8136,
+          8425,
+          8459,
+          8183,
+          8183,
+          8167,
+          8136
+        ],
+        "median_ns": 8183
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2277,
+          2294,
+          2310,
+          2295,
+          2293,
+          2320,
+          2363
+        ],
+        "median_ns": 2295
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2756,
+          2775,
+          2803,
+          2694,
+          2681,
+          2683,
+          2673
+        ],
+        "median_ns": 2694
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2525,
+          2528,
+          2510,
+          2517,
+          2521,
+          2529,
+          2520
+        ],
+        "median_ns": 2521
+      },
+      {
+        "label": "baseline",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8438,
+          8499,
+          8646,
+          8655,
+          8494,
+          8447,
+          8499
+        ],
+        "median_ns": 8499
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 65536,
+        "samples": [
+          2311,
+          2319,
+          2308,
+          2296,
+          2317,
+          2302,
+          2306
+        ],
+        "median_ns": 2308
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2673,
+          2724,
+          2771,
+          2778,
+          2786,
+          2793,
+          2765
+        ],
+        "median_ns": 2771
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 65536,
+        "samples": [
+          2558,
+          2525,
+          2537,
+          2569,
+          2534,
+          2529,
+          2540
+        ],
+        "median_ns": 2537
+      },
+      {
+        "label": "candidate",
+        "shape": "single",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 65536,
+        "samples": [
+          8841,
+          8496,
+          8403,
+          8476,
+          8548,
+          8474,
+          8468
+        ],
+        "median_ns": 8476
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22064,
+          22552,
+          22674,
+          22588,
+          22710,
+          22559,
+          22124
+        ],
+        "median_ns": 22559
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          134993,
+          133807,
+          135664,
+          135501,
+          133751,
+          134091,
+          135101
+        ],
+        "median_ns": 134993
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          48186,
+          48230,
+          47619,
+          47931,
+          47865,
+          48282,
+          48029
+        ],
+        "median_ns": 48029
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32791,
+          32743,
+          32888,
+          32902,
+          32831,
+          33097,
+          33145
+        ],
+        "median_ns": 32888
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21872,
+          21629,
+          21491,
+          21451,
+          21510,
+          21314,
+          21370
+        ],
+        "median_ns": 21491
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          131075,
+          132722,
+          130949,
+          130982,
+          131055,
+          132402,
+          132092
+        ],
+        "median_ns": 131075
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          46986,
+          47131,
+          46841,
+          47219,
+          47099,
+          47204,
+          47459
+        ],
+        "median_ns": 47131
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32555,
+          32565,
+          32671,
+          32659,
+          32513,
+          32378,
+          32254
+        ],
+        "median_ns": 32555
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21315,
+          21329,
+          21477,
+          21631,
+          21542,
+          21786,
+          21741
+        ],
+        "median_ns": 21542
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          132214,
+          132428,
+          131724,
+          131895,
+          131757,
+          131180,
+          131168
+        ],
+        "median_ns": 131757
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          46752,
+          46798,
+          46971,
+          47261,
+          47256,
+          46945,
+          47119
+        ],
+        "median_ns": 46971
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32536,
+          32541,
+          32566,
+          32318,
+          32412,
+          32747,
+          32537
+        ],
+        "median_ns": 32537
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21901,
+          21875,
+          21827,
+          21845,
+          21971,
+          22097,
+          22019
+        ],
+        "median_ns": 21901
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          134745,
+          134275,
+          133800,
+          134755,
+          133342,
+          133987,
+          133558
+        ],
+        "median_ns": 133987
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          47978,
+          48398,
+          48428,
+          48592,
+          48218,
+          47878,
+          47824
+        ],
+        "median_ns": 48218
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32606,
+          32810,
+          32644,
+          32885,
+          32656,
+          32529,
+          32309
+        ],
+        "median_ns": 32644
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22041,
+          22044,
+          22021,
+          22004,
+          21727,
+          21843,
+          21799
+        ],
+        "median_ns": 22004
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          133122,
+          132925,
+          135407,
+          134507,
+          135517,
+          135707,
+          134110
+        ],
+        "median_ns": 134507
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          48597,
+          48550,
+          48575,
+          48671,
+          48409,
+          48980,
+          49218
+        ],
+        "median_ns": 48597
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          33470,
+          33512,
+          33843,
+          33630,
+          33117,
+          32890,
+          33285
+        ],
+        "median_ns": 33470
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21565,
+          21582,
+          21835,
+          21555,
+          21615,
+          21844,
+          21832
+        ],
+        "median_ns": 21615
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          133126,
+          131013,
+          131533,
+          131674,
+          134779,
+          132908,
+          133566
+        ],
+        "median_ns": 132908
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          48138,
+          48234,
+          48332,
+          48016,
+          47350,
+          47088,
+          46991
+        ],
+        "median_ns": 48016
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32393,
+          32436,
+          32373,
+          32584,
+          32257,
+          32638,
+          32432
+        ],
+        "median_ns": 32432
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          21590,
+          21621,
+          21771,
+          21645,
+          21738,
+          22123,
+          22225
+        ],
+        "median_ns": 21738
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          133362,
+          131412,
+          132966,
+          133222,
+          130770,
+          131125,
+          132107
+        ],
+        "median_ns": 132107
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          47914,
+          47523,
+          46814,
+          46875,
+          46850,
+          47161,
+          47303
+        ],
+        "median_ns": 47161
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32767,
+          32962,
+          32770,
+          32979,
+          32863,
+          33293,
+          33843
+        ],
+        "median_ns": 32962
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22260,
+          22029,
+          22208,
+          21962,
+          21913,
+          22200,
+          22072
+        ],
+        "median_ns": 22072
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          134214,
+          135901,
+          135997,
+          134509,
+          136406,
+          134783,
+          133724
+        ],
+        "median_ns": 134783
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          50828,
+          48030,
+          47950,
+          47727,
+          48374,
+          49036,
+          48701
+        ],
+        "median_ns": 48374
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          33454,
+          32980,
+          32550,
+          32324,
+          32489,
+          32388,
+          32794
+        ],
+        "median_ns": 32550
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22380,
+          22395,
+          22362,
+          22041,
+          22150,
+          22836,
+          22269
+        ],
+        "median_ns": 22362
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          133814,
+          133707,
+          133017,
+          134311,
+          135504,
+          133753,
+          134183
+        ],
+        "median_ns": 133814
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          48499,
+          48164,
+          47882,
+          48006,
+          47749,
+          47837,
+          47959
+        ],
+        "median_ns": 47959
+      },
+      {
+        "label": "baseline",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32605,
+          32449,
+          32428,
+          32386,
+          32807,
+          32814,
+          32775
+        ],
+        "median_ns": 32605
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 4096,
+        "samples": [
+          22140,
+          22010,
+          21973,
+          22015,
+          22277,
+          21466,
+          21350
+        ],
+        "median_ns": 22010
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 4096,
+        "samples": [
+          130843,
+          130898,
+          130636,
+          130731,
+          131262,
+          131935,
+          133126
+        ],
+        "median_ns": 130898
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 4096,
+        "samples": [
+          47470,
+          47182,
+          46911,
+          46986,
+          46709,
+          46706,
+          46877
+        ],
+        "median_ns": 46911
+      },
+      {
+        "label": "candidate",
+        "shape": "deep",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 4096,
+        "samples": [
+          32312,
+          32366,
+          32289,
+          32418,
+          32188,
+          32183,
+          32132
+        ],
+        "median_ns": 32289
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          280636,
+          286651,
+          292541,
+          285641,
+          283471,
+          283391,
+          285906
+        ],
+        "median_ns": 285641
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          665376,
+          659120,
+          659777,
+          652348,
+          658788,
+          662972,
+          658340
+        ],
+        "median_ns": 659120
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          366649,
+          367311,
+          367764,
+          368242,
+          366979,
+          366867,
+          366913
+        ],
+        "median_ns": 366979
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          998740,
+          1014983,
+          998554,
+          1000246,
+          1010388,
+          994890,
+          995361
+        ],
+        "median_ns": 998740
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          275473,
+          277715,
+          273831,
+          275999,
+          276741,
+          279626,
+          281124
+        ],
+        "median_ns": 276741
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          647728,
+          640683,
+          632720,
+          642381,
+          641841,
+          641769,
+          641773
+        ],
+        "median_ns": 641773
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          359697,
+          358643,
+          359650,
+          359128,
+          358848,
+          363504,
+          357394
+        ],
+        "median_ns": 359128
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 0,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1025168,
+          1016893,
+          1075756,
+          1032307,
+          1012010,
+          1002295,
+          999062
+        ],
+        "median_ns": 1016893
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          275480,
+          276497,
+          279426,
+          281199,
+          281314,
+          279623,
+          284964
+        ],
+        "median_ns": 279623
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          644337,
+          635416,
+          636417,
+          637152,
+          638046,
+          638786,
+          638453
+        ],
+        "median_ns": 638046
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          359748,
+          358507,
+          362815,
+          361299,
+          360180,
+          359973,
+          367252
+        ],
+        "median_ns": 360180
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1030139,
+          1012616,
+          1031457,
+          1027783,
+          1072057,
+          1046955,
+          1030355
+        ],
+        "median_ns": 1030355
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          290186,
+          294060,
+          294308,
+          292877,
+          287825,
+          286526,
+          284790
+        ],
+        "median_ns": 290186
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          652201,
+          650263,
+          655649,
+          651275,
+          653868,
+          650434,
+          661069
+        ],
+        "median_ns": 652201
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          373815,
+          375624,
+          373986,
+          371448,
+          377463,
+          373383,
+          375873
+        ],
+        "median_ns": 373986
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 1,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1017354,
+          1019320,
+          1041758,
+          1008234,
+          1018375,
+          1020012,
+          1023048
+        ],
+        "median_ns": 1019320
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          289265,
+          292781,
+          297541,
+          290923,
+          286412,
+          289609,
+          285408
+        ],
+        "median_ns": 289609
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          699307,
+          670129,
+          655678,
+          676205,
+          665553,
+          654096,
+          666558
+        ],
+        "median_ns": 666558
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          370724,
+          376017,
+          386076,
+          382427,
+          380853,
+          381289,
+          371752
+        ],
+        "median_ns": 380853
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1006563,
+          1005443,
+          1018868,
+          1015211,
+          1011691,
+          1017056,
+          1039797
+        ],
+        "median_ns": 1015211
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          287775,
+          280450,
+          276327,
+          277066,
+          277747,
+          276101,
+          276976
+        ],
+        "median_ns": 277066
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          637227,
+          636796,
+          649068,
+          633672,
+          636930,
+          634685,
+          640660
+        ],
+        "median_ns": 636930
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          369130,
+          364370,
+          375864,
+          374415,
+          366212,
+          364210,
+          358130
+        ],
+        "median_ns": 366212
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 2,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1010331,
+          1008172,
+          1003348,
+          1010583,
+          1011070,
+          1021624,
+          1032238
+        ],
+        "median_ns": 1010583
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          276657,
+          278104,
+          274808,
+          274787,
+          277093,
+          274889,
+          273120
+        ],
+        "median_ns": 274889
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          630352,
+          633836,
+          625782,
+          627941,
+          628741,
+          629312,
+          638264
+        ],
+        "median_ns": 629312
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          360660,
+          357292,
+          357682,
+          356295,
+          357048,
+          360504,
+          364685
+        ],
+        "median_ns": 357682
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1049894,
+          1014304,
+          1027386,
+          1003836,
+          1000534,
+          1032774,
+          1024029
+        ],
+        "median_ns": 1024029
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          291021,
+          297565,
+          294675,
+          293124,
+          288361,
+          291648,
+          291199
+        ],
+        "median_ns": 291648
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          670593,
+          676409,
+          660107,
+          659559,
+          656937,
+          655538,
+          654700
+        ],
+        "median_ns": 659559
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          366694,
+          367584,
+          397942,
+          393632,
+          393874,
+          393887,
+          370788
+        ],
+        "median_ns": 393632
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 3,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1083498,
+          1052234,
+          999384,
+          1000596,
+          1000783,
+          996301,
+          997344
+        ],
+        "median_ns": 1000596
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          284646,
+          284401,
+          284861,
+          283448,
+          283528,
+          282031,
+          281294
+        ],
+        "median_ns": 283528
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          645921,
+          647829,
+          651958,
+          652931,
+          672139,
+          663253,
+          660514
+        ],
+        "median_ns": 652931
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          376287,
+          369681,
+          369861,
+          368519,
+          372087,
+          369962,
+          370016
+        ],
+        "median_ns": 369962
+      },
+      {
+        "label": "baseline",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1034018,
+          1047804,
+          1133625,
+          1077032,
+          1040770,
+          1089841,
+          1041188
+        ],
+        "median_ns": 1047804
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "unchanged_update",
+        "iterations": 512,
+        "samples": [
+          278216,
+          277936,
+          275628,
+          272960,
+          270718,
+          272164,
+          272343
+        ],
+        "median_ns": 272960
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "setters_and_layout_update",
+        "iterations": 512,
+        "samples": [
+          633954,
+          637934,
+          638337,
+          626776,
+          628686,
+          629872,
+          638661
+        ],
+        "median_ns": 633954
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "resize_layout_update",
+        "iterations": 512,
+        "samples": [
+          398945,
+          380971,
+          445297,
+          442409,
+          422888,
+          420992,
+          425625
+        ],
+        "median_ns": 422888
+      },
+      {
+        "label": "candidate",
+        "shape": "wide",
+        "repetition": 4,
+        "operation": "paint_and_bulk_copy",
+        "iterations": 512,
+        "samples": [
+          1062712,
+          982571,
+          989991,
+          991838,
+          991057,
+          1006983,
+          1034093
+        ],
+        "median_ns": 991838
+      }
+    ]
+  },
+  "raw_evidence_directory": "/tmp/neocogi-dynamic-serialization-evidence",
+  "qualified": false,
+  "superseded_by": "dynamic-serialization-2026-11-14.json"
+}
