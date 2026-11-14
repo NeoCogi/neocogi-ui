@@ -45,13 +45,15 @@ impl Buffers {
 #[com_object(interfaces(IRenderer))]
 /// Concrete synchronous recorder measures UI geometry generation and transport without driver noise.
 struct Recorder {
+    /// Immutable physical identity retained before timing, as in a native renderer.
+    driver: ComPtr<IRenderDriverIdentityAbi>,
     /// Taking this storage rejects recursive calls and avoids a RefCell borrow across COM.
     buffers: RefCell<Option<Buffers>>,
 }
 impl IRenderDriverBound for Recorder {
-    /// The sink authenticates the same logical driver used by the UI's render host.
+    /// Clones the selected identity without constructing a headless host during paint.
     fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        neocogi_ui::gfx::testing::host().driver_identity()
+        Ok(self.driver.clone())
     }
 }
 impl IRenderer for Recorder {
@@ -164,6 +166,7 @@ impl Workload {
             )
             .map_err(|(status, _)| status)?;
         let recorder = Recorder::from_value(Recorder {
+            driver: neocogi_ui::gfx::testing::host().driver_identity()?,
             buffers: RefCell::new(Some(Buffers::default())),
         })
         .query()?;
