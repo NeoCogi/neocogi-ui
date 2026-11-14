@@ -1,0 +1,280 @@
+{
+  "version": 7,
+  "name": "all public contracts",
+  "root": {
+    "key": "root",
+    "widget": {
+      "$case": "Linear",
+      "$value": {
+        "direction": {
+          "$case": "Down"
+        },
+        "cross": {
+          "$case": "Stretch"
+        }
+      }
+    },
+    "style": {
+      "options": null,
+      "font": null,
+      "icon": null,
+      "image": null,
+      "fit_image": false
+    },
+    "children": [{
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "button",
+          "widget": {
+            "$case": "Button",
+            "$value": {
+              "text": "button"
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "check",
+          "widget": {
+            "$case": "Checkbox",
+            "$value": {
+              "text": "check",
+              "checked": false
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "text",
+          "widget": {
+            "$case": "Textbox",
+            "$value": {
+              "text": ""
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "slider",
+          "widget": {
+            "$case": "Slider",
+            "$value": {
+              "value": 0.0,
+              "low": 0.0,
+              "high": 1.0,
+              "step": 0.0,
+              "precision": 1
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "scroll",
+          "widget": {
+            "$case": "Scrollbar",
+            "$value": {
+              "vertical": true,
+              "viewport": 10,
+              "content": 100,
+              "offset": 0
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "split",
+          "widget": {
+            "$case": "Split",
+            "$value": {
+              "vertical": false,
+              "position": 10,
+              "minimum_first": 0,
+              "minimum_second": 0,
+              "handle": 4
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "combo",
+          "widget": {
+            "$case": "Combo",
+            "$value": {
+              "labels": ["a"],
+              "selected": null,
+              "placeholder": ""
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "disclosure",
+          "widget": {
+            "$case": "Disclosure",
+            "$value": {
+              "text": "details",
+              "tree": false,
+              "expanded": false
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }]
+  },
+  "outputs": [{
+      "name": "save",
+      "node": "button"
+    }, {
+      "name": "type",
+      "node": "check"
+    }, {
+      "name": "quote\"\n// x",
+      "node": "text"
+    }, {
+      "name": "value",
+      "node": "slider"
+    }, {
+      "name": "pixel-offset",
+      "node": "scroll"
+    }, {
+      "name": "pixel_offset",
+      "node": "split"
+    }, {
+      "name": "selection",
+      "node": "combo"
+    }]
+}

@@ -88,7 +88,7 @@ def archive_manifest(archive, package):
                     if not dependency.get("version"):
                         raise ValueError(f"unversioned archive dependency: {name}")
         shared = [name for name in names if name.startswith(prefix + "/schemas/neocogi/") and name.endswith(".ncidl")]
-        expected = 32 if package["name"] == SCHEMA_OWNER else 0
+        expected = 35 if package["name"] == SCHEMA_OWNER else 0
         if len(shared) != expected:
             raise ValueError(f"incorrect shared schema ownership: {package['name']}")
         if any("/scripts/" in name or "/.agents/" in name or "/target/" in name for name in names):

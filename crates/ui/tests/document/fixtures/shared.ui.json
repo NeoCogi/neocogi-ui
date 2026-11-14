@@ -1,0 +1,108 @@
+{
+  "version": 7,
+  "name": "shared queues",
+  "root": {
+    "key": "root",
+    "widget": {
+      "$case": "Linear",
+      "$value": {
+        "direction": {
+          "$case": "Down"
+        },
+        "cross": {
+          "$case": "Stretch"
+        }
+      }
+    },
+    "style": {
+      "options": null,
+      "font": null,
+      "icon": null,
+      "image": null,
+      "fit_image": false
+    },
+    "children": [{
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "first",
+          "widget": {
+            "$case": "Button",
+            "$value": {
+              "text": "first"
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "second",
+          "widget": {
+            "$case": "Button",
+            "$value": {
+              "text": "second"
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }, {
+        "edge": {
+          "$case": "Linear",
+          "$value": {
+            "main": {
+              "$case": "Content"
+            },
+            "cross": null
+          }
+        },
+        "node": {
+          "key": "text",
+          "widget": {
+            "$case": "Textbox",
+            "$value": {
+              "text": ""
+            }
+          },
+          "style": {
+            "options": null,
+            "font": null,
+            "icon": null,
+            "image": null,
+            "fit_image": false
+          },
+          "children": []
+        }
+      }]
+  },
+  "outputs": []
+}

@@ -1,6 +1,6 @@
 //! Appearance implementation behind the consolidated UI root and offline tools.
 //!
-//! This module owns typed appearance policy and optional S-expression schema processing.
+//! This module owns typed appearance policy and optional COM JSON schema processing.
 //! It consumes generated GFX capabilities but contains no decoder, rasterizer,
 //! atlas packer, bundle storage, or plugin identity.
 #![deny(missing_docs)]
@@ -11,15 +11,15 @@ use std::cell::RefCell;
 mod style;
 pub use style::StyleCompilerObject;
 
-#[cfg(feature = "theme-sexp")]
+#[cfg(feature = "theme-json")]
 mod path;
-#[cfg(feature = "theme-sexp")]
+#[cfg(feature = "theme-json")]
 mod theme_loader;
-#[cfg(feature = "theme-sexp")]
+#[cfg(feature = "theme-json")]
 pub use theme_loader::ThemeLoaderObject;
 
-/// Optional S-expression authoring compiler producing ordinary portable resource tables.
-#[cfg(feature = "theme-sexp")]
+/// Optional COM JSON authoring compiler producing ordinary portable resource tables.
+#[cfg(feature = "theme-json")]
 pub use neocogi_ui::authoring::theme;
 
 /// Owned Skin diagnostics contain no parser borrow or downstream GFX object.
@@ -42,7 +42,7 @@ impl Diagnostic {
     }
 }
 
-#[cfg(all(test, feature = "test-support", feature = "builder", feature = "theme-sexp"))]
+#[cfg(all(test, feature = "test-support", feature = "builder", feature = "theme-json"))]
 mod tests;
 
 mod factory;

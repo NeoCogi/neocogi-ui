@@ -1,21 +1,20 @@
-//! Versioned plugin descriptor text over the native S-expression codec.
+//! Versioned plugin descriptor text through the supplied COM JSON provider.
 //!
 //! Contracts own metadata and semantic validation. This module owns its text boundary, so the
 //! contracts crate never depends on the UI implementation or duplicates a text codec.
-use super::{Format, Limits};
+use super::Limits;
 use neocogi_ui_contracts::design::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_BYTES};
 
 /// Encodes validated metadata within the catalog's complete byte ceiling.
-/// The canonical version is declared by the contracts; older JSON payloads are not accepted.
+/// The canonical version is declared by the contracts; older catalog revisions are not accepted.
 pub fn encode(manifest: &DesignWidgetManifest) -> Result<Vec<u8>, String> {
     manifest.validate()?;
     super::to_vec_with_limits(
         manifest,
         Limits {
-            max_bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
-            ..Limits::default()
+            bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
+            ..super::limits()
         },
-        Format::Compact,
     )
     .map_err(|error| error.to_string())
 }
@@ -24,8 +23,8 @@ pub fn decode(bytes: &[u8]) -> Result<DesignWidgetManifest, String> {
     let manifest: DesignWidgetManifest = super::from_slice_with_limits(
         bytes,
         Limits {
-            max_bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
-            ..Limits::default()
+            bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
+            ..super::limits()
         },
     )
     .map_err(|error| error.to_string())?;

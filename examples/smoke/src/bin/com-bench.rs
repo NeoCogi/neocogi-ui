@@ -49,8 +49,9 @@ struct Recorder {
     buffers: RefCell<Option<Buffers>>,
 }
 impl IRenderDriverBound for Recorder {
+    /// The sink authenticates the same logical driver used by the UI's render host.
     fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        neocogi_ui::gfx::testing::host().driver_identity()
     }
 }
 impl IRenderer for Recorder {
@@ -260,12 +261,6 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
     // SAFETY: This development benchmark accepts a trusted workspace-built matching UI plugin.
     unsafe {
         runtime.load_plugin_library(std::path::PathBuf::from(library));
-    }
-    // SAFETY: These linked descriptors and their code/data remain in this
-    // executable for the entire registry lifetime, including benchmark teardown.
-    unsafe {
-        runtime.register_plugin_descriptor(neocogi_ui::plugin_descriptor())?;
-        runtime.register_plugin_descriptor(neocogi_ui::plugin_descriptor())?;
     }
     let loaded = start.elapsed();
     let start = Instant::now();

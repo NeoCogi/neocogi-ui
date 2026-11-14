@@ -1,0 +1,4103 @@
+{
+  "schema_version": 3,
+  "name": "Mac OS 9",
+  "fonts": {
+    "$some": {
+      "texture_width": 512,
+      "texture_height": 256,
+      "body": {
+        "path": "../../assets/BOLD.ttf",
+        "size": 12
+      },
+      "small": {
+        "path": "../../assets/BOLD.ttf",
+        "size": 10
+      },
+      "title": {
+        "path": "../../assets/BOLD.ttf",
+        "size": 12
+      },
+      "heading": {
+        "path": "../../assets/BOLD.ttf",
+        "size": 18
+      },
+      "mono": {
+        "path": "../../assets/CONSOLE.ttf",
+        "size": 13
+      }
+    }
+  },
+  "icons": {
+    "$some": {
+      "close": {
+        "path": "icon-close.png"
+      },
+      "expand": {
+        "path": "icon-expand.png"
+      },
+      "collapse": {
+        "path": "icon-collapse.png"
+      },
+      "check": {
+        "path": "icon-check.png"
+      },
+      "expand_down": {
+        "path": "icon-expand-down.png"
+      },
+      "open_folder": {
+        "path": "icon-open-folder.png"
+      },
+      "closed_folder": {
+        "path": "icon-closed-folder.png"
+      },
+      "file": {
+        "path": "icon-file.png"
+      }
+    }
+  },
+  "skin": {
+    "metrics": {
+      "default_cell_width": 96,
+      "padding": 4,
+      "window_content_insets": {
+        "left": 4,
+        "top": 4,
+        "right": 4,
+        "bottom": 4
+      },
+      "window_scroll_layout": 1,
+      "spacing": 4,
+      "indent": 16,
+      "title_height": 20,
+      "window_border": {
+        "left": 6,
+        "top": 2,
+        "right": 5,
+        "bottom": 5
+      },
+      "scrollbar_size": 16,
+      "scrollbar_mode": 3,
+      "thumb_size": 16,
+      "combo_indicator_width": 20,
+      "combo_padding": {
+        "left": 4,
+        "top": 2,
+        "right": 4,
+        "bottom": 2
+      },
+      "combo_row_padding": {
+        "left": 4,
+        "top": 2,
+        "right": 4,
+        "bottom": 2
+      },
+      "resize_grip_frame_overlap": 4
+    },
+    "fallback_frame_insets": {
+      "left": 2,
+      "top": 2,
+      "right": 2,
+      "bottom": 2
+    },
+    "palette": {
+      "text": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "border": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "window_background": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "title_background": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "title_foreground": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "panel_background": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "button": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "button_hovered": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "input": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "input_hovered": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "scrollbar_track": {
+        "r": 170,
+        "g": 170,
+        "b": 170,
+        "a": 255
+      },
+      "scrollbar_thumb": {
+        "r": 153,
+        "g": 153,
+        "b": 255,
+        "a": 255
+      },
+      "control_focus": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "selection_background": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "selection_foreground": {
+        "r": 255,
+        "g": 255,
+        "b": 255,
+        "a": 255
+      },
+      "window_active": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "menu_foreground": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "a": 255
+      },
+      "menu_background": {
+        "r": 213,
+        "g": 214,
+        "b": 213,
+        "a": 255
+      },
+      "disabled_background": {
+        "r": 227,
+        "g": 228,
+        "b": 228,
+        "a": 255
+      },
+      "disabled_foreground": {
+        "r": 104,
+        "g": 104,
+        "b": 104,
+        "a": 255
+      },
+      "disabled_title_foreground": {
+        "r": 104,
+        "g": 104,
+        "b": 104,
+        "a": 255
+      }
+    },
+    "window_chrome": {
+      "title_alignment": {
+        "$case": "Centered"
+      },
+      "captions": {
+        "close_side": {
+          "$case": "Leading"
+        },
+        "minimize_side": {
+          "$case": "Trailing"
+        },
+        "maximize_side": {
+          "$case": "Trailing"
+        },
+        "bank_order": {
+          "$case": "MinimizeThenMaximize"
+        },
+        "placement": {
+          "$case": "TitleCentered"
+        },
+        "edge_spacing": 3,
+        "minimum_extent": 1,
+        "inner_spacing": 4,
+        "show_without_activation": false
+      },
+      "minimized_content_height": 2,
+      "active_title_backdrop": {
+        "$some": {
+          "color": {
+            "r": 213,
+            "g": 214,
+            "b": 213,
+            "a": 255
+          },
+          "horizontal_padding": 4
+        }
+      },
+      "shadow_offset": {
+        "x": 1,
+        "y": 1
+      }
+    }
+  },
+  "appearances": {
+    "surface": {
+      "$map": [["generic_frame", {
+            "insets": {
+              "$some": {
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
+              }
+            },
+            "normal": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }], ["panel", {
+            "insets": {
+              "$some": {
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
+              }
+            },
+            "normal": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }]]
+    },
+    "control": {
+      "$map": [["button", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 5,
+                          "top": 5,
+                          "right": 5,
+                          "bottom": 5
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "raised.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "raised-hovered.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "pressed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["checkbox", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "checkbox-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 5,
+                          "top": 5,
+                          "right": 5,
+                          "bottom": 5
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "checkbox-pressed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["text_input", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["item", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 104,
+                    "g": 104,
+                    "b": 104,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": null
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": null
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 255,
+                      "g": 255,
+                      "b": 255,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": null
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 255,
+                      "g": 255,
+                      "b": 255,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": null
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 255,
+                      "g": 255,
+                      "b": 255,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "menu-selection.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 255,
+                      "g": 255,
+                      "b": 255,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "menu-selection.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 255,
+                      "g": 255,
+                      "b": 255,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "menu-selection.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["combo", {
+            "insets": {
+              "$some": {
+                "left": 2,
+                "top": 2,
+                "right": 2,
+                "bottom": 2
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "combo-shell.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 2,
+                          "top": 2,
+                          "right": 2,
+                          "bottom": 2
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-shell.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 2,
+                            "top": 2,
+                            "right": 2,
+                            "bottom": 2
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["slider_track", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "recessed.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "recessed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["slider_thumb", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 5,
+                          "top": 5,
+                          "right": 5,
+                          "bottom": 5
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "raised.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "raised-hovered.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "pressed-focused.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 5,
+                            "top": 5,
+                            "right": 5,
+                            "bottom": 5
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["scrollbar_track", {
+            "insets": {
+              "$some": {
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "scrollbar-track-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 1,
+                          "top": 1,
+                          "right": 1,
+                          "bottom": 1
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-track.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 1,
+                            "top": 1,
+                            "right": 1,
+                            "bottom": 1
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["scrollbar_thumb", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 5,
+                          "top": 5,
+                          "right": 5,
+                          "bottom": 5
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-thumb-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["close_button", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 0
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "caption-close-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-close-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["minimize_button", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 0
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "caption-minimize-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-minimize-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["maximize_button", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 0
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "caption-maximize-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-maximize-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["restore_button", {
+            "insets": {
+              "$some": {
+                "left": 4,
+                "top": 4,
+                "right": 4,
+                "bottom": 4
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 0
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "caption-restore-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 4,
+                          "top": 4,
+                          "right": 4,
+                          "bottom": 4
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "caption-restore-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 4,
+                            "top": 4,
+                            "right": 4,
+                            "bottom": 4
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["resize_grip", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "disabled": null,
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "resize-grip.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "resize-grip.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "resize-grip.png",
+                        "source_insets": null,
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": null,
+              "hovered": null,
+              "pressed": null
+            }
+          }], ["scrollbar_arrow", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 136,
+                    "g": 136,
+                    "b": 136,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "scrollbar-arrow-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": null,
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "scrollbar-arrow-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 3,
+                            "top": 3,
+                            "right": 3,
+                            "bottom": 3
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }], ["combo_indicator", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 0
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "combo-indicator-disabled.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 0
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "enabled": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "normal": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "hovered": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              },
+              "pressed": {
+                "$some": {
+                  "content_color": {
+                    "$some": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 0
+                    }
+                  },
+                  "insets": null,
+                  "center_visible": null,
+                  "patch": {
+                    "$some": {
+                      "$case": "Image",
+                      "$value": {
+                        "path": "combo-indicator-pressed.png",
+                        "source_insets": {
+                          "$some": {
+                            "left": 0,
+                            "top": 0,
+                            "right": 0,
+                            "bottom": 0
+                          }
+                        },
+                        "tint": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }]]
+    },
+    "menu": {
+      "$map": [["bar", {
+            "insets": {
+              "$some": {
+                "left": 1,
+                "top": 1,
+                "right": 1,
+                "bottom": 1
+              }
+            },
+            "normal": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-bar.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 1,
+                          "top": 1,
+                          "right": 1,
+                          "bottom": 1
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "hovered": null,
+            "pressed": null,
+            "focused": null,
+            "open": null,
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-bar.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 1,
+                          "top": 1,
+                          "right": 1,
+                          "bottom": 1
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }], ["title", {
+            "insets": null,
+            "normal": null,
+            "hovered": null,
+            "pressed": null,
+            "focused": null,
+            "open": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": null
+          }], ["popup", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "normal": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-popup.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "hovered": null,
+            "pressed": null,
+            "focused": null,
+            "open": null,
+            "disabled": null
+          }], ["item", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "normal": null,
+            "hovered": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "pressed": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "open": null,
+            "disabled": null
+          }], ["choice_popup", {
+            "insets": {
+              "$some": {
+                "left": 3,
+                "top": 3,
+                "right": 3,
+                "bottom": 3
+              }
+            },
+            "normal": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-popup.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 3,
+                          "top": 3,
+                          "right": 3,
+                          "bottom": 3
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "hovered": null,
+            "pressed": null,
+            "focused": null,
+            "open": null,
+            "disabled": null
+          }], ["choice_item", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "normal": null,
+            "hovered": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "pressed": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "focused": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 255,
+                    "g": 255,
+                    "b": 255,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "menu-selection.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "open": null,
+            "disabled": null
+          }]]
+    },
+    "chrome": {
+      "$map": [["window_frame", {
+            "insets": {
+              "$some": {
+                "left": 6,
+                "top": 22,
+                "right": 6,
+                "bottom": 6
+              }
+            },
+            "base": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "active": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame-active.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }], ["dialog_frame", {
+            "insets": {
+              "$some": {
+                "left": 6,
+                "top": 22,
+                "right": 6,
+                "bottom": 6
+              }
+            },
+            "base": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "active": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame-active.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "window-frame.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 6,
+                          "top": 22,
+                          "right": 6,
+                          "bottom": 6
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }], ["title", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 2
+              }
+            },
+            "base": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 104,
+                    "g": 104,
+                    "b": 104,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "title-normal.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 2
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "active": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "title-active.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 2
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": {
+              "$some": {
+                "content_color": {
+                  "$some": {
+                    "r": 104,
+                    "g": 104,
+                    "b": 104,
+                    "a": 255
+                  }
+                },
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "title-normal.png",
+                      "source_insets": {
+                        "$some": {
+                          "left": 0,
+                          "top": 0,
+                          "right": 0,
+                          "bottom": 2
+                        }
+                      },
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }], ["window_shadow", {
+            "insets": null,
+            "base": null,
+            "active": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Solid",
+                    "$value": {
+                      "color": {
+                        "r": 0,
+                        "g": 0,
+                        "b": 0,
+                        "a": 255
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "disabled": null
+          }], ["window_scroll_corner", {
+            "insets": {
+              "$some": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0
+              }
+            },
+            "base": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "scroll-corner-inactive.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            },
+            "active": null,
+            "disabled": {
+              "$some": {
+                "content_color": null,
+                "insets": null,
+                "center_visible": null,
+                "patch": {
+                  "$some": {
+                    "$case": "Image",
+                    "$value": {
+                      "path": "scroll-corner-inactive.png",
+                      "source_insets": null,
+                      "tint": null
+                    }
+                  }
+                }
+              }
+            }
+          }]]
+    }
+  }
+}

@@ -17,15 +17,22 @@ const STRIDE: usize = 20;
 const CHUNK_VERTICES: usize = (64 * 1024 * 1024 / STRIDE) / 3 * 3;
 /// A single pipeline shades solid white-tile, atlas and ordinary-image UI geometry alike.
 const SHADER: &str = r#"
-struct Frame { size:vec4<f32> }
-@group(1) @binding(0) var<uniform> frame:Frame;
-@group(2) @binding(0) var image:texture_2d<f32>;
-@group(2) @binding(1) var image_sampler:sampler;
-struct V { @builtin(position) position:vec4<f32>, @location(0) uv:vec2<f32>, @location(1) color:vec4<f32> }
-@vertex fn vs(@location(0) p:vec2<f32>, @location(1) uv:vec2<f32>, @location(2) color:vec4<f32>) -> V {
-    return V(vec4(p.x*2.0/frame.size.x-1.0,1.0-p.y*2.0/frame.size.y,0.0,1.0),uv,color);
-}
-@fragment fn fs(v:V) -> @location(0) vec4<f32> { return textureSample(image,image_sampler,v.uv)*v.color; }
+(module
+  (struct Frame (size vec4))
+  (uniform frame Frame vertex 0)
+  (texture image fragment 0)
+  (struct V
+    (position vec4 (builtin position))
+    (uv vec2 (location 0))
+    (color vec4 (location 1)))
+  (vertex vs ((p vec2 (location 0)) (uv vec2 (location 1)) (color vec4 (location 2)))
+    (returns V)
+    (return (V
+      (vec4 (- (/ (* (. p x) 2.0) (. (. frame size) x)) 1.0)
+            (- 1.0 (/ (* (. p y) 2.0) (. (. frame size) y))) 0.0 1.0)
+      uv color)))
+  (fragment fs ((v V)) (returns vec4 (location 0))
+    (return (* (sample image (. v uv)) (. v color)))))
 "#;
 
 /// One private compositor session owns its factory, pipeline, atlas and native-lifetime authority.

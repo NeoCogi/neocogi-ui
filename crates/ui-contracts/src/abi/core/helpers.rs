@@ -213,6 +213,14 @@ impl WidgetPaint {
     }
 }
 
+impl Default for ScrollbarPresence {
+    /// No child participates before the scrolling composition's first layout commit.
+    fn default() -> Self {
+        Self::None
+    }
+}
+
+
 #[cfg(test)]
 mod title_tests {
     use super::*;
@@ -232,12 +240,5 @@ mod title_tests {
             assert_eq!(validate_window_title(NcCopyFromBufferOffset::new(1, &bytes)), Err(NC_E_INVALID_ARG));
         }
         assert_eq!(validate_window_title(NcCopyFromBufferOffset::new(0, &[255])), Err(NC_E_INVALID_ARG));
-    }
-}
-
-impl Default for ScrollbarPresence {
-    /// No child participates before the scrolling composition's first layout commit.
-    fn default() -> Self {
-        Self::None
     }
 }

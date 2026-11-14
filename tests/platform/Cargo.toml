@@ -14,7 +14,7 @@ webgl = ["neocogi-platform/webgl"]
 
 [dev-dependencies]
 neocogi-platform-contracts = { workspace = true }
-neocogi-platform = { workspace = true, features = ["platform", "test-support"] }
+neocogi-platform = { workspace = true, features = ["test-support"] }
 neocogi-demo-assets = { workspace = true, features = ["embed-assets"] }
 neocogi-com = { workspace = true, features = ["runtime"] }
 neocogi-com-host = { workspace = true }

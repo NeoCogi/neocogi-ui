@@ -1,4 +1,3 @@
-#[version(1)]
 /// Scrollbar children participating in the most recently committed scrolling layout.
 enum ScrollbarPresence: u8 {
     /// No scrollbar child is visible.
@@ -11,7 +10,6 @@ enum ScrollbarPresence: u8 {
     Both = 3,
 }
 
-#[version(1)]
 /// Coherent scrolling observation; requested offsets are clamped against new content during placement.
 struct ScrollInfo {
     /// Actual nonnegative offset requests shared with the scrollbar widgets.
@@ -26,7 +24,6 @@ struct ScrollInfo {
     enabled: bool,
 }
 
-#[version(1)]
 /// Shared scroll policy; this capability cannot replace the fixed content of a composed editor.
 interface IScrolling: IWidget {
     /// Returns one coherent request/range/viewport observation without a parent-widget backpointer.

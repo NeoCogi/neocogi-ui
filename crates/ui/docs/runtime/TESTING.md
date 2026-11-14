@@ -105,13 +105,15 @@ Run the isolated package tests first so workspace feature unification cannot hid
 missing direct dependencies:
 
 ```sh
-cargo test -p neocogi-ui-contracts -p neocogi-ui --all-features --offline
-cargo clippy -p neocogi-ui-contracts -p neocogi-ui --all-features --offline --all-targets -- -D warnings
+cargo test -p neocogi-ui-contracts -p neocogi-ui --all-features --features neocogi-platform/glow --offline
+cargo clippy -p neocogi-ui-contracts -p neocogi-ui --all-features --features neocogi-platform/glow --offline --all-targets -- -D warnings
 cargo check -p neocogi-ui-dylib --all-features --lib --locked --offline
-cargo test -p neocogi-ui --no-default-features --test services --offline
+cargo test -p neocogi-ui --no-default-features --features neocogi-platform/glow --test services --offline
 ```
 
-`--offline` assumes dependencies are already cached. Core retains headless runtime tests,
+`--offline` assumes dependencies are already cached. Tests linking Platform select exactly one renderer, such as
+`--features neocogi-platform/glow`. This only selects the builtin provider's
+build; headless tests still use the logical recording backend. Core retains headless runtime tests,
 compositor integration, public API compile fixtures and guide doctests. Concrete node and picker
 tests live in nodes; pure-helper tests live beside the production algorithms in support. Nodes
 fixtures construct the production runtime through public interfaces and never observe private
@@ -122,7 +124,7 @@ require no window system or GPU. Broader library validation selects the reusable
 packages explicitly, as in [CI](../../../../.github/workflows/rust.yml):
 
 ```sh
-cargo test -p neocogi-ui-contracts -p neocogi-ui --all-features --offline
+cargo test -p neocogi-ui-contracts -p neocogi-ui --all-features --features neocogi-platform/glow --offline
 ```
 
 Native applications select one linkage and renderer per build. For example,

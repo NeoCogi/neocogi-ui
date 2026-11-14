@@ -65,25 +65,25 @@ const STRIDE: u32 = 32;
 const MESH_WHEEL_DISTANCE_SCALE: f32 = 0.5 / 30.;
 /// Portable column-major camera inputs owned entirely by this example's shader.
 const SHADER: &str = r#"
-struct Camera { pvm:mat4x4<f32>, view_model:mat4x4<f32> }
-@group(1) @binding(0) var<uniform> camera:Camera;
-struct V {
-    @builtin(position) position:vec4<f32>,
-    @location(0) normal:vec3<f32>, @location(1) original:vec3<f32>,
-    @location(2) light:vec3<f32>, @location(3) uv:vec2<f32>
-}
-@vertex fn vs(@location(0) position:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) uv:vec2<f32>) -> V {
-    var clip = camera.pvm * vec4(position,1.0);
-    // rs-math3d's perspective matrix uses [-1,1] depth; the generic profile uses [0,1].
-    clip.z = (clip.z + clip.w) * 0.5;
-    return V(clip, normalize((camera.view_model * vec4(normal,0.0)).xyz), normal,
-        normalize((camera.pvm * vec4(1.0,0.0,0.0,1.0)).xyz), uv);
-}
-@fragment fn fs(v:V) -> @location(0) vec4<f32> {
-    let intensity = max(dot(normalize(v.light), normalize(v.normal)),0.0);
-    let base = v.original * 0.9 + vec3(v.uv,0.0) * 0.1;
-    return vec4(base * intensity + vec3(0.1),1.0);
-}
+(module
+  (struct Camera (pvm mat4) (view_model mat4))
+  (uniform camera Camera vertex 0)
+  (struct V
+    (position vec4 (builtin position))
+    (normal vec3 (location 0)) (original vec3 (location 1))
+    (light vec3 (location 2)) (uv vec2 (location 3)))
+  (vertex vs ((position vec3 (location 0)) (normal vec3 (location 1)) (uv vec2 (location 2)))
+    (returns V)
+    (var clip (* (. camera pvm) (vec4 position 1.0)))
+    ; rs-math3d uses [-1,1] depth; the portable renderer uses [0,1].
+    (set (. clip z) (* (+ (. clip z) (. clip w)) 0.5))
+    (return (V clip
+      (normalize (. (* (. camera view_model) (vec4 normal 0.0)) xyz)) normal
+      (normalize (. (* (. camera pvm) (vec4 1.0 0.0 0.0 1.0)) xyz)) uv)))
+  (fragment fs ((v V)) (returns vec4 (location 0))
+    (let intensity (max (dot (normalize (. v light)) (normalize (. v normal))) 0.0))
+    (let base (+ (* (. v original) 0.9) (* (vec3 (. v uv) 0.0) 0.1)))
+    (return (vec4 (+ (* base intensity) (vec3 0.1)) 1.0))))
 "#;
 
 /// One client's resource collection; no corresponding semantic object exists in the renderer.

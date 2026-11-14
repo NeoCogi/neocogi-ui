@@ -54,7 +54,7 @@ twenty-pixel-wide paired-arrow indicator sampled at native resolution from the
 [Mac OS 9 Appearance panel](https://guidebookgallery.org/screenshots/macos90/). The indicator
 has separate pressed and disabled artwork; its embedded arrows suppress the generic dropdown
 glyph. Disabled and nested
-enabled/focused pointer sources remain independent S-expression states even where period Mac OS
+enabled/focused pointer sources remain independent JSON states even where period Mac OS
 intentionally gives two states the same restrained appearance. Open Sans Bold supplies the dense
 body, menu, title, and heading typography while Fixedsys Excelsior supplies the compact monospaced
 role. Both are already licensed repository assets and approximate the proprietary Charcoal and

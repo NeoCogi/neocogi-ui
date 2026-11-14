@@ -169,7 +169,7 @@ class ValidationIsolation(unittest.TestCase):
 
 class ArchiveAdmission(unittest.TestCase):
     """Malformed archives are rejected through valid tar storage before extraction."""
-    def inspect(self, *, dependency="", extra=None, schemas=32, omit_license=False):
+    def inspect(self, *, dependency="", extra=None, schemas=35, omit_license=False):
         """Build bounded tar inputs with actual normalized manifest text and arbitrary member kinds."""
         package = metadata()["packages"][0]
         prefix = package["name"] + "-" + packages.RELEASE
@@ -203,7 +203,7 @@ class ArchiveAdmission(unittest.TestCase):
     def test_nonregistry_dependencies_and_incomplete_schema_inventory_fail(self):
         for source in ['path="../sibling",version="1"', 'git="https://example.invalid/repo",version="1"', 'workspace=true', 'features=[]']:
             with self.subTest(source=source), self.assertRaises(ValueError): self.inspect(dependency='[dependencies]\npeer={' + source + '}\n')
-        with self.assertRaisesRegex(ValueError, "schema ownership"): self.inspect(schemas=31)
+        with self.assertRaisesRegex(ValueError, "schema ownership"): self.inspect(schemas=34)
 
 
 class ProviderArtifacts(unittest.TestCase):
@@ -230,7 +230,7 @@ class DerivedInputs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             files = {"LICENSE": "project", "LICENSES/MIT": "notice", "Cargo.toml": '[workspace.package]\nversion="' + packages.RELEASE + '"\n', "README.md": "application",
-                     "assets/WHITE.png": "pixels", "themes/classic/theme.sexp": "theme",
+                     "assets/WHITE.png": "pixels", "themes/classic/theme.json": "theme",
                      "examples/ui-samples/Cargo.toml": '[package]\nname="sample"\npublish=false\n',
                      "examples/assets/src/recipe.rs": "recipe", "examples/assets/src/recipe_data.rs": "data",
                      "scripts/com_dependencies.rs": "helper", "crates/ui-contracts/docs/button_events.rs": "walkthrough",

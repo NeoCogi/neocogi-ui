@@ -33,28 +33,28 @@ fn constructor_owns_one_permanent_sink_and_publishes_its_reachable_types() {
         extern neocogi.ui.core; use neocogi.ui.core::{EventBinding, IEvent};
         // These local declarations must not capture support names in generated
         // event binding conversions, method results, or catalog metadata.
-        #[version(1)] struct Option { marker: u32 }
-        #[version(1)] struct Some { marker: u32 }
-        #[version(1)] struct None { marker: u32 }
-        #[version(1)] struct Changed { text: String, enabled: bool, raw_0: u8, budget: u32 }
-        #[version(1)] interface IChangedEvent: IEvent {
+        struct Option { marker: u32 }
+        struct Some { marker: u32 }
+        struct None { marker: u32 }
+        struct Changed { text: String, enabled: bool, raw_0: u8, budget: u32 }
+        interface IChangedEvent: IEvent {
             fn text(&self) -> Result<ComPtr<INcString>>;
             fn enabled(&self) -> Result<bool>;
             fn raw_0(&self) -> Result<u8>;
             fn budget(&self) -> Result<u32>;
         }
-        #[version(1)] interface ISubmittedEvent: IEvent {}
-        #[version(1)] interface Base {}
-        #[version(1)] interface Counter: Base {
+        interface ISubmittedEvent: IEvent {}
+        interface Base {}
+        interface Counter: Base {
             fn emit(&mut self, value: &Changed) -> Result<()>;
             fn submit(&mut self) -> Result<()>;
             fn close(&mut self) -> Result<()>;
         }
-        #[version(1)] #[threading(shared)] interface SharedOrigin {}
-        #[version(1)] interface SharedFactory {
+        #[threading(shared)] interface SharedOrigin {}
+        interface SharedFactory {
             fn create(&self, events: &EventBinding) -> Result<ComPtr<SharedOrigin>>;
         }
-        #[version(1)] interface Factory {
+        interface Factory {
             fn create(&self, reject: bool, events: &EventBinding) -> Result<ComPtr<Counter>>;
         }
     "#;

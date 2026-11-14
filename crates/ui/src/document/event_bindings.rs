@@ -185,7 +185,7 @@ mod tests {
     /// Whole-document convenience obeys the same generic-borrow capture contract.
     #[test]
     fn all_bindings_reject_exclusive_and_retain_shared_receivers() {
-        let document = Document::from_sexp(include_bytes!("../../tests/document/fixtures/shared.ui.sexp")).unwrap();
+        let document = Document::from_json(include_bytes!("../../tests/document/fixtures/shared.ui.json")).unwrap();
         let custom = CustomWidgetRegistry::new();
         custom.validate_document(&document).unwrap();
         let exclusive = ExclusiveReceiver::into_box(ExclusiveReceiver).query::<IEventReceiverAbi>().unwrap();

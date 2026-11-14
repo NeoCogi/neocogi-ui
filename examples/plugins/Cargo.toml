@@ -10,12 +10,12 @@ default = []
 glow = ["platform-library/glow"]
 vulkan = ["platform-library/vulkan"]
 wgpu = ["platform-library/wgpu"]
-skin = ["ui-library/theme-sexp"]
+skin = ["ui-library/theme-json"]
 extension = ["dep:extension-library"]
 
 [dependencies]
 neocogi-ui-native-artifacts = { path = "../../tools/native-artifacts" }
-platform-library = { package = "neocogi-platform-dylib", version = "=0.2.0", artifact = "cdylib", default-features = false }
+platform-library = { package = "neocogi-platform-dylib", version = "=0.3.0-alpha.1", artifact = "cdylib", default-features = false }
 extension-library = { package = "neocogi-example-ui-extension-dylib", path = "../../examples/ui-extension/dylib", artifact = "cdylib", optional = true, version = "=0.2.0" }
 neocogi-com = { workspace = true, features = ["runtime"] }
 ui-library = { package = "neocogi-ui-dylib", path = "../../crates/ui-dylib", version = "=0.2.0", artifact = "cdylib", default-features = false, features = ["ui", "gfx", "builder"] }

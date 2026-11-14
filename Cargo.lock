@@ -338,12 +338,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fixedbitset"
-version = "0.5.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
-
-[[package]]
 name = "flate2"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -737,7 +731,6 @@ dependencies = [
  "naga-types",
  "num-traits",
  "once_cell",
- "petgraph",
  "rustc-hash",
  "spirv",
  "thiserror",
@@ -783,9 +776,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-com"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97c73e6b10fdee9ede43cb9d8aa396569da11d75f34569423cab6e5c4020eab8"
+checksum = "efb67c917542a64aafdd68c101e04f3c3aab57ebdc2abc9a53580b08b2c893c3"
 dependencies = [
  "neocogi-com-core",
  "neocogi-com-macros",
@@ -793,28 +786,38 @@ dependencies = [
 
 [[package]]
 name = "neocogi-com-core"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caf1ee02e5dd10965b55d643a3a453109eceb31c98fc12cc53663aacdd04e823"
+checksum = "08aa660b9d94018e5a2ff14f5ce9184b48b74b7181af8ad1f0eb5a6cbb090161"
 
 [[package]]
 name = "neocogi-com-host"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1ccfe87b37a70ff9eaa0930763edae0338a7706df41bde88b75bec0a83b71f4"
+checksum = "e31444b29c3953a9253300a4989f930790e8a48608ec71d55cea0e018453e3f0"
 dependencies = [
  "neocogi-com",
  "neocogi-com-core",
+ "neocogi-com-serialization",
 ]
 
 [[package]]
 name = "neocogi-com-macros"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32673a3fef6696ad59f95da42bdbe6877e2e781a50508ef9aa1547b7122ee825"
+checksum = "0ccfb32543a9455117f697226a25115682122a95331ecaf9f291ddb724718849"
 dependencies = [
  "neocogi-idl",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "neocogi-com-serialization"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db561691179249b1852cc5f31741ecb6ff328e68ee444ff0310c9b5956624ea5"
+dependencies = [
+ "neocogi-com",
 ]
 
 [[package]]
@@ -822,10 +825,10 @@ name = "neocogi-demo-assets"
 version = "0.2.0"
 dependencies = [
  "neocogi-com",
+ "neocogi-com-serialization",
  "neocogi-platform-contracts",
  "neocogi-ui",
  "neocogi-ui-contracts",
- "serde_json",
 ]
 
 [[package]]
@@ -929,9 +932,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-idl"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a9f2b1bb8b6b8d82df63f761422e9a4d741ce7b5f22e9a2131cd50976275310"
+checksum = "11e51f5c963bcaee7eda54517b138321c1b21ec40bfc458ebe0ae13ea8c0cd93"
 dependencies = [
  "neocogi-com-core",
  "prettyplease",
@@ -944,21 +947,21 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fde1b3add8ad000fac08a89770dc6fee260e186304485beee7697dcaf8bcdd4b"
+checksum = "3cef5dffa4261ef7853331f4e8c3e03c69d8612a74728f31fc1931c599a98156"
 dependencies = [
  "ash",
  "ash-window",
  "glow 0.18.0",
  "js-sys",
- "naga",
  "neocogi-com",
  "neocogi-platform-contracts",
  "pollster",
  "raw-window-handle",
  "rs-math3d",
  "sdl2",
+ "spirv",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -967,9 +970,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-contracts"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edbafb0f41f6a5da149b5aa3ff4d10ba70b7016b8759b3d254945ba4ad3a0101"
+checksum = "9cfef3ce2bc0766f881278a10aa14d4b982291da4caf6e1547505f45c13a889e"
 dependencies = [
  "neocogi-com",
  "neocogi-idl",
@@ -984,9 +987,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-dylib"
-version = "0.2.0"
+version = "0.3.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "193de87d7592ca8bba27e3be9a5af3f2bcdd7a823af9763afb05aaaed9adbdbb"
+checksum = "10fc44fe97eb605d6039fcd6983b45d240374a7af96511eab50a91b28813a6cf"
 dependencies = [
  "neocogi-com",
  "neocogi-platform",
@@ -1014,13 +1017,13 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-serialization",
  "neocogi-idl",
  "neocogi-platform",
  "neocogi-platform-contracts",
  "neocogi-ui-contracts",
  "png",
  "rs-math3d",
- "serde",
  "tempfile",
 ]
 
@@ -1031,10 +1034,10 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-serialization",
  "neocogi-idl",
  "neocogi-platform-contracts",
  "rs-math3d",
- "serde",
  "tempfile",
  "trybuild",
 ]
@@ -1222,17 +1225,6 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link",
-]
-
-[[package]]
-name = "petgraph"
-version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
-dependencies = [
- "fixedbitset",
- "hashbrown 0.15.5",
- "indexmap",
 ]
 
 [[package]]

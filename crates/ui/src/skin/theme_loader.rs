@@ -1,4 +1,4 @@
-//! Typed Skin-to-GFX composition for external S-expression theme construction.
+//! Typed Skin-to-GFX composition for external COM JSON theme construction.
 
 use super::Diagnostic;
 use neocogi_com::{ComPtr, ComRef, INcStringAbi, NcStatus, com_object};
@@ -13,7 +13,7 @@ pub struct ThemeLoaderObject {
     assets: ComPtr<AssetLoaderAbi>,
     /// GFX owns base copying, complete validation, and immutable revision publication.
     publisher: ComPtr<AssetPublisherAbi>,
-    /// S-expression, filesystem, and downstream GFX failures survive as owned diagnostic snapshots.
+    /// COM JSON, filesystem, and downstream GFX failures survive as owned diagnostic snapshots.
     diagnostic: Diagnostic,
 }
 

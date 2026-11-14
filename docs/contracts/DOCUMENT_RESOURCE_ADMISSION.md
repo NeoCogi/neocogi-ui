@@ -8,15 +8,17 @@ The caller still owns any input it allocated before calling these APIs.
 
 ## One binary policy in both directions
 
-The binary codec retains its existing symmetric accounting. No format, COM ABI,
-schema revision or numerical budget changes are part of this fix.
+The binary codec retains symmetric accounting and NCB-v1 bytes. COM 0.2.0 uses
+the builtin serialization protocol and a fixed 128-value scope stack. The document
+policy now states that effective ceiling explicitly; authored ownership depth
+remains 32. Both limits must pass independently.
 
 | Budget | Current document policy | Meaning |
 | --- | --- | --- |
 | Encoded bytes | 16 MiB | Complete NCB encoding, including framing |
 | Immediate elements | 16,777,216 | Entries in any one collection |
 | Cumulative values | 1,000,000 | Every scalar/container visited in that encoding |
-| Value depth | 192 | Values along a root-to-leaf serialization path |
+| Value depth | 128 | Values along a root-to-leaf serialization path |
 | Persistent objects | 1 | One authored recipe, with no persistent child records |
 | Authored nodes | 4,096 | Widget and container nodes including the root |
 | Authored depth | 32 | Nodes along an ownership path including the root |
@@ -72,22 +74,22 @@ writes or for changing the input after validation.
 
 `Document::validate()` remains structural validation, including the custom-settings
 transport bound. It does not imply binary saveability or available factories.
-`Document::from_sexp`/`to_sexp` preserve their separate source-format byte policy;
-a structurally valid S-expression source can exceed binary persistence capacity. Compilation,
+`Document::from_json`/`to_json` preserve their separate source-format byte policy;
+a structurally valid JSON source can exceed binary persistence capacity. Compilation,
 binary export and the designer's accepted-edit path reject that source explicitly.
 
-## S-expression, catalog descriptions and constructor settings
+## JSON, catalog descriptions and constructor settings
 
-`neocogi_ui::sexp` owns exact S-expression byte counting and bounded output.
-Both use the native Serde serializer with the selected compact or pretty format. Writes check the remaining budget before reserving or extending output;
-capacity requests stay within the selected ceiling and reservation errors propagate.
-Preflight counting avoids a document-sized temporary buffer on oversize rejection.
-Bounded materialization repeats the check rather than trusting a previous pass.
+`neocogi_ui::json` selects the supplied COM JSON format. The SDK owns syntax,
+compact output, bounded document sessions and immutable diagnostics. Appends are
+admitted against the selected byte ceiling; failed calls expose no partial
+JSON document. JSON does not provide an allocation-free measurement pass.
+NCB preflight and live-object construction admission remain separate contracts.
 
 | Representation | Limit and scope |
 | --- | --- |
-| Editable document S-expression | 16 MiB per input/output document; output uses pretty formatting |
-| Catalog description | 64 KiB compact S-expression per widget-kind description |
+| Editable document JSON | 16 MiB per input/output document; output uses the SDK's compact formatting |
+| Catalog description | 64 KiB compact JSON per widget-kind description |
 | Custom constructor settings | 64 KiB NCB snapshot per widget, with COM value/element/depth budgets |
 
 Metadata and settings have separate ceilings. A custom node's opaque settings
@@ -103,17 +105,17 @@ The constructor still checks the receiver independently. Settings are stored as
 `Vec<u8>` collections inside the document, not as an exempt binary blob.
 
 Counting includes field names, syntax, UTF-8, indentation and escaping. For example,
-a Rust newline occupies one byte, but its S-expression escape occupies two. Summing string
+a Rust newline occupies one byte, but its JSON escape occupies two. Summing string
 lengths or using compact size to admit pretty output is incorrect. Recursive authored
-trees/type expressions are structurally validated before unbounded serde traversal.
+trees/type expressions are structurally validated before traversal through the COM provider.
 
 ## Designer state and portable resources
 
-The designer uses the shared S-expression counter instead of a separate `JsonSizeBudget`.
-Before accepting a revision it checks binary saveability and pretty S-expression capacity.
+The designer uses the shared JSON counter instead of a separate `JsonSizeBudget`.
+Before accepting a revision it checks binary saveability and pretty JSON capacity.
 Portable asset names can lengthen existing image-key strings, so both representations
 reserve that potential growth before history/preview publication. Binary reservation
-charges additional inner bytes and their outer state-vector values; S-expression reservation
+charges additional inner bytes and their outer state-vector values; JSON reservation
 uses a conservative upper bound on extra escaped bytes.
 
 `validate_binary_with_text_reserve` supports this one shape-preserving transformation:
@@ -124,7 +126,7 @@ or custom-settings contents; the designer uses it only for portable image keys.
 Overflow or insufficient inner/outer budget fails without copying it.
 
 Previously accepted oversized source is no longer accepted for construction or editor
-publication merely because it fits S-expression. The original binary limits are deliberately
+publication merely because it fits JSON. The original binary limits are deliberately
 retained. Existing published state remains usable after rejection; callers may correct
 the draft and retry. Binary saveability is not a guarantee of available memory, assets,
 compatible custom providers or successful rendering.
@@ -138,18 +140,18 @@ post-encoding check. `81e71ccf`/`15159eae` addressed designer saveability locall
 leaving separate public entry points and counting implementations.
 
 The correction retains direct typed construction and shared binary policies. It
-moves admission ahead of copies, consolidates S-expression accounting, and uses exact
+moves admission ahead of copies, consolidates JSON accounting, and uses exact
 serialization rather than reinstating serialize/decode round trips or exempting
 byte vectors. No new crate, type erasure, mutable shared state, or wire format is
 needed.
 
 Regression coverage includes independent exact/one-short byte, value, element and
 depth boundaries; real envelope decoding; allocation fault injection during binary
-measurement/output; escaped and aggregate S-expression; opaque settings byte budgets;
+measurement/output; escaped and aggregate JSON; opaque settings byte budgets;
 real COM catalog constructor call counts; measured rejected-export/compile allocations;
 exact-boundary component saving; failed reload preservation; portable image-key growth;
 and independent-plugin calls with malformed and oversized settings.
 
-The plugin-editor revision replaces the historical property S-expression transport with
-opaque NCB snapshots. Earlier S-expression-property tests cited in the history describe that retired
+The plugin-editor revision replaces the historical property JSON transport with
+opaque NCB snapshots. Earlier JSON-property tests cited in the history describe that retired
 representation; current regressions exercise symmetric NCB settings budgets.

@@ -1,11 +1,9 @@
-#[version(1)]
 /// Non-reused authority for one synchronous container measurement or placement.
 struct LayoutScope {
     /// Zero is never active; retaining a service does not extend this invocation.
     invocation: u64,
 }
 
-#[version(1)]
 /// Parent-authored participation, independent of a child's semantic options.
 enum LayoutParticipation: u8 {
     /// Update, paint and input are enabled.
@@ -16,7 +14,6 @@ enum LayoutParticipation: u8 {
     Hidden = 2,
 }
 
-#[version(1)]
 /// Complete copied parent layout output, published only after a successful placement.
 struct ContainerGeometry {
     /// Logical extent visible to the parent's overflow policy.
@@ -31,7 +28,6 @@ struct ContainerGeometry {
     propagate_overflow: bool,
 }
 
-#[version(1)]
 /// Owned scoped child geometry service; no borrowed runtime node crosses COM.
 /// Measurement permits only count and measure. Placement permits every method.
 /// Calls reject expired/parent tokens and direct reentry while a child is active.
@@ -50,7 +46,6 @@ interface ILayoutService {
     fn child_placement_changed(&self, scope: LayoutScope, index: u32) -> Result<()>;
 }
 
-#[version(1)]
 /// Container policy beside IWidget on the same object; mutually exclusive with ILeafLayout.
 interface IContainerLayout {
     /// Returns this container's immutable, host-issued collection identity for its entire lifetime.
@@ -65,7 +60,6 @@ interface IContainerLayout {
     fn accepts_event(&self, event: WidgetEvent, text: &[u8]) -> Result<bool>;
 }
 
-#[version(1)]
 /// Exclusive topology authority owned by a container implementation.
 /// Insert/replace return their unchanged candidate on failure; existing topology
 /// is unchanged on Err. Success consumes the candidate once. Destroying the editor releases children and expires its view.
@@ -84,7 +78,6 @@ interface IChildrenEditor {
     fn clear(&self) -> Result<()>;
 }
 
-#[version(1)]
 /// Common editing capability inherited by built-in concrete container interfaces.
 interface IContainer: IWidget {
     /// Returns the stable read-only view; editing stays on the concrete container to preserve edge metadata.
@@ -95,7 +88,6 @@ interface IContainer: IWidget {
     fn clear(&mut self) -> Result<()>;
 }
 
-#[version(1)]
 /// Ordered child access, independent of concrete container layout policy.
 interface IChildren {
     /// Returns the current number of direct children.
@@ -104,14 +96,12 @@ interface IChildren {
     fn child(&self, index: u32) -> Result<WeakComBox<IWidget>>;
 }
 
-#[version(1)]
 /// Immutable resource view shared for a complete layout transaction.
 interface ITextMetrics {
     /// Measures a UTF-8 button label, including theme padding.
     fn button_size(&self, text: &[u8]) -> Result<Size>;
 }
 
-#[version(1)]
 /// Whether an axis has a finite measurement maximum.
 enum LimitKind: u8 {
     /// Extent is a nonnegative maximum; zero remains a real bound.
@@ -120,7 +110,6 @@ enum LimitKind: u8 {
     Unbounded = 1,
 }
 
-#[version(1)]
 /// Copied axis constraint; the tag distinguishes zero from unbounded space.
 struct AxisLimit {
     /// Explicit finite/unbounded interpretation.
@@ -129,7 +118,6 @@ struct AxisLimit {
     extent: i32,
 }
 
-#[version(1)]
 /// Independent horizontal and vertical measurement constraints.
 struct LayoutLimits {
     /// Available horizontal space.
@@ -138,7 +126,6 @@ struct LayoutLimits {
     height: AxisLimit,
 }
 
-#[version(1)]
 /// Preferred-size capability for a leaf; measurement may refresh private resource caches.
 interface ILeafLayout {
     /// Computes preferred dimensions from explicit finite/unbounded axis constraints.

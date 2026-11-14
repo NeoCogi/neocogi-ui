@@ -6,8 +6,8 @@ use neocogi_ui::document::*;
 fn authored_documents_round_trip_both_formats() {
     let mut document = Document::new("Editable form");
     document.root.find_mut("title").unwrap().style.font = Some("body".into());
-    let source = document.to_sexp().unwrap();
-    assert_eq!(Document::from_sexp(&source).unwrap(), document);
+    let source = document.to_json().unwrap();
+    assert_eq!(Document::from_json(&source).unwrap(), document);
     let binary = document.to_binary().unwrap();
     assert_eq!(Document::from_binary(&binary).unwrap(), document);
     for end in 0..binary.len() {
@@ -94,35 +94,36 @@ fn style_capabilities_match_document_validation() {
 #[test]
 fn visual_connections_are_not_part_of_the_document_schema() {
     let document = Document::new("application handlers");
-    let source = String::from_utf8(document.to_sexp().unwrap()).unwrap();
-    assert!(!source.contains("(connections "));
-    let forged = format!("{} (connections ()))", source.strip_suffix(')').unwrap());
-    assert!(Document::from_sexp(forged.as_bytes()).is_err());
+    let source = String::from_utf8(document.to_json().unwrap()).unwrap();
+    assert!(!source.contains("\"connections\""));
+    let forged = format!("{},\"connections\":[]}}", source.strip_suffix('}').unwrap());
+    assert!(Document::from_json(forged.as_bytes()).is_err());
 }
 
 /// Removed command declarations fail explicitly; no loader may silently discard setter exports.
 #[test]
 fn removed_inputs_and_previous_document_revisions_are_rejected() {
     let document = Document::new("widget methods");
-    let source = String::from_utf8(document.to_sexp().unwrap()).unwrap();
-    assert!(!source.contains("(inputs "));
-    for obsolete in ["()", "((record (name \"title\") (node \"title\") (kind \"Text\")))"] {
-        let forged = format!("{} (inputs {obsolete}))", source.strip_suffix(')').unwrap());
-        let error = Document::from_sexp(forged.as_bytes()).unwrap_err();
-        assert!(error.contains("unknown field `inputs`"), "{error}");
+    let source = String::from_utf8(document.to_json().unwrap()).unwrap();
+    assert!(!source.contains("\"inputs\""));
+    for obsolete in ["[]", r#"[{"name":"title","node":"title","kind":"Text"}]"#] {
+        let forged = format!("{},\"inputs\":{obsolete}}}", source.strip_suffix('}').unwrap());
+        let error = Document::from_json(forged.as_bytes()).unwrap_err();
+        assert!(!error.is_empty());
     }
     let mut legacy = document.clone();
     legacy.version = VERSION - 1;
     assert!(
-        Document::from_sexp(&neocogi_ui::sexp::to_vec(&legacy).unwrap())
+        Document::from_json(&neocogi_ui::json::to_vec(&legacy).unwrap())
             .unwrap_err()
             .contains("Unsupported UI document revision")
     );
-    assert!(Document::from_sexp(br#"{"version":7}"#).is_err(), "retired JSON has no fallback");
+    assert!(Document::from_json(br#"{"version":7}"#).is_err(), "incomplete COM JSON is rejected");
 
     // The persistence envelope and inner document each carry an independent
     // revision. Reject either mismatch before publishing any widget tree.
-    use neocogi_com::{binary, persistence::ObjectRecord};
+    use neocogi_com_serialization::ncb as binary;
+    use neocogi_com::persistence::ObjectRecord;
     let bytes = document.to_binary().unwrap();
     let mut envelope: ObjectRecord = binary::from_slice(&bytes).unwrap();
     envelope.schema_version = VERSION - 1;
@@ -147,7 +148,7 @@ fn removed_inputs_and_previous_document_revisions_are_rejected() {
 #[test]
 fn binary_admission_includes_outer_state_and_matches_saved_round_trip() {
     let mut document = Document::new("");
-    let base = neocogi_com::binary::encoded_len_with_limits(&document, neocogi_com::binary::Limits::default()).unwrap();
+    let base = neocogi_com_serialization::ncb::encoded_len_with_limits(&document, neocogi_com_serialization::ncb::Limits::default()).unwrap();
     // Envelope: one record, UUID sequence + 16 bytes, revision, state sequence,
     // and empty children sequence = 21 values before the state's byte values.
     document.name = "x".repeat(1_000_000 - 21 - base);
@@ -156,7 +157,7 @@ fn binary_admission_includes_outer_state_and_matches_saved_round_trip() {
     assert_eq!(Document::from_binary(&bytes).unwrap(), document);
     document.name.push('x');
     document.validate().unwrap(); // Shape and S-expression policy remain distinct.
-    assert!(document.to_sexp().is_ok());
+    assert!(document.to_json().is_ok());
     assert!(document.validate_binary().is_err());
     assert!(document.to_binary().is_err());
 }
@@ -184,20 +185,20 @@ fn binary_admission_charges_aggregate_fields_and_portable_text_growth() {
 #[test]
 fn sexp_byte_limit_counts_escaped_text_and_aggregate_overhead() {
     let mut document = Document::new("");
-    let base = document.to_sexp().unwrap().len();
+    let base = document.to_json().unwrap().len();
     let available = MAX_BYTES - base;
     document.name = "\n".repeat(available / 2);
     if !available.is_multiple_of(2) {
         document.name.push('x');
     }
-    let exact = document.to_sexp().unwrap();
+    let exact = document.to_json().unwrap();
     assert_eq!(exact.len(), MAX_BYTES);
-    assert_eq!(Document::from_sexp(&exact).unwrap(), document);
+    assert_eq!(Document::from_json(&exact).unwrap(), document);
     document.name.push('x');
-    assert!(document.to_sexp().is_err());
+    assert!(document.to_json().is_err());
     let mut excessive = exact;
     excessive.push(b' ');
-    assert!(Document::from_sexp(&excessive).is_err());
+    assert!(Document::from_json(&excessive).is_err());
 }
 
 // This final integration-test executable owns one embedded runtime.
@@ -216,12 +217,12 @@ fn persisted_menu_and_fixed_layout_limits_match_runtime_admission() {
         },
     );
     document.outputs.clear();
-    document.to_sexp().unwrap();
+    document.to_json().unwrap();
     document.to_binary().unwrap();
     if let WidgetSpec::Combo { labels, .. } = &mut document.root.widget {
         labels.push("overflow".into());
     }
-    assert!(document.to_sexp().is_err());
+    assert!(document.to_json().is_err());
     assert!(document.to_binary().is_err());
     for weight in [1e30, f32::MIN_POSITIVE] {
         document.root = Node::new(

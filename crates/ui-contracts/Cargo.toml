@@ -18,10 +18,10 @@ test-support = []
 runtime = ["neocogi-com/runtime"]
 
 [dependencies]
+neocogi-com-serialization.workspace = true
 neocogi-platform-contracts.workspace = true
 neocogi-com = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
-serde.workspace = true
 neocogi-idl = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }

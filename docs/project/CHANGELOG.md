@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Migrate to COM/host/IDL and serialization 0.2.0, with Platform 0.3.0-alpha.1.
+  Rebuild every provider and host for COM ABI v2. Documents and settings retain
+  NCB-v1 bytes through the builtin codec; shader sources use S-expressions.
+  Platform audio/window hosting and compilation are builtin, and each test
+  assembly explicitly selects one renderer. All companion versions resolve from
+  crates.io with committed checksums.
+- Replace the UI's S-expression/Serde text codec with the COM JSON provider.
+  Editable UI files use `.ui.json`, themes use schema 3 in `theme.json`, and
+  plugin catalogs use descriptor revision 14. Generated GFX value codecs own
+  colors, metrics and geometry; adapters retain native paths, shared sections
+  and closed appearance names. NCB persistence remains a separate SDK format.
 - Restore the Mac OS 9 body frame's white right inner highlight beside its two-pixel black
   shadow, matching selected-window screenshots above the bottom-corner transition.
 - Correct both Mac OS 9 window bottom corners and their side-to-bottom transition from the

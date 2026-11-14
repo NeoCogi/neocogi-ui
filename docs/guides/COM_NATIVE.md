@@ -128,7 +128,7 @@ Other rendering failures preserve their original operation/status and stop the l
 
 Host services and loaded provider code remain process/Wasm-instance-lived, so
 returned COM objects and browser callbacks can outlive main's invocation.
-See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/examples/com-plugin/README.md).
+See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/examples/com-plugin/README.md).
 
 ## Interfaces and implementation
 
@@ -150,10 +150,10 @@ The return interface supplies root identity and threading. Version defaults to
 Cargo package version; `dependencies = [PLUGIN_ID]` declares hard providers.
 The macro generates `plugin_descriptor()` for static registration. These reusable
 packages leave its optional dynamic export gate undeclared; the final `*-dylib`
-package alone exports `nc_get_plugin_descriptor_v1` and delegates to that descriptor. No `class`/`factory`
+package alone exports `nc_get_plugin_descriptor_v2` and delegates to that descriptor. No `class`/`factory`
 IDL roles or factory bootstrap traits are required. A finished service is also a
-valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/docs/contracts/IDL_MODULES.md) and the
-[macro reference](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/crates/macros/README.md).
+valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/IDL_MODULES.md) and the
+[macro reference](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/crates/macros/README.md).
 
 Consumers need generated interface definitions, not a Rust dependency on their
 implementors. NCIDL imports read declarations at generation time. A public
@@ -220,12 +220,12 @@ or resources may leave unused files in a shared profile directory; registration
 loads only the compiled selection. The packager instead starts with empty private
 storage and admits only the file set reported by that Cargo invocation. Basic demos
 include recipe fonts/icons; full demos additionally include photo/mesh and the
-selected authored themes' S-expression-relative resource closure. Smoke includes external
+selected authored themes' JSON-relative resource closure. Smoke includes external
 themes without full-only photo/mesh. Embedded compositions stage no resource files.
 All adjacent recipe inputs require regular source components inside the checkout;
 theme resource references must also be relative. Absolute references and symlinks
 fail compilation. Copied theme
-S-expression uses normalized relative references, so discarded `directory/..` prefixes do
+JSON uses normalized relative references, so discarded `directory/..` prefixes do
 not require extra directories in the distribution. General theme-authoring APIs
 may still accept absolute user paths outside this adjacent-resource recipe.
 Resource build scripts track deployed outputs as well as source inputs, so deleted
@@ -281,10 +281,11 @@ this nightly development workspace keep their normal prebuilt standard library.
 The `cargo build-min-size` alias is only shorthand for `cargo build --profile min-size`;
 there is no separate target, wrapper, output layout or hidden compiler policy.
 
-The min-size profile retains full `Debug` formatting inside `naga` and `naga-types`.
-Their GLSL generator uses it for executable float literals and stage-specific
-symbol names. Stripping it breaks shader syntax or merges independent bindings.
-Other target packages retain the profile's normal diagnostic-stripping policy.
+Platform's builtin JSON compiler emits native shaders directly for Glow
+and Vulkan. Its code does not depend on diagnostic `Debug` formatting, so these
+packages use the ordinary min-size stripping policy. WGPU retains its Naga
+translation dependencies and their full Debug-formatting exceptions for native
+shader text and symbol generation.
 
 A dynamic artifact request builds a final cdylib-only package with its ordinary
 implementation dependencies. Static/monolith/browser consumers link rlib-only
@@ -378,3 +379,9 @@ The selected platform provider constructs its own fixed-format shader compiler
 before creating GPU resources. Native dynamic hosts stage one platform DLL;
 monoliths and WebGL assemblies register the platform's linked descriptor. Compiler
 interfaces live in the renderer namespace and have no separate plugin identity.
+UI, mesh and integration shaders use the builtin `(module ...)` S-expression
+frontend. Vertex/fragment resource declarations retain stage-local slots, packed
+vertex layouts, matrix alignment and the renderer's [0,1] depth convention.
+WGSL remains a compiler output for WGPU; it is no longer accepted shader source.
+The same platform root exposes builtin audio through `neocogi.audio` contracts;
+no audio feature or separate provider is required.

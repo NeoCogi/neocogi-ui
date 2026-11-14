@@ -13,22 +13,22 @@ fn common_receiver_captures_typed_events_without_owning_their_origins() {
     let source = r#"
         extern neocogi.ui.core;
         use neocogi.ui.core::IEvent;
-        #[version(1)] interface Widget { fn value(&self) -> Result<u32>; }
-        #[version(1)] interface Service { fn value(&self) -> Result<u32>; }
-        #[version(1)] interface IChanged: IEvent { fn value(&self) -> Result<u32>; }
-        #[version(1)] interface ISubmitted: IEvent { fn text(&self) -> Result<ComPtr<INcString>>; }
-        #[version(1)] struct Origins {
+        interface Widget { fn value(&self) -> Result<u32>; }
+        interface Service { fn value(&self) -> Result<u32>; }
+        interface IChanged: IEvent { fn value(&self) -> Result<u32>; }
+        interface ISubmitted: IEvent { fn text(&self) -> Result<ComPtr<INcString>>; }
+        struct Origins {
             one: WeakComBox<Widget>,
             many: Vec<WeakComBox<Widget>>,
             fixed: [WeakComBox<Widget>; 2],
         }
-        #[version(1)] interface IOrigins {
+        interface IOrigins {
             fn capture(&mut self, origins: &Origins) -> Result<()>;
             fn value(&self) -> Result<WeakComBox<Widget>>;
         }
     "#;
     let graph = event_support::resolve(vec![parse_module(Path::new("proof/events.ncidl"), source).unwrap()]).unwrap();
-    let origins = &graph.values.definitions["proof.events.Origins"];
+    let origins = &graph.values().definitions["proof.events.Origins"];
     assert!(!origins.copied);
     assert_eq!(origins.persistence, neocogi_idl::Persistence::Unsupported);
     assert_eq!(origins.fields[0], neocogi_idl::ValueType::WeakBoxObject("proof.events.Widget".into()));
@@ -72,12 +72,12 @@ fn common_receiver_captures_typed_events_without_owning_their_origins() {
 #[test]
 fn weak_box_fields_reject_invalid_targets_and_persistence() {
     for body in [
-        "#[version(1)] struct Bad { value: WeakComBox<u32> }",
-        "#[version(1)] struct Bad { value: WeakComBox<ComPtr<IValue>> }",
-        "#[version(1)] #[persistence(default)] struct Bad { value: WeakComBox<IValue> }",
-        "#[version(1)] struct Bad { value: ComBox<IValue> }",
+        "struct Bad { value: WeakComBox<u32> }",
+        "struct Bad { value: WeakComBox<ComPtr<IValue>> }",
+        "#[persistence(default)] struct Bad { value: WeakComBox<IValue> }",
+        "struct Bad { value: ComBox<IValue> }",
     ] {
-        let source = format!("#[version(1)] interface IValue {{}} {body}");
+        let source = format!("interface IValue {{}} {body}");
         let parsed = parse_module(Path::new("proof/invalid.ncidl"), &source).unwrap();
         assert!(event_support::resolve(vec![parsed]).is_err(), "accepted {body}");
     }

@@ -131,11 +131,12 @@ pub(super) fn smoke(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
     assert!(resources.query::<IRendererAbi>().is_err());
     let code = Bytes::source(
         br#"
-        struct V { @builtin(position) position:vec4<f32>, @location(0) color:vec3<f32> }
-        @vertex fn vs(@location(0) position:vec2<f32>, @location(1) color:vec3<f32>) -> V {
-            return V(vec4(position,0.5,1.0),color);
-        }
-        @fragment fn fs(v:V) -> @location(0) vec4<f32> { return vec4(v.color,1.0); }
+        (module
+          (struct V (position vec4 (builtin position)) (color vec3 (location 0)))
+          (vertex vs ((position vec2 (location 0)) (color vec3 (location 1))) (returns V)
+            (return (V (vec4 position 0.5 1.0) color)))
+          (fragment fs ((v V)) (returns vec4 (location 0))
+            (return (vec4 (. v color) 1.0))))
     "#
         .to_vec(),
     );

@@ -1,11 +1,9 @@
-#[version(1)]
 /// Constructible optional external theme compiler producing ordinary immutable bundles.
 interface ThemeLoader: ISkinDiagnostics {
     /// Resolves a native theme path against the base catalog while preserving resource names.
     fn load_theme(&self, path: &INativePath, base: &IAssetBundle) -> Result<ComPtr<IAssetBundle>>;
 }
 
-#[version(1)]
 /// Explicit choice between preserving authored artwork and replacing it with a flat recipe.
 enum PaletteEdit: u8 {
     /// Keeps current role/state visuals, including image-backed theme artwork.
@@ -14,7 +12,6 @@ enum PaletteEdit: u8 {
     Flat(FlatPalette),
 }
 
-#[version(1)]
 /// Constructible appearance compiler independent of UI trees and renderer resources.
 interface StyleCompiler: ISkinDiagnostics {
     /// Derives a complete immutable revision in the base catalog without installing it.

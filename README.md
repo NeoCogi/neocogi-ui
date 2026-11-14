@@ -7,7 +7,7 @@ static implementation and one thin UI shared library; Platform has its own servi
 
 [NeoCogi Platform](https://github.com/NeoCogi/neocogi-platform) supplies native/browser
 platform services, generic graphics resources, shader compilation and renderer
-backends through the published crates.io release `0.2.0`.
+backends through the published `0.3.0-alpha.1` prerelease.
 
 The coordinated UI release is `0.2.0`. See the
 [release guide](docs/project/RELEASING.md) for archive qualification and publishing.
@@ -46,7 +46,7 @@ Mac OS 9 themes. Select a theme from **View → Theme** in the Demo Window.
 
 The [COM SDK, host implementation, IDL compiler and inspector](https://github.com/NeoCogi/neocogi-com)
 are maintained together. All COM dependencies use the exact published crates.io
-release `0.1.0`; see the
+release `0.2.0`; see the
 [dependency guide](docs/guides/COM_DEPENDENCY.md) for updates and validation.
 
 ## Build and run
@@ -57,12 +57,12 @@ SDL2 and the libraries for their selected graphics backend; see
 [backend prerequisites](crates/ui/docs/runtime/BACKENDS.md).
 The checked-in lockfile fixes the standalone dependency graph.
 
-Platform packages use exact `=0.2.0` registry requirements, COM/IDL use
-`=0.1.0`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
+Platform packages use exact `=0.3.0-alpha.1` requirements, COM/IDL use
+`=0.2.0`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
 use the exact UI release `=0.2.0`. All release tests are package-contained;
 normalized archives need no restored dependency declarations.
-Cargo downloads their checked packages from crates.io; builds require no GitHub
-credentials or companion checkout.
+Cargo downloads the pinned packages from crates.io; no companion checkout or
+local override is required.
 
 ```sh
 cargo fetch --locked
@@ -86,7 +86,7 @@ The [WebGL guide](docs/guides/WEB.md) covers input and browser validation.
 ```sh
 python3 scripts/package_inputs.py --check
 python3 -m unittest discover -s scripts -p 'test_*.py'
-cargo test --locked -p neocogi-ui-contracts -p neocogi-ui --all-features --all-targets
+cargo test --locked -p neocogi-ui-contracts -p neocogi-ui --all-features --features neocogi-platform/glow --all-targets
 ```
 
 [UI testing](crates/ui/docs/runtime/TESTING.md) and
@@ -95,12 +95,13 @@ native rendering, and browser checks.
 
 ## Typed application code
 
-Use the exact matching registry versions when integrating the stable release:
+Checkout consumers use the matching COM SDK; the published UI 0.2.0 predates
+this ABI migration:
 
 ```toml
 [dependencies]
-neocogi-ui = { version = "=0.2.0" }
-neocogi-com = { version = "=0.1.0" }
+neocogi-ui = { path = "path/to/neocogi-ui/crates/ui", version = "=0.2.0" }
+neocogi-com = { version = "=0.2.0" }
 ```
 
 With an initialized `Ui`, the facade creates and edits the actual objects:

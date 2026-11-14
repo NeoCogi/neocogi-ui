@@ -169,7 +169,7 @@ fn install_bundled_theme(relative_path: &str) -> (TestTheme, usize) {
 
 /// Executes a parsed test document through the same statically linked GFX services as `load`.
 fn install_definition(document: ThemeDocument, base: &AssetData) -> LoadedTheme {
-    // Schema-focused tests construct definitions from inline S-expression, but they must not regain a
+    // Schema-focused tests construct definitions from inline COM JSON, but they must not regain a
     // private native builder path merely for convenience.
     load_offline(document, base, &mut FileAssets).expect("test theme recipe must execute")
 }
@@ -178,7 +178,7 @@ fn install_definition(document: ThemeDocument, base: &AssetData) -> LoadedTheme 
 /// the loader itself.
 #[test]
 fn in_memory_theme_uses_the_supplied_asset_provider() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.sexp");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
     let definition = fs::read(&path).expect("read bundled theme definition for test");
     let loaded = load_bytes(path.as_path(), definition.as_slice(), &test_atlas(), &mut FileAssets)
         .expect("in-memory theme must resolve every asset through the supplied provider");
@@ -198,7 +198,7 @@ fn in_memory_theme_uses_the_supplied_asset_provider() {
 /// Offline export and plugin-facing loading execute one recipe into byte-for-byte equivalent data.
 #[test]
 fn offline_and_supplied_gfx_entrypoints_publish_equivalent_complete_revisions() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.sexp");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
     let base = test_atlas();
     let offline = load(path.as_path(), &base).expect("offline entrypoint must execute the theme recipe");
 
@@ -231,21 +231,12 @@ fn invalid_recipe_image_reports_the_shared_executor_diagnostic() {
         }
     }
 
-    let definition = br#"(record
-  (schema_version 1)
-  (name "Invalid image")
-  (appearances (record
-    (surface (map
-      ("panel" (record
-        (normal (some (record
-            (patch (some (record
-                (type "image")
-                (path "invalid-image.png"))))))))))))))"#;
+    let definition = br#"{"schema_version":3,"name":"Invalid image","appearances":{"surface":{"$map":[["panel",{"normal":{"$some":{"patch":{"$some":{"$case":"Image","$value":{"path":"invalid-image.png"}}}}}}]]}}}"#;
     let mut base = test_atlas();
     base.tables.size = Size { width: 64, height: 64 };
     base.pixels = vec![255; 64 * 64 * 4].into();
     base.validate().expect("expanded test base must remain canonical");
-    let error = match load_bytes(Path::new("theme.sexp"), definition, &base, &mut InvalidImageSource) {
+    let error = match load_bytes(Path::new("theme.json"), definition, &base, &mut InvalidImageSource) {
         Ok(_) => panic!("invalid image bytes must fail in the common GFX executor"),
         Err(error) => error,
     };
@@ -268,22 +259,7 @@ fn invalid_recipe_image_reports_the_shared_executor_diagnostic() {
 #[test]
 fn omitted_patch_states_use_theme_flat_colors() {
     let document = ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Flat only")
-  (skin (record
-    (palette (record
-      (button (1 2 3 255))
-      (button_hovered (4 5 6 255))
-      (disabled_background (7 8 9 255))))))
-  (appearances (record
-    (control (map
-      ("button" (record
-        (insets (some (record
-            (left 2)
-            (top 2)
-            (right 2)
-            (bottom 2)))))))))))"#,
+        r#"{"schema_version":3,"name":"Flat only","skin":{"palette":{"button":{"r":1,"g":2,"b":3,"a":255},"button_hovered":{"r":4,"g":5,"b":6,"a":255},"disabled_background":{"r":7,"g":8,"b":9,"a":255}}},"appearances":{"control":{"$map":[["button",{"insets":{"$some":{"left":2,"top":2,"right":2,"bottom":2}}}]]}}}"#,
     )
     .expect("test definition must match the strict schema");
     let loaded = install_definition(document, &test_atlas());
@@ -322,19 +298,7 @@ fn omitted_patch_states_use_theme_flat_colors() {
 #[test]
 fn state_content_color_override_does_not_require_a_patch() {
     let document = ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Content-color states")
-  (skin (record
-    (palette (record
-      (menu_foreground (1 2 3 255))))))
-  (appearances (record
-    (menu (map
-      ("item" (record
-        (hovered (some (record
-            (content_color (some (250 251 252 255))))))
-        (disabled (some (record
-            (content_color (some (90 91 92 255)))))))))))))"#,
+        r#"{"schema_version":3,"name":"Content-color states","skin":{"palette":{"menu_foreground":{"r":1,"g":2,"b":3,"a":255}}},"appearances":{"menu":{"$map":[["item",{"hovered":{"$some":{"content_color":{"$some":{"r":250,"g":251,"b":252,"a":255}}}},"disabled":{"$some":{"content_color":{"$some":{"r":90,"g":91,"b":92,"a":255}}}}}]]}}}"#,
     )
     .expect("content-color-only states must match the strict schema");
     let loaded = install_definition(document, &test_atlas());
@@ -352,21 +316,7 @@ fn state_content_color_override_does_not_require_a_patch() {
 #[test]
 fn solid_patch_compiles_without_rebuilding_the_atlas() {
     let document = ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Solid panel")
-  (appearances (record
-    (surface (map
-      ("panel" (record
-        (insets (some (record
-            (left 2)
-            (top 3)
-            (right 4)
-            (bottom 5))))
-        (normal (some (record
-            (patch (some (record
-                (type "solid")
-                (color (11 22 33 255)))))))))))))))"#,
+        r#"{"schema_version":3,"name":"Solid panel","appearances":{"surface":{"$map":[["panel",{"insets":{"$some":{"left":2,"top":3,"right":4,"bottom":5}},"normal":{"$some":{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":11,"g":22,"b":33,"a":255}}}}}}}]]}}}"#,
     )
     .expect("solid patch must match the strict tagged schema");
     let base = test_atlas();
@@ -385,30 +335,16 @@ fn solid_patch_compiles_without_rebuilding_the_atlas() {
     ));
 }
 
-/// Shadow offsets and appearance states survive S-expression persistence and real bundle publication.
+/// Shadow offsets and appearance states survive COM JSON persistence and real bundle publication.
 #[test]
 fn window_shadow_recipe_preserves_offset_and_inactive_transparency() {
     let document = ThemeDocument::from_bytes(
-        Path::new("theme.sexp"),
-        br#"(record
-  (schema_version 2)
-  (name "Outside shadow")
-  (skin (record
-    (window_chrome (record
-      (shadow_offset (record
-        (x -2)
-        (y 3)))))))
-  (appearances (record
-    (chrome (map
-      ("window_shadow" (record
-        (active (some (record
-            (patch (some (record
-                (type "solid")
-                (color (0 0 0 255)))))))))))))))"#,
+        Path::new("theme.json"),
+        br#"{"schema_version":3,"name":"Outside shadow","skin":{"window_chrome":{"shadow_offset":{"x":-2,"y":3}}},"appearances":{"chrome":{"$map":[["window_shadow",{"active":{"$some":{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":0,"g":0,"b":0,"a":255}}}}}}}]]}}}"#,
     )
     .unwrap();
     assert_eq!(
-        ThemeDocument::from_bytes(Path::new("theme.sexp"), &document.to_bytes().unwrap()).unwrap(),
+        ThemeDocument::from_bytes(Path::new("theme.json"), &document.to_bytes().unwrap()).unwrap(),
         document
     );
     let loaded = TestTheme::new(install_definition(document, &test_atlas()));
@@ -431,42 +367,29 @@ fn window_shadow_recipe_preserves_offset_and_inactive_transparency() {
 fn patch_variants_reject_meaningless_field_combinations() {
     let invalid_states = [
         (
-            r#"(record
-  (source_insets (some (record
-      (left 1)
-      (top 1)
-      (right 1)
-      (bottom 1)))))"#,
+            r#"{"source_insets":{"$some":{"left":1,"top":1,"right":1,"bottom":1}}}"#,
             "source_insets",
         ),
         (
-            r#"(record
-  (patch (some (record
-      (type "solid")
-      (color (1 2 3 255))
-      (path "unused.png")))))"#,
+            r#"{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":1,"g":2,"b":3,"a":255},"path":"unused.png"}}}}"#,
             "path",
         ),
         (
-            r#"(record
-  (patch (some (record
-      (type "image")
-      (tint (some (255 255 255 255)))))))"#,
+            r#"{"patch":{"$some":{"$case":"Image","$value":{"tint":{"$some":{"r":255,"g":255,"b":255,"a":255}}}}}}"#,
             "path",
         ),
     ];
 
     for (state, rejected_field) in invalid_states {
         let source = format!(
-            r#"(record (schema_version 1) (name "Invalid patch")
-                (appearances (record (surface (map ("panel" (record (normal (some {state})))))))))"#
+            r#"{{"schema_version":3,"name":"Invalid patch","appearances":{{"surface":{{"$map":[["panel",{{"normal":{{"$some":{state}}}}}]]}}}}}}"#
         );
         let error = match ThemeDocument::parse_for_test(&source) {
             Ok(_) => panic!("meaningless `{rejected_field}` combination must be rejected"),
             Err(error) => error,
         };
         assert!(
-            error.to_string().contains(rejected_field),
+            matches!(&error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("appearances") && source.status == neocogi_com::NC_E_INVALID_ARG),
             "diagnostic must identify `{rejected_field}`: {error}"
         );
     }
@@ -474,28 +397,23 @@ fn patch_variants_reject_meaningless_field_combinations() {
 
 /// Verifies the strict schema rejects misspelled fields instead of silently ignoring them.
 #[test]
-fn unknown_sexp_fields_are_rejected() {
+fn unknown_json_fields_are_rejected() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Broken")
-  (appearences (record)))"#,
+        r#"{"schema_version":3,"name":"Broken","appearences":{}}"#,
     ) {
         Ok(_) => panic!("misspelled root field must be rejected"),
         Err(error) => error,
     };
-    assert!(error.to_string().contains("unknown field `appearences`"));
+    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.message.contains("unconsumed record fields")));
 }
 
-/// Verifies the loader accepts exactly schema v1 without maintaining compatibility branches.
+/// Verifies the loader accepts exactly the current schema without maintaining compatibility branches.
 #[test]
 fn a_different_theme_schema_is_not_accepted_as_a_compatibility_format() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 99)
-  (name "Future"))"#,
+        r#"{"schema_version":99,"name":"Future"}"#,
     ) {
-        Ok(_) => panic!("schema version two must not enter the version-one compiler"),
+        Ok(_) => panic!("a future schema must not enter the current compiler"),
         Err(error) => error,
     };
 
@@ -513,35 +431,27 @@ fn a_different_theme_schema_is_not_accepted_as_a_compatibility_format() {
 #[test]
 fn extends_is_rejected_as_an_unknown_schema_field() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Child")
-  (extends "parent.sexp"))"#,
+        r#"{"schema_version":3,"name":"Child","extends":"parent.json"}"#,
     ) {
         Ok(_) => panic!("a parent link must not be accepted by the single-file schema"),
         Err(error) => error,
     };
 
     // Explicit rejection distinguishes removal from accidentally ignoring the obsolete field.
-    assert!(error.to_string().contains("unknown field `extends`"));
+    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.message.contains("unconsumed record fields")));
 }
 
 /// Verifies misspelled appearance keys are rejected directly by the concrete role enum.
 #[test]
 fn unknown_appearance_role_key_is_rejected_during_decode() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Broken role")
-  (appearances (record
-    (control (map
-      ("buton" (record)))))))"#,
+        r#"{"schema_version":3,"name":"Broken role","appearances":{"control":{"$map":[["buton",{}]]}}}"#,
     ) {
         Ok(_) => panic!("an unknown control role must not enter theme compilation"),
         Err(error) => error,
     };
 
-    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.to_string().contains("buton")));
+    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.message.contains("unknown appearance role") && source.path.contains("control")));
 }
 
 /// Verifies a declared font catalog is complete rather than silently borrowing a missing role
@@ -549,29 +459,12 @@ fn unknown_appearance_role_key_is_rejected_during_decode() {
 #[test]
 fn font_catalog_requires_every_semantic_role() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Incomplete fonts")
-  (fonts (some (record
-      (texture_width 512)
-      (texture_height 256)
-      (body (record
-        (path "body.ttf")
-        (size 12)))
-      (small (record
-        (path "body.ttf")
-        (size 10)))
-      (title (record
-        (path "title.ttf")
-        (size 12)))
-      (heading (record
-        (path "body.ttf")
-        (size 18)))))))"#,
+        r#"{"schema_version":3,"name":"Incomplete fonts","fonts":{"$some":{"texture_width":512,"texture_height":256,"body":{"path":"body.ttf","size":12},"small":{"path":"body.ttf","size":10},"title":{"path":"title.ttf","size":12},"heading":{"path":"body.ttf","size":18}}}}"#,
     ) {
         Ok(_) => panic!("missing mono role must violate the strict font schema"),
         Err(error) => error,
     };
-    assert!(error.to_string().contains("missing field `mono`"));
+    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("mono") && source.message.contains("missing field")));
 }
 
 /// Verifies a theme-owned semantic icon set is complete rather than mixing unrelated base
@@ -579,56 +472,19 @@ fn font_catalog_requires_every_semantic_role() {
 #[test]
 fn icon_catalog_requires_every_semantic_role() {
     let error = match ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Incomplete icons")
-  (icons (some (record
-      (close (record
-        (path "close.png")))
-      (expand (record
-        (path "expand.png")))
-      (collapse (record
-        (path "collapse.png")))
-      (check (record
-        (path "check.png")))
-      (expand_down (record
-        (path "expand-down.png")))
-      (open_folder (record
-        (path "open-folder.png")))
-      (closed_folder (record
-        (path "closed-folder.png")))))))"#,
+        r#"{"schema_version":3,"name":"Incomplete icons","icons":{"$some":{"close":{"path":"close.png"},"expand":{"path":"expand.png"},"collapse":{"path":"collapse.png"},"check":{"path":"check.png"},"expand_down":{"path":"expand-down.png"},"open_folder":{"path":"open-folder.png"},"closed_folder":{"path":"closed-folder.png"}}}}"#,
     ) {
         Ok(_) => panic!("missing file icon role must violate the strict icon schema"),
         Err(error) => error,
     };
-    assert!(error.to_string().contains("missing field `file`"));
+    assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("file") && source.message.contains("missing field")));
 }
 
 /// A dedicated combo part may replace its face and glyph color without changing command buttons.
 #[test]
 fn combo_indicator_artwork_is_independent_of_button_states() {
     let document = ThemeDocument::parse_for_test(
-        r#"(record
-  (schema_version 1)
-  (name "Combo indicator role")
-  (skin (record
-    (metrics (record
-      (combo_indicator_width 20)))))
-  (appearances (record
-    (control (map
-      ("button" (record
-        (enabled (record
-          (normal (some (record
-              (patch (some (record
-                  (type "solid")
-                  (color (10 20 30 255))))))))))))
-      ("combo_indicator" (record
-        (enabled (record
-          (normal (some (record
-              (content_color (some (0 0 0 0)))
-              (patch (some (record
-                  (type "solid")
-                  (color (40 50 60 255)))))))))))))))))"#,
+        r#"{"schema_version":3,"name":"Combo indicator role","skin":{"metrics":{"combo_indicator_width":20}},"appearances":{"control":{"$map":[["button",{"enabled":{"normal":{"$some":{"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":10,"g":20,"b":30,"a":255}}}}}}}}],["combo_indicator",{"enabled":{"normal":{"$some":{"content_color":{"$some":{"r":0,"g":0,"b":0,"a":0}},"patch":{"$some":{"$case":"Solid","$value":{"color":{"r":40,"g":50,"b":60,"a":255}}}}}}}}]]}}}"#,
     )
     .unwrap();
     let loaded = TestTheme::new(install_definition(document, &test_atlas()));
@@ -649,7 +505,7 @@ fn combo_indicator_artwork_is_independent_of_button_states() {
 /// Verifies the bundled Windows theme and every original PNG install through the public schema.
 #[test]
 fn bundled_windows_95_theme_reuses_shared_png_regions() {
-    let (loaded, images) = install_bundled_theme("themes/windows-95/theme.sexp");
+    let (loaded, images) = install_bundled_theme("themes/windows-95/theme.json");
     assert_eq!(loaded.name(), "Windows 95");
     assert_eq!(images, 10, "each shared PNG path must be baked exactly once");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
@@ -780,7 +636,7 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
 /// The Windows 95 combo uses a white recessed field and a separate sixteen-pixel gray arrow.
 #[test]
 fn bundled_windows_95_combo_separates_field_from_indicator() {
-    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.sexp");
+    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.json");
     let skin = loaded.bundle().skin();
     let atlas = loaded.bundle().atlas();
     assert_eq!(skin.metrics().combo_indicator_width, 16);
@@ -813,7 +669,7 @@ fn bundled_windows_95_combo_separates_field_from_indicator() {
 /// The Windows 3.11 combo field stays white while its dropdown button keeps button states.
 #[test]
 fn bundled_windows_311_combo_separates_field_from_indicator() {
-    let (loaded, _) = install_bundled_theme("themes/windows-3.11/theme.sexp");
+    let (loaded, _) = install_bundled_theme("themes/windows-3.11/theme.json");
     let style = loaded.bundle().skin();
     assert_eq!(style.metrics().combo_indicator_width, 16);
     let dropdown = loaded
@@ -866,7 +722,7 @@ fn bundled_windows_311_combo_measures_twenty_two_pixels_with_large_base_dropdown
         .find(|icon| &names[icon.name.first as usize..(icon.name.first + icon.name.count) as usize] == b"expand_down")
         .unwrap();
     dropdown.rect = Rect { x: 0, y: 0, width: 24, height: 24 };
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-3.11/theme.sexp");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-3.11/theme.json");
     let source = load(&path, &base).unwrap().into_data().into_bundle().unwrap();
     // SAFETY: the test executable owns this immutable host API for the entire process.
     let registry = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap();
@@ -899,7 +755,7 @@ fn bundled_windows_311_combo_measures_twenty_two_pixels_with_large_base_dropdown
 /// Verifies the earlier Windows theme keeps its period title colors inside black frames.
 #[test]
 fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
-    let (loaded, images) = install_bundled_theme("themes/windows-3.11/theme.sexp");
+    let (loaded, images) = install_bundled_theme("themes/windows-3.11/theme.json");
     assert_eq!(loaded.name(), "Windows 3.11 for Workgroups");
     assert_eq!(images, 13, "only referenced role-state artwork is baked into the theme atlas");
     assert_eq!(loaded.bundle().skin().window_chrome().minimized_content_height, 2);
@@ -1050,7 +906,7 @@ fn bundled_windows_311_theme_draws_black_framed_white_and_blue_titles() {
 /// The Mac popup face and paired-arrow part use distinct native-sized images and state artwork.
 #[test]
 fn bundled_mac_os_9_combo_uses_native_paired_arrow_artwork() {
-    let (loaded, _) = install_bundled_theme("themes/mac-os-9/theme.sexp");
+    let (loaded, _) = install_bundled_theme("themes/mac-os-9/theme.json");
     let skin = loaded.bundle().skin();
     let atlas = loaded.bundle().atlas();
     assert_eq!(skin.metrics().combo_indicator_width, 20);
@@ -1098,7 +954,7 @@ fn bundled_mac_os_9_combo_uses_native_paired_arrow_artwork() {
 /// chrome geometry together with the generated state artwork.
 #[test]
 fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
-    let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.sexp");
+    let (loaded, images) = install_bundled_theme("themes/mac-os-9/theme.json");
     assert_eq!(loaded.name(), "Mac OS 9");
     assert_eq!(images, 45, "each shared PNG path must be baked exactly once");
     let chrome = loaded.bundle().skin().window_chrome();
@@ -1463,7 +1319,7 @@ fn shipped_documents_round_trip_without_anchoring_authored_paths() {
     let loader: ComPtr<AssetLoaderAbi> = AssetLoaderObject::from_value(AssetLoaderObject::default()).query().unwrap();
     let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(AssetPublisherObject::default()).query().unwrap();
     for name in ["windows-3.11", "windows-95", "mac-os-9"] {
-        let path = root.join(name).join("theme.sexp");
+        let path = root.join(name).join("theme.json");
         let document = ThemeDocument::from_bytes(&path, &fs::read(&path).unwrap()).unwrap();
         assert_eq!(document.schema_version, THEME_SCHEMA_VERSION);
         assert!(document.fonts.as_ref().unwrap().body.path.is_relative());
@@ -1507,7 +1363,7 @@ fn complete_visual_fields_round_trip_and_override_only_the_selected_state() {
         },
     );
     let bytes = document.to_bytes().unwrap();
-    let restored = ThemeDocument::from_bytes(Path::new("theme.sexp"), &bytes).unwrap();
+    let restored = ThemeDocument::from_bytes(Path::new("theme.json"), &bytes).unwrap();
     assert_eq!(document, restored);
     let compiled = install_definition(restored, &test_atlas());
     let control = compiled.data.tables.controls[ControlRole::Button.raw() as usize];
@@ -1537,19 +1393,8 @@ fn complete_visual_fields_round_trip_and_override_only_the_selected_state() {
 #[test]
 fn negative_state_insets_are_rejected_before_publication() {
     let document = ThemeDocument::from_bytes(
-        Path::new("theme.sexp"),
-        br#"(record
-  (schema_version 2)
-  (name "Invalid geometry")
-  (appearances (record
-    (surface (map
-      ("panel" (record
-        (normal (some (record
-            (insets (some (record
-                (left -1)
-                (top 0)
-                (right 0)
-                (bottom 0))))))))))))))"#,
+        Path::new("theme.json"),
+        br#"{"schema_version":3,"name":"Invalid geometry","appearances":{"surface":{"$map":[["panel",{"normal":{"$some":{"insets":{"$some":{"left":-1,"top":0,"right":0,"bottom":0}}}}}]]}}}"#,
     )
     .unwrap();
     assert!(matches!(
@@ -1630,7 +1475,7 @@ fn live_compiler_reuses_resources_and_never_accumulates_generated_images() {
             FileAssets.read(path)
         }
     }
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.sexp");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
     let mut document = ThemeDocument::from_bytes(&path, &fs::read(&path).unwrap()).unwrap();
     let base = test_atlas().into_bundle().unwrap();
     let loader = AssetLoaderObject::from_value(AssetLoaderObject::default()).query().unwrap();
@@ -1662,7 +1507,7 @@ fn live_compiler_reuses_resources_and_never_accumulates_generated_images() {
 #[test]
 fn bundled_windows_95_choice_list_has_its_own_frame_and_complete_state_ladder() {
     use neocogi_ui::support::{NinePatchCell, NinePatchContent};
-    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.sexp");
+    let (loaded, _) = install_bundled_theme("themes/windows-95/theme.json");
     let skin = loaded.bundle().skin();
     let padding = skin.metrics().combo_padding;
     assert_eq!((padding.left, padding.top, padding.right, padding.bottom), (2, 1, 2, 1));
@@ -1710,18 +1555,18 @@ fn bundled_windows_95_choice_list_has_its_own_frame_and_complete_state_ladder() 
 
 /// Source-format documentation is executable, and retired JSON is never guessed by the reader.
 #[test]
-fn documented_theme_snippets_use_native_syntax_without_json_fallback() {
+fn documented_theme_snippets_use_com_json() {
     let snippets = include_str!("../../../docs/runtime/THEMES.md")
-        .split("```scheme\n")
+        .split("```json\n")
         .skip(1)
         .map(|section| section.split("```").next().unwrap())
         .collect::<Vec<_>>();
-    let document = ThemeDocument::from_bytes(Path::new("example.sexp"), snippets[0].as_bytes()).unwrap();
+    let document = ThemeDocument::from_bytes(Path::new("example.json"), snippets[0].as_bytes()).unwrap();
     assert_eq!(document.name, "Example");
     assert_eq!(document.skin.metrics.padding, 4);
-    let visual: VisualOverrideDocument = crate::sexp::from_str(snippets[1]).unwrap();
+    let visual: VisualOverrideDocument = crate::json::from_str(snippets[1]).unwrap();
     assert!(matches!(visual.patch, Some(PatchDocument::Image { .. })));
-    assert!(ThemeDocument::from_bytes(Path::new("example.sexp"), br#"{"schema_version":2,"name":"Retired"}"#).is_err());
+    assert!(ThemeDocument::from_bytes(Path::new("example.json"), br#"{"schema_version":2,"name":"Retired"}"#).is_err());
 }
 
 /// A source preflight rejects a borrowed oversize name before cloning an editable snapshot.

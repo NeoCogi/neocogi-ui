@@ -90,7 +90,7 @@ impl CustomWidgetRegistry {
             if written != required || bytes.len() != required {
                 return Err("Widget catalog changed a description during discovery".into());
             }
-            let manifest = crate::sexp::catalog::decode(&bytes)?;
+            let manifest = crate::json::catalog::decode(&bytes)?;
             candidate.register(Rc::new(CatalogWidgetFactory {
                 catalog: catalog.clone(),
                 index,

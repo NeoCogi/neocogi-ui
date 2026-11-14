@@ -11,11 +11,11 @@ repository.workspace = true
 dynamic = ["neocogi-demo-host/dynamic-skin"]
 default = ["glow", "dynamic"]
 monolith = ["neocogi-demo-host/monolith-gfx", "neocogi-demo-host/monolith-skin"]
-glow = ["neocogi-demo-host/glow"]
-webgl = ["neocogi-demo-host/webgl", "neocogi-demo-host/skin", "embed-assets"]
+glow = ["neocogi-demo-host/glow", "neocogi-platform/glow"]
+webgl = ["neocogi-demo-host/webgl", "neocogi-demo-host/skin", "embed-assets", "neocogi-platform/webgl"]
 embed-assets = ["neocogi-demo-assets/embed-assets"]
-vulkan = ["neocogi-demo-host/vulkan"]
-wgpu = ["neocogi-demo-host/wgpu"]
+vulkan = ["neocogi-demo-host/vulkan", "neocogi-platform/vulkan"]
+wgpu = ["neocogi-demo-host/wgpu", "neocogi-platform/wgpu"]
 
 [dependencies]
 neocogi-platform-contracts = { workspace = true }

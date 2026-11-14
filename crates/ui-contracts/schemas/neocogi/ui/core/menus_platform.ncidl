@@ -1,4 +1,3 @@
-#[version(1)]
 /// Persistent menu marker role remains present even when its selected boolean is false.
 enum MenuMark: u8 {
     /// No marker role or required marker gutter.
@@ -15,7 +14,6 @@ enum MenuMark: u8 {
     },
 }
 
-#[version(1)]
 /// Checked byte range for one choice or branch label in an operation's shared UTF-8 buffer.
 struct MenuTextRange {
     /// First byte of the label in the shared text buffer.
@@ -24,7 +22,6 @@ struct MenuTextRange {
     count: u32,
 }
 
-#[version(1)]
 /// Preorder selection-menu entry. A complete tree permits 64 entries and eight panel levels.
 enum ChoiceMenuEntry: u8 {
     /// Selectable leaf identified independently from its label or tree position.
@@ -43,7 +40,6 @@ enum ChoiceMenuEntry: u8 {
     },
 }
 
-#[version(1)]
 /// Optional committed selection for a choice menu, with no reserved in-band identity.
 enum ChoiceSelection: u8 {
     /// No leaf is committed.
@@ -52,7 +48,6 @@ enum ChoiceSelection: u8 {
     Selected(u64),
 }
 
-#[version(1)]
 /// Live selection menu: at most 64 total entries and eight levels, with root at level one.
 ///
 /// The menu owns hierarchy, navigation, placement and committed selection. A header control such
@@ -91,7 +86,6 @@ interface IChoiceMenu {
     fn close(&mut self) -> Result<()>;
 }
 
-#[version(1)]
 /// Construction capability for selection menus managed by the core popup forest.
 interface IChoiceMenus {
     /// Creates one validated hidden choice hierarchy owned by an authenticated ordinary window.
@@ -103,7 +97,6 @@ interface IChoiceMenus {
         selection: ChoiceSelection, events: &EventBinding) -> Result<ComPtr<IChoiceMenu>>;
 }
 
-#[version(1)]
 /// Live compact row capability, editable before mounting and while its owning surface exists.
 interface IMenuItem {
     /// Returns the same label used by measurement, paint and captured submissions.
@@ -124,7 +117,6 @@ interface IMenuItem {
     fn set_shortcut_hint(&self, hint: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Declaration tree limited to 64 total entries (branches/separators included) and eight levels.
 /// Consumed once by the owning manager; retained item capabilities remain live afterward.
 interface IMenuBuilder {
@@ -136,7 +128,6 @@ interface IMenuBuilder {
     fn submenu(&self, label: &[u8]) -> Result<ComPtr<IMenuBuilder>>;
 }
 
-#[version(1)]
 /// Menu construction and attachment capability on the same runtime identity as the window manager.
 interface IMenus {
     /// Creates one root declaration; for a bar its direct entries must all be submenus.

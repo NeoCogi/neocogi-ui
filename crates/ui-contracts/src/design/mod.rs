@@ -1,6 +1,6 @@
 //! Owned authoring metadata copied from generated IDL or a plugin COM catalog.
 //!
-//! The UI crate owns S-expression encoding for the versioned payload of `IDesignWidgetCatalog::describe`.
+//! The UI crate owns COM JSON encoding for the versioned payload of `IDesignWidgetCatalog::describe`.
 //! It crosses COM as bytes, then is parsed and validated before the designer
 //! exposes a widget kind or calls its generic constructor. Rust static pointers
 //! and descriptor references never cross the plugin boundary.
@@ -8,7 +8,6 @@
 
 use neocogi_com::idl_metadata::{InterfaceMetadata, MethodType, TypeShape};
 use neocogi_ui_contracts::abi::core::{EventSourceMetadata, IEventAbi};
-use serde::{Deserialize, Serialize};
 use neocogi_com::{ComSerialize, ComDeserialize};
 
 /// Maximum encoded bytes accepted for one plugin-provided widget description.
@@ -27,8 +26,8 @@ pub fn validate_settings_size(settings: &[u8]) -> Result<(), String> {
 }
 
 /// Shared symmetric NCB policy for plugin settings; other budgets retain COM defaults.
-fn settings_limits() -> neocogi_com::binary::Limits {
-    neocogi_com::binary::Limits {
+fn settings_limits() -> neocogi_com_serialization::ncb::Limits {
+    neocogi_com_serialization::ncb::Limits {
         bytes: MAX_SETTINGS_BYTES,
         ..Default::default()
     }
@@ -36,27 +35,26 @@ fn settings_limits() -> neocogi_com::binary::Limits {
 
 /// Encodes a provider's concrete persistent settings without a reflective property model.
 pub fn encode_settings<T: ComSerialize + ?Sized>(settings: &T) -> Result<Vec<u8>, String> {
-    neocogi_com::binary::to_vec_with_limits(settings, settings_limits()).map_err(|error| error.to_string())
+    neocogi_com_serialization::ncb::to_vec_with_limits(settings, settings_limits()).map_err(|error| error.to_string())
 }
 
 /// Decodes a provider's concrete settings with the encoder's exact limits.
 /// Providers must additionally reject unsupported revisions and invalid values.
 pub fn decode_settings<T: ComDeserialize>(bytes: &[u8]) -> Result<T, String> {
     validate_settings_size(bytes)?;
-    neocogi_com::binary::from_slice_with_limits(bytes, settings_limits()).map_err(|error| error.to_string())
+    neocogi_com_serialization::ncb::from_slice_with_limits(bytes, settings_limits()).map_err(|error| error.to_string())
 }
 
-/// Revision 13 uses S-expression transport for concrete COM event interfaces and getters.
+/// Revision 14 uses COM JSON transport for concrete COM event interfaces and getters.
 /// Provider-owned NCB settings retain their independent schema.
-pub const DESIGN_DESCRIPTOR_VERSION: u32 = 13;
+pub const DESIGN_DESCRIPTOR_VERSION: u32 = 14;
 
 /// Maximum logical expression nodes along a field path, including its leaf.
-/// The UI text codec separately bounds syntax depth; this limits logical type complexity.
+/// The COM JSON provider separately bounds syntax depth; this limits logical type complexity.
 pub const MAX_DESIGN_EXPRESSION_NODES: usize = 32;
 
 /// Owned structural field expression copied through the COM design catalog.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize)]
 pub enum DesignValueType {
     /// Empty value.
     Unit,
@@ -76,6 +74,32 @@ pub enum DesignValueType {
     Sequence(Box<DesignValueType>),
     /// Inline fixed-size array.
     Array(Box<DesignValueType>, u32),
+}
+
+impl ComDeserialize for DesignValueType {
+    /// Constructs recursive owned children within the SDK's admitted value scopes.
+    /// Boxing belongs to this metadata model; the format only supplies typed children.
+    fn com_deserialize(reader: &mut neocogi_com::serialization::Deserializer<'_>) -> Result<Self, neocogi_com::NcStatus> {
+        match reader.variant(&["Unit", "Scalar", "Text", "Named", "Object", "WeakObject", "WeakBoxObject", "Sequence", "Array"])? {
+            0 => Ok(Self::Unit),
+            1 => Ok(Self::Scalar(reader.read()?)),
+            2 => Ok(Self::Text),
+            3 => Ok(Self::Named(reader.read()?)),
+            4 => Ok(Self::Object(reader.read()?)),
+            5 => Ok(Self::WeakObject(reader.read()?)),
+            6 => Ok(Self::WeakBoxObject(reader.read()?)),
+            7 => Ok(Self::Sequence(Box::new(reader.read()?))),
+            8 => reader.value(|reader| {
+                reader.sequence(|values| {
+                    Ok(Self::Array(
+                        Box::new(values.read_next()?.ok_or_else(|| values.error("missing array element type"))?),
+                        values.read_next()?.ok_or_else(|| values.error("missing array length"))?,
+                    ))
+                })
+            }),
+            _ => Err(reader.error("unknown design value case")),
+        }
+    }
 }
 impl From<&neocogi_com::idl_metadata::ValueType> for DesignValueType {
     /// Copies structure without recursively expanding named definitions.
@@ -110,8 +134,7 @@ impl std::fmt::Display for DesignValueType {
 }
 
 /// One source-level field, including the exact IDL type spelling.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignField {
     /// Authored name or decimal tuple position.
     pub name: String,
@@ -120,8 +143,7 @@ pub struct DesignField {
 }
 
 /// One tagged enum case and its ordered fields.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignVariant {
     /// Authored variant name.
     pub name: String,
@@ -132,8 +154,7 @@ pub struct DesignVariant {
 }
 
 /// One named bit flag and its explicit value.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignFlag {
     /// Authored flag name.
     pub name: String,
@@ -142,8 +163,7 @@ pub struct DesignFlag {
 }
 
 /// Complete source-level aggregate shape, independent of Rust memory layout.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub enum DesignShape {
     /// Struct fields in declaration order.
     Struct(Vec<DesignField>),
@@ -154,8 +174,7 @@ pub enum DesignShape {
 }
 
 /// One generated IDL payload, including its application Rust import path.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignType {
     /// Dotted IDL module and declaration name.
     pub qualified_name: String,
@@ -207,8 +226,7 @@ impl From<&neocogi_com::idl_metadata::TypeMetadata> for DesignType {
 }
 
 /// One emitted COM interface, whose getters describe the immutable event snapshot.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignEvent {
     /// Canonical IDL name of the concrete event interface.
     pub qualified_name: String,
@@ -253,8 +271,7 @@ impl DesignEvent {
 }
 
 /// Exact widget interface identity and its authoring-level output contracts.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignInterface {
     /// Canonical UUID bytes of the concrete COM projection.
     pub iid: [u8; 16],
@@ -268,8 +285,7 @@ pub struct DesignInterface {
     pub values: Vec<DesignType>,
 }
 /// One constructible widget kind and its provider-owned constructor defaults.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct DesignWidgetManifest {
     /// Version of this owned authoring descriptor schema.
     pub version: u32,
@@ -490,6 +506,49 @@ fn identifier(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Provider-owned settings keep their positional NCB-v1 schema across the ABI upgrade.
+    #[derive(Debug, PartialEq, ComSerialize, ComDeserialize)]
+    struct Settings {
+        /// Persistent schema revision, independent of COM's runtime ABI version.
+        revision: u32,
+        /// UTF-8 text exercises byte lengths rather than character counts.
+        label: String,
+        /// Scalar state follows the variable-length string without native padding.
+        enabled: bool,
+    }
+
+    /// Golden bytes and malformed-input checks pin the actual supplied COM codec.
+    #[test]
+    fn settings_preserve_ncb_v1_and_reject_incomplete_or_trailing_input() {
+        let settings = Settings {
+            revision: 1,
+            label: "é".into(),
+            enabled: true,
+        };
+        // Header, three record fields, revision, two UTF-8 bytes, and the boolean.
+        let expected = b"NCB\x01\x03\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\xc3\xa9\x01";
+        assert_eq!(encode_settings(&settings).unwrap(), expected);
+        assert_eq!(decode_settings::<Settings>(expected).unwrap(), settings);
+        for end in 0..expected.len() {
+            assert!(decode_settings::<Settings>(&expected[..end]).is_err(), "prefix {end}");
+        }
+        let mut trailing = expected.to_vec();
+        trailing.push(0);
+        assert!(decode_settings::<Settings>(&trailing).is_err());
+    }
+
+    /// Both directions enforce the same complete-document byte budget, including framing.
+    #[test]
+    fn settings_codec_enforces_the_exact_byte_limit() {
+        let mut payload = vec![0u8; MAX_SETTINGS_BYTES - 8];
+        let bytes = encode_settings(&payload).unwrap();
+        assert_eq!(bytes.len(), MAX_SETTINGS_BYTES);
+        assert_eq!(decode_settings::<Vec<u8>>(&bytes).unwrap(), payload);
+        payload.push(0);
+        assert!(encode_settings(&payload).is_err());
+        assert!(decode_settings::<Vec<u8>>(&vec![0; MAX_SETTINGS_BYTES + 1]).is_err());
+    }
 
     /// Every admitted shape fits the entire wire envelope; named graph traversal stays separate.
     #[test]

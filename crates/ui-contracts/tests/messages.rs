@@ -12,46 +12,46 @@ use neocogi_idl::{parse_module};
 fn concrete_messages_cross_com_and_acquire_consumer_ownership() {
     let source = r#"
         extern neocogi.ui.core; use neocogi.ui.core::{EventBinding, IEvent};
-        #[version(1)] interface ICancelledEvent: IEvent {}
-        #[version(1)] interface IAcceptedEvent: IEvent { fn token(&self) -> Result<ComPtr<IToken>>; }
-        #[version(1)] interface IToken { fn value(&self) -> Result<u32>; }
-        #[version(1)] struct NumberChanged { value: f32, checked: bool }
-        #[version(1)] struct TextChanged { text: String, cursor: u64 }
-        #[version(1)] struct TextEnvelope { changed: TextChanged }
-        #[version(1)] enum Completion { Accepted { token: ComPtr<IToken> }, Cancelled }
-        #[version(1)] enum Notice { Ready, Done }
-        #[version(1)] struct Batch { values: Vec<u32> }
-        #[version(1)] struct BoolBatch { flags: Vec<bool> }
-        #[version(1)] struct TextPair { left: String, right: String }
-        #[version(1)] struct Tree { enabled: bool, children: Vec<Tree> }
-        #[version(1)] struct Shapes { optional: Option<NumberChanged>, flags: [bool; 3] }
-        #[version(1)] struct NestedBatch { values: Vec<NumberChanged> }
-        #[version(1)] interface IValidate {
+        interface ICancelledEvent: IEvent {}
+        interface IAcceptedEvent: IEvent { fn token(&self) -> Result<ComPtr<IToken>>; }
+        interface IToken { fn value(&self) -> Result<u32>; }
+        struct NumberChanged { value: f32, checked: bool }
+        struct TextChanged { text: String, cursor: u64 }
+        struct TextEnvelope { changed: TextChanged }
+        enum Completion { Accepted { token: ComPtr<IToken> }, Cancelled }
+        enum Notice { Ready, Done }
+        struct Batch { values: Vec<u32> }
+        struct BoolBatch { flags: Vec<bool> }
+        struct TextPair { left: String, right: String }
+        struct Tree { enabled: bool, children: Vec<Tree> }
+        struct Shapes { optional: Option<NumberChanged>, flags: [bool; 3] }
+        struct NestedBatch { values: Vec<NumberChanged> }
+        interface IValidate {
             fn tree(&mut self, value: &Tree) -> Result<()>;
             fn shapes(&mut self, value: &Shapes) -> Result<()>;
             fn batch(&mut self, value: &NestedBatch) -> Result<()>;
         }
-        #[version(1)] interface IProducerFactory { fn create(&self, events: &EventBinding) -> Result<ComPtr<IProducer>>; }
-        #[version(1)] interface IProducer { fn emit(&mut self) -> Result<()>; }
-        #[version(1)] interface IMessageInput { fn accept(&mut self, value: &Completion) -> Result<()>; }
-        #[version(1)] enum EditorEvent {
+        interface IProducerFactory { fn create(&self, events: &EventBinding) -> Result<ComPtr<IProducer>>; }
+        interface IProducer { fn emit(&mut self) -> Result<()>; }
+        interface IMessageInput { fn accept(&mut self, value: &Completion) -> Result<()>; }
+        enum EditorEvent {
             /// Captured edit, before any completion from the same input.
             Changed(TextChanged),
             /// Captured completion through the same stream identity.
             Completed,
         }
-        #[version(1)] interface EditorFactory { fn create(&self, events: &EventBinding) -> Result<ComPtr<Editor>>; }
-        #[version(1)] interface Editor {
+        interface EditorFactory { fn create(&self, events: &EventBinding) -> Result<ComPtr<Editor>>; }
+        interface Editor {
             fn emit(&mut self) -> Result<()>;
         }
-        #[version(1)] interface Editors { fn create(&self) -> Result<ComPtr<Editor>>; }
+        interface Editors { fn create(&self) -> Result<ComPtr<Editor>>; }
     "#;
     let consumer = parse_module(
         Path::new("example/consumer.ncidl"),
         r#"
         extern example.messages;
         use example.messages::Completion;
-        #[version(1)] interface IForward { fn accept(&mut self, value: &Completion) -> Result<()>; }
+        interface IForward { fn accept(&mut self, value: &Completion) -> Result<()>; }
     "#,
     )
     .unwrap();
@@ -60,7 +60,7 @@ fn concrete_messages_cross_com_and_acquire_consumer_ownership() {
         .module("example.messages")
         .unwrap()
         .source
-        .declarations
+        .declarations()
         .iter()
         .find(|declaration| {
             declaration
@@ -125,13 +125,13 @@ fn concrete_messages_cross_com_and_acquire_consumer_ownership() {
 #[test]
 fn removed_observer_syntax_is_rejected() {
     for invalid in [
-        "#[version(1)] #[observer] interface Empty {}",
-        "#[version(1)] #[observer] interface Many { first: TextChanged; second: TextChanged; }",
-        "#[version(1)] #[observer] #[threading(shared)] interface Shared { changed: TextChanged; }",
-        "#[version(1)] #[observer] interface Editor { changed: TextChanged; } #[version(1)] interface EditorObserver {}",
-        "#[version(1)] interface EditorObserver {} #[version(1)] #[observer] interface Editor { changed: TextChanged; }",
+        "#[observer] interface Empty {}",
+        "#[observer] interface Many { first: TextChanged; second: TextChanged; }",
+        "#[observer] #[threading(shared)] interface Shared { changed: TextChanged; }",
+        "#[observer] interface Editor { changed: TextChanged; } interface EditorObserver {}",
+        "interface EditorObserver {} #[observer] interface Editor { changed: TextChanged; }",
     ] {
-        let source = format!("#[version(1)] struct TextChanged {{ text: String }} {invalid}");
+        let source = format!("struct TextChanged {{ text: String }} {invalid}");
         assert!(parse_module(Path::new("example/observers.ncidl"), &source).is_err(), "{invalid}");
     }
 }
@@ -140,10 +140,10 @@ fn removed_observer_syntax_is_rejected() {
 #[test]
 fn owned_message_fields_do_not_weaken_plain_abi_rules() {
     for use_site in [
-        "#[version(1)] interface IWrong { fn take(&self, value: TextChanged) -> Result<()>; }",
-        "#[version(1)] interface IWrong { fn get(&self) -> Result<TextChanged>; }",
+        "interface IWrong { fn take(&self, value: TextChanged) -> Result<()>; }",
+        "interface IWrong { fn get(&self) -> Result<TextChanged>; }",
     ] {
-        let source = format!("#[version(1)] struct TextChanged {{ text: String }} {use_site}");
+        let source = format!("struct TextChanged {{ text: String }} {use_site}");
         let module = parse_module(Path::new("example/messages.ncidl"), &source).unwrap();
         assert!(event_support::resolve(vec![module]).is_err(), "{use_site}");
     }
@@ -154,8 +154,8 @@ fn owned_message_fields_do_not_weaken_plain_abi_rules() {
 #[test]
 fn nested_message_layouts_reject_inline_cycles() {
     for source in [
-        "#[version(1)] struct Loop { value: Loop }",
-        "#[version(1)] struct First { next: Second } #[version(1)] struct Second { next: First }",
+        "struct Loop { value: Loop }",
+        "struct First { next: Second } struct Second { next: First }",
     ] {
         let error = event_support::resolve(vec![parse_module(Path::new("example/messages.ncidl"), source).unwrap()])
             .unwrap_err()
@@ -168,14 +168,14 @@ fn nested_message_layouts_reject_inline_cycles() {
 #[test]
 fn nested_records_and_aggregate_sequences_resolve_uniformly() {
     let source = r#"
-        #[version(1)] struct Inner { checked: bool }
-        #[version(1)] struct Outer { nested: Inner, values: Vec<Inner>, option: Option<Inner> }
-        #[version(1)] struct Tree { children: Vec<Tree> }
-        #[version(1)] interface IUse { fn accept(&self, value: &Outer) -> Result<()>; }
+        struct Inner { checked: bool }
+        struct Outer { nested: Inner, values: Vec<Inner>, option: Option<Inner> }
+        struct Tree { children: Vec<Tree> }
+        interface IUse { fn accept(&self, value: &Outer) -> Result<()>; }
     "#;
     let graph = event_support::resolve(vec![parse_module(Path::new("example/values.ncidl"), source).unwrap()]).unwrap();
-    assert!(graph.values.definitions["example.values.Inner"].copied);
-    assert!(!graph.values.definitions["example.values.Outer"].copied);
+    assert!(graph.values().definitions["example.values.Inner"].copied);
+    assert!(!graph.values().definitions["example.values.Outer"].copied);
     let source = generate_rust(&graph, "example.values").unwrap();
     assert!(source.contains("unsafe impl ::neocogi_com::ComValue for Outer"));
     assert!(!source.contains("::neocogi_com::com_value("));
@@ -184,14 +184,14 @@ fn nested_records_and_aggregate_sequences_resolve_uniformly() {
 /// Inline option recursion is just as infinite as an ordinary recursive field.
 #[test]
 fn optional_cycles_and_removed_message_annotation_are_rejected() {
-    let source = "#[version(1)] struct StillInvalid { child: Option<StillInvalid> }";
+    let source = "struct StillInvalid { child: Option<StillInvalid> }";
     assert!(
         event_support::resolve(vec![parse_module(Path::new("example/values.ncidl"), source).unwrap()])
             .unwrap_err()
             .to_string()
             .contains("recursive copied-value layout")
     );
-    assert!(parse_module(Path::new("example/values.ncidl"), "#[version(1)] #[message] struct Gone { value: bool }").is_err());
+    assert!(parse_module(Path::new("example/values.ncidl"), "#[message] struct Gone { value: bool }").is_err());
 }
 
 /// Standalone fixtures consume the shipped common receiver from its owning crate.

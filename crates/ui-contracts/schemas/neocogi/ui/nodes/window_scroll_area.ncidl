@@ -1,4 +1,3 @@
-#[version(1)]
 /// Window-owned scrolling content with the ordinary ScrollArea's content and scrolling capabilities.
 /// Shares the same engine and real scrollbar children. The skin chooses frame integration in all
 /// themes; callers choose this semantic component once, independently of theme selection.

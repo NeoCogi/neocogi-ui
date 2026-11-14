@@ -1,5 +1,4 @@
 /// Opaque saved UI composition exposes its mountable root and checked children.
-#[version(1)]
 interface ICompositionRoot {
     /// Transfers the exclusive root once for the host's mount operation.
     fn take_root(&mut self) -> Result<ComBox<IUnknown>>;

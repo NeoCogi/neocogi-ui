@@ -60,30 +60,7 @@ fn cargo_host_and_plugin_share_one_runtime_catalog() {
     // Cargo adds native dependency directories to its loader environment. The
     // child must also start directly, before main, without that hidden support.
     if std::env::var_os("NEOCOGI_DIRECT_RUNTIME_TEST").is_none() {
-        let executable = std::env::current_exe().unwrap();
-        let root = profile::output_root(Some(Path::new(env!("OUT_DIR"))), std::env::var_os("NEOCOGI_NATIVE_OUTPUT_DIR").map(Into::into)).unwrap();
-        let temporary = tempfile::tempdir().unwrap();
-        let before = temporary.path().join("before");
-        let after = temporary.path().join("relocated");
-        std::fs::create_dir_all(before.join("lib")).unwrap();
-        let filename = executable.file_name().unwrap();
-        std::fs::copy(&executable, before.join(filename)).unwrap();
-        for entry in std::fs::read_dir(root.join("lib")).unwrap() {
-            let source = entry.unwrap().path();
-            if source.is_file() {
-                std::fs::copy(&source, before.join("lib").join(source.file_name().unwrap())).unwrap();
-            }
-        }
-        std::fs::rename(before, &after).unwrap();
-        let output = std::process::Command::new(after.join(filename))
-            .args(["--exact", "cargo_host_and_plugin_share_one_runtime_catalog", "--nocapture"])
-            .current_dir(temporary.path())
-            .env("NEOCOGI_DIRECT_RUNTIME_TEST", "1")
-            .env_remove("LD_LIBRARY_PATH")
-            .env_remove("DYLD_LIBRARY_PATH")
-            .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
-            .output()
-            .unwrap();
+        let output = isolated_test("cargo_host_and_plugin_share_one_runtime_catalog", &[("NEOCOGI_DIRECT_RUNTIME_TEST", "1")]);
         assert!(
             output.status.success(),
             "direct host startup/ABI calls failed:\n{}\n{}",
@@ -133,6 +110,88 @@ fn cargo_host_and_plugin_share_one_runtime_catalog() {
     // Dropping the acquired root does not unmap its code or static registration.
     let retained = runtime.acquire_plugin_root::<IRegistryProbeAbi>(marker).unwrap();
     assert_eq!(retained.catalog_len().unwrap() as usize, count + 2);
+}
+
+/// The loaded Platform owns audio without opening video, and streams outlive its root.
+#[test]
+fn loaded_platform_exposes_builtin_audio_with_typed_pcm() {
+    use neocogi_platform_contracts::{audio::*, render::platform::PlatformAbi};
+    const CHILD: &str = "NEOCOGI_LOADED_AUDIO_TEST";
+    if std::env::var_os(CHILD).is_none() {
+        let output = isolated_test(
+            "loaded_platform_exposes_builtin_audio_with_typed_pcm",
+            &[(CHILD, "1"), ("SDL_AUDIODRIVER", "dummy"), ("SDL_VIDEODRIVER", "deliberately-invalid")],
+        );
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+    let runtime = host_runtime();
+    neocogi_demo_plugins::register(runtime).unwrap();
+    let backend = if cfg!(feature = "vulkan") {
+        "vulkan"
+    } else if cfg!(feature = "wgpu") {
+        "wgpu"
+    } else {
+        "glow"
+    };
+    let platform = runtime
+        .acquire_plugin_root::<PlatformAbi>(guid_from_qualified_name(&format!("neocogi.platform.{backend}")))
+        .unwrap();
+    let capabilities = platform.audio_capabilities().unwrap();
+    assert_eq!(capabilities.info().unwrap().backend, AudioBackend::Sdl);
+    assert!(capabilities.supported_pcm_types().unwrap().contains(&PcmType::FixedPoint(16, 8)));
+    let config = AudioConfig {
+        format: PcmFormat {
+            sample_type: PcmType::FixedPoint(16, 8),
+            byte_order: PcmByteOrder::LittleEndian,
+        },
+        ..AudioConfig::stereo()
+    };
+    let mut request = platform.open_audio(AudioDirection::Playback, config).unwrap();
+    assert_eq!(request.poll().unwrap(), AudioOpenState::Ready);
+    assert_eq!(request.take_capture().err(), Some(neocogi_com::NC_E_NOINTERFACE));
+    let mut playback = request.take_playback().unwrap();
+    assert_eq!(request.poll().unwrap(), AudioOpenState::Taken);
+    drop((platform, request, capabilities));
+    playback.write_f32(&[0.25, -0.25]).unwrap();
+    let info = playback.info().unwrap();
+    assert_eq!(info.config, config);
+    assert!(matches!(info.queue, AudioQueueInfo::Playback { queued_frames: 1, .. }));
+    playback.close().unwrap();
+}
+
+/// Runs one test from a relocated executable with its exact adjacent libraries.
+/// The child inherits no Cargo loader search paths and starts outside the checkout.
+fn isolated_test(name: &str, environment: &[(&str, &str)]) -> std::process::Output {
+    let executable = std::env::current_exe().unwrap();
+    let root = profile::output_root(Some(Path::new(env!("OUT_DIR"))), std::env::var_os("NEOCOGI_NATIVE_OUTPUT_DIR").map(Into::into)).unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let before = temporary.path().join("before");
+    let after = temporary.path().join("relocated");
+    std::fs::create_dir_all(before.join("lib")).unwrap();
+    let filename = executable.file_name().unwrap();
+    std::fs::copy(&executable, before.join(filename)).unwrap();
+    for entry in std::fs::read_dir(root.join("lib")).unwrap() {
+        let source = entry.unwrap().path();
+        if source.is_file() {
+            std::fs::copy(&source, before.join("lib").join(source.file_name().unwrap())).unwrap();
+        }
+    }
+    std::fs::rename(before, &after).unwrap();
+    std::process::Command::new(after.join(filename))
+        .args(["--exact", name, "--nocapture"])
+        .current_dir(temporary.path())
+        .envs(environment.iter().copied())
+        .env_remove("LD_LIBRARY_PATH")
+        .env_remove("DYLD_LIBRARY_PATH")
+        .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+        .output()
+        .unwrap()
 }
 
 /// Initializes the selected implementation owned by this test executable.

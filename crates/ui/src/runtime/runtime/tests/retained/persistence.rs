@@ -2,8 +2,9 @@
 //! The fixture is an example persistence provider, not a complete UI file schema.
 
 use super::*;
+use neocogi_com_serialization::ncb as binary;
 use neocogi_com::{
-    ComBox, WeakComBox, binary, com_object, guid_from_qualified_name, ComDeserialize, ComSerialize, ComRef, INcBytesAbi, IUnknown, NcBytes,
+    ComBox, WeakComBox, com_object, guid_from_qualified_name, ComDeserialize, ComSerialize, ComRef, INcBytesAbi, IUnknown, NcBytes,
     NcCopyFromBufferOffset, NcGuid, NC_E_ABI_VERSION, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE,
 };
 use neocogi_com::persistence::{snapshot, FactoryRegistry, ObjectRecord};

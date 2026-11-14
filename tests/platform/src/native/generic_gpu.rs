@@ -309,14 +309,13 @@ fn permitted_image_import_retains_native_pixels_without_a_com_image_cycle() {
     graphics.prepare_texture(resources.as_com_ref(), imported.as_com_ref()).unwrap();
     let code = Bytes::source(
         br#"
-        @group(2) @binding(0) var image:texture_2d<f32>;
-        @group(2) @binding(1) var image_sampler:sampler;
-        struct V { @builtin(position) p:vec4<f32>, @location(0) uv:vec2<f32> }
-        @vertex fn vs(@builtin(vertex_index) i:u32) -> V {
-            let p=array<vec2<f32>,3>(vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
-            return V(vec4(p[i],0.,1.),p[i]*vec2(0.5,-0.5)+vec2(0.5));
-        }
-        @fragment fn fs(v:V) -> @location(0) vec4<f32> { return textureSample(image,image_sampler,v.uv); }
+        (module
+          (texture image fragment 0)
+          (struct V (p vec4 (builtin position)) (uv vec2 (location 0)))
+          (vertex vs ((i u32 (builtin vertex_index))) (returns V)
+            (let p ((array vec2 3) (vec2 -1.0 -1.0) (vec2 3.0 -1.0) (vec2 -1.0 3.0)))
+            (return (V (vec4 (index p i) 0.0 1.0) (+ (* (index p i) (vec2 0.5 -0.5)) (vec2 0.5)))))
+          (fragment fs ((v V)) (returns vec4 (location 0)) (return (sample image (. v uv)))))
     "#
         .to_vec(),
     );
@@ -409,13 +408,12 @@ fn generic_pipeline_renders_in_its_root_and_preserves_surrounding_ui() {
     assert!(resources.query::<IRenderClientFactoryAbi>().is_err());
     let code = Bytes::source(
         br#"
-        @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-            let positions = array<vec2<f32>,3>(vec2(-0.8,0.8), vec2(0.0,0.8), vec2(-0.8,0.0));
-            return vec4(positions[i], 0.5, 1.0);
-        }
-        @fragment fn fs(@builtin(position) p:vec4<f32>) -> @location(0) vec4<f32> {
-            return select(vec4(1.0,1.0,0.0,1.0), vec4(1.0,0.0,0.0,1.0), p.y < 32.0);
-        }
+        (module
+          (vertex vs ((i u32 (builtin vertex_index))) (returns vec4 (builtin position))
+            (let positions ((array vec2 3) (vec2 -0.8 0.8) (vec2 0.0 0.8) (vec2 -0.8 0.0)))
+            (return (vec4 (index positions i) 0.5 1.0)))
+          (fragment fs ((p vec4 (builtin position))) (returns vec4 (location 0))
+            (return (select (vec4 1.0 1.0 0.0 1.0) (vec4 1.0 0.0 0.0 1.0) (< (. p y) 32.0)))))
     "#
         .to_vec(),
     );
@@ -503,15 +501,15 @@ fn generic_indexed_texture_and_uniform_snapshots_reach_the_native_pipeline() {
     let resources = domain.resources().unwrap();
     let code = Bytes::source(
         br#"
-        struct V { @builtin(position) position:vec4<f32>, @location(0) uv:vec2<f32>, @location(1) color:vec4<f32> }
-        struct Tint { value:vec4<f32> }
-        @group(3) @binding(0) var<uniform> tint:Tint;
-        @group(2) @binding(0) var image:texture_2d<f32>;
-        @group(2) @binding(1) var image_sampler:sampler;
-        @vertex fn vs(@location(0) position:vec2<f32>, @location(1) uv:vec2<f32>, @location(2) color:vec4<f32>) -> V {
-            return V(vec4(position,0.5,1.0),uv,color);
-        }
-        @fragment fn fs(v:V) -> @location(0) vec4<f32> { return textureSample(image,image_sampler,v.uv)*tint.value*v.color; }
+        (module
+          (struct V (position vec4 (builtin position)) (uv vec2 (location 0)) (color vec4 (location 1)))
+          (struct Tint (value vec4))
+          (uniform tint Tint fragment 0)
+          (texture image fragment 0)
+          (vertex vs ((position vec2 (location 0)) (uv vec2 (location 1)) (color vec4 (location 2))) (returns V)
+            (return (V (vec4 position 0.5 1.0) uv color)))
+          (fragment fs ((v V)) (returns vec4 (location 0))
+            (return (* (* (sample image (. v uv)) (. tint value)) (. v color)))))
     "#
         .to_vec(),
     );
@@ -672,14 +670,14 @@ fn generic_depth_survives_draws_and_reset_with_independent_ordered_views() {
     let resources = controller.resources().unwrap();
     let code = Bytes::source(
         br#"
-        struct Values { color:vec4<f32>, params:vec4<f32> }
-        @group(1) @binding(0) var<uniform> values:Values;
-        struct V { @builtin(position) p:vec4<f32>, @location(0) color:vec4<f32> }
-        @vertex fn vs(@builtin(vertex_index) i:u32) -> V {
-            let p = array<vec2<f32>,3>(vec2(-1.0,-1.0),vec2(3.0,-1.0),vec2(-1.0,3.0));
-            return V(vec4(p[i],values.params.x,1.0),values.color);
-        }
-        @fragment fn fs(v:V) -> @location(0) vec4<f32> { return v.color; }
+        (module
+          (struct Values (color vec4) (params vec4))
+          (uniform values Values vertex 0)
+          (struct V (p vec4 (builtin position)) (color vec4 (location 0)))
+          (vertex vs ((i u32 (builtin vertex_index))) (returns V)
+            (let p ((array vec2 3) (vec2 -1.0 -1.0) (vec2 3.0 -1.0) (vec2 -1.0 3.0)))
+            (return (V (vec4 (index p i) (. (. values params) x) 1.0) (. values color))))
+          (fragment fs ((v V)) (returns vec4 (location 0)) (return (. v color))))
     "#
         .to_vec(),
     );

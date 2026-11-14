@@ -2,7 +2,7 @@
 
 This bundled theme translates the compact rectangular controls, gray raised and recessed bevels,
 navy active-window accent, muted base title, and plain window corners associated with
-Windows 95 into neocogi-ui's typed appearance roles. Its S-expression deliberately supplies PNGs for
+Windows 95 into neocogi-ui's typed appearance roles. Its JSON deliberately supplies PNGs for
 disabled controls and for normal, hovered, and pressed pointer states nested beneath enabled and
 focused controls while
 leaving ordinary tree-row and title colors on the schema's flat fallbacks. Window activation changes

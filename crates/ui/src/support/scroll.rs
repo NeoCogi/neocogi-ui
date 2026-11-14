@@ -375,11 +375,9 @@ pub fn paint_scrollbar(ctx: &mut WidgetPaintCtx<'_>, geometry: ScrollbarGeometry
         let thumb_state = child_state(base, pressed == Some(ScrollbarPart::Thumb));
         let _ = ctx.draw_control_state(ControlRole::ScrollbarThumb, thumb_state, geometry.thumb());
         let grip_color = ctx.skin().control(ControlRole::ScrollbarThumb, thumb_state).content_color;
-        if grip_color.a > 0 {
-            if let Some(lines) = thumb_grip_rects(geometry.axis, geometry.thumb()) {
-                for line in lines {
-                    ctx.draw_rect(line, grip_color);
-                }
+        if grip_color.a > 0 && let Some(lines) = thumb_grip_rects(geometry.axis, geometry.thumb()) {
+            for line in lines {
+                ctx.draw_rect(line, grip_color);
             }
         }
     }

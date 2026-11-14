@@ -1,6 +1,5 @@
 use neocogi.renderer::{IRenderOutcome, IRenderSurface, IRenderHost, IRenderViewBlock, IRenderer, ITexture, Rect, Size, TextureRegion};
 
-#[version(1)]
 /// GFX textured UI vertex before private clipping and generic-command lowering.
 struct RenderVertex {
     /// Horizontal position in drawable pixels.
@@ -15,7 +14,6 @@ struct RenderVertex {
     rgba: u32,
 }
 
-#[version(1)]
 /// One solid-color vertex in final drawable coordinates before rectangular clipping.
 struct SolidVertex {
     /// Finite horizontal position in drawable pixels.
@@ -26,7 +24,6 @@ struct SolidVertex {
     rgba: u32,
 }
 
-#[version(1)]
 /// Finite drawable position used as the origin of one UTF-8 text run.
 struct DrawPoint {
     /// Horizontal drawable coordinate in pixels.
@@ -35,7 +32,6 @@ struct DrawPoint {
     y: i32,
 }
 
-#[version(1)]
 /// Complete renderer-neutral payload for one three-by-three patch draw.
 ///
 /// The operation reuses the closed asset-patch vocabulary so UI and GFX cannot
@@ -51,7 +47,6 @@ struct NinePatchDraw {
     patch: AssetPatch,
 }
 
-#[version(1)]
 /// Renderer-neutral display-list executor owned by the GFX plugin.
 ///
 /// UI code supplies semantic operations in painter order. The compositor owns

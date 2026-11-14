@@ -7,11 +7,11 @@ IDL describes ordinary callable interfaces and source value graphs. UI owns
 ```ncidl
 extern neocogi.ui.core;
 use neocogi.ui.core::{IEvent, EventBinding};
-#[version(1)] interface IChanged: IEvent {
+interface IChanged: IEvent {
     fn value(&self) -> Result<u32>;
 }
-#[version(1)] interface Counter {}
-#[version(1)] interface Counters {
+interface Counter {}
+interface Counters {
     fn create(&self, events: &EventBinding) -> Result<ComBox<Counter>>;
 }
 ```

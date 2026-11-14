@@ -1,4 +1,3 @@
-#[version(1)]
 /// One routed input transaction; pointer payloads are already content-local.
 enum WidgetEvent: u8 {
     /// Ordinary eventless update, including animation or state synchronization.
@@ -48,7 +47,6 @@ enum WidgetEvent: u8 {
     Text,
 }
 
-#[version(1)]
 /// Router-owned geometry and interaction snapshot for one widget update.
 struct WidgetUpdate {
     /// Whether pointer hit tests belong to the currently hovered logical root.
@@ -75,7 +73,6 @@ struct WidgetUpdate {
     modifiers: u8,
 }
 
-#[version(1)]
 /// Shared semantic keyboard/pointer action resolved by the runtime's routing rules.
 enum WidgetAction: u8 {
     /// No semantic action was requested.
@@ -92,7 +89,6 @@ enum WidgetAction: u8 {
     Collapse = 5,
 }
 
-#[version(1)]
 /// Presentation of a lexical file selection; the application validates existence and replacement policy.
 enum FileDialogMode: u8 {
     /// Select an existing input file, displaying an Open action.
@@ -101,7 +97,6 @@ enum FileDialogMode: u8 {
     Save,
 }
 
-#[version(1)]
 /// Public editing capability of the nodes-provider file picker composite.
 /// The provider mounts the same object through IWidget/IContainerLayout; this
 /// capability controls its modal request and does not grant a second attachment.
@@ -126,7 +121,6 @@ interface IFileDialog {
     fn diagnostic(&self) -> Result<ComPtr<INcString>>;
 }
 
-#[version(1)]
 /// Standard picker construction capability exposed by a nodes interface bound to window management.
 interface IFileDialogs {
     /// Creates one hidden reusable modal owned by the authenticated ordinary window.

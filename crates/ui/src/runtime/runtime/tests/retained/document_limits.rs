@@ -107,7 +107,7 @@ fn catalog_description_count_must_match_the_initialized_bytes() {
             ui: fixture.ui.clone(),
             calls: calls.clone(),
             entries: vec![CatalogEntry {
-                bytes: crate::sexp::catalog::encode(&contract_manifest(
+                bytes: crate::json::catalog::encode(&contract_manifest(
                     if accepted { "count.valid" } else { "count.invalid" },
                     CatalogProduct::Button,
                 ))
@@ -143,7 +143,7 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: crate::sexp::catalog::encode(&original).unwrap(),
+            bytes: crate::json::catalog::encode(&original).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
@@ -165,24 +165,24 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         unreachable!()
     };
     fields[0].ty = DesignValueType::Array(Box::new(ty), 1);
-    assert!(crate::sexp::catalog::encode(&invalid).is_err());
+    assert!(crate::json::catalog::encode(&invalid).is_err());
     let failing = ContractCatalog::from_value(ContractCatalog {
         extra_count: 0,
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: crate::sexp::catalog::encode(&deepest).unwrap(),
+                bytes: crate::json::catalog::encode(&deepest).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
-                bytes: crate::sexp::to_vec_with_limits(
+                bytes: crate::json::to_vec_with_limits(
                     &invalid,
-                    crate::sexp::Limits {
-                        max_bytes: design::MAX_DESIGN_DESCRIPTOR_BYTES,
-                        ..Default::default()
+                    crate::json::Limits {
+                        bytes: design::MAX_DESIGN_DESCRIPTOR_BYTES,
+                        ..crate::json::limits()
                     },
-                    crate::sexp::Format::Compact,
+
                 )
                 .unwrap(),
                 product: CatalogProduct::Button,
@@ -197,7 +197,7 @@ fn deepest_catalog_metadata_round_trips_and_failed_later_describe_publishes_noth
         ui: fixture.ui.clone(),
         calls: calls.clone(),
         entries: vec![CatalogEntry {
-            bytes: crate::sexp::catalog::encode(&deepest).unwrap(),
+            bytes: crate::json::catalog::encode(&deepest).unwrap(),
             product: CatalogProduct::Button,
         }],
     });
@@ -218,11 +218,11 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
         calls: calls.clone(),
         entries: vec![
             CatalogEntry {
-                bytes: crate::sexp::catalog::encode(&contract_manifest("contract.button", CatalogProduct::Button)).unwrap(),
+                bytes: crate::json::catalog::encode(&contract_manifest("contract.button", CatalogProduct::Button)).unwrap(),
                 product: CatalogProduct::Button,
             },
             CatalogEntry {
-                bytes: crate::sexp::catalog::encode(&contract_manifest("contract.silent", CatalogProduct::Text)).unwrap(),
+                bytes: crate::json::catalog::encode(&contract_manifest("contract.silent", CatalogProduct::Text)).unwrap(),
                 product: CatalogProduct::Text,
             },
         ],
@@ -234,7 +234,7 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
     }
     document.root.children.reverse(); // Counting Button precedes the silent Custom.
     document.outputs[0].name = "title".into(); // A label may equal another node's key.
-    assert_eq!(Document::from_sexp(&document.to_sexp().unwrap()).unwrap(), document);
+    assert_eq!(Document::from_json(&document.to_json().unwrap()).unwrap(), document);
     assert_eq!(Document::from_binary(&document.to_binary().unwrap()).unwrap(), document);
     document.rust_bindings_with(&registry).unwrap();
     let (queue, _inbox) = neocogi_ui::events::channel();
@@ -357,7 +357,7 @@ fn catalog_loader(ui: &Ui) -> (Loader, Document, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
     let catalog = BudgetCatalog::from_value(BudgetCatalog {
         ui: ui.clone(),
-        description: neocogi_ui::sexp::catalog::encode(&manifest).unwrap(),
+        description: neocogi_ui::json::catalog::encode(&manifest).unwrap(),
         calls: calls.clone(),
     });
     let mut registry = CustomWidgetRegistry::new();
@@ -420,20 +420,20 @@ fn oversized_document_exports_do_not_allocate_proportional_buffers() {
         assert!(allocations.bytes < 16 * 1024, "binary allocated a rejected buffer: {allocations:?}");
     }
     let measured = crate::runtime::test_support::AllocationMeasurement::begin();
-    let rejected = document.to_sexp();
+    let rejected = document.to_json();
     let allocations = measured.finish();
     assert!(rejected.is_err());
-    assert!(allocations.bytes < 16 * 1024, "S-expression allocated a rejected buffer: {allocations:?}");
+    assert!(allocations.bytes < 16 * 1024, "COM JSON allocated a rejected buffer: {allocations:?}");
 }
 
 /// Exact binary admission survives real construction, snapshot and decoding; a
-/// one-byte excess fails even though the document remains under the S-expression ceiling.
+/// one-byte excess fails even though the document remains under the COM JSON ceiling.
 #[test]
 fn exact_binary_recipe_constructs_and_saves_but_next_byte_is_rejected() {
     let fixture = Headless::standard();
     let loader = Loader::new(fixture.ui.clone(), None, Resources::new(), GridLimits { max_columns: 64, max_rows: 256 }).unwrap();
     let mut document = Document::new("");
-    let base = neocogi_com::binary::encoded_len_with_limits(&document, neocogi_com::binary::Limits::default()).unwrap();
+    let base = neocogi_com_serialization::ncb::encoded_len_with_limits(&document, neocogi_com_serialization::ncb::Limits::default()).unwrap();
     document.name = "x".repeat(1_000_000 - 21 - base);
     let accepted = loader.compile(&document).unwrap();
     assert_eq!(

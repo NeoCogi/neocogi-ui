@@ -1,4 +1,3 @@
-#[version(1)]
 /// Constructible button interface with only its shared widget and leaf-layout protocols separated.
 interface Button: IWidget + ILeafLayout {
     /// Replaces the complete UTF-8 label; the logical input offset must be zero.
@@ -32,7 +31,6 @@ interface Button: IWidget + ILeafLayout {
     fn clear_image(&mut self) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible single-line editor whose complete concrete API is the class contract.
 interface Textbox: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 snapshot.
@@ -49,7 +47,6 @@ interface Textbox: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible multiline display text with its complete concrete API in one class contract.
 interface TextBlock: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 snapshot.
@@ -66,7 +63,6 @@ interface TextBlock: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible boolean control with no redundant Checkbox-only interface.
 interface Checkbox: IWidget + ILeafLayout {
     /// Returns the current boolean value.
@@ -83,7 +79,6 @@ interface Checkbox: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Complete slider arithmetic inputs, validated together before object construction.
 struct SliderOptions {
     /// Finite initial value; clamped to the configured bounds.
@@ -98,7 +93,6 @@ struct SliderOptions {
     precision: u8,
 }
 
-#[version(1)]
 /// Complete standalone numeric-entry arithmetic inputs.
 struct NumberOptions {
     /// Finite initial numeric value.
@@ -109,7 +103,6 @@ struct NumberOptions {
     precision: u8,
 }
 
-#[version(1)]
 /// Constructible bounded numeric control whose concrete API is one class contract.
 interface Slider: IWidget + ILeafLayout {
     /// Returns the current finite value after range clamping and step snapping.
@@ -124,7 +117,6 @@ interface Slider: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible unbounded numeric editor whose concrete API is one class contract.
 interface Number: IWidget + ILeafLayout {
     /// Returns the current finite value.
@@ -139,7 +131,6 @@ interface Number: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible RGBA preview whose optional label is part of the concrete class API.
 interface ColorSwatch: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 label snapshot.
@@ -156,7 +147,6 @@ interface ColorSwatch: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible labelled row; application-specific data belongs to its consumer.
 interface ListItem: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 label snapshot.
@@ -173,7 +163,6 @@ interface ListItem: IWidget + ILeafLayout {
     fn set_named_icon(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible button-like list entry with direct label, image, and activation operations.
 interface ListBox: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 label snapshot.
@@ -190,7 +179,6 @@ interface ListBox: IWidget + ILeafLayout {
     fn clear_image(&mut self) -> Result<()>;
 }
 
-#[version(1)]
 /// Scrollbar orientation, fixed for the lifetime of one control.
 enum ScrollAxis: u8 {
     /// Left-to-right scrolling and horizontal thumb movement.
@@ -199,7 +187,6 @@ enum ScrollAxis: u8 {
     Vertical = 1,
 }
 
-#[version(1)]
 /// Copied scrollbar range; lengths are nonnegative and offset is clamped.
 struct ScrollRange {
     /// Immutable direction of the control.
@@ -212,7 +199,6 @@ struct ScrollRange {
     offset: i32,
 }
 
-#[version(1)]
 /// Constructible scrollbar with its concrete editing and event surface in one class contract.
 interface Scrollbar: IWidget + ILeafLayout {
     /// Returns a coherent copied range snapshot.
@@ -223,7 +209,6 @@ interface Scrollbar: IWidget + ILeafLayout {
     fn set_offset(&mut self, offset: i32) -> Result<()>;
 }
 
-#[version(1)]
 /// Optional semantic icon selected in the widget's own resource bundle.
 enum ContentIcon: u8 {
     /// Remove the adjacent icon.
@@ -246,7 +231,6 @@ enum ContentIcon: u8 {
     File = 8,
 }
 
-#[version(1)]
 /// Interaction states in which an unframed button fills its center.
 bitenum FillStates: u8 {
     /// No center fill.
@@ -261,7 +245,6 @@ bitenum FillStates: u8 {
     ALL = 7,
 }
 
-#[version(1)]
 /// Constructible fixed scrolling editor whose interface forwards to one actual internal editor.
 interface TextArea: IWidget + IContainerLayout + IScrolling + IWidgetDispatcher {
     /// Returns an independently owned immutable UTF-8 snapshot from the actual editor.
@@ -282,7 +265,6 @@ interface TextArea: IWidget + IContainerLayout + IScrolling + IWidgetDispatcher 
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
-#[version(1)]
 /// Runtime-owned combo box whose header, item model, popup, and interaction state form one control.
 interface Combo: IWidget + ILeafLayout + IWidgetDispatcher {
     /// Maximum complete direct rows per panel, initially ten; independent of model size.

@@ -92,4 +92,4 @@ record, then encodes NCB. Invalid text/ranges remain editable. No event queue,
 `encode_settings`/`decode_settings` enforce the same 64 KiB NCB policy. Direct COM
 calls reject nonzero offsets, unsupported revisions, malformed/trailing data and
 invalid semantics before construction. Catalog descriptions retain their separate
-bounded S-expression encoding. See [PLUGIN_DESIGNER_SETTINGS.md](../../docs/contracts/PLUGIN_DESIGNER_SETTINGS.md).
+bounded COM JSON encoding. See [PLUGIN_DESIGNER_SETTINGS.md](../../docs/contracts/PLUGIN_DESIGNER_SETTINGS.md).

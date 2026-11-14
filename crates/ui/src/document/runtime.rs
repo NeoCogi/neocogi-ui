@@ -1,6 +1,7 @@
 //! COM reconstruction and explicit authored snapshots, independent from file transport.
 use crate::document::{*, build::Construction};
-use neocogi_com::{binary, ComPtr, IUnknown, NcStatus, NcGuid, NcBytes, INcBytesAbi, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE};
+use neocogi_com_serialization::ncb as binary;
+use neocogi_com::{ComPtr, IUnknown, NcStatus, NcGuid, NcBytes, INcBytesAbi, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE};
 use neocogi_com::persistence::{ObjectRecord, IPersistable};
 use neocogi_ui::{Ui, Widget, OwnedWidget, IWidgetAbi, IWindowAbi, ITextureAbi};
 use std::collections::BTreeMap;
@@ -36,7 +37,8 @@ fn limits() -> neocogi_com::persistence::Limits {
         binary: binary::Limits {
             bytes: MAX_BYTES,
             elements: MAX_BYTES,
-            depth: 192,
+            // COM 0.2's NCB protocol has a fixed 128-value scope stack.
+            depth: 128,
             values: 1_000_000,
         },
         objects: 1,
@@ -68,7 +70,7 @@ impl Document {
             .ok_or("UI document exceeds the binary byte limit")?;
         // A Vec<u8> envelope charges every state byte as a value. Checking only
         // the inner encoding would miss the stricter outer cumulative budget.
-        ObjectRecord::encoded_leaf_len(reserved, policy).map_err(|error| error.to_string())?;
+        binary::encoded_leaf_len(reserved, policy).map_err(|error| error.to_string())?;
         self.validate()
     }
 

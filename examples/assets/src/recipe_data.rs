@@ -28,7 +28,7 @@ pub const FONTS: &[(&str, &str, u32)] = &[
 /// Generated module name and authored theme definition; both build modes share these source owners.
 #[allow(dead_code, reason = "shared recipe consumers without external themes do not open these files")]
 pub const THEMES: &[(&str, &str)] = &[
-    ("windows_311", "themes/windows-3.11/theme.sexp"),
-    ("windows_95", "themes/windows-95/theme.sexp"),
-    ("mac_os_9", "themes/mac-os-9/theme.sexp"),
+    ("windows_311", "themes/windows-3.11/theme.json"),
+    ("windows_95", "themes/windows-95/theme.json"),
+    ("mac_os_9", "themes/mac-os-9/theme.json"),
 ];

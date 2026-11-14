@@ -43,7 +43,7 @@ impl IDesignWidgetCatalog for Catalog {
 /// Owns the catalog object for the registry's ordinary COM discovery call.
 fn register(registry: &mut CustomWidgetRegistry, manifest: &DesignWidgetManifest) -> Result<(), String> {
     let catalog = Catalog::from_value(Catalog {
-        bytes: neocogi_ui::sexp::to_vec(manifest).unwrap(),
+        bytes: neocogi_ui::json::to_vec(manifest).unwrap(),
     });
     registry.register_catalog(catalog.query::<IDesignWidgetCatalogAbi>().unwrap())
 }

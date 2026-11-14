@@ -5,7 +5,7 @@ owns canonical UI/GFX/Skin/document contracts, typed application clients, immuta
 resource values, appearance values, design metadata and shared IDL sources.
 `neocogi-ui` reexports those definitions and owns all concrete implementations.
 `neocogi-ui-dylib` forwards selected implementation features and exports only the
-`nc_get_plugin_descriptor_v1` entrypoint as `nc_ui`.
+`nc_get_plugin_descriptor_v2` entrypoint as `nc_ui`.
 
 Both libraries have empty default features. Merely importing contracts or clients
 creates no retained tree, renderer, theme parser or process runtime.
@@ -21,13 +21,13 @@ creates no retained tree, renderer, theme parser or process runtime.
 | `neocogi-ui` | `gfx` | Graphics service, PNG loader and renderer-neutral compositor; includes `publisher`. |
 | `neocogi-ui` | `builder` | Font rasterization and atlas construction; includes `gfx`. |
 | `neocogi-ui` | `skin` | Appearance service and typed palette/metric derivation using an explicit publisher. |
-| `neocogi-ui` | `authoring` | Strict S-expression theme validation and compilation using explicitly supplied graphics capabilities. |
-| `neocogi-ui` | `theme-sexp` | Skin S-expression-loader service; includes `skin` and `authoring`. |
+| `neocogi-ui` | `authoring` | Strict JSON theme validation and compilation using explicitly supplied graphics capabilities. |
+| `neocogi-ui` | `theme-json` | Skin JSON-loader service; includes `skin` and `authoring`. |
 | `neocogi-ui` | `document` | Authored document model, reconstruction, persistence and generated typed bindings. |
 | `neocogi-ui` | `save-to-rust` | Atomic source export from validated tables; includes `gfx`. |
 | `neocogi-ui` | `compiled-assets` | Forwards contracts' compressed-table support. |
 | `neocogi-ui` | `test-support` | Real CPU render-device and retained-engine fixtures; includes `ui`, `gfx`, `skin`, `document` and Platform test support. Implementation unit suites require this fixture feature; service-feature tests do not. |
-| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `skin`, `theme-sexp`, `document` features forward to the static SDK. |
+| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `skin`, `theme-json`, `document` features forward to the static SDK. |
 
 Register the static SDK's `plugin_descriptor()` or load the single UI dylib. Both
 publish `neocogi.ui` with a `UiLibraryFactory` root. Use
@@ -35,7 +35,7 @@ publish `neocogi.ui` with a `UiLibraryFactory` root. Use
 `services::library(runtime)` and call its typed getters. Each call returns an
 independently owned factory. An omitted service returns `NC_E_NOT_FOUND`;
 `publisher` alone exposes direct publication helpers but does not enable the GFX
-service. Builder and S-expression-loader operations retain their existing capability
+service. Builder and JSON-loader operations retain their existing capability
 errors when their optional implementation is absent.
 
 The root has no hard implementation-plugin dependencies. UI and nodes preserve

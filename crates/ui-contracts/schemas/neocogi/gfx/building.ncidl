@@ -1,4 +1,3 @@
-#[version(1)]
 /// Explicit replacement policy chosen before a derived atlas copies base resources.
 struct AssetDeriveOptions {
     /// Omit the complete semantic font catalog so the caller can supply one replacement per role.
@@ -7,7 +6,6 @@ struct AssetDeriveOptions {
     replace_semantic_icons: bool,
 }
 
-#[version(1)]
 /// Bundle-local placement assigned to one image accepted by an asset build session.
 struct AssetImagePlacement {
     /// Index valid only in the bundle produced by the originating session.
@@ -16,7 +14,6 @@ struct AssetImagePlacement {
     size: Size,
 }
 
-#[version(1)]
 /// Complete scalar and caption policy accompanying one appearance-table revision.
 struct AssetAppearanceRevision {
     /// Layout and interaction dimensions interpreted by UI consumers.
@@ -25,7 +22,6 @@ struct AssetAppearanceRevision {
     chrome: AssetChrome,
 }
 
-#[version(1)]
 /// One transactional font and image packing session with concrete named operations.
 /// Names contain 1 to 2048 UTF-8 bytes. Retained fonts and icons, including inherited assets,
 /// share a 16384-record bound; a crossing addition fails without changing the draft.
@@ -50,7 +46,6 @@ interface IAssetBuilder {
     fn finish(&self) -> Result<ComPtr<IAssetBundle>>;
 }
 
-#[version(1)]
 /// Constructible CPU resource root; UI and hosts need no linked font or PNG implementation.
 interface AssetLoader: IGfxDiagnostics {
     /// Starts a fresh atlas using an opaque-white PNG tile; dimensions are validated before reading files.
@@ -65,7 +60,6 @@ interface AssetLoader: IGfxDiagnostics {
     ) -> Result<ComPtr<IAssetBuilder>>;
 }
 
-#[version(1)]
 /// Resource-preserving immutable revision service available without font or image construction.
 interface AssetPublisher: IGfxDiagnostics {
     /// Replaces only appearance-owned records while preserving a base bundle's resources and catalog.

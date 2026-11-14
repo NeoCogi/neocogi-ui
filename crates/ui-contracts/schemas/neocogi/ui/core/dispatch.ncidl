@@ -1,4 +1,3 @@
-#[version(1)]
 /// Result of one application dispatch visit; pending changes count as work without a message.
 enum ApplicationDispatch: u8 {
     /// No message or pending changes were processed during this visit.
@@ -9,7 +8,6 @@ enum ApplicationDispatch: u8 {
     PendingChangesApplied = 2,
 }
 
-#[version(1)]
 /// Ordered scope of one consumed input, including all descendant/application work it produces.
 enum InputBoundary: u8 {
     /// A normalized screen-space event is about to route; Text carries its kind, not text bytes.
@@ -18,7 +16,6 @@ enum InputBoundary: u8 {
     End,
 }
 
-#[version(1)]
 /// Application-owned message execution, borrowed for one UI update only.
 /// The application is not a widget. Its inbox may span several windows and
 /// is never mounted, retained, or closed by the widget tree.

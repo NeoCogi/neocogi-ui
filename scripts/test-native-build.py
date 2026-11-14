@@ -17,11 +17,11 @@ PROVIDERS = {"nc_ui", "nc_platform"}
 class NativeBuildProfiles(unittest.TestCase):
     """Deployed DLLs must receive their application's target compilation profile."""
 
-    def check_profile(self, profile, panic):
+    def check_profile(self, profile, panic, backend="vulkan"):
         """Compare every deployed artifact and rebuilt std with the target root."""
         result = subprocess.run(
             ["cargo", "build", "--locked", "--offline", "-p", "neocogi-demo-full", "--profile", profile,
-             "--no-default-features", "--features", "dynamic,vulkan",
+             "--no-default-features", "--features", f"dynamic,{backend}",
              "-Zunstable-options", "--unit-graph"],
             cwd=ROOT, capture_output=True, text=True, check=False,
         )
@@ -76,16 +76,16 @@ class NativeBuildProfiles(unittest.TestCase):
             self.assertIn("-Cforce-unwind-tables=no", expected["rustflags"])
             self.assertIn("-Zlocation-detail=none", expected["rustflags"])
             self.assertIn("-Zfmt-debug=none", expected["rustflags"])
-            # Naga's emitted shader syntax and stage-derived symbol names are program data.
-            # Stripping Debug in either package produces invalid or colliding GLSL.
+            # Platform's builtin Vulkan writer emits code without a Naga frontend.
+            # No Debug-formatting exception is needed by the native shader compiler.
             compilers = [u for u in units if u["target"]["name"] in {"naga", "naga_types"}]
-            self.assertEqual({u["target"]["name"] for u in compilers}, {"naga", "naga_types"})
             compiler_packages = {unit["pkg_id"] for unit in compilers}
-            for unit in compilers:
-                with self.subTest(shader_compiler=unit["target"]["name"]):
-                    flags = unit["profile"].get("rustflags", [])
-                    self.assertIn("-Zfmt-debug=full", flags)
-                    self.assertNotIn("-Zfmt-debug=none", flags)
+            if backend == "vulkan":
+                self.assertFalse(compilers)
+            else:
+                self.assertEqual({u["target"]["name"] for u in compilers}, {"naga", "naga_types"})
+                for unit in compilers:
+                    self.assertEqual(unit["profile"].get("rustflags", []), ["-Zfmt-debug=full"])
             for unit in units:
                 if unit["target"]["kind"] in (["proc-macro"], ["custom-build"]) and unit["mode"] == "build":
                     self.assertEqual(unit["profile"]["panic"], "unwind", unit["target"]["name"])
@@ -99,6 +99,10 @@ class NativeBuildProfiles(unittest.TestCase):
     def test_plain_min_size_selects_the_complete_target_preset(self):
         """Plain --profile min-size includes std, panic and diagnostic policies."""
         self.check_profile("min-size", "immediate-abort")
+
+    def test_wgpu_retains_its_internal_shader_translation_formatters(self):
+        """WGPU's native translators still require executable Debug formatting."""
+        self.check_profile("min-size", "immediate-abort", "wgpu")
 
 
 if __name__ == "__main__":

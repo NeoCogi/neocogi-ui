@@ -21,13 +21,13 @@ png-assets = []
 skin = ["dep:neocogi-ui", "neocogi-ui/skin"]
 monolith = ["neocogi-com/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
 monolith-gfx = ["monolith", "neocogi-ui/builder"]
-monolith-skin = ["monolith", "skin", "neocogi-ui/theme-sexp"]
+monolith-skin = ["monolith", "skin", "neocogi-ui/theme-json"]
 
 [dependencies]
 neocogi-platform-contracts = { workspace = true }
 neocogi-demo-assets = { workspace = true }
 neocogi-com = { workspace = true, features = ["std", "macros"] }
-neocogi-platform = { workspace = true, optional = true, features = ["platform"] }
+neocogi-platform = { workspace = true, optional = true }
 neocogi-example-ui-extension = { path = "../../examples/ui-extension", optional = true, version = "=0.2.0" }
 neocogi-ui-contracts = { workspace = true }
 neocogi-ui = { workspace = true, optional = true }

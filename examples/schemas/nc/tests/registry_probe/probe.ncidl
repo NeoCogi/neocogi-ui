@@ -1,4 +1,3 @@
-#[version(1)]
 /// Observes and changes runtime registration from inside a separately loaded DLL.
 interface IRegistryProbe {
     /// Reads the one process catalog through the DLL's facade.

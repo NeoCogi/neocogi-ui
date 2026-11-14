@@ -33,9 +33,9 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
     let mut slot = ReloadSlot::new(&mut ids, ui.clone(), window.clone(), limits).unwrap();
     root.insert(0, slot.take_widget().unwrap(), LinearEdge::new(LayoutTrack::Flex { weight: 1.0 }))
         .unwrap();
-    let document = Document::from_sexp(include_bytes!(concat!(
+    let document = Document::from_json(include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/package-inputs/document/shared.ui.sexp"
+        "/tests/package-inputs/document/shared.ui.json"
     )))
     .unwrap();
     let custom = CustomWidgetRegistry::new();

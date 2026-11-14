@@ -1,6 +1,5 @@
 //! Explicit authored values; live widget handles and transient state never enter this schema.
 use neocogi_com::{ComSerialize, ComDeserialize};
-use serde::{Serialize, Deserialize};
 use std::collections::BTreeMap;
 
 /// Persistent schema revision; revision seven stores opaque plugin-owned NCB settings.
@@ -14,8 +13,7 @@ pub const MAX_DEPTH: usize = 32;
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 /// One reusable UI component, independent of native window and filesystem ownership.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct Document {
     /// Explicit schema revision, currently VERSION.
     pub version: u32,
@@ -28,8 +26,7 @@ pub struct Document {
 }
 
 /// One authored node; key is a document-local name preserved when reparenting.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct Node {
     /// Unique nonempty internal name, independent of visible text and sibling order.
     pub key: String,
@@ -42,8 +39,7 @@ pub struct Node {
 }
 
 /// A child and the relationship owned by its parent.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct Child {
     /// Layout settings interpreted by the owning container.
     pub edge: Edge,
@@ -52,8 +48,7 @@ pub struct Child {
 }
 
 /// Persistent presentation; no GPU handles, atlas indices, or preview focus state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct Style {
     /// Explicit requested flag replacement, including zero, or no override (None).
     /// Absence preserves the concrete provider's constructor configuration; the
@@ -70,8 +65,7 @@ pub struct Style {
 }
 
 /// Persistent main-axis or grid track policy.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum Track {
     /// Intrinsic preferred size.
     Content,
@@ -88,8 +82,7 @@ pub enum Track {
 }
 
 /// Persistent linear cross-axis policy.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum Cross {
     /// Use content preferred extent.
     Content,
@@ -103,8 +96,7 @@ pub enum Cross {
 }
 
 /// Ordered flow without ambiguous independent direction bits.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum Direction {
     /// Left to right.
     Right,
@@ -117,8 +109,7 @@ pub enum Direction {
 }
 
 /// Text wrapping policy.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum Wrapping {
     /// Do not wrap.
     None,
@@ -129,8 +120,7 @@ pub enum Wrapping {
 }
 
 /// Only the owning container interprets this layout relationship.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum Edge {
     /// Linear or disclosure-body sizing.
     Linear {
@@ -162,8 +152,7 @@ pub enum Edge {
 }
 
 /// Closed built-in constructor schemas; each variant has an explicit factory mapping.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub enum WidgetSpec {
     /// Action button.
     Button {
@@ -315,8 +304,7 @@ pub enum WidgetSpec {
 }
 
 /// Optional trace/display name for a widget's sole typed event stream.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ComSerialize, ComDeserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct Output {
     /// Name shown by authoring tools; bindings still use the node key.
     pub name: String,
@@ -465,34 +453,33 @@ impl Document {
         }
         Ok(())
     }
-    /// Reads a bounded editable S-expression document using this same typed schema.
-    pub fn from_sexp(bytes: &[u8]) -> Result<Self, String> {
+    /// Reads a bounded editable COM JSON document using this same typed schema.
+    pub fn from_json(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_BYTES {
             return Err("UI document exceeds the byte limit".into());
         }
-        let result: Self = crate::sexp::from_slice_with_limits(
+        let result: Self = crate::json::from_slice_with_limits(
             bytes,
-            crate::sexp::Limits {
-                max_bytes: MAX_BYTES,
-                ..Default::default()
+            crate::json::Limits {
+                bytes: MAX_BYTES,
+                ..crate::json::limits()
             },
         )
         .map_err(|error| error.to_string())?;
         result.validate()?;
         Ok(result)
     }
-    /// Emits readable editable source under the S-expression byte policy. Exact counting
+    /// Emits readable editable source under the COM JSON byte policy. Exact counting
     /// rejects oversized output without materializing it, including escaped text.
     /// Binary saveability is checked separately by validate_binary()/the loader.
-    pub fn to_sexp(&self) -> Result<Vec<u8>, String> {
+    pub fn to_json(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
-        crate::sexp::to_vec_with_limits(
+        crate::json::to_vec_with_limits(
             self,
-            crate::sexp::Limits {
-                max_bytes: MAX_BYTES,
-                ..Default::default()
+            crate::json::Limits {
+                bytes: MAX_BYTES,
+                ..crate::json::limits()
             },
-            crate::sexp::Format::Pretty,
         )
         .map_err(|error| error.to_string())
     }

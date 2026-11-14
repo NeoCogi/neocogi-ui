@@ -1,7 +1,7 @@
 # Authored UI documents and generated forms
 
 `neocogi_ui::document` reconstructs an authored widget tree through the existing
-COM widget factories. S-expression is editable source; the NCB persistence envelope is
+COM widget factories. JSON is editable source; the NCB persistence envelope is
 suitable for embedding or deployment. The loader performs no file I/O. Both
 representations use schema revision 7, and earlier revisions are rejected.
 
@@ -12,16 +12,16 @@ the same policy. The 16 MiB byte ceiling does not override the one-million-value
 limit: the persistence envelope stores the encoded document as `Vec<u8>`, so each
 state byte counts as one collection element and one value, alongside the outer
 record's other values. This is intentional collection accounting, not an implicit
-binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/crates/core/README.md#binary-resource-limits).
+binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/docs/contracts/SERIALIZATION_FORMATS.md).
 
 Typed `Loader::compile` uses `Document::validate_binary()` before cloning the recipe
 or calling any widget factory. It checks both persistence layers without allocating
 encoded output. `Document::to_binary()` uses the same preflight before its temporary
 inner encoding. Shape validation alone (`Document::validate`) does not promise binary
 saveability; the current outer value budget permits at most 999,979 encoded state
-bytes. S-expression source retains its independent 16 MiB policy.
+bytes. JSON source retains its independent 16 MiB policy.
 
-Document S-expression and catalog descriptions use bounded S-expression writers/counters. Custom
+Document JSON and catalog descriptions use bounded JSON format sessions. Custom
 settings are opaque NCB bytes, with a separate 64 KiB snapshot ceiling. Providers
 use the same bounded NCB policy for encoding and decoding and validate their own
 typed schema/revision. The entire candidate's storage is checked before construction;
@@ -56,7 +56,7 @@ propagate through the emitting operation; there is no relay diagnostic channel.
 `grid_limits` is an application-selected `GridLimits { max_columns, max_rows }`.
 It bounds each built-in Grid's explicit tracks and cumulative implicit placement.
 The policy is immutable across reload attempts and is never read from serialized
-content. S-expression and binary recipes can be valid for a larger host while construction
+content. JSON and binary recipes can be valid for a larger host while construction
 under this host's policy returns `NC_E_OUT_OF_RANGE`; a failed candidate leaves the
 published component intact. The designer preview and runtime-UI example select
 64 columns by 256 rows. See the [Grid contract](../../../docs/contracts/GRID_PLACEMENT.md)
@@ -111,7 +111,7 @@ The designer's **File → Export Rust bindings…** command calls
 `Document::rust_bindings()`. The command-line equivalent is:
 
 ```sh
-cargo run -p neocogi-ui --all-features --example export_bindings -- form.ui.sexp > bindings.rs
+cargo run -p neocogi-ui --all-features --example export_bindings -- form.ui.json > bindings.rs
 ```
 
 The generated module contains `Form` with checked concrete widget fields and
@@ -224,7 +224,7 @@ Fonts and icons resolve through the supplied immutable UI asset bundle. Images
 use logical keys resolved by the caller's `Resources` map. Source documents do
 not embed GPU handles, file paths selected by the loader, receivers, or plugin
 code. Validation bounds document bytes, depth, node count, numeric settings,
-child layout and event aliases. S-expression rejects unknown fields, including the removed
+child layout and event aliases. JSON rejects unknown fields, including the removed
 `inputs` property. Binary envelopes and inner documents reject earlier revisions;
 there is no migration or silent removal of old command declarations.
 

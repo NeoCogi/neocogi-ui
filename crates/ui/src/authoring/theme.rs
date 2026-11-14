@@ -27,8 +27,11 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-//! Versioned S-expression theme decoding and compilation into portable appearance tables.
+//! Versioned COM JSON theme decoding and compilation into portable appearance tables.
 
+mod encoding;
+
+use neocogi_com::{ComSerialize, ComDeserialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -38,8 +41,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-
-use serde::{Deserialize, Serialize};
 
 mod live;
 pub use live::ThemeCompiler;
@@ -85,13 +86,13 @@ fn read_asset_file(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 /// Theme-file schema version understood by this crate release.
-pub const THEME_SCHEMA_VERSION: u32 = 2;
+pub const THEME_SCHEMA_VERSION: u32 = 3;
 
 /// Theme source shares the existing 64 MiB asset-input ceiling; syntax budgets remain independent.
-fn theme_text_limits() -> crate::sexp::Limits {
-    crate::sexp::Limits {
-        max_bytes: MAX_ASSET_PIXELS_BYTES,
-        ..Default::default()
+fn theme_text_limits() -> crate::json::Limits {
+    crate::json::Limits {
+        bytes: MAX_ASSET_PIXELS_BYTES,
+        ..crate::json::limits()
     }
 }
 
@@ -99,7 +100,7 @@ fn theme_text_limits() -> crate::sexp::Limits {
 #[cfg(feature = "builder")]
 #[derive(Clone)]
 pub struct LoadedTheme {
-    /// Human-readable name supplied by the S-expression definition.
+    /// Human-readable name supplied by the COM JSON definition.
     name: String,
     /// Validated pixels, resource metadata and appearance tables ready for publication.
     data: AssetData,
@@ -129,22 +130,22 @@ impl LoadedTheme {
 /// Concrete failure produced while reading, decoding, validating, or compiling a theme.
 #[derive(Debug)]
 pub enum ThemeLoadError {
-    /// The S-expression definition file could not be read.
+    /// The COM JSON definition file could not be read.
     DefinitionRead {
         /// Exact path requested by the caller.
         path: PathBuf,
         /// Concrete filesystem failure.
         source: io::Error,
     },
-    /// The definition is not valid S-expression for the strict schema.
+    /// The definition is not valid COM JSON for the strict schema.
     DefinitionSyntax {
-        /// Exact S-expression path whose bytes were parsed.
+        /// Exact COM JSON path whose bytes were parsed.
         path: PathBuf,
-        /// Structured serde S-expression diagnostic.
-        source: crate::sexp::Error,
+        /// Owned COM provider diagnostic.
+        source: crate::json::Error,
     },
-    /// Authoring data could not be encoded as a S-expression document.
-    DefinitionWrite(crate::sexp::Error),
+    /// Authoring data could not be encoded as a COM JSON document.
+    DefinitionWrite(crate::json::Error),
     /// A programmatic edit introduced a value outside the closed authoring domain.
     InvalidValue {
         /// Concrete document field or category containing the rejected value.
@@ -154,7 +155,7 @@ pub enum ThemeLoadError {
     },
     /// The document targets a different schema version.
     UnsupportedSchema {
-        /// Current schema version emitted by this crate; version one remains readable.
+        /// Current COM JSON schema emitted and accepted by this crate.
         expected: u32,
         /// Version declared by the document.
         actual: u32,
@@ -233,7 +234,7 @@ impl fmt::Display for ThemeLoadError {
 }
 
 impl Error for ThemeLoadError {
-    /// Exposes concrete I/O, S-expression, image, or texture causes without erasing theme classifications.
+    /// Exposes concrete I/O, COM JSON, image, or texture causes without erasing theme classifications.
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         // Schema and inset errors are fully represented by their own fields and have no lower cause.
         match self {
@@ -332,14 +333,14 @@ impl PublishedTheme {
     /// Separates author-facing metadata from the portable bundle at the entrypoint boundary.
     fn into_parts(self) -> (String, ComPtr<IAssetBundleAbi>) {
         // Offline export retains both values, while the runtime contract intentionally publishes
-        // only the bundle and drops the S-expression selector label.
+        // only the bundle and drops the COM JSON selector label.
         (self.name, self.bundle)
     }
 }
 
 /// Fully resolved appearance policy awaiting either offline installation or GFX publication.
 ///
-/// This private value is deliberately resource-free: S-expression interpretation ends here, while GFX
+/// This private value is deliberately resource-free: COM JSON interpretation ends here, while GFX
 /// remains responsible for pairing these records with pixels and publishing an immutable bundle.
 struct CompiledTheme {
     /// Complete scalar geometry selected by the theme.
@@ -368,7 +369,7 @@ impl CompiledTheme {
     }
 }
 
-/// Editable syntax tree and compiler input for one self-contained S-expression theme file.
+/// Editable syntax tree and compiler input for one self-contained COM JSON theme file.
 ///
 /// The document deliberately has no parent link or overlay semantics. Optional fields mean
 /// "retain the built-in fallback" rather than "search another document," so every authored value
@@ -377,12 +378,11 @@ impl CompiledTheme {
 /// Clones share immutable skin, appearance, font and icon sections. Candidate edits
 /// use the explicit `*_mut` methods to copy only a changed section; published
 /// versions can therefore remain behind `Arc<ThemeDocument>` without locks.
-/// This is Rust authoring storage, never COM layout. Serde preserves the existing
-/// S-expression representation; no reference counts or sharing identities are persisted.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+/// This is Rust authoring storage, never COM layout. COM serialization saves the
+/// section values; no reference counts or sharing identities are persisted.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ThemeDocument {
-    /// Current schema version; parsing migrates older supported input before editing.
+    /// Current schema version; parsing rejects other source schemas before editing.
     schema_version: u32,
     /// Human-readable selector label for the loaded theme.
     pub name: String,
@@ -391,48 +391,29 @@ pub struct ThemeDocument {
     /// Optional complete semantic icon recipe replacing the base atlas's semantic icons.
     pub icons: Option<Arc<IconCatalogDocument>>,
     /// Sparse scalar and flat-color overrides applied to the built-in skin.
-    #[serde(default)]
     pub skin: Arc<ThemeSkinDocument>,
     /// Sparse appearance overrides applied after flat fallback construction.
-    #[serde(default)]
     pub appearances: Arc<AppearanceCatalogDocument>,
 }
 
 /// Strict categorized appearance syntax for one source document.
 ///
-/// Each S-expression object key is deserialized directly into its family's concrete role enum. The loader
+/// Each COM map key is deserialized directly into its family's concrete role enum. The loader
 /// therefore never receives an unvalidated role string and cannot acquire knowledge of the widget
 /// or manager implementation that eventually consumes the visual.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppearanceCatalogDocument {
     /// Structural surface appearances keyed by their category-local names.
-    #[serde(
-        deserialize_with = "crate::authoring::role_keys::deserialize_map",
-        serialize_with = "crate::authoring::encoding::role_map"
-    )]
     pub surface: BTreeMap<SurfaceRole, SurfaceAppearanceDocument>,
     /// Interactive control appearances keyed by their category-local names.
-    #[serde(
-        deserialize_with = "crate::authoring::role_keys::deserialize_map",
-        serialize_with = "crate::authoring::encoding::role_map"
-    )]
     pub control: BTreeMap<ControlRole, ControlAppearanceDocument>,
     /// Compact menu appearances keyed by their category-local names.
-    #[serde(
-        deserialize_with = "crate::authoring::role_keys::deserialize_map",
-        serialize_with = "crate::authoring::encoding::role_map"
-    )]
     pub menu: BTreeMap<MenuRole, MenuAppearanceDocument>,
     /// Manager-owned window chrome appearances keyed by their category-local names.
-    #[serde(
-        deserialize_with = "crate::authoring::role_keys::deserialize_map",
-        serialize_with = "crate::authoring::encoding::role_map"
-    )]
     pub chrome: BTreeMap<ChromeRole, ChromeAppearanceDocument>,
 }
 
-/// Defines the S-expression spelling owned by this asset format for one IDL role enum.
+/// Defines the COM JSON spelling owned by this asset format for one IDL role enum.
 macro_rules! document_role {
     ($name:ty) => {
         impl crate::authoring::role_keys::DocumentKey for $name {
@@ -602,12 +583,11 @@ impl ThemeDocument {
 
     /// Parses a document without rewriting its authored resource paths.
     pub fn from_bytes(path: &Path, bytes: &[u8]) -> Result<Self, ThemeLoadError> {
-        // Both supported versions normalize to the current document. Version one
-        // retains its previous fallback semantics because new overrides are absent.
-        let mut document: Self = crate::sexp::from_slice_with_limits(bytes, theme_text_limits())
+        // The current COM JSON schema is the only accepted source format.
+        // Semantic validation precedes any external resource lookup.
+        let document: Self = crate::json::from_slice_with_limits(bytes, theme_text_limits())
             .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         document.validate_header()?;
-        document.schema_version = THEME_SCHEMA_VERSION;
         Ok(document)
     }
 
@@ -616,10 +596,7 @@ impl ThemeDocument {
         // Compilation is the caller's validation boundary for resource-dependent
         // fields; serialization itself never reads files or constructs an atlas.
         self.validate_header()?;
-        crate::sexp::encoded_len(self, theme_text_limits(), crate::sexp::Format::Pretty).map_err(ThemeLoadError::DefinitionWrite)?;
-        let mut current = self.clone();
-        current.schema_version = THEME_SCHEMA_VERSION;
-        crate::sexp::to_vec_with_limits(&current, theme_text_limits(), crate::sexp::Format::Pretty).map_err(ThemeLoadError::DefinitionWrite)
+        crate::json::to_vec_with_limits(self, theme_text_limits()).map_err(ThemeLoadError::DefinitionWrite)
     }
 
     /// Compiles a snapshot through the supplied services, leaving authoring data unchanged.
@@ -639,7 +616,7 @@ impl ThemeDocument {
         Ok(bundle)
     }
 
-    /// Reads, validates, and anchors every asset in one S-expression theme definition.
+    /// Reads, validates, and anchors every asset in one COM JSON theme definition.
     fn read(path: &Path) -> Result<Self, ThemeLoadError> {
         // The file path is retained verbatim in diagnostics. Its lexical parent is sufficient to
         // anchor assets because one document is now their only possible owner.
@@ -656,11 +633,11 @@ impl ThemeDocument {
         Ok(definition)
     }
 
-    /// Validates the root fields that require semantic checks beyond S-expression deserialization.
+    /// Validates the root fields that require semantic checks beyond COM JSON deserialization.
     fn validate_header(&self) -> Result<(), ThemeLoadError> {
         // Keep schema and name validation next to decoding while giving filesystem and unit-test
         // entry points one identical contract.
-        if !matches!(self.schema_version, 1 | THEME_SCHEMA_VERSION) {
+        if self.schema_version != THEME_SCHEMA_VERSION {
             return Err(ThemeLoadError::UnsupportedSchema {
                 expected: THEME_SCHEMA_VERSION,
                 actual: self.schema_version,
@@ -668,6 +645,22 @@ impl ThemeDocument {
         }
         if self.name.trim().is_empty() {
             return Err(ThemeLoadError::EmptyName);
+        }
+        // Generated numeric codecs preserve unknown raw ABI values. Authored
+        // metrics retain their closed domain before serialization or resource I/O.
+        for (location, valid) in [
+            ("skin.metrics.scrollbar_mode", self.skin.metrics.scrollbar_mode.canonical_name().is_some()),
+            (
+                "skin.metrics.window_scroll_layout",
+                self.skin.metrics.window_scroll_layout.canonical_name().is_some(),
+            ),
+        ] {
+            if !valid {
+                return Err(ThemeLoadError::InvalidValue {
+                    location,
+                    message: "unknown layout selection".to_owned(),
+                });
+            }
         }
         // Public fields support ordinary mutable editing, so validate raw ABI
         // role values before the compiler uses them to index dense tables.
@@ -710,8 +703,8 @@ impl ThemeDocument {
     #[cfg(all(test, feature = "test-support", feature = "builder"))]
     fn parse_for_test(source: &str) -> Result<Self, ThemeLoadError> {
         // A synthetic relative path keeps schema diagnostics and asset anchoring deterministic.
-        let path = Path::new("theme.sexp");
-        let mut definition: Self = crate::sexp::from_slice_with_limits(source.as_bytes(), theme_text_limits())
+        let path = Path::new("theme.json");
+        let mut definition: Self = crate::json::from_slice_with_limits(source.as_bytes(), theme_text_limits())
             .map_err(|source| ThemeLoadError::DefinitionSyntax { path: path.to_path_buf(), source })?;
         definition.validate_header()?;
         definition.resolve_paths(Path::new("."));
@@ -961,7 +954,7 @@ impl DerivedResourceRecipe {
     }
 }
 
-/// Reads and compiles one self-contained S-expression theme against the stable application resource atlas.
+/// Reads and compiles one self-contained COM JSON theme against the stable application resource atlas.
 ///
 /// This is the filesystem-based offline entrypoint. Definition parsing, path anchoring, recipe
 /// execution, and visual publication remain private stages that cannot be called out of order or
@@ -1006,7 +999,7 @@ fn load_offline(definition: ThemeDocument, base: &AssetData, source: &mut impl A
 
 /// Compiles one external theme through an explicitly supplied GFX construction capability.
 ///
-/// S-expression and appearance policy remain local to Skin. Encoded resource bytes cross the ABI only
+/// COM JSON and appearance policy remain local to Skin. Encoded resource bytes cross the ABI only
 /// during this infrequent loading operation, and the resulting portable bundle contains no
 /// parser, builder, filesystem, or provider-specific object.
 pub fn load_with_gfx(
@@ -1198,8 +1191,7 @@ fn collect_image_path(visual: Option<&VisualOverrideDocument>, paths: &mut BTree
 }
 
 /// Complete semantic font recipe for one rebuilt theme atlas.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComDeserialize, ComSerialize)]
 pub struct FontCatalogDocument {
     /// Width in pixels of the rebuilt atlas texture.
     pub texture_width: i32,
@@ -1220,7 +1212,7 @@ pub struct FontCatalogDocument {
 impl FontCatalogDocument {
     /// Consumes all semantic recipes in stable NCIDL role and atlas insertion order.
     fn into_entries(self) -> [(FontRole, FontDocument); FontRole::COUNT] {
-        // The explicit table keeps S-expression keys, public FontRole values, and atlas names aligned
+        // The explicit table keeps COM JSON keys, public FontRole values, and atlas names aligned
         // without reflection, string-driven role dispatch, or cloned path storage.
         [
             (FontRole::Body, self.body),
@@ -1244,10 +1236,9 @@ impl FontCatalogDocument {
 }
 
 /// One font file and raster size declared by a theme.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FontDocument {
-    /// Font file path resolved relative to the theme S-expression directory.
+    /// Font file path resolved relative to the theme COM JSON directory.
     pub path: PathBuf,
     /// Pixel size rasterized into printable-ASCII atlas glyphs.
     pub size: u32,
@@ -1258,8 +1249,7 @@ pub struct FontDocument {
 /// The object is deliberately all-or-nothing, just like [`FontCatalogDocument`]. A theme that
 /// takes ownership of semantic iconography cannot accidentally leave one widget using pixels from
 /// an unrelated base atlas, and every accepted key maps directly to one closed [`IconRole`].
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComDeserialize, ComSerialize)]
 pub struct IconCatalogDocument {
     /// Window and dialog close glyph.
     pub close: IconDocument,
@@ -1312,10 +1302,9 @@ impl IconCatalogDocument {
 }
 
 /// One PNG file declared for a semantic icon role.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct IconDocument {
-    /// Icon path resolved relative to the theme S-expression directory.
+    /// Icon path resolved relative to the theme COM JSON directory.
     pub path: PathBuf,
 }
 
@@ -1336,9 +1325,8 @@ impl FontDocument {
     }
 }
 
-/// S-expression title-alignment spelling translated directly to the portable record.
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// COM JSON title-alignment spelling translated directly to the portable record.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub enum WindowTitleAlignmentDocument {
     /// Uses the title span from its leading edge.
     #[default]
@@ -1347,9 +1335,8 @@ pub enum WindowTitleAlignmentDocument {
     Centered,
 }
 
-/// S-expression caption-edge spelling translated directly to the portable record.
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// COM JSON caption-edge spelling translated directly to the portable record.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub enum CaptionButtonSideDocument {
     /// Allocates the button from the leading edge.
     Leading,
@@ -1358,9 +1345,8 @@ pub enum CaptionButtonSideDocument {
     Trailing,
 }
 
-/// S-expression reference used to measure the clearance around square caption controls.
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// COM JSON reference used to measure the clearance around square caption controls.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub enum CaptionPlacementDocument {
     /// Align visible control bounds with the outer top, side, and title-bottom edges.
     #[default]
@@ -1369,9 +1355,8 @@ pub enum CaptionPlacementDocument {
     TitleCentered,
 }
 
-/// S-expression ordering of minimize and maximize from the outer edge of each caption bank inward.
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// COM JSON ordering of minimize and maximize from the outer edge of each caption bank inward.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, ComSerialize, ComDeserialize)]
 pub enum CaptionBankOrderDocument {
     /// Allocate maximize before minimize, retaining the conventional Windows order.
     #[default]
@@ -1381,8 +1366,8 @@ pub enum CaptionBankOrderDocument {
 }
 
 /// Asset-document fields controlling caption-button geometry and visibility.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Copy, Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
+#[com_deserialize(default)]
 pub struct CaptionButtonsDocument {
     /// Edge used by the close button.
     pub close_side: CaptionButtonSideDocument,
@@ -1422,22 +1407,17 @@ impl Default for CaptionButtonsDocument {
 }
 
 /// Optional flat title field in the asset document.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Copy, Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
 pub struct TitleBackdropDocument {
     /// Flat background color painted behind measured title text.
-    #[serde(
-        serialize_with = "crate::authoring::encoding::color",
-        deserialize_with = "crate::authoring::encoding::read_color"
-    )]
     pub color: Color,
     /// Horizontal pixels added on each side of the measured text.
     pub horizontal_padding: i32,
 }
 
 /// Asset-owned window-decoration syntax compiled to [`AssetChrome`].
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Copy, Clone, Debug, PartialEq, ComSerialize, ComDeserialize)]
+#[com_deserialize(default)]
 pub struct WindowChromeDocument {
     /// Title alignment and caption-bank reservation policy.
     pub title_alignment: WindowTitleAlignmentDocument,
@@ -1448,15 +1428,11 @@ pub struct WindowChromeDocument {
     /// Optional active-title field painted behind measured text.
     pub active_title_backdrop: Option<TitleBackdropDocument>,
     /// Paint-only displacement of the optional shadow behind windows and dialogs.
-    #[serde(
-        serialize_with = "crate::authoring::encoding::point",
-        deserialize_with = "crate::authoring::encoding::read_point"
-    )]
     pub shadow_offset: Point,
 }
 
 impl WindowChromeDocument {
-    /// Compiles this S-expression document directly into the checked wire record.
+    /// Compiles this COM JSON document directly into the checked wire record.
     fn compile(self) -> AssetChrome {
         // No runtime skin model is constructed or retained by the skin plugin.
         let captions = self.captions;
@@ -1512,22 +1488,16 @@ fn compile_caption_side(side: CaptionButtonSideDocument) -> CaptionSide {
 
 /// Concrete runtime skin inputs applied before sparse appearance overrides.
 ///
-/// The wrapper exists only to group independent runtime values in S-expression. It does not mirror their
+/// The wrapper exists only to group independent runtime values in COM JSON. It does not mirror their
 /// fields, translate names, or provide another customization API.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct ThemeSkinDocument {
     /// Layout values consumed directly by the runtime skin.
-    #[serde(deserialize_with = "crate::authoring::encoding::read_metrics")]
-    #[serde(serialize_with = "crate::authoring::encoding::metrics")]
     pub metrics: AssetMetrics,
     /// Shared destination geometry used while compiling flat fallback patches.
-    #[serde(deserialize_with = "crate::authoring::encoding::read_insets")]
-    #[serde(serialize_with = "crate::authoring::encoding::insets")]
     pub fallback_frame_insets: SliceInsets,
     /// Concrete semantic colors compiled into the complete fallback appearance catalog.
-    #[serde(deserialize_with = "crate::authoring::encoding::read_palette")]
-    #[serde(serialize_with = "crate::authoring::encoding::palette")]
     pub palette: FlatPalette,
     /// Exact manager-owned title and caption-button policy.
     pub window_chrome: WindowChromeDocument,
@@ -1536,7 +1506,7 @@ pub struct ThemeSkinDocument {
 impl Default for ThemeSkinDocument {
     /// Returns the default geometry and palette used by the asset compiler.
     fn default() -> Self {
-        // Container-level Serde defaults copy from this complete value. Missing S-expression fields cannot
+        // COM named-record defaults copy from this complete value. Missing COM JSON fields cannot
         // therefore drift from programmatic defaults or require optional mirror fields.
         Self {
             metrics: AssetMetrics::default(),
@@ -1548,12 +1518,10 @@ impl Default for ThemeSkinDocument {
 }
 
 /// One structural surface role's destination insets and availability states.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct SurfaceAppearanceDocument {
     /// Destination-space outer row and column sizes shared by both states.
-    #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]
-    #[serde(serialize_with = "crate::authoring::encoding::optional_insets")]
     pub insets: Option<SliceInsets>,
     /// Enabled structural appearance.
     pub normal: Option<VisualOverrideDocument>,
@@ -1576,8 +1544,8 @@ impl SurfaceAppearanceDocument {
 }
 
 /// Pointer-state fields shared by the enabled and focused branches of a control.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct PointerAppearanceDocument {
     /// Pointer-neutral branch appearance.
     pub normal: Option<VisualOverrideDocument>,
@@ -1596,12 +1564,10 @@ impl PointerAppearanceDocument {
 }
 
 /// One interactive control role's destination insets and nested control states.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct ControlAppearanceDocument {
     /// Destination-space outer row and column sizes shared by every control state.
-    #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]
-    #[serde(serialize_with = "crate::authoring::encoding::optional_insets")]
     pub insets: Option<SliceInsets>,
     /// Disabled appearance, with no contradictory pointer or focus substate.
     pub disabled: Option<VisualOverrideDocument>,
@@ -1636,12 +1602,10 @@ impl ControlAppearanceDocument {
 }
 
 /// One menu role's destination insets and menu-specific selection states.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct MenuAppearanceDocument {
     /// Destination-space outer row and column sizes shared by every menu state.
-    #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]
-    #[serde(serialize_with = "crate::authoring::encoding::optional_insets")]
     pub insets: Option<SliceInsets>,
     /// Enabled menu appearance without transient selection.
     pub normal: Option<VisualOverrideDocument>,
@@ -1689,12 +1653,10 @@ impl MenuAppearanceDocument {
 }
 
 /// One window chrome role's destination insets and activation states.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct ChromeAppearanceDocument {
     /// Destination-space outer row and column sizes shared by every chrome state.
-    #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]
-    #[serde(serialize_with = "crate::authoring::encoding::optional_insets")]
     pub insets: Option<SliceInsets>,
     /// Enabled chrome appearance without window activation.
     pub base: Option<VisualOverrideDocument>,
@@ -1723,19 +1685,12 @@ impl ChromeAppearanceDocument {
 }
 
 /// Sparse overrides for one exact family role and state.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, ComDeserialize, ComSerialize)]
+#[com_deserialize(default)]
 pub struct VisualOverrideDocument {
     /// Optional text and semantic-glyph color for this exact role and state.
-    #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_color")]
-    #[serde(serialize_with = "crate::authoring::encoding::optional_color")]
     pub content_color: Option<Color>,
     /// Optional destination geometry overriding the role-wide insets for this state.
-    #[serde(
-        default,
-        deserialize_with = "crate::authoring::encoding::read_optional_insets",
-        serialize_with = "crate::authoring::encoding::optional_insets"
-    )]
     pub insets: Option<SliceInsets>,
     /// Optional stretchable-center visibility; omission keeps this state's fallback.
     pub center_visible: Option<bool>,
@@ -1759,47 +1714,32 @@ impl VisualOverrideDocument {
 /// Tagging the alternatives makes image-only fields structurally unavailable to flat patches.
 /// A state that omits `patch` retains its exact family/state fallback instead of manufacturing an
 /// empty image recipe.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PatchDocument {
     /// A flat color painted across all nine destination cells.
     Solid {
         /// RGBA color covering the complete patch while role insets retain layout geometry.
-        #[serde(deserialize_with = "crate::authoring::encoding::read_color")]
-        #[serde(serialize_with = "crate::authoring::encoding::color")]
         color: Color,
     },
     /// A resource-free three-by-three patch with one border and one center color.
     Framed {
         /// RGBA color painted into every fixed edge and corner cell.
-        #[serde(deserialize_with = "crate::authoring::encoding::read_color")]
-        #[serde(serialize_with = "crate::authoring::encoding::color")]
         border: Color,
         /// RGBA color painted into the stretchable center cell.
-        #[serde(deserialize_with = "crate::authoring::encoding::read_color")]
-        #[serde(serialize_with = "crate::authoring::encoding::color")]
         center: Color,
     },
     /// Nine independently authored colors in row-major order, including the center.
     Flat {
         /// Top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right.
-        #[serde(
-            deserialize_with = "crate::authoring::encoding::read_cells",
-            serialize_with = "crate::authoring::encoding::cells"
-        )]
         cells: [Color; 9],
     },
     /// One PNG divided into a typed three-by-three image patch.
     Image {
-        /// PNG path resolved relative to the containing S-expression document.
+        /// PNG path resolved relative to the containing COM JSON document.
         path: PathBuf,
         /// Optional source-space slices; omission reuses the role's destination insets.
-        #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_insets")]
-        #[serde(serialize_with = "crate::authoring::encoding::optional_insets")]
         source_insets: Option<SliceInsets>,
         /// Optional RGBA image modulation; omission preserves the source pixels.
-        #[serde(default, deserialize_with = "crate::authoring::encoding::read_optional_color")]
-        #[serde(serialize_with = "crate::authoring::encoding::optional_color")]
         tint: Option<Color>,
     },
 }

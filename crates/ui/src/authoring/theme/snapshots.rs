@@ -3,47 +3,10 @@ use super::*;
 
 /// Palette editing copies the skin section and leaves all other recipes shared.
 #[test]
-fn candidate_sections_preserve_old_versions_and_sexp_values() {
+fn candidate_sections_preserve_old_versions_and_json_values() {
     let original = ThemeDocument::from_bytes(
-        Path::new("theme.sexp"),
-        br#"(record
-  (schema_version 2)
-  (name "Shared")
-  (fonts (some (record
-      (texture_width 512)
-      (texture_height 512)
-      (body (record
-        (path "font.ttf")
-        (size 12)))
-      (small (record
-        (path "font.ttf")
-        (size 12)))
-      (title (record
-        (path "font.ttf")
-        (size 12)))
-      (heading (record
-        (path "font.ttf")
-        (size 12)))
-      (mono (record
-        (path "font.ttf")
-        (size 12))))))
-  (icons (some (record
-      (close (record
-        (path "close.png")))
-      (expand (record
-        (path "close.png")))
-      (collapse (record
-        (path "close.png")))
-      (check (record
-        (path "close.png")))
-      (expand_down (record
-        (path "close.png")))
-      (open_folder (record
-        (path "close.png")))
-      (closed_folder (record
-        (path "close.png")))
-      (file (record
-        (path "close.png")))))))"#,
+        Path::new("theme.json"),
+        br#"{"schema_version":3,"name":"Shared","fonts":{"$some":{"texture_width":512,"texture_height":512,"body":{"path":"font.ttf","size":12},"small":{"path":"font.ttf","size":12},"title":{"path":"font.ttf","size":12},"heading":{"path":"font.ttf","size":12},"mono":{"path":"font.ttf","size":12}}},"icons":{"$some":{"close":{"path":"close.png"},"expand":{"path":"close.png"},"collapse":{"path":"close.png"},"check":{"path":"close.png"},"expand_down":{"path":"close.png"},"open_folder":{"path":"close.png"},"closed_folder":{"path":"close.png"},"file":{"path":"close.png"}}}}"#,
     )
     .unwrap();
     let bytes = original.to_bytes().unwrap();
@@ -56,7 +19,7 @@ fn candidate_sections_preserve_old_versions_and_sexp_values() {
     assert!(Arc::ptr_eq(original.icons.as_ref().unwrap(), next.icons.as_ref().unwrap()));
     assert_eq!(original.to_bytes().unwrap(), bytes);
     assert_ne!(original, next);
-    assert_eq!(ThemeDocument::from_bytes(Path::new("theme.sexp"), &next.to_bytes().unwrap()).unwrap(), next);
+    assert_eq!(ThemeDocument::from_bytes(Path::new("theme.json"), &next.to_bytes().unwrap()).unwrap(), next);
     next.fonts_mut().unwrap().body.size += 1;
     next.icons_mut().unwrap().close.path = PathBuf::from("new.png");
     next.appearances_mut().control.insert(ControlRole::Button, Default::default());

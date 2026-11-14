@@ -6,6 +6,23 @@ use super::*;
 /// the UUID array and 16 elements, the schema scalar, and both vector containers.
 const ENVELOPE_VALUES: usize = 21;
 
+/// The maximum supported ownership path must fit COM 0.2's fixed NCB scope stack.
+#[test]
+fn maximum_authored_depth_remains_saveable_with_the_builtin_codec() {
+    let mut document = Document::new("deep");
+    document.outputs.clear();
+    document.root = Node::new("leaf", WidgetSpec::Button { text: "deep leaf".into() });
+    for depth in 1..=MAX_DEPTH {
+        document.validate_binary().unwrap();
+        let encoded = document.to_binary().unwrap();
+        assert_eq!(Document::from_binary(&encoded).unwrap(), document);
+        let mut parent = Node::new(format!("level{depth}"), WidgetSpec::Scroll { enabled: true });
+        parent.children.push(Child { edge: Edge::Pane, node: document.root });
+        document.root = parent;
+    }
+    assert!(document.validate_binary().is_err());
+}
+
 /// Encodes a validated inner document independently of the envelope's byte vector.
 /// This allows tests to distinguish valid text from an outer collection that is
 /// too large, without making the document writer expose its partial output.

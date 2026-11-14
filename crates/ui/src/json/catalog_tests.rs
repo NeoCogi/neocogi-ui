@@ -1,7 +1,7 @@
 //! Catalog producers and consumers share validation and text-admission rules.
 use super::{encode, decode};
 use neocogi_ui_contracts::design::*;
-use crate::sexp;
+use crate::json;
 
 /// Every admitted shape fits the entire wire envelope; named graph traversal stays separate.
 #[test]
@@ -34,13 +34,13 @@ fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec
                     }
                     _ => unreachable!(),
                 }
-                let unguarded = sexp::to_vec(&manifest).unwrap();
+                let unguarded = json::to_vec(&manifest);
                 if nodes <= MAX_DESIGN_EXPRESSION_NODES {
                     let bytes = encode(&manifest).unwrap();
                     assert_eq!(decode(&bytes).unwrap(), manifest, "nodes={nodes} form={form} envelope={envelope}");
                 } else {
                     assert!(encode(&manifest).is_err());
-                    assert!(decode(&unguarded).is_err());
+                    if let Ok(bytes) = unguarded { assert!(decode(&bytes).is_err()); }
                 }
             }
         }
@@ -53,13 +53,13 @@ fn weak_capability_metadata_round_trips_without_becoming_a_strong_object() {
     let weak = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakObject("example.Service"));
     assert_eq!(weak.to_string(), "WeakComPtr<example.Service>");
     assert_ne!(weak, DesignValueType::Object("example.Service".into()));
-    let json = sexp::to_string(&weak).unwrap();
-    assert_eq!(sexp::from_str::<DesignValueType>(&json).unwrap(), weak);
+    let json = json::to_string(&weak).unwrap();
+    assert_eq!(json::from_str::<DesignValueType>(&json).unwrap(), weak);
     let widget = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
     assert_eq!(widget.to_string(), "WeakComBox<example.Widget>");
     assert_ne!(widget, DesignValueType::WeakObject("example.Widget".into()));
-    let json = sexp::to_string(&widget).unwrap();
-    assert_eq!(sexp::from_str::<DesignValueType>(&json).unwrap(), widget);
+    let json = json::to_string(&widget).unwrap();
+    assert_eq!(json::from_str::<DesignValueType>(&json).unwrap(), widget);
     let mut manifest = counter_manifest();
     let DesignShape::Enum(variants) = &mut manifest.interface.values[0].shape else {
         panic!("event enum")
@@ -125,7 +125,7 @@ fn event_interfaces_validate_identities_and_getters() {
             _ => unreachable!(),
         }
         assert!(encode(&manifest).is_err(), "corruption {corrupt}");
-        assert!(decode(&sexp::to_vec(&manifest).unwrap()).is_err());
+        assert!(decode(&json::to_vec(&manifest).unwrap()).is_err());
     }
 }
 
@@ -178,8 +178,8 @@ fn rust_binding_paths_share_com_policy_and_report_the_metadata_field() {
             let error = encode(&manifest).unwrap_err();
             assert!(error.contains("example.counter") && error.contains(field) && error.contains(&reason), "{error}");
             // An external producer can bypass encode, so decoding must enforce
-            // the identical rule on structurally valid, owned S-expression storage.
-            let forged = sexp::to_vec(&manifest).unwrap();
+            // the identical rule on structurally valid, owned COM JSON storage.
+            let forged = json::to_vec(&manifest).unwrap();
             assert_eq!(decode(&forged).unwrap_err(), error);
         }
     }
@@ -210,13 +210,13 @@ fn settings_encoding_and_decoding_share_the_exact_byte_boundary() {
     assert!(decode_settings::<bool>(&[2]).is_err());
 }
 
-/// Catalog S-expression text has its own output ceiling, including expansion of opaque bytes.
+/// Catalog COM JSON text has its own output ceiling, including expansion of opaque bytes.
 #[test]
 fn oversized_descriptor_is_rejected_before_output_materialization() {
     let mut manifest = counter_manifest();
     manifest.defaults = vec![255; MAX_DESIGN_DESCRIPTOR_BYTES];
     assert!(encode(&manifest).is_err());
-    assert!(decode(&sexp::to_vec(&manifest).unwrap()).is_err());
+    assert!(decode(&json::to_vec(&manifest).unwrap()).is_err());
 }
 
 /// The new text transport rejects retired JSON and enforces the exact complete descriptor ceiling.

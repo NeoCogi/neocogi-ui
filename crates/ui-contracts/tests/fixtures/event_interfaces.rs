@@ -156,11 +156,11 @@ mod tests {
     fn malformed_weak_fields_reject_before_acquiring_an_observer() {
         let shared = ServiceObject::from_value(ServiceObject).query::<IUnknown>().unwrap();
         // SAFETY: shared owns a readable common header/table; its ownership kind is intentionally wrong.
-        let result = unsafe { WeakComBox::<IUnknown>::decode_value(shared.as_raw(), &mut ValueBudget::default()) };
+        let result = unsafe { WeakComBox::<IUnknown>::decode_value(&shared.as_raw(), &mut ValueBudget::default()) };
         assert_eq!(result.unwrap_err(), NC_E_INVALID_ARG);
         // SAFETY: null is a valid initialized wire shape for rejection.
         assert_eq!(
-            unsafe { WeakComBox::<IUnknown>::decode_value(ComRaw::null(), &mut ValueBudget::default()) }.unwrap_err(),
+            unsafe { WeakComBox::<IUnknown>::decode_value(&ComRaw::null(), &mut ValueBudget::default()) }.unwrap_err(),
             NC_E_POINTER
         );
         let drops = Rc::new(Cell::new(0));
@@ -172,12 +172,12 @@ mod tests {
         };
         // SAFETY: the supplied table has a readable common prefix and deliberately different identity.
         assert_eq!(
-            unsafe { WeakComBox::<ServiceAbi>::decode_value(wrong, &mut ValueBudget::default()) }.unwrap_err(),
+            unsafe { WeakComBox::<ServiceAbi>::decode_value(&wrong, &mut ValueBudget::default()) }.unwrap_err(),
             NC_E_NOINTERFACE
         );
         // SAFETY: initialized backing is valid but the decoder has no remaining value budget.
         assert_eq!(
-            unsafe { WeakComBox::<WidgetAbi>::decode_value(weak.as_raw(), &mut ValueBudget::new(0, 0, 0)) }.unwrap_err(),
+            unsafe { WeakComBox::<WidgetAbi>::decode_value(&weak.as_raw(), &mut ValueBudget::new(0, 0, 0)) }.unwrap_err(),
             NC_E_OUT_OF_RANGE
         );
         drop(widget);

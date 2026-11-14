@@ -208,10 +208,8 @@ impl Combo {
 
         let indicator_content = ctx.draw_control(ControlRole::ComboIndicator, indicator);
         let icon_color = ctx.control_content_color(ControlRole::ComboIndicator);
-        if icon_color.a != 0 {
-            if let Some(indicator_content) = indicator_content {
-                ctx.draw_icon(indicator_id, indicator_content, icon_color);
-            }
+        if icon_color.a != 0 && let Some(indicator_content) = indicator_content {
+            ctx.draw_icon(indicator_id, indicator_content, icon_color);
         }
     }
 }

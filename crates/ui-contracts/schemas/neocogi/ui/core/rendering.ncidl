@@ -1,4 +1,3 @@
-#[version(1)]
 /// Explicit fractional UI input: finite, within +/-131072 pixels, rounded once to 1/64 pixel.
 struct PaintPoint {
     /// Horizontal widget-local coordinate in pixels.
@@ -7,7 +6,6 @@ struct PaintPoint {
     y: f32,
 }
 
-#[version(1)]
 /// Fractional UI vertex admitted into checked fixed-point geometry; UV-free solid color input.
 struct ColoredVertex {
     /// Horizontal widget-local position in pixels.
@@ -18,7 +16,6 @@ struct ColoredVertex {
     rgba: u32,
 }
 
-#[version(1)]
 /// Scoped facade which appends typed operations to the runtime's current frame paint context.
 interface IPainter {
     /// Reserves an ordered graphics contribution rooted in the committed visible client area.

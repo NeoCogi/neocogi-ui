@@ -4,14 +4,12 @@ extern neocogi.ui.document;
 use neocogi.ui.core::{IActivatedEvent, IWidget, ILeafLayout, IWidgetHost, IContainer};
 use neocogi.ui.document::IDesignWidgetCatalog;
 
-#[version(1)]
 /// Immutable counter fact available through the common event receiver.
 interface ICounterChangedEvent: IEvent {
     /// Committed count captured independently of later counter edits or removal.
     fn value(&self) -> Result<u32>;
 }
 
-#[version(1)]
 /// Observable phase attempts on one example widget, without exposing its native state.
 struct WidgetCalls {
     /// Preferred-size queries that reached the widget's algorithm.
@@ -25,14 +23,12 @@ struct WidgetCalls {
 
 }
 
-#[version(1)]
 /// Example diagnostics are available only while the widget owner remains live.
 interface IWidgetProbe {
     /// Returns counts from the actual allocation, with no callback or copied semantic model.
     fn calls(&self) -> Result<WidgetCalls>;
 }
 
-#[version(1)]
 /// A custom control with one enum-valued event port and a concrete editing interface.
 interface Counter: IWidget + ILeafLayout + IWidgetProbe {
     /// Reads the actual current activation count.
@@ -42,7 +38,6 @@ interface Counter: IWidget + ILeafLayout + IWidgetProbe {
 
 }
 
-#[version(1)]
 /// A one-child container demonstrates a domain-specific layout policy over the shared child editor.
 interface IInset: IContainer {
     /// Installs or replaces its one child; removed-child teardown uses the ordinary committed outcome.
@@ -51,7 +46,6 @@ interface IInset: IContainer {
     fn set_padding(&mut self, padding: i32) -> Result<()>;
 }
 
-#[version(1)]
 /// Stateless plugin interface receiving runtime authority explicitly for each custom object.
 interface ExtensionProvider: IDesignWidgetCatalog {
     /// Creates a counter whose complete state belongs to the returned COM identity.

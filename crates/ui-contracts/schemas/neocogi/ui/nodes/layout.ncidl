@@ -1,4 +1,3 @@
-#[version(1)]
 /// One parent-owned track; variants carry only the data relevant to their policy.
 enum LayoutTrack: u8 {
     /// Uses the child's intrinsic preferred extent.
@@ -15,7 +14,6 @@ enum LayoutTrack: u8 {
     },
 }
 
-#[version(1)]
 /// Shared cross-axis size of a linear container's line.
 enum CrossSize: u8 {
     /// Fits the largest child's preferred cross extent.
@@ -29,7 +27,6 @@ enum CrossSize: u8 {
     },
 }
 
-#[version(1)]
 /// Optional exact child cross extent; Stretch uses the owning linear line's cross size.
 enum ChildCrossSize: u8 {
     /// Uses the line's resolved cross extent.
@@ -41,7 +38,6 @@ enum ChildCrossSize: u8 {
     },
 }
 
-#[version(1)]
 /// Main axis and leading edge, without independent potentially inconsistent flags.
 enum FlowDirection: u8 {
     /// Horizontal sequence starting at the left edge.
@@ -54,7 +50,6 @@ enum FlowDirection: u8 {
     BottomToTop = 3,
 }
 
-#[version(1)]
 /// Linear-owned relationship stored beside one direct child.
 struct LinearEdge {
     /// Main-axis content, exact or weighted-flexible policy.
@@ -63,7 +58,6 @@ struct LinearEdge {
     cross: ChildCrossSize,
 }
 
-#[version(1)]
 /// Positive Grid-owned cell span; placement clamps columns at the right grid boundary.
 /// Row-major search skips any candidate whose effective rectangle intersects an earlier child.
 struct GridExtent {
@@ -73,7 +67,6 @@ struct GridExtent {
     rows: u32,
 }
 
-#[version(1)]
 /// Constructible directional container whose concrete editing API is one class contract.
 interface Linear: IWidget + IContainerLayout {
     /// Returns the stable read-only topology view for this container's lifetime.
@@ -100,7 +93,6 @@ interface Linear: IWidget + IContainerLayout {
     fn replace(&mut self, index: u32, child: ComBox<IWidget>, edge: LinearEdge) -> Result<()>;
 }
 
-#[version(1)]
 /// Immutable application ceilings for explicit tracks and cumulative implicit Grid placement.
 /// These are maxima, not initial sizes; the product bounds occupancy storage and search.
 /// Both values must be positive, at most i32::MAX, with a product fitting isize.
@@ -111,7 +103,6 @@ struct GridLimits {
     max_rows: u32,
 }
 
-#[version(1)]
 /// Constructible Grid whose topology, spans, and both track axes share one class contract.
 interface Grid: IWidget + IContainerLayout {
     /// Returns the immutable resource ceilings chosen by this Grid's constructor.
@@ -142,7 +133,6 @@ interface Grid: IWidget + IContainerLayout {
     fn replace(&mut self, index: u32, child: ComBox<IWidget>, edge: GridExtent) -> Result<()>;
 }
 
-#[version(1)]
 /// Axis along which the divider and pane extents move.
 enum SplitAxis: u8 {
     /// First pane on the left, second on the right, with a vertical divider.
@@ -151,7 +141,6 @@ enum SplitAxis: u8 {
     Vertical = 1,
 }
 
-#[version(1)]
 /// Complete pixel-based sizing policy for a two-pane split view.
 struct SplitOptions {
     /// Movement axis; child ownership order always stays first, then second.
@@ -166,7 +155,6 @@ struct SplitOptions {
     handle_width: i32,
 }
 
-#[version(1)]
 /// Two-pane layout with a draggable divider owned by this same concrete container.
 /// Zero children is empty; one fills the allocation; two enable the divider.
 interface SplitView: IWidget + IContainerLayout {
@@ -191,7 +179,6 @@ interface SplitView: IWidget + IContainerLayout {
     fn set_position(&mut self, position: i32) -> Result<()>;
 }
 
-#[version(1)]
 /// Constructible scroll composite with one replaceable content root and private structural roles.
 interface ScrollArea: IWidget + IContainerLayout + IScrolling {
     /// Returns the actual application content widget, without its surrounding transform surface.
@@ -200,7 +187,6 @@ interface ScrollArea: IWidget + IContainerLayout + IScrolling {
     fn replace_content(&mut self, content: ComBox<IWidget>) -> Result<()>;
 }
 
-#[version(1)]
 /// Immutable disclosure presentation; expansion and child ownership use one shared policy.
 enum DisclosureStyle: u8 {
     /// Full framed header above the body.
@@ -209,7 +195,6 @@ enum DisclosureStyle: u8 {
     Tree = 1,
 }
 
-#[version(1)]
 /// Constructible fixed header/body composition exposing its actual editable child objects.
 interface Disclosure: IWidget + IContainerLayout {
     /// Returns shared expansion state also changed by header activation and keyboard input.
@@ -222,7 +207,6 @@ interface Disclosure: IWidget + IContainerLayout {
     fn body(&self) -> Result<WeakComBox<Linear>>;
 }
 
-#[version(1)]
 /// Fixed-coordinate form; rectangles belong to the parent, in content pixels.
 /// Children paint in insertion order, so later siblings appear above earlier ones.
 interface Form: IWidget + IContainerLayout {

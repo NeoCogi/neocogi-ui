@@ -20,7 +20,7 @@ gfx = ["publisher", "dep:png"]
 publisher = []
 builder = ["gfx", "dep:fontdue"]
 skin = []
-theme-sexp = ["skin", "authoring"]
+theme-json = ["skin", "authoring"]
 authoring = []
 document = []
 save-to-rust = ["gfx", "dep:tempfile", "dep:miniz_oxide"]
@@ -29,12 +29,12 @@ runtime = ["neocogi-com/runtime"]
 test-support = ["ui", "gfx", "skin", "document", "neocogi-ui-contracts/test-support", "dep:neocogi-platform", "neocogi-platform/test-support"]
 
 [dependencies]
+neocogi-com-serialization = { workspace = true, features = ["json"] }
 neocogi-ui-contracts.workspace = true
 neocogi-platform-contracts.workspace = true
 neocogi-com = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
 bitflags.workspace = true
-serde = { workspace = true, features = ["rc"] }
 png = { workspace = true, optional = true }
 fontdue = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }

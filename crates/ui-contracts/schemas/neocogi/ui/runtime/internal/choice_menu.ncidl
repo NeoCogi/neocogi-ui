@@ -1,7 +1,6 @@
 extern neocogi.ui.core;
 extern neocogi.renderer;
 
-#[version(1)]
 /// Header intent understood only by the private choice menu state machine.
 enum ChoicePopupIntent: u8 {
     /// Toggle the current popup intent after ordinary pointer, Enter, or Space activation.
@@ -12,7 +11,6 @@ enum ChoicePopupIntent: u8 {
     Close = 2,
 }
 
-#[version(1)]
 /// Concrete operation returned to the runtime-level choice menu coordinator.
 enum ChoicePopupAction: u8 {
     /// Popup visibility already agrees with semantic intent.
@@ -25,7 +23,6 @@ enum ChoicePopupAction: u8 {
     Remove = 3,
 }
 
-#[version(1)]
 /// Runtime-private typed access to one authoritative choice menu model.
 interface IChoiceMenuState {
     /// Reads the authoritative positive per-panel row cap without a projection rebuild.

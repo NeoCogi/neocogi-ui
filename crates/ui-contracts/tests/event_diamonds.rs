@@ -21,27 +21,27 @@ fn shared_plain_and_generic_ancestors_publish_getters_once() {
             "proof/contracts.ncidl",
             r#"
             extern neocogi.ui.core; use neocogi.ui.core::IEvent;
-            #[version(1)] struct Detail { value: u32 }
-            #[version(1)] interface Snapshot<T>: IEvent { fn value(&self) -> Result<T>; }
-            #[version(1)] interface Plain: IEvent { fn value(&self) -> Result<Detail>; }
+            struct Detail { value: u32 }
+            interface Snapshot<T>: IEvent { fn value(&self) -> Result<T>; }
+            interface Plain: IEvent { fn value(&self) -> Result<Detail>; }
         "#,
         ),
         module(
             "proof/left.ncidl",
             r#"
             extern proof.contracts; use proof.contracts::{Snapshot, Detail, Plain};
-            #[version(1)] interface Left: Snapshot<Detail> { fn left(&self) -> Result<bool>; }
-            #[version(1)] interface ScalarLeft: Snapshot<u32> {}
-            #[version(1)] interface PlainLeft: Plain { fn left(&self) -> Result<bool>; }
+            interface Left: Snapshot<Detail> { fn left(&self) -> Result<bool>; }
+            interface ScalarLeft: Snapshot<u32> {}
+            interface PlainLeft: Plain { fn left(&self) -> Result<bool>; }
         "#,
         ),
         module(
             "proof/right.ncidl",
             r#"
             extern proof.contracts; use proof.contracts::{Snapshot, Detail, Plain};
-            #[version(1)] interface Right: Snapshot<Detail> { fn right(&self) -> Result<bool>; }
-            #[version(1)] interface ScalarRight: Snapshot<u32> {}
-            #[version(1)] interface PlainRight: Plain { fn right(&self) -> Result<bool>; }
+            interface Right: Snapshot<Detail> { fn right(&self) -> Result<bool>; }
+            interface ScalarRight: Snapshot<u32> {}
+            interface PlainRight: Plain { fn right(&self) -> Result<bool>; }
         "#,
         ),
         module(
@@ -50,10 +50,10 @@ fn shared_plain_and_generic_ancestors_publish_getters_once() {
             extern proof.left; extern proof.right;
             use proof.left::{Left, ScalarLeft, PlainLeft};
             use proof.right::{Right, ScalarRight, PlainRight};
-            #[version(1)] interface Fact: Left + Right { fn revision(&self) -> Result<u32>; }
-            #[version(1)] interface ScalarFact: ScalarLeft + ScalarRight {}
-            #[version(1)] interface PlainFact: PlainLeft + PlainRight { fn revision(&self) -> Result<u32>; }
-            #[version(1)] interface Source {}
+            interface Fact: Left + Right { fn revision(&self) -> Result<u32>; }
+            interface ScalarFact: ScalarLeft + ScalarRight {}
+            interface PlainFact: PlainLeft + PlainRight { fn revision(&self) -> Result<u32>; }
+            interface Source {}
         "#,
         ),
     ])
@@ -80,7 +80,7 @@ fn shared_plain_and_generic_ancestors_publish_getters_once() {
         if matches!(name, "left" | "right") {
             // Aliases select the actual closed declarations; their mangled Rust
             // names are backend details and must not define the test's contract.
-            for declaration in &graph.module(&owner).unwrap().source.declarations {
+            for declaration in graph.module(&owner).unwrap().source.declarations() {
                 let Some(instance) = &declaration.specialization else { continue };
                 let alias = match instance.arguments.as_slice() {
                     [AbiType::Scalar(value)] if value == "u32" => "ScalarSnapshot",

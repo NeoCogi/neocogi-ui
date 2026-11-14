@@ -13,22 +13,22 @@ fn ui_admits_snapshot_contracts_and_merges_their_value_graphs() {
         Path::new("proof/admission.ncidl"),
         r#"
         extern neocogi.ui.core; use neocogi.ui.core::IEvent;
-        #[version(1)] struct Detail { enabled: bool }
-        #[version(1)] enum Value { Empty, Captured(Detail) }
-        #[version(1)] interface Good: IEvent { fn value(&self) -> Result<Value>; }
-        #[version(1)] interface Unrelated { fn value(&self) -> Result<u32>; }
-        #[version(1)] interface Mutable: IEvent { fn value(&mut self) -> Result<u32>; }
-        #[version(1)] interface Parameter: IEvent { fn value(&self, index: u32) -> Result<u32>; }
-        #[version(1)] interface Transfer: IEvent { fn take(&self) -> Result<ComBox<IEvent>>; }
-        #[version(1)] interface Left: IEvent { fn value(&self) -> Result<u32>; }
-        #[version(1)] interface Right: IEvent { fn value(&self) -> Result<bool>; }
-        #[version(1)] interface Ambiguous: Left + Right {}
-        #[version(1)] interface Base<T>: IEvent { fn value(&self) -> Result<T>; }
-        #[version(1)] interface First: Base<u32> {}
-        #[version(1)] interface Second: Base<bool> {}
-        #[version(1)] interface GenericAmbiguous: First + Second {}
-        #[version(1)] interface Source {}
-        #[version(1)] interface Calls {
+        struct Detail { enabled: bool }
+        enum Value { Empty, Captured(Detail) }
+        interface Good: IEvent { fn value(&self) -> Result<Value>; }
+        interface Unrelated { fn value(&self) -> Result<u32>; }
+        interface Mutable: IEvent { fn value(&mut self) -> Result<u32>; }
+        interface Parameter: IEvent { fn value(&self, index: u32) -> Result<u32>; }
+        interface Transfer: IEvent { fn take(&self) -> Result<ComBox<IEvent>>; }
+        interface Left: IEvent { fn value(&self) -> Result<u32>; }
+        interface Right: IEvent { fn value(&self) -> Result<bool>; }
+        interface Ambiguous: Left + Right {}
+        interface Base<T>: IEvent { fn value(&self) -> Result<T>; }
+        interface First: Base<u32> {}
+        interface Second: Base<bool> {}
+        interface GenericAmbiguous: First + Second {}
+        interface Source {}
+        interface Calls {
             fn replace(&mut self, text: &str, data: &[bool], output: &mut [u32], object: ComBox<IEvent>) -> Result<()>;
         }
     "#,

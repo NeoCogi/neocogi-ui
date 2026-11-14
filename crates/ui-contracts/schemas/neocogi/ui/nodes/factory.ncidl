@@ -1,4 +1,3 @@
-#[version(1)]
 /// Runtime-bound construction shorthand over concrete built-in node contracts and compositions.
 interface UiFactory: IConstructionHost + IFileDialogs {
     /// Creates a fixed scrolling multiline editor; CRLF and CR normalize to LF and the cursor starts at the end.
@@ -71,7 +70,6 @@ interface UiFactory: IConstructionHost + IFileDialogs {
         selection: ChoiceSelection, events: &EventBinding) -> Result<ComBox<Combo>>;
 }
 
-#[version(1)]
 /// Stateless activation root for the independently deployed built-in nodes plugin.
 interface NodesPluginFactory {
     /// Binds one concrete node interface to public services exposed by the supplied core runtime.

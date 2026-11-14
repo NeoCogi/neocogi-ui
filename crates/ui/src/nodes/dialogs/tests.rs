@@ -345,16 +345,16 @@ fn save_request_preserves_suggested_filename_and_rejects_directory_components() 
     request.filename = "../outside.json".into();
     assert_eq!(fixture.handle.open(&request), Err(NC_E_INVALID_ARG));
     assert!(!fixture.handle.active().unwrap());
-    request.filename = "new theme.sexp".into();
+    request.filename = "new theme.json".into();
     fixture.handle.open(&request).unwrap();
     assert_eq!(fixture.widget.with(|dialog| dialog.model.accept.label().unwrap()).unwrap(), "Save");
-    assert_eq!(fixture.widget.with(|dialog| dialog.model.filename.text().unwrap()).unwrap(), "new theme.sexp");
+    assert_eq!(fixture.widget.with(|dialog| dialog.model.filename.text().unwrap()).unwrap(), "new theme.json");
     // Traverse the real modal and submit its suggested filename, without requiring
     // an existing file or manufacturing a completion in the test.
     fixture.tabs(6);
     fixture.key(KeyCode::Enter, 0);
     fixture.ui.update(SIZE).unwrap();
-    assert_eq!(events.try_recv().unwrap(), Some(directory.path().join("new theme.sexp")));
+    assert_eq!(events.try_recv().unwrap(), Some(directory.path().join("new theme.json")));
     assert!(!fixture.handle.active().unwrap());
     fixture.open(directory.path());
     assert_eq!(fixture.widget.with(|dialog| dialog.model.accept.label().unwrap()).unwrap(), "Open");

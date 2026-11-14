@@ -231,11 +231,13 @@ mod tests {
     /// their independent title colors. Image-backed themes may still override either visual.
     #[test]
     fn caption_glyphs_follow_control_text_without_recoloring_titles() {
-        let mut palette = FlatPalette::default();
-        palette.text = Color { r: 10, g: 20, b: 30, a: 255 };
-        palette.disabled_foreground = Color { r: 40, g: 50, b: 60, a: 255 };
-        palette.title_foreground = Color { r: 200, g: 210, b: 220, a: 255 };
-        palette.disabled_title_foreground = Color { r: 230, g: 240, b: 250, a: 255 };
+        let palette = FlatPalette {
+            text: Color { r: 10, g: 20, b: 30, a: 255 },
+            disabled_foreground: Color { r: 40, g: 50, b: 60, a: 255 },
+            title_foreground: Color { r: 200, g: 210, b: 220, a: 255 },
+            disabled_title_foreground: Color { r: 230, g: 240, b: 250, a: 255 },
+            ..Default::default()
+        };
 
         for role in [
             ControlRole::CloseButton,

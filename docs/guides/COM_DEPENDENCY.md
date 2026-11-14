@@ -1,8 +1,8 @@
 # COM dependency
 
 NeoCogi UI consumes the published COM SDK, host implementation and IDL compiler
-at exactly `0.1.0` from crates.io. The root `Cargo.toml` selects
-`=0.1.0` for `neocogi-com`, `neocogi-com-host` and `neocogi-idl`.
+at exactly `0.2.0` from crates.io. The root `Cargo.toml` selects
+`=0.2.0` for `neocogi-com`, `neocogi-com-host` and `neocogi-idl`.
 There is no local SDK fork, Git dependency or path override.
 
 `neocogi-com` supplies caller/provider contracts, owned handles, object macros
@@ -12,6 +12,11 @@ explicitly link `neocogi-com-host`, whose Rust crate is `neocogi_com_host`.
 supplied `Runtime` handle; enabling `neocogi-com/runtime` selects clients only.
 `neocogi-idl` generates bindings from the subsystem-owned `.ncidl` sources.
 The SDK's core and macros resolve transitively from the same published release.
+`neocogi-com-serialization = "=0.2.0"` supplies the NCB codec formerly
+exported as `neocogi_com::binary`. Typed value traits now traverse the
+builtin COM serializer/deserializer protocol; UI documents and plugin settings
+retain NCB-v1 bytes and their existing symmetric budgets. Editable UI/theme documents and plugin catalogs use the same SDK
+JSON provider through `ComSerialize` and `ComDeserialize`; UI owns no text codec.
 
 ## Fetching packages
 
@@ -22,14 +27,14 @@ complete cache can select `CARGO_NET_OFFLINE=true`.
 
 ## Platform dependencies
 
-The three Platform packages use exact `=0.2.0` requirements from crates.io.
+The three published Platform packages use exact `=0.3.0-alpha.1` registry requirements.
 Math uses `rs-math3d = "=0.21.0"`. Update all three packages together:
 
 - `neocogi-platform-contracts` owns renderer, shader, audio and platform contracts,
   shared validation, upload producers and typed GPU buffers. Build dependencies enable
   `build-support` for consumer-owned IDL generation and native staging.
 - `neocogi-platform` implements renderers and their fixed-format shader compilers.
-  Static hosts enable `platform` and exactly one hosting backend.
+  Audio and window hosting are builtin; static hosts select exactly one renderer backend.
 - `neocogi-platform-dylib` exports the final `nc_platform` provider with catalog
   identity `neocogi.platform.<backend>`. The compiler is owned by that provider.
 
@@ -67,7 +72,7 @@ Run these integration checks from NeoCogi UI, sequentially:
 ```sh
 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/check-contract-consumers.py
-cargo test --locked -p neocogi-ui-contracts -p neocogi-ui --all-features --all-targets
+cargo test --locked -p neocogi-ui-contracts -p neocogi-ui --all-features --features neocogi-platform/glow --all-targets
 cargo test --locked -p neocogi-demo-plugins --test shared_runtime --features neocogi-demo-plugins/glow,neocogi-demo-plugins/skin,neocogi-demo-plugins/extension
 cargo check --locked -p neocogi-demo-full
 cargo check --locked -p neocogi-demo-full --no-default-features --features monolith,glow,embed-assets
@@ -76,17 +81,17 @@ cargo check --locked -p neocogi-demo-full --target wasm32-unknown-unknown --no-d
 
 The document receiver schema belongs to `crates/ui/schemas`.
 SDK unit/ABI/compiler-floor/archive/sanitizer checks belong to the companion
-workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/tools/xtask/README.md).
+workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/tools/xtask/README.md).
 
 ## Inspector
 
 The inspector is published with the SDK. Install the matching release:
 
 ```sh
-cargo install neocogi-inspect --version '=0.1.0' --locked
+cargo install neocogi-inspect --version '=0.2.0' --locked
 neocogi-inspect dump path/to/plugin.so
 ```
 
-See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/92fa66ebc70888f71f2d07f2bbc14335a2ffd4e6/tools/neocogi-inspect/README.md)
+See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/39f01063d973e2b8926b73ebda0646dea5cb517d/tools/neocogi-inspect/README.md)
 for metadata, compatibility and load-order commands. The UI examples exercise
 this workspace as callers and providers.

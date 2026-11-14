@@ -71,22 +71,22 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
         use neocogi.ui.core::{EventBinding, IEvent};
         use neocogi.ui.core::IWidget;
         /// Nested getter value exposes the real generated type across modules.
-        #[version(1)] struct CounterChanged {
+        struct CounterChanged {
             /// Count read from the immutable event by application code.
             value: u32
         }
         /// One complete typed stream, with nested and unit variants.
-        #[version(1)] enum CounterEvent {
+        enum CounterEvent {
             /// Carries the new count.
             Changed(CounterChanged),
             /// Restores the application count to zero.
             Reset
         }
         /// Immutable copied native view exposed through an ordinary event getter.
-        #[version(1)] interface ICounterEvent: IEvent { fn value(&self) -> Result<CounterEvent>; }
+        interface ICounterEvent: IEvent { fn value(&self) -> Result<CounterEvent>; }
         /// Concrete projection whose Rust module location uses a raw identifier.
-        #[version(1)] interface CounterFactory { fn create(&self, events: &EventBinding) -> Result<ComBox<Counter>>; }
-        #[version(1)] interface Counter: IWidget {}
+        interface CounterFactory { fn create(&self, events: &EventBinding) -> Result<ComBox<Counter>>; }
+        interface Counter: IWidget {}
     "#,
     )
     .unwrap();

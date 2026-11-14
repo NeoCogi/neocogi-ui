@@ -11,7 +11,7 @@ repository.workspace = true
 default = []
 full-demo = ["external-themes"]
 external-themes = ["dep:neocogi-ui", "neocogi-ui/authoring"]
-embed-assets = ["neocogi-ui-contracts/compiled-assets", "dep:neocogi-ui", "neocogi-ui/builder", "neocogi-ui/save-to-rust", "neocogi-ui/theme-sexp"]
+embed-assets = ["neocogi-ui-contracts/compiled-assets", "dep:neocogi-ui", "neocogi-ui/builder", "neocogi-ui/save-to-rust", "neocogi-ui/theme-json"]
 
 [dependencies]
 neocogi-com = { workspace = true, features = ["runtime"] }
@@ -19,6 +19,7 @@ neocogi-ui-contracts = { workspace = true }
 
 [build-dependencies]
 neocogi-platform-contracts = { workspace = true, features = ["build-support"] }
-serde_json = { workspace = true }
+neocogi-com = { workspace = true, features = ["std"] }
+neocogi-com-serialization = { workspace = true, features = ["json"] }
 neocogi-ui-contracts = { workspace = true, optional = true }
 neocogi-ui = { workspace = true, optional = true }

@@ -1,4 +1,3 @@
-#[version(1)]
 /// Owned diagnostic snapshots for decoding, rasterization, and packing failures.
 interface IGfxDiagnostics {
     /// Returns the latest native or decoder cause as independent immutable text.

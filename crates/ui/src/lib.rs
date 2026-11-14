@@ -1,7 +1,7 @@
 //! Static NeoCogi UI implementation with canonical contract reexports and one service root.
 //!
 //! Empty defaults retain the portable client surface. Features select retained UI/nodes,
-//! graphics construction, appearance, S-expression authoring and documents independently. The thin
+//! graphics construction, appearance, COM JSON authoring and documents independently. The thin
 //! dylib links this exact implementation; contracts and generated schemas have one owner.
 #![deny(missing_docs)]
 extern crate self as neocogi_ui;
@@ -11,8 +11,8 @@ pub use neocogi_ui_contracts::*;
 /// Canonical definitions, typed clients, portable values and build-support ownership.
 pub use neocogi_ui_contracts as contracts;
 
-/// Bounded native S-expression parsing and writing with Serde support.
-pub mod sexp;
+/// Bounded JSON through the COM serialization provider.
+pub mod json;
 
 /// Strict theme authoring and compilation through explicitly supplied graphics capabilities.
 #[cfg(feature = "authoring")]
