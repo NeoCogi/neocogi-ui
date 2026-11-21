@@ -38,7 +38,7 @@ fn common_receiver_captures_typed_events_without_owning_their_origins() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='event-interfaces-proof'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}neocogi-ui-contracts={{path={:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros"]),
             root.join("crates/ui-contracts"),
         ),
     )

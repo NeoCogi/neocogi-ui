@@ -5,7 +5,7 @@ extern crate self as probe_bindings;
 #[path = "runtime-probe/interface.rs"]
 mod interface;
 use interface::IRegistryProbeAbi;
-use neocogi_com::guid_from_qualified_name;
+use neocogi_com_sdk::guid_from_qualified_name;
 
 use neocogi_platform_contracts::build::layout as profile;
 use std::path::Path;
@@ -47,11 +47,11 @@ fn final_libraries_export_their_real_descriptors() {
         unsafe {
             let library = libloading::Library::new(root.join("lib").join(filename)).unwrap();
             let discovery = library
-                .get::<neocogi_com::NcGetPluginDescriptor>(neocogi_com::NC_GET_PLUGIN_DESCRIPTOR_SYMBOL.as_bytes())
+                .get::<neocogi_com_sdk::NcGetPluginDescriptor>(neocogi_com_sdk::NC_GET_PLUGIN_DESCRIPTOR_SYMBOL.as_bytes())
                 .unwrap();
-            assert_eq!(discovery(std::ptr::null_mut()), neocogi_com::NC_E_POINTER);
+            assert_eq!(discovery(std::ptr::null_mut()), neocogi_com_sdk::NC_E_POINTER);
             let mut descriptor = std::ptr::null();
-            assert_eq!(discovery(&mut descriptor), neocogi_com::NC_OK);
+            assert_eq!(discovery(&mut descriptor), neocogi_com_sdk::NC_OK);
             assert!(!descriptor.is_null());
             assert_eq!((*descriptor).plugin_id, guid_from_qualified_name(name), "{filename}");
         }
@@ -158,7 +158,7 @@ fn loaded_platform_exposes_builtin_audio_with_typed_pcm() {
     };
     let mut request = platform.open_audio(AudioDirection::Playback, config).unwrap();
     assert_eq!(request.poll().unwrap(), AudioOpenState::Ready);
-    assert_eq!(request.take_capture().err(), Some(neocogi_com::NC_E_NOINTERFACE));
+    assert_eq!(request.take_capture().err(), Some(neocogi_com_sdk::NC_E_NOINTERFACE));
     let mut playback = request.take_playback().unwrap();
     assert_eq!(request.poll().unwrap(), AudioOpenState::Taken);
     drop((platform, request, capabilities));
@@ -200,9 +200,8 @@ fn isolated_test(name: &str, environment: &[(&str, &str)]) -> std::process::Outp
 
 /// Initializes the selected implementation owned by this test executable.
 #[cfg(test)]
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: this explicit host owns the complete immutable process-lived graph.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host")
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }
 
 /// Loaded NCB/JSON factories remain valid after dropping their shared selection root.
@@ -219,8 +218,8 @@ fn loaded_serialization_supplies_both_formats_and_owned_diagnostics() {
         );
         return;
     }
-    use neocogi_com::serialization::{Format, ISerializationPluginAbi, Limits};
-    use neocogi_com::{ComSerialize, ComDeserialize, NcCopyFromBufferOffset};
+    use neocogi_com_sdk::serialization::{Format, ISerializationPluginAbi, Limits};
+    use neocogi_com_sdk::{ComSerialize, ComDeserialize, NcCopyFromBufferOffset};
     #[derive(Debug, PartialEq, ComSerialize, ComDeserialize)]
     struct State {
         revision: u32,
@@ -278,12 +277,12 @@ fn missing_serialization_library_fails_without_a_static_fallback() {
 
 /// Semantic state stays in this host; the selected DLL owns envelope encoding.
 mod persistence_fixture {
-    use neocogi_com::{ComPtr, ComRef, IUnknown, INcBytesAbi, NcBytes, NcCopyFromBufferOffset, NcGuid, NcStatus};
-    use neocogi_com::persistence::*;
+    use neocogi_com_sdk::{ComPtr, ComRef, IUnknown, INcBytesAbi, NcBytes, NcCopyFromBufferOffset, NcGuid, NcStatus};
+    use neocogi_com_sdk::persistence::*;
     /// Stable identity for one test-owned opaque byte recipe.
-    const KIND: NcGuid = neocogi_com::guid_from_qualified_name("nc.tests.dynamic-serialization.state");
+    const KIND: NcGuid = neocogi_com_sdk::guid_from_qualified_name("nc.tests.dynamic-serialization.state");
 
-    #[neocogi_com::com_object(IPersistable)]
+    #[neocogi_com_sdk::com_object(IPersistable)]
     /// Ordinary shared owner exercised through the host's real persistence table.
     struct Value {
         /// Opaque semantic initialization copied through the persistence ABI.
@@ -303,10 +302,10 @@ mod persistence_fixture {
             Ok(0)
         }
         fn child(&self, _: u32) -> Result<ComPtr<IUnknown>, NcStatus> {
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         }
     }
-    #[neocogi_com::com_object(IPersistenceFactory)]
+    #[neocogi_com_sdk::com_object(IPersistenceFactory)]
     /// Reconstruction accepts only this recipe's revision and empty child set.
     struct Factory;
     impl IPersistenceFactory for Factory {
@@ -314,7 +313,7 @@ mod persistence_fixture {
             if version == 1 && bytes.offset() == 0 && count == 0 {
                 Ok(())
             } else {
-                Err(neocogi_com::NC_E_INVALID_ARG)
+                Err(neocogi_com_sdk::NC_E_INVALID_ARG)
             }
         }
         fn restore(&self, version: u32, bytes: NcCopyFromBufferOffset<'_, u8>, children: ComRef<'_, IObjectChildrenAbi>) -> Result<ComPtr<IUnknown>, NcStatus> {
@@ -323,13 +322,13 @@ mod persistence_fixture {
         }
     }
     /// Both snapshot and restore traverse host callbacks and the configured NCB provider.
-    pub(super) fn round_trip(runtime: neocogi_com::Runtime, bytes: Vec<u8>) {
+    pub(super) fn round_trip(runtime: neocogi_com_sdk::RuntimeHandle, bytes: Vec<u8>) {
         let value: ComPtr<IUnknown> = Value::from_value(Value { bytes: bytes.clone() }).query().unwrap();
-        let envelope = neocogi_com::persistence::snapshot(&runtime, value.as_com_ref()).unwrap();
+        let envelope = neocogi_com_sdk::persistence::snapshot(&runtime, value.as_com_ref()).unwrap();
         let mut registry = FactoryRegistry::new(&runtime).unwrap();
         registry.register(KIND, Factory::from_value(Factory).query().unwrap()).unwrap();
         let restored = registry.restore(&envelope).unwrap().query::<IPersistableAbi>().unwrap();
-        use neocogi_com::INcBytesComPtrExt;
+        use neocogi_com_sdk::ComBytesExt;
         assert_eq!(restored.save_state().unwrap().to_vec().unwrap(), bytes);
     }
 }

@@ -1,4 +1,4 @@
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 use neocogi_ui_contracts::{
     ButtonAbi, IApplicationDispatcherAbi, KeyCode, KeyStroke, Rect, Size, Ui, UiInput, IActivatedEventAbi,
     events::{channel, Dispatcher, EventMessage, MessageProcessor},
@@ -69,7 +69,7 @@ pub fn walkthrough(ui: &Ui, size: Size) -> Result<(), NcStatus> {
     ui.update(size)?;
     window.close()?; // The parent removes the window and drops its widget owner.
     assert!(!observed.is_alive());
-    assert_eq!(observed.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(observed.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 
     ui.update_with_events(size, dispatcher.as_com_ref())?;
     let state = app.try_borrow()?;

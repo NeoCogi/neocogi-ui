@@ -1,6 +1,6 @@
 //! Application-owned receivers supplied before any authored widget is constructed.
 use crate::document::{CustomWidgetRegistry, Document};
-use neocogi_com::{ComPtr, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui::events::IEventReceiverAbi;
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ impl EventBindings {
 
     /// Registers a shared application queue without allocating a per-widget mapper.
     /// No widget-specific queue projection or Rust type parameter is needed.
-    pub fn insert_queue(&mut self, key: impl Into<String>, queue: neocogi_com::ComRef<'_, IEventReceiverAbi>) -> Result<(), NcStatus> {
+    pub fn insert_queue(&mut self, key: impl Into<String>, queue: neocogi_com_sdk::ComRef<'_, IEventReceiverAbi>) -> Result<(), NcStatus> {
         let key = key.into();
         if key.is_empty() || self.receivers.contains_key(&key) {
             return Err(NC_E_INVALID_ARG);
@@ -56,7 +56,7 @@ impl EventBindings {
         formats: &neocogi_ui_contracts::serialization::Formats,
         document: &Document,
         custom: &CustomWidgetRegistry,
-        queue: neocogi_com::ComRef<'_, IEventReceiverAbi>,
+        queue: neocogi_com_sdk::ComRef<'_, IEventReceiverAbi>,
     ) -> Result<Self, NcStatus> {
         custom.validate_document(formats, document).map_err(|_| NC_E_INVALID_ARG)?;
         let mut bindings = Self::new();
@@ -101,7 +101,7 @@ impl DocumentEvent {
 }
 
 /// Adds the construction generation while preserving the event's sole ownership.
-#[neocogi_com::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
 struct DocumentReceiver {
     /// Token of the one construction attempt this receiver serves.
     generation: crate::document::Generation,
@@ -112,13 +112,13 @@ impl neocogi_ui::events::IEventReceiver for DocumentReceiver {
     /// Captures identity first; a rejected send restores the same COM owner.
     fn post(
         &mut self,
-        origin: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
-        event: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+        origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
         let message = neocogi_ui::events::EventMessage::capture(origin, event)?;
         self.sender
             .send(DocumentEvent { generation: self.generation, message })
-            .map_err(|error| (neocogi_com::NC_E_CLOSED, error.0.message.event))
+            .map_err(|error| (neocogi_com_sdk::NC_E_CLOSED, error.0.message.event))
     }
 }
 
@@ -136,7 +136,7 @@ pub fn document_receiver(
 mod tests {
     //! Receiver capture executes through the real document consumer and generated ABI.
     use super::*;
-    use neocogi_com::{com_object, ComBox, ComRef, NcValueRef};
+    use neocogi_com_sdk::{com_object, ComBox, ComRef, NcValueRef};
     use neocogi_ui::events::{EventOrigin, IEventAbi, IEventReceiver};
 
     #[com_object(::neocogi_ui::events::IEventReceiver, ownership = exclusive)]
@@ -144,7 +144,7 @@ mod tests {
     struct ExclusiveReceiver;
     impl IEventReceiver for ExclusiveReceiver {
         fn post(&mut self, _: NcValueRef<'_, EventOrigin>, event: ComBox<IEventAbi>) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
-            Err((neocogi_com::NC_E_CLOSED, event))
+            Err((neocogi_com_sdk::NC_E_CLOSED, event))
         }
     }
 
@@ -156,7 +156,7 @@ mod tests {
         bindings: EventBindings,
     }
     impl IRetainer for Retainer {
-        fn install(&mut self, queue: ComRef<'_, neocogi_com::IUnknown>) -> Result<(), NcStatus> {
+        fn install(&mut self, queue: ComRef<'_, neocogi_com_sdk::IUnknown>) -> Result<(), NcStatus> {
             let queue = queue.try_add_ref()?.query::<IEventReceiverAbi>()?;
             self.bindings.insert_queue("candidate", queue.as_com_ref())
         }
@@ -174,14 +174,14 @@ mod tests {
         assert_eq!(bindings.receivers.len(), 1);
         let local = Retainer::into_local(Retainer { bindings });
         let mut abi = local.query::<IRetainerAbi>().unwrap();
-        assert_eq!(abi.install(exclusive.query_ref::<neocogi_com::IUnknown>().unwrap()), Err(NC_E_INVALID_ARG));
+        assert_eq!(abi.install(exclusive.query_ref::<neocogi_com_sdk::IUnknown>().unwrap()), Err(NC_E_INVALID_ARG));
         assert!(observed.is_alive());
         {
             let state = local.try_borrow().unwrap();
             assert_eq!(state.bindings.receivers.len(), 1);
             assert!(state.bindings.receivers["original"].as_com_ref().same_object(original.as_com_ref()));
         }
-        abi.install(original.query::<neocogi_com::IUnknown>().unwrap().as_com_ref()).unwrap();
+        abi.install(original.query::<neocogi_com_sdk::IUnknown>().unwrap().as_com_ref()).unwrap();
         assert_eq!(local.try_borrow().unwrap().bindings.receivers.len(), 2);
         drop(exclusive);
         assert!(!observed.is_alive());

@@ -27,7 +27,7 @@ fn constructor_queue_allocates_once_and_drops_with_logical_widget_closure() {
     let observed = handle;
     assert!(matches!(receiver.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
     // The closed editing handle can outlive its queue without retaining its captures.
-    assert_eq!(observed.text(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
     drop(unobserved);
 }
 
@@ -162,7 +162,7 @@ fn eventful_runtime_releases_context_and_routes_later_input_to_the_new_tree() {
     let queue = neocogi_ui::test_event_queue!(neocogi_ui::IWindowAbi, Mutation, events_tx.clone(), |_queue, _origin, event| {
         Mutation::Window(match event.query_weak::<IWindowDestroyedEventAbi>() {
             Ok(_) => true,
-            Err(neocogi_com::NC_E_NOINTERFACE) => false,
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE) => false,
             Err(status) => return Err(status),
         })
     })
@@ -197,7 +197,7 @@ fn eventful_runtime_releases_context_and_routes_later_input_to_the_new_tree() {
     ui.input(UiInput::Text, "arrived after replacement").unwrap();
     app.update(&ui, SIZE).unwrap();
     assert_eq!(probe.calls.get(), 0);
-    assert_eq!(button.label(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(app.state().5, ["activated", "destroyed"]);
     assert_eq!(app.state().4.as_ref().unwrap().text().unwrap(), "arrived after replacement");
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
@@ -231,8 +231,8 @@ fn dropping_inbox_and_application_releases_runtime_without_a_source_sink_cycle()
     drop(events);
     assert!(button.label().is_ok());
     drop(ui);
-    assert_eq!(button.label(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(window.title().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(window.title().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// Every scalar and labelled-action source publishes only actual user interaction through the shared transport.
@@ -422,7 +422,7 @@ fn text_editor_and_popup_event_capabilities_preserve_their_independent_native_so
                 neocogi_ui::test_event_queue!(neocogi_ui::TextboxAbi, String, session_tx.clone(), |_queue, _origin, event| {
                     match event.query_weak::<ITextChangedEventAbi>() {
                         Ok(value) => format!("changed:{}:{}", value.text()?.to_string()?, value.cursor()?),
-                        Err(neocogi_com::NC_E_NOINTERFACE) => {
+                        Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {
                             format!("submitted:{}", event.query_weak::<ITextSubmittedEventAbi>()?.text()?.to_string()?)
                         }
                         Err(status) => return Err(status),
@@ -459,7 +459,7 @@ fn text_editor_and_popup_event_capabilities_preserve_their_independent_native_so
                 neocogi_ui::test_event_queue!(neocogi_ui::TextAreaAbi, String, session_tx.clone(), |_queue, _origin, event| {
                     match event.query_weak::<ITextChangedEventAbi>() {
                         Ok(value) => format!("changed:{}:{}", value.text()?.to_string()?, value.cursor()?),
-                        Err(neocogi_com::NC_E_NOINTERFACE) => {
+                        Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {
                             format!("submitted:{}", event.query_weak::<ITextSubmittedEventAbi>()?.text()?.to_string()?)
                         }
                         Err(status) => return Err(status),
@@ -683,16 +683,16 @@ fn failed_post_preserves_committed_widget_state_and_requires_a_new_frame() {
 /// Window mutations report posting errors after committing their complete lifecycle transition.
 #[test]
 fn failed_lifecycle_post_preserves_visibility_and_returns_its_receiver_error() {
-    #[neocogi_com::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+    #[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
     /// Concrete foreign queue rejects each fully decoded lifecycle event.
     struct Reject;
     impl neocogi_ui::events::IEventReceiver for Reject {
         /// Valid decoding does not oblige an application receiver to accept a post.
         fn post(
             &mut self,
-            _: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
-            event_owner: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-        ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+            _: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+            event_owner: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+        ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
             let result = (|| -> Result<(), NcStatus> {
                 event_owner.query_weak::<IWindowEventAbi>()?;
                 Err(NC_E_INVALID_ARG)

@@ -1,6 +1,7 @@
 //! Actual generated painter calls capture scene-widget output without a native window.
 use crate::graphics::*;
-use neocogi_com::{com_object, ComBox};
+use neocogi_com_sdk::{com_object, ComBox};
+#[cfg(not(target_arch = "wasm32"))]
 use neocogi_platform::gpu::GpuDevice;
 use std::{cell::RefCell, rc::Rc};
 
@@ -27,7 +28,7 @@ impl IPainter for Recorder {
             .frame
             .as_mut()
             .expect("unexpected GPU view")
-            .begin_view(RenderViewRoot { client: scope.clip, target: scope.clip }, resources)?;
+            .begin_view(RenderViewRoot { local: scope.clip, target: scope.clip }, resources)?;
         let view = session.view()?;
         self.output.borrow_mut().views.push(session);
         Ok(view)
@@ -92,6 +93,7 @@ pub(crate) fn recorder() -> (ComPtr<IPainterAbi>, Rc<RefCell<Output>>) {
 }
 
 /// Grants the same logical device whose restricted resources the widget owns.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn gpu_recorder<B: neocogi_platform::gpu::native::NativeResources>(device: &GpuDevice<B>) -> (ComPtr<IPainterAbi>, Rc<RefCell<Output>>) {
     let output = Rc::new(RefCell::new(Output::default()));
     let frame = device.broker().begin_frame().unwrap();

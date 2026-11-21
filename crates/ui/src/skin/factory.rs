@@ -8,16 +8,16 @@
 use neocogi_ui::skin::StyleCompilerObject;
 #[cfg(feature = "theme-json")]
 use neocogi_ui::skin::ThemeLoaderObject;
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 use neocogi_ui_contracts::gfx::abi::{AssetLoaderAbi, AssetPublisherAbi};
 use neocogi_ui_contracts::appearance::skin::*;
 
 /// Host-bound activation root for cohesive skin compilation services.
-#[neocogi_com::com_object(neocogi_ui_contracts::appearance::skin::SkinPluginFactory)]
+#[neocogi_com_sdk::com_object(neocogi_ui_contracts::appearance::skin::SkinPluginFactory)]
 struct SkinPluginFactoryObject {
     /// Supplied host access selects the composition's serialization provider.
     #[cfg(feature = "theme-json")]
-    runtime: neocogi_com::Runtime,
+    runtime: neocogi_com_sdk::RuntimeHandle,
 }
 
 impl SkinPluginFactory for SkinPluginFactoryObject {
@@ -40,15 +40,15 @@ impl SkinPluginFactory for SkinPluginFactoryObject {
         #[cfg(not(feature = "theme-json"))]
         {
             let _ = (assets, publisher);
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
     }
 }
 
 /// Acquires one owned root; object construction remains on its typed methods.
 pub(crate) fn factory(
-    runtime: neocogi_com::Runtime,
-) -> Result<neocogi_com::ComPtr<neocogi_ui_contracts::appearance::skin::SkinPluginFactoryAbi>, neocogi_com::NcStatus> {
+    runtime: neocogi_com_sdk::RuntimeHandle,
+) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui_contracts::appearance::skin::SkinPluginFactoryAbi>, neocogi_com_sdk::NcStatus> {
     let _ = runtime;
     SkinPluginFactoryObject::from_value(SkinPluginFactoryObject {
         #[cfg(feature = "theme-json")]

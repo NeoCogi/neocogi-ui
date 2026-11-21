@@ -1,8 +1,8 @@
 //! Explicit failure reports use the ordinary exclusive event and immutable string contracts.
 use super::{IErrorEvent, IEvent, IEventAbi};
-use neocogi_com::{ComBox, ComPtr, INcStringAbi, NcStatus, NcString, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NcStatus, NcString, NC_E_INVALID_ARG};
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IErrorEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IErrorEvent), ownership = exclusive)]
 /// Captured failure with no producer reference, mutable error state or delivery policy.
 struct ErrorEvent {
     /// Validated negative code; domain-specific codes are preserved verbatim.
@@ -31,13 +31,13 @@ impl IErrorEvent for ErrorEvent {
 /// further reports; callers propagate transport errors directly.
 ///
 /// ```
-/// use neocogi_com::{INcStringComPtrExt, NC_E_NOT_FOUND};
+/// use neocogi_com_sdk::{ComStringExt, NC_E_NOT_FOUND};
 /// use neocogi_ui_contracts::abi::core::{error, IErrorEventAbi};
 /// let event = error(NC_E_NOT_FOUND, "Requested item is unavailable")?;
 /// let report = event.query_ref::<IErrorEventAbi>()?;
 /// assert_eq!(report.status()?, NC_E_NOT_FOUND.code());
 /// assert_eq!(report.message()?.to_string()?, "Requested item is unavailable");
-/// # Ok::<(), neocogi_com::NcStatus>(())
+/// # Ok::<(), neocogi_com_sdk::NcStatus>(())
 /// ```
 pub fn error(status: NcStatus, message: &str) -> Result<ComBox<IEventAbi>, NcStatus> {
     if status.is_ok() {
@@ -56,12 +56,12 @@ mod tests {
     use super::*;
     use crate::abi::core::IErrorEventAbi;
     use alloc::borrow::ToOwned;
-    use neocogi_com::{INcStringComPtrExt, NC_E_DROPPED};
+    use neocogi_com_sdk::{ComStringExt, NC_E_DROPPED};
 
     /// Actual generated getters preserve unknown errors and copied UTF-8 independently of owners.
     #[test]
     fn errors_capture_negative_status_and_share_one_immutable_message() {
-        for code in [-1, neocogi_com::NC_E_CLOSED.code(), -987_654, i32::MIN] {
+        for code in [-1, neocogi_com_sdk::NC_E_CLOSED.code(), -987_654, i32::MIN] {
             for initial in ["", "failure α\0🦀"] {
                 let mut input = initial.to_owned();
                 let event = error(NcStatus::from_code(code), &input).unwrap();

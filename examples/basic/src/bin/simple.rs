@@ -60,7 +60,7 @@ impl AppState for State {
     /// Own the captured event while observing the logical window without retaining it.
     type Message = neocogi_ui_contracts::events::EventMessage;
     /// Approves this demo's close request after the caption handler has returned.
-    fn update(&mut self, message: Self::Message) -> Result<(), neocogi_com::NcStatus> {
+    fn update(&mut self, message: Self::Message) -> Result<(), neocogi_com_sdk::NcStatus> {
         let Some(origin) = message.origin.service::<IWindowAbi>()? else {
             return Ok(());
         };
@@ -74,7 +74,7 @@ impl AppState for State {
 }
 
 /// Builds the same small tree on native SDL and browser WebGL through the typed facade.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     neocogi_demo_host::initialize(runtime)?;
     let host = Host::new(runtime, "Hello", Size { width: 640, height: 480 }, neocogi_demo_assets::load_bundle(runtime)?)?;
     let mut hello = host.ui.widgets().button_unobserved("Hello World!")?;
@@ -90,7 +90,7 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
 }
 
 /// Reports startup and frame failures through formatting retained by the min-size profile.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     report_exit(run(runtime))
 }

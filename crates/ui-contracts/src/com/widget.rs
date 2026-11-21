@@ -4,7 +4,7 @@
 //! crosses an interface boundary. It owns no children, runtime tree, or application model.
 
 use super::{GeometryChange, IWidgetHostAbi, UI_E_OWNER, WidgetOptions};
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 
 /// One-way tree membership. Object lifetime belongs exclusively to ComBox;
 /// this state records only whether the widget has already consumed its attachment.
@@ -57,7 +57,7 @@ impl WidgetState {
     /// An absent destination drops the supplied event immediately. A present
     /// destination receives the same sole owner; rejection drops that owner and
     /// returns its status. Committed producer state is never rolled back.
-    pub fn post(&mut self, event: neocogi_com::ComBox<crate::events::IEventAbi>) -> Result<(), NcStatus> {
+    pub fn post(&mut self, event: neocogi_com_sdk::ComBox<crate::events::IEventAbi>) -> Result<(), NcStatus> {
         match &self.receiver {
             Some(receiver) => self.host.post_event(receiver.as_com_ref(), event).map_err(|(status, _event)| status),
             None => Ok(()),

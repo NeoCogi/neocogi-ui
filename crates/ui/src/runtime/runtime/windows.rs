@@ -4,7 +4,7 @@ use crate::runtime::{
     PopupHandle, WindowHandle, Window,
     window_manager::{WindowManager, SurfaceMutationError, WindowOption, LayerBinding, ChildWindowClip},
 };
-use neocogi_com::{INcStringAbi, NcString};
+use neocogi_com_sdk::{INcStringAbi, NcString};
 use std::rc::Weak;
 
 /// Preserves the distinction between window and popup identities inside the implementation.
@@ -44,7 +44,7 @@ pub(super) fn status(error: SurfaceMutationError) -> NcStatus {
         SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup => UI_E_CLOSED,
         SurfaceMutationError::InvalidLayer(_) => NC_E_INVALID_ARG,
         SurfaceMutationError::Busy => UI_E_BUSY,
-        SurfaceMutationError::MenuLimit => neocogi_com::NC_E_OUT_OF_RANGE,
+        SurfaceMutationError::MenuLimit => neocogi_com_sdk::NC_E_OUT_OF_RANGE,
         _ => UI_E_POLICY,
     }
 }
@@ -98,8 +98,8 @@ impl RuntimeStorage {
         placement: Placement,
         title: NcCopyFromBufferOffset<'_, u8>,
         rect: Rect,
-        root: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-    ) -> Result<ComPtr<IUnknown>, (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+    ) -> Result<ComPtr<IUnknown>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             self.factory.host.check_mutation()?;
             neocogi_ui::geometry::rectangle(rect)?;
@@ -124,7 +124,7 @@ impl RuntimeStorage {
                     }
                     Some(crate::runtime::window_manager::WindowContentBinding::new(layout, self.factory.state.clone()))
                 }
-                Err(neocogi_com::NC_E_NOINTERFACE) => None,
+                Err(neocogi_com_sdk::NC_E_NOINTERFACE) => None,
                 Err(status) => return Err(status),
             };
             Ok((title, context, content_layout))
@@ -163,9 +163,9 @@ impl IWindowManager for Runtime {
         &self,
         title: NcCopyFromBufferOffset<'_, u8>,
         rect: Rect,
-        root: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
-    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             let queue = events.to_owned()?.into_queue();
             Ok(Placement::Window(WindowPlacement::Root, queue))
@@ -184,9 +184,9 @@ impl IWindowManager for Runtime {
         parent: ComRef<'_, IWindowAbi>,
         title: NcCopyFromBufferOffset<'_, u8>,
         rect: Rect,
-        root: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
-    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             let queue = events.to_owned()?.into_queue();
             Ok(Placement::Window(WindowPlacement::Child(self.storage.parent(parent)?), queue))
@@ -205,9 +205,9 @@ impl IWindowManager for Runtime {
         parent: ComRef<'_, IWindowAbi>,
         title: NcCopyFromBufferOffset<'_, u8>,
         rect: Rect,
-        root: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
-    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             let queue = events.to_owned()?.into_queue();
             Ok(Placement::Window(WindowPlacement::Dialog(self.storage.parent(parent)?), queue))
@@ -225,9 +225,9 @@ impl IWindowManager for Runtime {
         &self,
         parent: ComRef<'_, IWindowAbi>,
         title: NcCopyFromBufferOffset<'_, u8>,
-        root: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
-    ) -> Result<ComPtr<IPopupAbi>, (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+    ) -> Result<ComPtr<IPopupAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             let queue = events.to_owned()?.into_queue();
             Ok(Placement::Popup(self.storage.parent(parent)?, queue))
@@ -311,7 +311,7 @@ impl LogicalWindow {
         if self.closed.get() {
             return Err(UI_E_CLOSED);
         }
-        let runtime = self.runtime.upgrade().ok_or(neocogi_com::NC_E_DROPPED)?;
+        let runtime = self.runtime.upgrade().ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         runtime.open()?;
         Ok(runtime)
     }
@@ -480,7 +480,7 @@ impl LogicalPopup {
         if self.closed {
             return Err(UI_E_CLOSED);
         }
-        let runtime = self.runtime.upgrade().ok_or(neocogi_com::NC_E_DROPPED)?;
+        let runtime = self.runtime.upgrade().ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         runtime.open()?;
         Ok(runtime)
     }

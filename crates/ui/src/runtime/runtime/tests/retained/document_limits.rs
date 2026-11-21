@@ -24,7 +24,7 @@ struct CatalogEntry {
     product: CatalogProduct,
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui::document::contracts::IDesignWidgetCatalog))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::document::contracts::IDesignWidgetCatalog))]
 /// Multi-kind transport exercises whole-catalog publication and whole-document preflight.
 struct ContractCatalog {
     /// Deliberately independent of the initialized output prefix for protocol admission tests.
@@ -40,11 +40,11 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for ContractCatalog {
     fn widget_count(&self) -> Result<u32, NcStatus> {
         Ok(self.entries.len() as u32)
     }
-    fn describe(&self, index: u32, mut output: neocogi_com::NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
+    fn describe(&self, index: u32, mut output: neocogi_com_sdk::NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
         if output.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let entry = self.entries.get(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let entry = self.entries.get(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         if output.capacity() >= entry.bytes.len() {
             output.extend_from_slice(&entry.bytes)?;
         }
@@ -53,24 +53,24 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for ContractCatalog {
     fn create_editor(
         &self,
         _: u32,
-        _: neocogi_com::ComRef<'_, UiFactoryAbi>,
-        _: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-    ) -> Result<neocogi_com::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        _: neocogi_com_sdk::ComRef<'_, UiFactoryAbi>,
+        _: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
     fn create_widget(
         &self,
         index: u32,
-        _: neocogi_com::ComRef<'_, IWidgetHostAbi>,
-        settings: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<IWidgetAbi>, NcStatus> {
+        _: neocogi_com_sdk::ComRef<'_, IWidgetHostAbi>,
+        settings: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<IWidgetAbi>, NcStatus> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         if settings.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let entry = self.entries.get(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
-        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let entry = self.entries.get(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
+        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
         let receiver = match events.to_owned()? {
             neocogi_ui::events::EventBinding::Unobserved => None,
             neocogi_ui::events::EventBinding::Observed(receiver) => Some(receiver),
@@ -90,7 +90,7 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for ContractCatalog {
                 .into_interface()
                 .query()
                 .map_err(|(status, _owner)| status),
-            CatalogProduct::Text => Err(neocogi_com::NC_E_INVALID_ARG),
+            CatalogProduct::Text => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
         }
     }
 }
@@ -299,7 +299,7 @@ fn custom_display_aliases_share_kind_admission_and_metadata_publication() {
 
 /// A real COM catalog whose constructor calls can be observed independently of
 /// factory lifetime. Atomics are test instrumentation shared with a COM receiver.
-#[neocogi_com::com_object(interfaces(neocogi_ui::document::contracts::IDesignWidgetCatalog))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::document::contracts::IDesignWidgetCatalog))]
 struct BudgetCatalog {
     /// Runtime services used to create the advertised built-in concrete product.
     ui: Ui,
@@ -313,10 +313,10 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for BudgetCatalog {
     fn create_editor(
         &self,
         _: u32,
-        _: neocogi_com::ComRef<'_, neocogi_ui::UiFactoryAbi>,
-        _: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-    ) -> Result<neocogi_com::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        _: neocogi_com_sdk::ComRef<'_, neocogi_ui::UiFactoryAbi>,
+        _: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 
     /// This fixture exposes exactly one independently discoverable kind.
@@ -325,9 +325,9 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for BudgetCatalog {
     }
 
     /// Copies the same stable descriptor on length query and subsequent read.
-    fn describe(&self, index: u32, mut output: neocogi_com::NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
+    fn describe(&self, index: u32, mut output: neocogi_com_sdk::NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
         if index != 0 || output.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         if output.capacity() >= self.description.len() {
             output.extend_from_slice(&self.description)?;
@@ -339,15 +339,15 @@ impl neocogi_ui::document::contracts::IDesignWidgetCatalog for BudgetCatalog {
     fn create_widget(
         &self,
         index: u32,
-        _host: neocogi_com::ComRef<'_, IWidgetHostAbi>,
-        settings: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-        _events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<IWidgetAbi>, NcStatus> {
+        _host: neocogi_com_sdk::ComRef<'_, IWidgetHostAbi>,
+        settings: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+        _events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<IWidgetAbi>, NcStatus> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         if index != 0 || settings.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let text: String = design::decode_settings(&crate::test_formats(), settings.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
         self.ui
             .widgets()
             .text_block(&text, TextWrapping::None)?

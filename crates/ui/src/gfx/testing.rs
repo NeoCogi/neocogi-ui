@@ -5,7 +5,7 @@
 //! remain independent. Ordinary images must be explicitly registered with trusted fixture sizes;
 //! this is not a native image authenticator and must never accept untrusted application images.
 use crate::gfx::abi::RenderVertex;
-use neocogi_com::{com_object, ComBox, ComPtr, ComRef, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{com_object, ComBox, ComPtr, ComRef, NcStatus, NC_E_INVALID_ARG};
 use neocogi_platform_contracts::render::{abi::*};
 use neocogi_platform::gpu::{
     command::{Command, DrawRange},
@@ -52,7 +52,7 @@ thread_local! {
     static IMAGES: RefCell<HashMap<usize, Rc<Image>>> = RefCell::new(HashMap::new());
 }
 
-#[com_object(interfaces(IRenderHost, IRenderClientFactory, IRenderSurfaceFactory))]
+#[com_object(interfaces(IRenderHost, IRenderResourceGroupFactory, IRenderSurfaceFactory))]
 /// CPU-only assembly has no native window or device getter.
 struct Host {
     /// Canonical logical device authenticates resource and block ownership.
@@ -101,18 +101,18 @@ impl IRenderHost for Host {
         Ok(self.device.broker())
     }
 }
-impl IRenderClientFactory for Host {
+impl IRenderResourceGroupFactory for Host {
     /// Only the fixture's exact framebuffer capability can select its shared target.
-    fn create_client(
+    fn create_group(
         &self,
-        limits: RenderClientLimits,
+        limits: RenderGroupLimits,
         surface: ComRef<'_, IRenderSurfaceAbi>,
-        permissions: RenderClientPermissions,
-    ) -> Result<ComBox<IRenderClientDomainAbi>, NcStatus> {
+        permissions: RenderGroupPermissions,
+    ) -> Result<ComBox<IRenderResourceGroupAbi>, NcStatus> {
         if surface.as_raw().object != framebuffer().as_raw().object {
             return Err(RENDER_E_OWNER);
         }
-        TARGET.with(|target| self.device.create_client(limits, target.clone(), permissions))
+        TARGET.with(|target| self.device.create_group(limits, target.clone(), permissions))
     }
 }
 impl IRenderSurfaceFactory for Host {
@@ -149,7 +149,7 @@ impl IRenderSurface for Surface {
     }
     /// A framebuffer does not publish independent immutable images.
     fn completed_image(&self) -> Result<ComPtr<ITextureAbi>, NcStatus> {
-        Err(neocogi_com::NC_E_NOT_FOUND)
+        Err(neocogi_com_sdk::NC_E_NOT_FOUND)
     }
 }
 
@@ -198,10 +198,10 @@ pub fn texture(
 }
 
 /// Creates a real client controller; tests keep it alive while submitting its blocks.
-pub fn client() -> ComBox<IRenderClientDomainAbi> {
+pub fn client() -> ComBox<IRenderResourceGroupAbi> {
     DEVICE.with(|device| {
         device
-            .create_client(RenderClientLimits::default(), TARGET.with(Clone::clone), RenderClientPermissions::default())
+            .create_group(RenderGroupLimits::default(), TARGET.with(Clone::clone), RenderGroupPermissions::default())
             .expect("valid client fixture limits")
     })
 }
@@ -212,7 +212,7 @@ pub fn recording_usage(resources: ComRef<'_, IRenderResourcesAbi>) -> Result<(u6
 }
 
 /// Seals one real client contribution. The returned controller must outlive submission.
-pub fn client_block(root: RenderViewRoot) -> (ComBox<IRenderClientDomainAbi>, ComBox<IRenderViewBlockAbi>) {
+pub fn client_block(root: RenderViewRoot) -> (ComBox<IRenderResourceGroupAbi>, ComBox<IRenderViewBlockAbi>) {
     let domain = client();
     let resources = domain.resources().unwrap();
     let broker = host().recording_broker().unwrap();

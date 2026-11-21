@@ -2,7 +2,7 @@
 //! The recorder copies the ordinary bulk stream but deliberately performs no GPU work.
 
 use neocogi_ui_contracts::*;
-use neocogi_com::{ComPtr, ComRef, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus, com_object};
 use std::{
     cell::RefCell,
     error::Error,
@@ -52,7 +52,7 @@ struct Recorder {
 }
 impl IRenderDriverBound for Recorder {
     /// Clones the selected identity without constructing a headless host during paint.
-    fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
+    fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
         Ok(self.driver.clone())
     }
 }
@@ -239,13 +239,13 @@ fn memory() -> Result<(), Box<dyn Error>> {
 }
 
 /// Loads one trusted UI plugin and emits machine-readable timing samples for one selected shape.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     neocogi_demo_host::report_exit(run(runtime))
 }
 
 /// Reports benchmark failures with the same size-independent formatting as the demos.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args_os().skip(1);
     let shape = arguments
         .next()

@@ -35,7 +35,7 @@ class ContractDependencies(unittest.TestCase):
                 if consumer.implements_objects:
                     manifest = repository / consumer.path / "Cargo.toml"
                     manifest.parent.mkdir(parents=True, exist_ok=True)
-                    manifest.write_text('[dependencies]\nneocogi-com={workspace=true,features=["alloc","macros"]}\n')
+                    manifest.write_text('[dependencies]\nneocogi-com-sdk={workspace=true,features=["alloc","macros"]}\n')
             consumers.check_owner_requests(repository)
             for consumer in consumers.CONSUMERS:
                 if not consumer.implements_objects:
@@ -56,7 +56,7 @@ class ContractDependencies(unittest.TestCase):
             # while their facade deliberately selects allocation without macros.
             (root / "Cargo.toml").write_text(
                 '[workspace.dependencies]\n'
-                'neocogi-com={version="=0.1.0",default-features=false}\n'
+                'neocogi-com-sdk={version="=0.1.0",default-features=false}\n'
                 'neocogi-idl={version="=0.1.0"}\n'
                 'neocogi-platform-contracts={version="=0.2.0"}\n'
             )
@@ -66,13 +66,13 @@ class ContractDependencies(unittest.TestCase):
                 data = tomllib.loads((directory / "Cargo.toml").read_text())
                 self.assertNotIn("dev-dependencies", data)
                 if consumer.generated_module:
-                    self.assertEqual(set(data["dependencies"]), {"neocogi-com"})
-                    self.assertEqual(data["dependencies"]["neocogi-com"]["features"], ["alloc"])
-                    self.assertFalse(data["dependencies"]["neocogi-com"]["default-features"])
+                    self.assertEqual(set(data["dependencies"]), {"neocogi-com-sdk"})
+                    self.assertEqual(data["dependencies"]["neocogi-com-sdk"]["features"], ["alloc"])
+                    self.assertFalse(data["dependencies"]["neocogi-com-sdk"]["default-features"])
                     self.assertEqual(set(data["build-dependencies"]), {"neocogi-idl", "neocogi-platform-contracts"})
                     self.assertEqual(data["build-dependencies"]["neocogi-platform-contracts"]["version"], "=0.2.0")
                     self.assertEqual(data["build-dependencies"]["neocogi-platform-contracts"]["features"], ["build-support"])
-                    for dependency in (data["dependencies"]["neocogi-com"], data["build-dependencies"]["neocogi-idl"]):
+                    for dependency in (data["dependencies"]["neocogi-com-sdk"], data["build-dependencies"]["neocogi-idl"]):
                         self.assertEqual(dependency["version"], "=0.1.0")
                         self.assertNotIn("git", dependency)
                         self.assertNotIn("rev", dependency)
@@ -128,7 +128,7 @@ class ChildEnvironment(unittest.TestCase):
                     for index, consumer in enumerate((consumers.CONSUMERS[0], consumers.CONSUMERS[-1])):
                         target = root / str(index) / "target"
                         facade = "\n".join(json.dumps({"reason": "compiler-artifact", "target": {
-                            "name": "neocogi_com", "kind": ["lib"]}, "features": features,
+                            "name": "neocogi_com_sdk", "kind": ["lib"]}, "features": features,
                             "filenames": [str(target / relative)]}) for features, relative in [
                                 (["macros"], "debug/deps/host.rmeta"),
                                 (["alloc"], "x86_64-unknown-linux-gnu/debug/deps/target.rmeta")])

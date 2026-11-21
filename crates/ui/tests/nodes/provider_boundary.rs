@@ -1,6 +1,6 @@
 //! Independently owned factory roots bind and deliver real node events through the production engine.
 
-use neocogi_com::{ComInterface, ComPtr, NC_E_NOINTERFACE};
+use neocogi_com_sdk::{ComInterface, ComPtr, NC_E_NOINTERFACE};
 use neocogi_ui::{KeyCode, KeyStroke, Rect, Size, Ui, UiInput, UI_E_OWNER};
 use neocogi_ui_contracts::abi::library::UiLibraryFactoryAbi;
 use neocogi_ui::abi::nodes::{UiFactoryAbi};
@@ -74,7 +74,6 @@ extern crate neocogi_com_host as _;
 
 /// Initializes the selected implementation owned by this test executable.
 #[cfg(test)]
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: this explicit host owns the complete immutable process-lived graph.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host")
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }

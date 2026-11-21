@@ -56,12 +56,12 @@ fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec
 /// Transport, display and catalog validation must retain weak field ownership.
 #[test]
 fn weak_capability_metadata_round_trips_without_becoming_a_strong_object() {
-    let weak = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakObject("example.Service"));
+    let weak = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakObject("example.Service"));
     assert_eq!(weak.to_string(), "WeakComPtr<example.Service>");
     assert_ne!(weak, DesignValueType::Object("example.Service".into()));
     let json = json::to_string(&crate::test_formats(), &weak).unwrap();
     assert_eq!(json::from_str::<DesignValueType>(&crate::test_formats(), &json).unwrap(), weak);
-    let widget = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
+    let widget = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
     assert_eq!(widget.to_string(), "WeakComBox<example.Widget>");
     assert_ne!(widget, DesignValueType::WeakObject("example.Widget".into()));
     let json = json::to_string(&crate::test_formats(), &widget).unwrap();
@@ -178,9 +178,9 @@ fn rust_binding_paths_share_com_policy_and_report_the_metadata_field() {
         "api::Event; panic!()",
         "api::Évent",
         "api ::Event",
-        &"a".repeat(neocogi_com::NC_DESCRIPTOR_RUST_PATH_MAX_LEN + 1),
+        &"a".repeat(neocogi_com_sdk::NC_DESCRIPTOR_RUST_PATH_MAX_LEN + 1),
     ] {
-        let reason = neocogi_com::validate_rust_path(path).unwrap_err().to_string();
+        let reason = neocogi_com_sdk::validate_rust_path(path).unwrap_err().to_string();
         for (field, is_interface) in [("interface.rust_abi", true), ("interface.values[0].rust_type", false)] {
             let mut manifest = counter_manifest();
             match is_interface {

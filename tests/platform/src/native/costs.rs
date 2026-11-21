@@ -12,8 +12,8 @@ struct Capture {
     blocks: Rc<RefCell<Vec<Rc<neocogi_platform::gpu::record::Block<NativeBackend>>>>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Capture {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for Capture {
@@ -79,12 +79,12 @@ fn measure_ui_and_mixed_client_costs() {
         ui.render(SIZE, receiver.as_com_ref()).unwrap();
         let record_ns = record.elapsed().as_nanos();
         let mut blocks = captured.borrow().clone();
-        let clients: ComPtr<IRenderClientFactoryAbi> = window.query().unwrap();
+        let clients: ComPtr<IRenderResourceGroupFactoryAbi> = window.query().unwrap();
         let domain = clients
-            .create_client(
+            .create_group(
                 Default::default(),
                 framebuffer(host.as_com_ref()).as_com_ref(),
-                RenderClientPermissions::default(),
+                RenderGroupPermissions::default(),
             )
             .unwrap();
         let resources = domain.resources().unwrap();
@@ -93,7 +93,7 @@ fn measure_ui_and_mixed_client_costs() {
                 &resources,
                 &host.recording_broker().unwrap(),
                 RenderViewRoot {
-                    client: Rect { x: 0, y: 0, width: 32, height: 32 },
+                    local: Rect { x: 0, y: 0, width: 32, height: 32 },
                     target: Rect { x: 16, y: 16, width: 32, height: 32 },
                 },
             )

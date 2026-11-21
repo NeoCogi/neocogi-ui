@@ -21,8 +21,8 @@ struct ImageTexture {
     probe: Rc<ImageProbe>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for ImageTexture {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl ITexture for ImageTexture {
@@ -135,8 +135,8 @@ struct ImageFrameRenderer {
     quads: Rc<RefCell<Vec<[RenderVertex; 4]>>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for ImageFrameRenderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for ImageFrameRenderer {

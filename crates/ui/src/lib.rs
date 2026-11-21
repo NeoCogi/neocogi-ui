@@ -36,16 +36,16 @@ pub mod skin;
 #[cfg(feature = "ui")]
 pub mod support;
 
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 use neocogi_ui_contracts::abi::library::{UiLibraryFactory, UiLibraryFactoryAbi};
 use neocogi_ui_contracts::abi::nodes::NodesPluginFactoryAbi;
 
-#[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::library::UiLibraryFactory))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui_contracts::abi::library::UiLibraryFactory))]
 /// Host-bound root; getters create independently owned typed factories, never retain a UI tree.
 struct LibraryFactory {
     /// Explicit host access supplied during root acquisition, never discovered globally.
     #[cfg(feature = "skin")]
-    runtime: neocogi_com::Runtime,
+    runtime: neocogi_com_sdk::RuntimeHandle,
 }
 impl UiLibraryFactory for LibraryFactory {
     /// Returns an independently owned retained-runtime service when selected.
@@ -56,7 +56,7 @@ impl UiLibraryFactory for LibraryFactory {
         }
         #[cfg(not(feature = "ui"))]
         {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
     }
     /// Returns the node binder without retaining a runtime or tree in this root.
@@ -67,7 +67,7 @@ impl UiLibraryFactory for LibraryFactory {
         }
         #[cfg(not(feature = "ui"))]
         {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
     }
     /// Returns a fresh graphics factory; direct publisher-only builds omit this service.
@@ -78,7 +78,7 @@ impl UiLibraryFactory for LibraryFactory {
         }
         #[cfg(not(feature = "gfx"))]
         {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
     }
     /// Returns a fresh appearance factory whose explicit arguments own downstream capabilities.
@@ -89,14 +89,14 @@ impl UiLibraryFactory for LibraryFactory {
         }
         #[cfg(not(feature = "skin"))]
         {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
     }
 }
 
 /// One bootstrap identity supplies every enabled service, without implementation plugin dependencies.
-#[neocogi_com::plugin(name = "neocogi.ui")]
-fn acquire_root(runtime: neocogi_com::Runtime) -> Result<ComPtr<UiLibraryFactoryAbi>, NcStatus> {
+#[neocogi_com_sdk::plugin(name = "neocogi.ui")]
+fn acquire_root(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<ComPtr<UiLibraryFactoryAbi>, NcStatus> {
     let _ = runtime;
     LibraryFactory::from_value(LibraryFactory {
         #[cfg(feature = "skin")]

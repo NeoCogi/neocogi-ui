@@ -1,5 +1,5 @@
 //! Explicit authored values; live widget handles and transient state never enter this schema.
-use neocogi_com::{ComSerialize, ComDeserialize};
+use neocogi_com_sdk::{ComSerialize, ComDeserialize};
 use std::collections::BTreeMap;
 
 /// Persistent schema revision; revision seven stores opaque plugin-owned NCB settings.
@@ -537,7 +537,7 @@ impl WidgetSpec {
     }
     /// The built-in class's advertised event interfaces and inherited getter metadata.
     /// Custom kinds obtain the equivalent owned description through their COM catalog.
-    pub fn event_interfaces(&self) -> &'static [&'static neocogi_com::idl_metadata::InterfaceMetadata] {
+    pub fn event_interfaces(&self) -> &'static [&'static neocogi_com_sdk::idl_metadata::InterfaceMetadata] {
         self.event_source_metadata().map_or(&[], |metadata| metadata.events)
     }
     /// Whether authored font selection has a concrete setter, including a disclosure's header.

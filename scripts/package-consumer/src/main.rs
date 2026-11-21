@@ -1,6 +1,6 @@
 //! Run real archived providers and independently generated COM calls outside the checkout.
 extern crate self as neocogi_ui_package_consumer;
-use neocogi_com::{ComPtr, ComRef, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus, com_object};
 use neocogi_ui_contracts::{abi::core::*, Ui};
 
 /// Independently generated event contracts and their ordinary public COM metadata.
@@ -38,7 +38,7 @@ impl IRenderer for Renderer {
 }
 
 /// Link or load the same archived implementations; loading accepts only checker-supplied trusted paths.
-fn register(runtime: neocogi_com::Runtime) -> Result<(), NcStatus> {
+fn register(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), NcStatus> {
     let libraries: Vec<_> = std::env::args_os().skip(1).collect();
     if libraries.is_empty() {
         // SAFETY: the linked descriptor and every reachable function remain mapped for process lifetime.
@@ -56,7 +56,7 @@ fn register(runtime: neocogi_com::Runtime) -> Result<(), NcStatus> {
 }
 
 /// Acquire actual packaged factories, publish assets, create a button, render and inspect owned events.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn std::error::Error>> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn std::error::Error>> {
     register(runtime)?;
     let plugins = runtime.plugins()?;
     assert_eq!(plugins.len(), 1);
@@ -115,8 +115,8 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn std::error::Error>> 
 }
 
 /// The executable owns the only process runtime used by linked and dynamically loaded providers.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     match run(runtime) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

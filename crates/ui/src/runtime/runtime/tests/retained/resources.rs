@@ -1,6 +1,6 @@
 //! Resource lifetime assertions cover partial paint and successful production submission.
 use super::*;
-use neocogi_com::{com_object, ComRef};
+use neocogi_com_sdk::{com_object, ComRef};
 
 /// One shared callback observation contains both the failure switch and release count.
 #[derive(Default)]
@@ -18,8 +18,8 @@ struct TemporaryTexture {
     attempt: Rc<RefCell<Attempt>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for TemporaryTexture {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl ITexture for TemporaryTexture {
@@ -57,7 +57,7 @@ impl LeafContent for PartialPaint {
         neocogi_ui::gfx::testing::register_image(texture.as_com_ref(), Size { width: 8, height: 8 });
         painter.texture(state.rect, 0xffffffff, texture.as_com_ref())?;
         if self.attempt.borrow().reject {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         } else {
             Ok(())
         }
@@ -82,7 +82,7 @@ fn partial_paint_releases_owned_commands_before_a_later_frame_succeeds() {
     fixture.ui.update(VIEW).unwrap();
     assert_eq!(
         fixture.ui.render(VIEW, fixture.renderer.as_com_ref()).map_err(|error| error.status),
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     );
     assert_eq!(fixture.snapshot().calls, 0);
     assert_eq!(attempt.borrow().releases, 1);
@@ -133,7 +133,7 @@ impl LeafContent for GpuPaint {
         view.clear_color(0xff112233)?;
         match self.exit.get() {
             GpuPaintExit::RejectedCancel | GpuPaintExit::RejectedDrop => {
-                assert_eq!(view.clear_depth(f32::NAN), Err(neocogi_com::NC_E_INVALID_ARG));
+                assert_eq!(view.clear_depth(f32::NAN), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
                 if matches!(self.exit.get(), GpuPaintExit::RejectedCancel) {
                     view.cancel()?;
                 }

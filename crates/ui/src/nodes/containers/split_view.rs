@@ -7,7 +7,7 @@ use crate::nodes::{
 };
 use crate::nodes::math::RectExt;
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_widget_phase_impl};
-use neocogi_com::{ComPtr, NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
+use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
 use neocogi_ui::abi::core::{GeometryChange, IChildrenAbi, IChildrenEditorAbi, IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{SplitAxis, SplitOptions, SplitViewAbi};
 
@@ -116,11 +116,11 @@ fn partition(settings: SplitOptions, rect: Recti) -> Partition {
     result
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::SplitView, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::SplitView, ownership = exclusive)]
 /// Concrete container owns pane sizing and its divider; no sibling handles share mutable state.
 pub struct SplitView {
     /// Exclusive topology authority; callers receive only its read-only view.
-    editor: neocogi_com::ComBox<IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<IChildrenEditorAbi>,
     /// Committed child count, updated only after successful topology edits.
     count: usize,
     /// Requested policy stays separate from allocation-dependent clamping.
@@ -142,7 +142,7 @@ impl SplitView {
         resources: crate::nodes::widget_object::SharedAssets,
         settings: SplitOptions,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<SplitViewAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<SplitViewAbi>, NcStatus> {
         validate(settings)?;
         let editor = host.create_children()?;
         let runtime = WidgetRuntime::for_resources(host, WidgetOption::NONE, Some(&resources))?;
@@ -167,7 +167,7 @@ impl SplitView {
     }
 
     /// Commits a user request against the latest bounds, notifying only on an actual change.
-    fn move_divider(&mut self, requested: i32) -> Result<Change, neocogi_com::NcStatus> {
+    fn move_divider(&mut self, requested: i32) -> Result<Change, neocogi_com_sdk::NcStatus> {
         let position = requested.clamp(self.partition.low, self.partition.high);
         let current = extent(self.settings.axis, Dimensioni::new(self.partition.first.width, self.partition.first.height));
         if position == current {
@@ -214,8 +214,8 @@ impl neocogi_ui::abi::nodes::SplitView for SplitView {
     fn insert(
         &mut self,
         index: u32,
-        child: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        child: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             self.runtime.state.writable()?;
             if self.count >= 2 {
@@ -235,8 +235,8 @@ impl neocogi_ui::abi::nodes::SplitView for SplitView {
     fn replace(
         &mut self,
         index: u32,
-        child: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        child: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             self.runtime.state.writable()?;
             Ok(())
@@ -365,7 +365,7 @@ impl ContainerWidget for SplitView {
 
 impl Widget for SplitView {
     /// Reconciles capture first; only a press in the committed handle starts a gesture.
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<Change, neocogi_com_sdk::NcStatus> {
         if !ctx.active() {
             self.drag = Drag::Idle;
         }

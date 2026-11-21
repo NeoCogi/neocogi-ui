@@ -1,7 +1,7 @@
 //! Runtime-owned paint state lets COM widgets append directly to the one frame display list.
 use crate::runtime::boundary::{copied_rect, local_rect, text};
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, com_object};
 use crate::runtime::{FontRole, WidgetOption, ControlRole};
 use crate::runtime::math::RectExt;
 #[path = "paint_service/gpu.rs"]
@@ -9,7 +9,7 @@ mod gpu;
 use neocogi_platform_contracts::render::abi::{
     IRenderResourcesAbi, IRenderViewAbi, IRenderViewSessionAbi, IRenderViewBrokerAbi, RenderViewRoot, RenderViewState, RENDER_E_STATE,
 };
-use neocogi_com::ComBox;
+use neocogi_com_sdk::ComBox;
 
 /// One reserved list position and its private revocation/transfer controller.
 struct PendingView {
@@ -178,7 +178,7 @@ impl IPainter for Recorder {
         let visible = context.screen_clip.positive_intersection(context.content_rect).ok_or(NC_E_INVALID_ARG)?;
         let local = visible.relative_to(crate::runtime::Vec2i::new(context.content_rect.x, context.content_rect.y));
         let root = RenderViewRoot {
-            client: copied_rect(local),
+            local: copied_rect(local),
             target: copied_rect(visible),
         };
         let mut session = self.frames.view(root, resources)?;
@@ -400,13 +400,13 @@ impl PaintService {
     }
 
     /// Moves the existing buffers through one unique COM allocation and revokes it on return.
-    pub(super) fn paint(&self, widget: &neocogi_com::ComBox<IWidgetAbi>, ctx: &mut crate::runtime::WidgetPaintCtx<'_>) -> Result<(), NcStatus> {
+    pub(super) fn paint(&self, widget: &neocogi_com_sdk::ComBox<IWidgetAbi>, ctx: &mut crate::runtime::WidgetPaintCtx<'_>) -> Result<(), NcStatus> {
         let invocation = self
             .next
             .get()
             .checked_add(1)
             .and_then(std::num::NonZeroU64::new)
-            .ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+            .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         self.next.set(invocation.get());
         let value = Recorder::new(
             self.resources.clone(),
@@ -483,13 +483,13 @@ mod intake_tests {
         let points = vec![PaintPoint { x: f32::NAN, y: 0.0 }; MAX_POLYGON_POINTS + 1];
         assert_eq!(
             recorder.fill_polygon_f32(scope, NcCopyFromBufferOffset::new(0, &points), 0),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         recorder.reserve(scope, MAX_DRAW_INPUT_BYTES, 0).unwrap();
         // Invalid UTF-8 would normally report INVALID_ARG, but the byte budget rejects it first.
         assert_eq!(
             recorder.text(scope, scope.clip, NcCopyFromBufferOffset::new(0, &[255])),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         let context = recorder.finish(invocation).unwrap();
         assert!(context.display_list.is_empty());
@@ -499,7 +499,7 @@ mod intake_tests {
         let next = PaintScope { invocation, ..scope };
         assert_eq!(
             recorder.text(next, next.clip, NcCopyFromBufferOffset::new(0, b"x")),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         let mut context = recorder.finish(invocation).unwrap();
         context.display_list.clear();

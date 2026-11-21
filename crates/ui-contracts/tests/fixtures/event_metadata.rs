@@ -2,7 +2,7 @@
 #![allow(dead_code, unused_imports)]
 mod contract;
 use contract::*;
-use neocogi_com::idl_metadata::{MethodType as M, ValueType as V};
+use neocogi_com_sdk::idl_metadata::{MethodType as M, ValueType as V};
 use neocogi_ui_contracts::abi::core::{EventSourceMetadata, UiEventSource};
 neocogi_ui_contracts::abi::core::ui_event_sources! { SourceAbi => [GoodAbi]; }
 
@@ -29,12 +29,12 @@ fn ui_rejects_non_snapshots_and_ambiguous_getters() {
         bytes[31] ^= 1;
         bytes
     };
-    const WRONG_ROOT: neocogi_com::idl_metadata::InterfaceIdentity = neocogi_com::idl_metadata::InterfaceIdentity {
+    const WRONG_ROOT: neocogi_com_sdk::idl_metadata::InterfaceIdentity = neocogi_com_sdk::idl_metadata::InterfaceIdentity {
         abi_signature: &WRONG_DIGEST,
         ..neocogi_ui_contracts::abi::core::IEventAbi::IDL_INTERFACE.identity
     };
-    static WRONG_CHAIN: [neocogi_com::idl_metadata::InterfaceIdentity; 2] = [GoodAbi::IDL_INTERFACE.identity, WRONG_ROOT];
-    let wrong_root = neocogi_com::idl_metadata::InterfaceMetadata {
+    static WRONG_CHAIN: [neocogi_com_sdk::idl_metadata::InterfaceIdentity; 2] = [GoodAbi::IDL_INTERFACE.identity, WRONG_ROOT];
+    let wrong_root = neocogi_com_sdk::idl_metadata::InterfaceMetadata {
         chain: &WRONG_CHAIN,
         ..GoodAbi::IDL_INTERFACE
     };
@@ -51,7 +51,7 @@ fn ui_rejects_non_snapshots_and_ambiguous_getters() {
         assert!(error.contains(expected), "{error}");
     }
     // Producer identity must match the first chain entry, including byte 31.
-    static WRONG_SOURCE: neocogi_com::idl_metadata::InterfaceMetadata = neocogi_com::idl_metadata::InterfaceMetadata {
+    static WRONG_SOURCE: neocogi_com_sdk::idl_metadata::InterfaceMetadata = neocogi_com_sdk::idl_metadata::InterfaceMetadata {
         chain: &[GoodAbi::IDL_INTERFACE.identity],
         ..SourceAbi::IDL_INTERFACE
     };
@@ -62,8 +62,8 @@ fn ui_rejects_non_snapshots_and_ambiguous_getters() {
         bytes[31] ^= 1;
         bytes
     };
-    static WRONG_SOURCE_SIGNATURE: neocogi_com::idl_metadata::InterfaceMetadata = neocogi_com::idl_metadata::InterfaceMetadata {
-        identity: neocogi_com::idl_metadata::InterfaceIdentity {
+    static WRONG_SOURCE_SIGNATURE: neocogi_com_sdk::idl_metadata::InterfaceMetadata = neocogi_com_sdk::idl_metadata::InterfaceMetadata {
+        identity: neocogi_com_sdk::idl_metadata::InterfaceIdentity {
             abi_signature: &WRONG_SOURCE_DIGEST,
             ..SourceAbi::IDL_INTERFACE.identity
         },
@@ -71,7 +71,7 @@ fn ui_rejects_non_snapshots_and_ambiguous_getters() {
     };
     let wrong_signature = EventSourceMetadata { interface: &WRONG_SOURCE_SIGNATURE, events: &[] };
     assert!(neocogi_ui_contracts::design::DesignWidgetManifest::from_source("proof.source", vec![], &wrong_signature).unwrap_err().contains("inconsistent"));
-    static EMPTY_SOURCE: neocogi_com::idl_metadata::InterfaceMetadata = neocogi_com::idl_metadata::InterfaceMetadata {
+    static EMPTY_SOURCE: neocogi_com_sdk::idl_metadata::InterfaceMetadata = neocogi_com_sdk::idl_metadata::InterfaceMetadata {
         chain: &[],
         ..SourceAbi::IDL_INTERFACE
     };
@@ -84,7 +84,7 @@ fn ui_rejects_non_snapshots_and_ambiguous_getters() {
 #[test]
 fn ordinary_introspection_preserves_call_only_ownership() {
     let method = &CallsAbi::IDL_INTERFACE.methods[0];
-    assert_eq!(method.receiver, neocogi_com::NcAbiReceiver::Mutable);
+    assert_eq!(method.receiver, neocogi_com_sdk::NcAbiReceiver::Mutable);
     assert_eq!(method.parameters.iter().map(|parameter| parameter.name).collect::<Vec<_>>(), ["text", "data", "output", "object"]);
     assert_eq!(method.parameters[0].ty, M::Borrowed(V::Text));
     assert_eq!(method.parameters[1].ty, M::InputBuffer(V::Scalar("bool")));

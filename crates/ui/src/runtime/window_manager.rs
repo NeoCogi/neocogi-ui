@@ -217,7 +217,7 @@ pub enum LayerBinding {
 /// Backend- and application-state-independent retained window manager.
 pub(crate) struct WindowManager {
     /// First receiver failure from infallible native routing, surfaced at the COM phase boundary.
-    event_error: Option<neocogi_com::NcStatus>,
+    event_error: Option<neocogi_com_sdk::NcStatus>,
     /// Reusable operation storage for window-manager frame and chrome drawing.
     display_list: DisplayList,
     /// Atomic resolved skin and atlas shared by every retained surface and chrome part.
@@ -262,13 +262,13 @@ pub(crate) struct WindowManager {
 
 impl WindowManager {
     /// Completes the native transition before exposing a failed synchronous port post.
-    fn posted(&mut self, result: Result<(), neocogi_com::NcStatus>) {
+    fn posted(&mut self, result: Result<(), neocogi_com_sdk::NcStatus>) {
         if self.event_error.is_none() {
             self.event_error = result.err();
         }
     }
     /// Returns and clears the first event transport failure for this runtime operation.
-    pub(crate) fn event_result(&mut self) -> Result<(), neocogi_com::NcStatus> {
+    pub(crate) fn event_result(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.event_error.take().map_or(Ok(()), Err)
     }
 

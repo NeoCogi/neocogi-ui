@@ -1,7 +1,7 @@
 //! GFX-owned UI layout, shaders and lowering into the common graphics command vocabulary.
 use super::{Batch, FrameState, RenderVertex};
 use neocogi_ui_contracts::gfx::{MAX_UI_BATCHES, MAX_UI_VERTICES};
-use neocogi_com::{
+use neocogi_com_sdk::{
     com_object, ComBox, ComPtr, ComRef, NcCopyFromBufferOffset, NcOutputBuffer, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY,
     NC_E_OUT_OF_RANGE,
 };
@@ -40,7 +40,7 @@ pub(super) struct Graphics {
     /// No host getter is exposed by GFX or widget services.
     host: ComPtr<IRenderHostAbi>,
     /// Closing this exclusive controller revokes later admission without cancelling submitted data.
-    _domain: ComBox<IRenderClientDomainAbi>,
+    _domain: ComBox<IRenderResourceGroupAbi>,
     /// Private color/image resources carry only the permissions explicitly selected for this compositor.
     resources: ComPtr<IRenderResourcesAbi>,
     /// Separate CPU frame accounting for this compositor's own UI work.
@@ -71,9 +71,9 @@ impl Graphics {
     /// after the caller releases the public surface capability.
     pub(super) fn new(host: ComRef<'_, IRenderHostAbi>, surface: ComRef<'_, IRenderSurfaceAbi>, image: ComRef<'_, IRgbaImageAbi>) -> Result<Self, RenderError> {
         let host = host.try_add_ref()?;
-        let clients = host.query::<IRenderClientFactoryAbi>()?;
-        let domain = clients.create_client(
-            RenderClientLimits {
+        let clients = host.query::<IRenderResourceGroupFactoryAbi>()?;
+        let domain = clients.create_group(
+            RenderGroupLimits {
                 resources: 65_536,
                 live_bytes: 1024 * 1024 * 1024,
                 pending_bytes: 64 * 1024 * 1024,
@@ -234,7 +234,7 @@ impl Graphics {
                     width: frame.size.width,
                     height: frame.size.height,
                 };
-                let mut session = recording.begin_view(RenderViewRoot { client: root, target: root }, self.resources.as_com_ref())?;
+                let mut session = recording.begin_view(RenderViewRoot { local: root, target: root }, self.resources.as_com_ref())?;
                 let mut view = session.view()?;
                 view.bind_pipeline(self.pipeline.as_com_ref())?;
                 view.bind_uniform_buffer(GpuShaderStage::Vertex, 0, self.uniform.as_com_ref(), 0, 16)?;
@@ -510,7 +510,7 @@ mod tests {
     struct UnusedTexture;
     impl IRenderDriverBound for UnusedTexture {
         fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
     }
     impl ITexture for UnusedTexture {

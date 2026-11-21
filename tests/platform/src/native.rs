@@ -1,6 +1,6 @@
-use neocogi_com::{ComRef, ComPtr, NcCopyFromBufferOffset};
+use neocogi_com_sdk::{ComRef, ComPtr, NcCopyFromBufferOffset};
 #[cfg(feature = "glow")]
-use neocogi_com::{com_object, ComBox, IUnknown, ComInterface, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{com_object, ComBox, IUnknown, ComInterface, NcStatus, NC_E_INVALID_ARG};
 use neocogi_platform_contracts::render::abi::*;
 #[cfg(feature = "glow")]
 use neocogi_platform_contracts::render::platform::*;

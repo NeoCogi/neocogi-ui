@@ -4,10 +4,10 @@ extern crate neocogi_com_host as _;
 
 mod tests {
     use neocogi_ui_contracts::com::*;
-    use neocogi_com::{ComRef, NcCopyFromBufferOffset, NcStatus};
-    use neocogi_com::{ComPtr, ComBox, IUnknown, NcString, NC_E_INVALID_ARG};
+    use neocogi_com_sdk::{ComRef, NcCopyFromBufferOffset, NcStatus};
+    use neocogi_com_sdk::{ComPtr, ComBox, IUnknown, NcString, NC_E_INVALID_ARG};
 
-    #[neocogi_com::com_object(neocogi_ui_contracts::nodes::Button, ownership = exclusive)]
+    #[neocogi_com_sdk::com_object(neocogi_ui_contracts::nodes::Button, ownership = exclusive)]
     /// Concrete stand-in for a plugin button, using the same COM macro and ownership path.
     struct TestButton {
         /// Plugin-local UTF-8 storage; its Rust layout never crosses the boundary.
@@ -33,7 +33,7 @@ mod tests {
         }
 
         /// Copies a label snapshot into a standard COM string object.
-        fn label(&self) -> Result<ComPtr<neocogi_com::INcStringAbi>, NcStatus> {
+        fn label(&self) -> Result<ComPtr<neocogi_com_sdk::INcStringAbi>, NcStatus> {
             Ok(NcString::from_utf8_str(&self.label))
         }
 
@@ -69,7 +69,7 @@ mod tests {
 
         /// Image content is intentionally absent from this minimal fixture.
         fn set_image(&mut self, _image: ComRef<'_, ITextureAbi>, _fit_width: bool) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
 
         /// Clearing already-absent image content is idempotent.
@@ -88,11 +88,11 @@ mod tests {
     impl IWidget for TestButton {
         /// This standalone facade fixture deliberately has no mountable runtime owner.
         fn host(&self) -> Result<ComPtr<IWidgetHostAbi>, NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
         /// Attachment is outside this editing-only fixture's supported behavior.
         fn mount(&mut self) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
         /// Fixture policy is independent of any native runtime or theme implementation.
         fn properties(&self) -> Result<WidgetProperties, NcStatus> {
@@ -201,8 +201,8 @@ mod tests {
         assert!(mounted.downgrade().same_object(field.as_interface()));
         assert_eq!(field.label()?, "through field");
         drop(mounted);
-        assert_eq!(field.label(), Err(neocogi_com::NC_E_DROPPED));
-        assert_eq!(field.set_label("too late"), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(field.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
+        assert_eq!(field.set_label("too late"), Err(neocogi_com_sdk::NC_E_DROPPED));
         Ok(())
     }
 
@@ -214,7 +214,7 @@ mod tests {
             requested_flags: WidgetOptions::NONE,
             changed: false,
         });
-        assert_eq!(unknown.downgrade().query::<IChildrenAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+        assert_eq!(unknown.downgrade().query::<IChildrenAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
         let mut button = unknown.downgrade().query::<ButtonAbi>().unwrap();
         assert_eq!(button.set_label(NcCopyFromBufferOffset::new(1, b"after")), Err(NC_E_INVALID_ARG));
         assert_eq!(button.set_label(NcCopyFromBufferOffset::new(0, &[0xff])), Err(NC_E_INVALID_ARG));

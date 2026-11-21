@@ -1,5 +1,5 @@
 //! Private content publishes into the owning inline widget state.
-use neocogi_com::{ComRef, NcStatus};
+use neocogi_com_sdk::{ComRef, NcStatus};
 use neocogi_ui::{DispatchingLeafContent, LeafContent, LeafDispatchContext, Painter};
 use neocogi_ui::abi::core::*;
 use std::{
@@ -59,9 +59,9 @@ fn private_content_geometry_is_collected_before_queued_input() {
     for (publish, result) in [
         (true, Ok(true)),
         (true, Ok(false)),
-        (true, Err(neocogi_com::NC_E_INVALID_ARG)),
+        (true, Err(neocogi_com_sdk::NC_E_INVALID_ARG)),
         // A partial failure also exercises the wrapper's conservative fallback.
-        (false, Err(neocogi_com::NC_E_INVALID_ARG)),
+        (false, Err(neocogi_com_sdk::NC_E_INVALID_ARG)),
     ] {
         let atlas = neocogi_ui::support::test_support::test_atlas();
         let assets = neocogi_ui::support::test_support::assets::export_bundle(&neocogi_ui::support::SkinBundle::from_atlas(atlas)).unwrap();

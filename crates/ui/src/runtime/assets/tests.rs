@@ -7,7 +7,7 @@ use crate::runtime::test_support::assets::{export_bundle, export_bundle_data, ex
 use neocogi_ui_contracts::gfx::abi::AssetPublisherAbi;
 use neocogi_ui::assets::AssetData;
 use neocogi_ui_contracts::appearance::skin::{PaletteEdit, StyleCompilerAbi};
-use neocogi_com::{com_object, ComPtr, ComRef, NcStatus, NcCopyFromBufferOffset, NC_E_BUSY, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{com_object, ComPtr, ComRef, NcStatus, NcCopyFromBufferOffset, NC_E_BUSY, NC_E_INVALID_ARG};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -99,7 +99,7 @@ fn round_trip_preserves_complete_resources_and_image_patches() {
     assert_ne!(original.atlas().font_id("body"), imported.bundle().atlas().font_id("body"));
 
     // An invalid source range must not publish any result, including a valid prefix.
-    let mut output = neocogi_com::NcOutputBuffer::new();
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
     let count = source.info().unwrap().rgba_bytes().unwrap();
     assert_eq!(source.image().unwrap().pixels(output.output(count as u64 - 1, 2)), Err(NC_E_INVALID_ARG));
     assert!(output.is_empty());
@@ -173,7 +173,7 @@ fn unknown_nested_asset_tag_is_rejected_at_the_output_boundary() {
         _object: *mut core::ffi::c_void,
         _offset: u64,
         count: u64,
-        output: *mut <AssetControlVisuals as neocogi_com::ComValue>::Wire,
+        output: *mut <AssetControlVisuals as neocogi_com_sdk::ComValue>::AbiRepr,
         written: *mut u64,
     ) -> NcStatus {
         let data = export_bundle_data(&bundle()).unwrap();
@@ -181,7 +181,7 @@ fn unknown_nested_asset_tag_is_rejected_at_the_output_boundary() {
             return NC_E_INVALID_ARG;
         }
         for (index, value) in data.tables.controls.iter().enumerate() {
-            let mut wire = neocogi_com::encode_inline(value).unwrap();
+            let mut wire = neocogi_com_sdk::encode_inline(value).unwrap();
             wire.disabled.patch.tag = 255;
             // SAFETY: generated caller supplied count writable raw elements.
             unsafe {
@@ -192,7 +192,7 @@ fn unknown_nested_asset_tag_is_rejected_at_the_output_boundary() {
         unsafe {
             *written = count;
         }
-        neocogi_com::NC_OK
+        neocogi_com_sdk::NC_OK
     }
     let source = export_bundle(&bundle()).unwrap();
     let raw = source.as_raw();
@@ -200,8 +200,8 @@ fn unknown_nested_asset_tag_is_rejected_at_the_output_boundary() {
     // The replacement table and source outlive the single borrowed read.
     let mut table = unsafe { core::ptr::read(raw.vtable) };
     table.control_visuals = malformed_controls;
-    let borrowed = unsafe { ComRef::from_raw_borrowed(neocogi_com::ComRaw { object: raw.object, vtable: &table }) }.unwrap();
-    assert!(matches!(ImportedAssets::read(borrowed, None), Err(neocogi_com::NC_E_INVALID_TAG)));
+    let borrowed = unsafe { ComRef::from_raw_borrowed(neocogi_com_sdk::ComRaw { object: raw.object, vtable: &table }) }.unwrap();
+    assert!(matches!(ImportedAssets::read(borrowed, None), Err(neocogi_com_sdk::NC_E_INVALID_TAG)));
 }
 
 #[com_object(interfaces(ITextMetrics))]
@@ -251,7 +251,7 @@ struct Probe {
     /// Reentry must fail while the runtime owns its installation transaction.
     runtime: std::rc::Weak<ComPtr<UiRuntimeAbi>>,
     /// Setter reentry must also fail during the upload boundary.
-    button: neocogi_com::WeakComBox<ButtonAbi>,
+    button: neocogi_com_sdk::WeakComBox<ButtonAbi>,
     /// Last successfully uploaded renderer-owned image projection.
     current: RefCell<ComPtr<IRgbaImageAbi>>,
     /// Forces a recoverable upload failure without changing the current bundle.
@@ -265,7 +265,7 @@ struct Probe {
 }
 #[com_object(interfaces(
     neocogi_platform_contracts::render::abi::IRenderHost,
-    neocogi_platform_contracts::render::abi::IRenderClientFactory
+    neocogi_platform_contracts::render::abi::IRenderResourceGroupFactory
 ))]
 /// Native preparation probes run through the private graphics host, without owning their runtime.
 struct UploadHost {
@@ -287,7 +287,7 @@ impl neocogi_platform_contracts::render::abi::IRenderHost for UploadHost {
         &self,
         resources: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
         image: ComRef<'_, neocogi_platform_contracts::render::abi::ITextureAbi>,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
         self.inner.import_texture_result(resources, image)
     }
 
@@ -328,8 +328,8 @@ impl neocogi_platform_contracts::render::abi::IRenderHost for UploadHost {
 /// Observes actual recorded atlas versions, independently of source image identity.
 struct UploadRenderer(Rc<Probe>);
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for UploadRenderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for UploadRenderer {
@@ -495,7 +495,7 @@ fn runtime_install_is_atomic_and_updates_shared_widget_measurement() {
     });
     let renderer = upload_renderer(probe.clone());
     let _window = ui.window("assets", Rect { x: 0, y: 0, width: 400, height: 250 }, button).unwrap();
-    let mut leaf: neocogi_com::WeakComBox<ILeafLayoutAbi> = button_interface.query().unwrap();
+    let mut leaf: neocogi_com_sdk::WeakComBox<ILeafLayoutAbi> = button_interface.query().unwrap();
     let metrics: ComPtr<ITextMetricsAbi> = UnusedMetrics::from_value(UnusedMetrics).query().unwrap();
     let limits = LayoutLimits {
         width: AxisLimit { kind: LimitKind::Unbounded, extent: 0 },
@@ -611,7 +611,7 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
     assert_eq!(invalid_bundle.validate(), Err(NC_E_INVALID_ARG));
     // An invalid discriminant exists only in foreign wire storage. Exercise
     // the actual provider thunk before it can dispatch a native PaletteEdit.
-    let mut invalid = neocogi_com::encode_inline(&PaletteEdit::Preserve).unwrap();
+    let mut invalid = neocogi_com_sdk::encode_inline(&PaletteEdit::Preserve).unwrap();
     invalid.tag = 255;
     let raw = compiler.as_raw();
     let mut output = core::mem::MaybeUninit::uninit();
@@ -622,12 +622,12 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
             ((*raw.vtable).derive_style)(
                 raw.object,
                 source.as_raw(),
-                neocogi_com::encode_inline(&metrics).unwrap(),
+                neocogi_com_sdk::encode_inline(&metrics).unwrap(),
                 invalid,
                 output.as_mut_ptr(),
             )
         },
-        neocogi_com::NC_E_INVALID_TAG
+        neocogi_com_sdk::NC_E_INVALID_TAG
     );
     assert_eq!(ui.assets().unwrap().as_raw().object, source.as_raw().object);
     ui.close().unwrap();
@@ -636,15 +636,15 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
 }
 
 /// Delegates group creation while retaining the fixture's upload/quota observations.
-impl neocogi_platform_contracts::render::abi::IRenderClientFactory for UploadHost {
-    fn create_client(
+impl neocogi_platform_contracts::render::abi::IRenderResourceGroupFactory for UploadHost {
+    fn create_group(
         &self,
-        limits: neocogi_platform_contracts::render::abi::RenderClientLimits,
+        limits: neocogi_platform_contracts::render::abi::RenderGroupLimits,
         surface: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderSurfaceAbi>,
-        permissions: neocogi_platform_contracts::render::abi::RenderClientPermissions,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderClientDomainAbi>, NcStatus> {
+        permissions: neocogi_platform_contracts::render::abi::RenderGroupPermissions,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderResourceGroupAbi>, NcStatus> {
         self.inner
-            .query::<neocogi_platform_contracts::render::abi::IRenderClientFactoryAbi>()?
-            .create_client(limits, surface, permissions)
+            .query::<neocogi_platform_contracts::render::abi::IRenderResourceGroupFactoryAbi>()?
+            .create_group(limits, surface, permissions)
     }
 }

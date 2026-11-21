@@ -1,9 +1,9 @@
 //! Immutable COM event construction. Every result is the sole owner of its captured snapshot.
 use crate::abi::nodes::*;
-use neocogi_com::{ComBox, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComBox, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui_contracts::abi::core::{IEvent, IEventAbi};
 
-#[neocogi_com::com_object(interfaces(crate::abi::nodes::ICheckboxChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::nodes::ICheckboxChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct CheckboxChanged {
     /// Checked state captured independently of subsequent producer edits.
@@ -23,7 +23,7 @@ pub fn checkbox_changed(checked: bool) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::nodes::INumericChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::nodes::INumericChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct NumericChanged {
     /// Captured value, independent of subsequent producer edits.
@@ -46,7 +46,7 @@ pub fn numeric_changed(value: f32) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::nodes::IScrollbarChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::nodes::IScrollbarChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct ScrollbarChanged {
     /// Captured offset, independent of subsequent producer edits.
@@ -69,7 +69,7 @@ pub fn scrollbar_changed(offset: i32) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::nodes::ISplitChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::nodes::ISplitChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct SplitChanged {
     /// Captured position, independent of subsequent producer edits.

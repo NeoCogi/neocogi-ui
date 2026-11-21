@@ -202,7 +202,7 @@ impl MenuItemId {
 pub(crate) struct MenuItemRecord {
     /// COM-origin capability retained by the semantic row owner until removal.
     /// The capability points back only weakly, so this introduces no ownership cycle.
-    pub(crate) origin: Option<neocogi_com::ComPtr<neocogi_ui::abi::core::IMenuItemAbi>>,
+    pub(crate) origin: Option<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::IMenuItemAbi>>,
     /// Process-unique identity preserved across the declaration-to-surface ownership transfer.
     id: MenuItemId,
     /// Mutable presentation and interaction values stored without a second mirror type.
@@ -271,11 +271,11 @@ pub struct MenuBar {
 
 impl MenuBar {
     /// Creates a bar from uniquely owned top-level menu descriptions.
-    pub fn new(menus: impl IntoIterator<Item = Menu>) -> Result<Self, neocogi_com::NcStatus> {
+    pub fn new(menus: impl IntoIterator<Item = Menu>) -> Result<Self, neocogi_com_sdk::NcStatus> {
         let mut remaining = neocogi_ui::MAX_MENU_ENTRIES;
         let mut result = Vec::new();
         for menu in menus {
-            remaining = remaining.checked_sub(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+            remaining = remaining.checked_sub(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
             visit_menu(&menu, 2, &mut remaining)?;
             result.push(menu);
         }
@@ -306,7 +306,7 @@ impl Menu {
     }
 
     /// Validates the sole tree before registration or an append; no mirrored count is retained.
-    pub(crate) fn validate_limits(&self) -> Result<usize, neocogi_com::NcStatus> {
+    pub(crate) fn validate_limits(&self) -> Result<usize, neocogi_com_sdk::NcStatus> {
         let mut remaining = neocogi_ui::MAX_MENU_ENTRIES;
         visit_menu(self, 1, &mut remaining)?;
         Ok(neocogi_ui::MAX_MENU_ENTRIES - remaining)
@@ -321,12 +321,12 @@ impl Menu {
 }
 
 /// Counts authoritative rows with a bounded recursion depth before descending into each branch.
-fn visit_menu(menu: &Menu, depth: usize, remaining: &mut usize) -> Result<(), neocogi_com::NcStatus> {
+fn visit_menu(menu: &Menu, depth: usize, remaining: &mut usize) -> Result<(), neocogi_com_sdk::NcStatus> {
     if depth > neocogi_ui::MAX_MENU_DEPTH {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     for entry in &menu.entries {
-        *remaining = remaining.checked_sub(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        *remaining = remaining.checked_sub(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         if let MenuEntry::Submenu(child) = entry {
             visit_menu(child, depth + 1, remaining)?;
         }
@@ -396,7 +396,7 @@ pub(crate) enum MenuAction {
     /// Close the open child branch after hovering a direct non-branch sibling.
     HoverCloseChild,
     /// Close the complete active path after an enabled item queued its typed event.
-    SubmitAndClose(Result<(), neocogi_com::NcStatus>),
+    SubmitAndClose(Result<(), neocogi_com_sdk::NcStatus>),
 }
 
 /// A compact row's full content position; aggregate heights never narrow to screen units.
@@ -1138,7 +1138,7 @@ impl MenuSurface {
         atlas: &AtlasHandle,
         window_active: bool,
         enabled: bool,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Reuse the concrete built-in paint services without retaining a `Widget`, node identity, or
         // runtime. This keeps control text and atlas clipping exactly aligned with other controls.
         let mut ctx = WidgetPaintCtx::new_with_content_geometry(

@@ -2,7 +2,7 @@
 use crate::runtime::boundary::{copied_rect, local_rect};
 use super::Observation;
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
 use std::{cell::Cell, rc::Rc};
 use crate::runtime::{AtlasHandle, Dimensioni, WidgetOption, KeyboardBehavior, WidgetUpdateCtx, WidgetPaintCtx, UiInputEvent, Constraints, Skin};
 use crate::runtime::Change;
@@ -13,11 +13,11 @@ use super::{
 /// Exactly one cached geometry capability per mounted widget, with one authoritative child store for branches.
 pub(super) enum NodeLayoutKind {
     /// Leaves have no persistent children and return only their preferred size.
-    Leaf(neocogi_com::WeakComBox<ILeafLayoutAbi>),
+    Leaf(neocogi_com_sdk::WeakComBox<ILeafLayoutAbi>),
     /// Branch policy owns semantic edge metadata; this store owns the actual retained children.
     Branch {
         /// Cached external policy, queried and validated once before attachment.
-        policy: neocogi_com::WeakComBox<IContainerLayoutAbi>,
+        policy: neocogi_com_sdk::WeakComBox<IContainerLayoutAbi>,
         /// Keeps the authenticated read-only identity registered for the branch's full lifetime.
         _view: ComPtr<IChildrenAbi>,
         /// Exact storage behind view, never a copied tree or public runtime-node handle.
@@ -28,9 +28,9 @@ pub(super) enum NodeLayoutKind {
 /// Node-owned COM capabilities; geometry caches remain in the surrounding node.
 pub(crate) struct ComNode {
     /// Sole widget owner; application proxies and cached layout views hold weak observations.
-    pub(super) widget: neocogi_com::ComBox<IWidgetAbi>,
+    pub(super) widget: neocogi_com_sdk::ComBox<IWidgetAbi>,
     /// Cached optional capability owned only as long as this authoritative node.
-    pub(super) dispatcher: Option<neocogi_com::WeakComBox<IWidgetDispatcherAbi>>,
+    pub(super) dispatcher: Option<neocogi_com_sdk::WeakComBox<IWidgetDispatcherAbi>>,
     /// Runtime-returned changes persist until ancestor invalidation consumes them.
     pub(super) dirty: Cell<bool>,
     /// Cached leaf or branch policy with runtime-owned geometry access.

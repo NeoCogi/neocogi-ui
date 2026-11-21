@@ -3,7 +3,7 @@
 use crate::runtime::boundary::{local_rect, text};
 use crate::runtime::ui_node::{HostState, Observation, WidgetHost};
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, ComRef, IUnknown, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, NC_E_INVALID_TAG, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, IUnknown, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, NC_E_INVALID_TAG, com_object};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -238,7 +238,7 @@ impl IChoiceMenus for Runtime {
         menu_text: NcCopyFromBufferOffset<'_, u8>,
         entries: NcCopyFromBufferOffset<'_, ChoiceMenuEntry>,
         selection: ChoiceSelection,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IChoiceMenuAbi>, NcStatus> {
         choices::create_choice_menu(&self.storage, parent, menu_text, entries, selection, events.to_owned()?.into_queue())
     }

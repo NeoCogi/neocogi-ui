@@ -3,7 +3,7 @@
 //! This module exports concrete image, atlas, and bundle objects but no plugin
 //! identity. Skin schema and theme implementation live in sibling modules.
 #![deny(missing_docs)]
-use neocogi_com::{ComPtr, INcStringAbi, NcStatus, NcString, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, NcStatus, NcString, NC_E_INVALID_ARG};
 use std::cell::RefCell;
 
 pub use neocogi_ui_contracts::gfx::{AssetData, AssetTables, ChromeState, ControlState, MenuState, PointerState, SurfaceState};

@@ -1,7 +1,7 @@
 //! Optional font/atlas construction and JSON theme assembly.
 use super::Diagnostic;
 use crate::gfx::atlas::{Builder, Config};
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, INcStringAbi, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, INcStringAbi, NC_E_INVALID_ARG, com_object};
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui_contracts::gfx::AssetData;
 use neocogi_platform_contracts::render::platform::INativePathAbi;

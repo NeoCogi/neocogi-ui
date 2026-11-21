@@ -2,7 +2,7 @@
 use neocogi_ui::gfx::testing::UiBatch;
 use super::*;
 use neocogi_ui::abi::nodes::*;
-use neocogi_com::{ComBox, WeakComBox, INcStringComPtrExt, NC_E_BUSY, NcOutputWriter};
+use neocogi_com_sdk::{ComBox, WeakComBox, ComStringExt, NC_E_BUSY, NcOutputWriter};
 mod composite_fixture;
 mod containers;
 mod direct_posting;
@@ -36,7 +36,7 @@ fn button(runtime: &ComPtr<UiRuntimeAbi>) -> ComBox<ButtonAbi> {
         .unwrap()
         .create_button(
             NcCopyFromBufferOffset::new(0, b""),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap()
 }
@@ -53,14 +53,14 @@ fn oversized_window_title_returns_the_unmounted_root_for_retry() {
         NcCopyFromBufferOffset::new(0, &oversized),
         RECT,
         root.query().unwrap(),
-        neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+        neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
     );
     let (status, root) = result.unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     assert!(observed.label().is_ok());
     let window = mount(&runtime, root).unwrap();
     window.close().unwrap();
-    assert_eq!(observed.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(observed.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// The facade cannot combine a node provider bound to one retained forest with another runtime.
@@ -171,17 +171,17 @@ fn factory_construction_and_widget_phases_do_not_reimport_assets() {
     calls.set(0);
     let label = NcCopyFromBufferOffset::new(0, b"shared");
     let button = factory
-        .create_button(label, neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
+        .create_button(label, neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
         .unwrap();
     let _checkbox = factory
         .create_checkbox(
             false,
             label,
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let _textbox = factory
-        .create_textbox(label, neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
+        .create_textbox(label, neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
         .unwrap();
     let _text_block = factory.create_text_block(label, TextWrapping::Word).unwrap();
     let _slider = factory
@@ -193,21 +193,21 @@ fn factory_construction_and_widget_phases_do_not_reimport_assets() {
                 step: 0.1,
                 precision: 1,
             },
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let _number = factory
         .create_number(
             NumberOptions { value: 0.0, step: 1.0, precision: 0 },
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let _swatch = factory.create_color_swatch(u32::MAX, label).unwrap();
     let _list_item = factory
-        .create_list_item(label, neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
+        .create_list_item(label, neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
         .unwrap();
     let _list_box = factory
-        .create_list_box(label, neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
+        .create_list_box(label, neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap())
         .unwrap();
     let _scrollbar = factory
         .create_scrollbar(
@@ -217,7 +217,7 @@ fn factory_construction_and_widget_phases_do_not_reimport_assets() {
                 content: 2,
                 offset: 0,
             },
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let _linear = factory.create_linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
@@ -237,7 +237,7 @@ fn factory_construction_and_widget_phases_do_not_reimport_assets() {
             label,
             TextWrapping::Word,
             true,
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let root = area.query::<IWidgetAbi>().unwrap();
@@ -254,7 +254,7 @@ fn mount(runtime: &ComPtr<UiRuntimeAbi>, root: ComBox<IWidgetAbi>) -> Result<Com
             NcCopyFromBufferOffset::new(0, b"test"),
             RECT,
             root,
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .map_err(|(status, _rejected)| status)
 }
@@ -280,8 +280,8 @@ struct Renderer {
 }
 
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Renderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for Renderer {
@@ -322,7 +322,7 @@ fn mount_validation_destroys_rejected_owners_and_removal_expires_observers() {
     let candidate = button(&first);
     let rejected = candidate.downgrade();
     assert_eq!(mount(&second, candidate.query().unwrap()).unwrap_err(), UI_E_OWNER);
-    assert_eq!(rejected.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(rejected.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     let owner = button(&first);
     let mut observed = owner.downgrade();
     let window = mount(&first, owner.query().unwrap()).unwrap();
@@ -330,7 +330,7 @@ fn mount_validation_destroys_rejected_owners_and_removal_expires_observers() {
     assert_eq!(observed.set_label(NcCopyFromBufferOffset::new(0, &[0xff])), Err(NC_E_INVALID_ARG));
     assert_eq!(observed.label().unwrap().to_string().unwrap(), "");
     window.close().unwrap();
-    assert_eq!(observed.set_label(NcCopyFromBufferOffset::new(0, b"expired")), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.set_label(NcCopyFromBufferOffset::new(0, b"expired")), Err(neocogi_com_sdk::NC_E_DROPPED));
     let detached = button(&first);
     drop(first);
     assert_eq!(detached.label().unwrap_err(), UI_E_CLOSED);
@@ -632,7 +632,7 @@ fn window_com_capabilities_preserve_hierarchy_layers_visibility_and_subtree_clos
     // Runtime protocols share one identity; the callable factory is a separately constructible service.
     let identity: ComPtr<IUnknown> = runtime.query().unwrap();
     assert_eq!(identity.as_raw().object, manager.query::<IUnknown>().unwrap().as_raw().object);
-    assert_eq!(runtime.query::<UiFactoryAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(runtime.query::<UiFactoryAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     let construction = runtime.construction_host().unwrap();
     assert_ne!(identity.as_raw().object, construction.query::<IUnknown>().unwrap().as_raw().object);
     let root_button_owner = button(&runtime);
@@ -650,7 +650,7 @@ fn window_com_capabilities_preserve_hierarchy_layers_visibility_and_subtree_clos
             NcCopyFromBufferOffset::new(0, b"child"),
             RECT,
             child_button_owner.query::<IWidgetAbi>().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let dialog_button_owner = button(&runtime);
@@ -661,7 +661,7 @@ fn window_com_capabilities_preserve_hierarchy_layers_visibility_and_subtree_clos
             NcCopyFromBufferOffset::new(0, b"dialog"),
             RECT,
             dialog_button_owner.query::<IWidgetAbi>().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     root.set_layer(2).unwrap();
@@ -679,7 +679,7 @@ fn window_com_capabilities_preserve_hierarchy_layers_visibility_and_subtree_clos
     root.set_child_clip(ChildClip::Content).unwrap();
     assert_eq!(root.snapshot().unwrap().child_clip, ChildClip::Content);
     let before = root.snapshot().unwrap().options.raw();
-    assert_eq!(root.set_options(WindowOptions::from_raw(32)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(root.set_options(WindowOptions::from_raw(32)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(root.snapshot().unwrap().options.raw(), before);
     assert_eq!(root.set_layer(16), Err(NC_E_INVALID_ARG));
     assert_eq!(root.snapshot().unwrap().layer.number, 2);
@@ -688,13 +688,13 @@ fn window_com_capabilities_preserve_hierarchy_layers_visibility_and_subtree_clos
     let oversized_title = vec![b'x'; MAX_WINDOW_TITLE_BYTES + 1];
     assert_eq!(
         root.set_title(NcCopyFromBufferOffset::new(0, &oversized_title)),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(root.title().unwrap().to_string().unwrap(), "new title");
     runtime.update(SIZE).unwrap();
     root.close().unwrap();
     for mut button in [root_button, child_button, dialog_button] {
-        assert_eq!(button.set_label(NcCopyFromBufferOffset::new(0, b"closed")), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(button.set_label(NcCopyFromBufferOffset::new(0, b"closed")), Err(neocogi_com_sdk::NC_E_DROPPED));
     }
     assert_eq!(child.snapshot().unwrap_err(), UI_E_CLOSED);
     assert_eq!(dialog.set_visibility(Visibility::Visible), Err(UI_E_CLOSED));
@@ -722,7 +722,7 @@ fn child_creation_rejects_foreign_and_modal_parents_before_mounting() {
                 NcCopyFromBufferOffset::new(0, b"foreign"),
                 RECT,
                 node,
-                neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+                neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
             )
             .unwrap_err()
             .0,
@@ -735,7 +735,7 @@ fn child_creation_rejects_foreign_and_modal_parents_before_mounting() {
             NcCopyFromBufferOffset::new(0, b"modal"),
             RECT,
             button(&first).query::<IWidgetAbi>().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     assert_eq!(
@@ -745,7 +745,7 @@ fn child_creation_rejects_foreign_and_modal_parents_before_mounting() {
                 NcCopyFromBufferOffset::new(0, b"invalid"),
                 RECT,
                 button(&first).query().unwrap(),
-                neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+                neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
             )
             .unwrap_err()
             .0,
@@ -757,7 +757,7 @@ fn child_creation_rejects_foreign_and_modal_parents_before_mounting() {
             NcCopyFromBufferOffset::new(0, b"valid"),
             RECT,
             button(&first).query().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     assert_eq!(valid.snapshot().unwrap().visibility, Visibility::Visible);
@@ -778,10 +778,10 @@ fn popup_com_capability_enforces_active_owner_policy_and_permanent_removal() {
             root.as_com_ref(),
             NcCopyFromBufferOffset::new(0, b"popup"),
             popup_button_owner.query::<IWidgetAbi>().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
-    assert_eq!(popup.query::<IWindowAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(popup.query::<IWindowAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     assert_eq!(popup.visibility().unwrap(), Visibility::Hidden);
     runtime.update(SIZE).unwrap();
     popup.show_at(RECT).unwrap();
@@ -794,7 +794,7 @@ fn popup_com_capability_enforces_active_owner_policy_and_permanent_removal() {
             NcCopyFromBufferOffset::new(0, b"modal"),
             RECT,
             button(&runtime).query::<IWidgetAbi>().unwrap(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     dialog.set_visibility(Visibility::Visible).unwrap();
@@ -804,7 +804,7 @@ fn popup_com_capability_enforces_active_owner_policy_and_permanent_removal() {
     popup.close().unwrap();
     popup.close().unwrap();
     assert_eq!(popup.visibility(), Err(UI_E_CLOSED));
-    assert_eq!(popup_button.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(popup_button.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     runtime.update(SIZE).unwrap();
     let (renderer, _) = renderer();
     runtime.render(SIZE, renderer.as_com_ref()).unwrap();
@@ -852,7 +852,7 @@ fn com_nodes_update_without_activation_and_collect_hidden_widget_changes() {
     assert_eq!(probe.measures.get(), measured, "NoChange text processing must preserve measurement");
 
     let before = button.properties().unwrap().options;
-    assert_eq!(button.replace_flags(WidgetOptions::from_raw(8)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(button.replace_flags(WidgetOptions::from_raw(8)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(button.properties().unwrap().options, before);
     window.set_visibility(Visibility::Hidden).unwrap();
     runtime.update(SIZE).unwrap();
@@ -935,12 +935,12 @@ fn child_editor_rejects_inputs_without_leaking_owners_and_expires_retained_views
     let other = self::runtime();
     let editor = button(&runtime).host().unwrap().create_children().unwrap();
     let view = editor.view().unwrap();
-    assert_eq!(view.query::<IChildrenEditorAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(view.query::<IChildrenEditorAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     let invalid = button(&runtime);
     let rejected = invalid.downgrade();
     assert_eq!(
         editor.insert(1, invalid.query().unwrap()).map_err(|(status, _rejected)| status),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert!(!rejected.is_alive());
     let foreign = button(&other);
@@ -955,11 +955,11 @@ fn child_editor_rejects_inputs_without_leaking_owners_and_expires_retained_views
     let replacement = button(&runtime);
     let observed = replacement.downgrade();
     editor.replace(0, replacement.query().unwrap()).unwrap();
-    assert_eq!(held_child.properties(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(held_child.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(view.child_count().unwrap(), 1);
     drop(editor);
     assert_eq!(view.child_count(), Err(UI_E_CLOSED));
-    assert_eq!(observed.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(observed.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// A failed old-child close reports a committed replacement, so matching metadata can still commit.
@@ -988,7 +988,7 @@ fn child_edit_reports_committed_topology_separately_from_teardown_failure() {
     );
     editor.clear().unwrap();
     assert_eq!(view.child_count().unwrap(), 0);
-    assert_eq!(replacement.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(replacement.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// The static facade observes one inherited state, normalized text and honest setter markers.
@@ -1007,7 +1007,7 @@ fn builtin_facade_editing_preserves_normalization_geometry_and_resource_validati
     assert_eq!(checkbox.label().unwrap(), "A longer checkbox");
     checkbox.set_font_role(FontRole::Body).unwrap();
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
-    assert_eq!(checkbox.set_named_font("missing"), Err(neocogi_com::NC_E_NOT_FOUND));
+    assert_eq!(checkbox.set_named_font("missing"), Err(neocogi_com_sdk::NC_E_NOT_FOUND));
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
     checkbox.set_named_font("body").unwrap();
     assert_eq!(common.take_change().unwrap(), GeometryChange::Changed);
@@ -1023,8 +1023,8 @@ fn builtin_facade_editing_preserves_normalization_geometry_and_resource_validati
         concrete.query::<IUnknown>().unwrap().as_raw().object,
         common.query::<IUnknown>().unwrap().as_raw().object
     );
-    assert_eq!(common.query::<ITextEditorAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
-    assert_eq!(common.query::<ITextContentAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(common.query::<ITextEditorAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
+    assert_eq!(common.query::<ITextContentAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     common.take_change().unwrap();
     textbox.set_text("é\n☃").unwrap();
     assert_eq!(textbox.cursor().unwrap(), 5);
@@ -1049,7 +1049,7 @@ fn builtin_facade_editing_preserves_normalization_geometry_and_resource_validati
     block.set_wrapping(TextWrapping::WordOrCharacter).unwrap();
     assert_eq!(block.wrapping().unwrap(), TextWrapping::WordOrCharacter);
     assert_eq!(common.take_change().unwrap(), GeometryChange::Changed);
-    assert_eq!(block.set_wrapping(TextWrapping::from_raw(99)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(block.set_wrapping(TextWrapping::from_raw(99)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
     runtime.close().unwrap();
     // These unmounted widgets still have owners; only their runtime service closed.
@@ -1248,7 +1248,7 @@ fn builtin_facade_routes_text_and_space_and_renders_every_concrete_leaf() {
         ui.update(SIZE).unwrap();
         ui.render(SIZE, renderer.as_com_ref()).unwrap();
         window.close().unwrap();
-        assert_eq!(observed.properties(), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(observed.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
     }
 }
 
@@ -1281,7 +1281,7 @@ impl IPainter for BuiltinPainter {
         &mut self,
         _: PaintScope,
         _: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>, NcStatus> {
         panic!("unexpected GPU view")
     }
 
@@ -1354,7 +1354,7 @@ fn builtin_scoped_paint_preserves_alignment_with_inline_semantic_state() {
     button.set_fill_states(FillStates::NONE).unwrap();
     let mut common = button.node_interface().unwrap();
     common.take_change().unwrap();
-    assert_eq!(button.set_fill_states(FillStates::from_raw(8)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(button.set_fill_states(FillStates::from_raw(8)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(button.fill_states().unwrap(), FillStates::NONE);
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
     button.set_icon_role(ContentIcon::Check).unwrap();
@@ -1363,7 +1363,7 @@ fn builtin_scoped_paint_preserves_alignment_with_inline_semantic_state() {
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
     button.set_icon_role(ContentIcon::Check).unwrap();
     assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
-    assert_eq!(button.set_named_icon("missing"), Err(neocogi_com::NC_E_NOT_FOUND));
+    assert_eq!(button.set_named_icon("missing"), Err(neocogi_com_sdk::NC_E_NOT_FOUND));
     button.set_icon_role(ContentIcon::None).unwrap();
     assert_eq!(button.label().unwrap(), "AB");
     let probe = Rc::new(BuiltinPaintProbe::default());
@@ -1420,8 +1420,8 @@ fn platform_input_projection_and_committed_text_area_share_runtime_state() {
     let runtime = runtime();
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
     let input = ui.input_sink().unwrap();
-    let identity: ComPtr<neocogi_com::IUnknown> = input.query().unwrap();
-    assert_eq!(identity.as_raw().object, runtime.query::<neocogi_com::IUnknown>().unwrap().as_raw().object);
+    let identity: ComPtr<neocogi_com_sdk::IUnknown> = input.query().unwrap();
+    assert_eq!(identity.as_raw().object, runtime.query::<neocogi_com_sdk::IUnknown>().unwrap().as_raw().object);
     let editor = ui.widgets().textbox_unobserved("start").unwrap();
     let editor_owner = editor;
     let editor = editor_owner.handle();
@@ -1592,7 +1592,7 @@ fn static_leaf_content_recovers_from_reentry_and_errors_with_one_owned_lifetime(
     window.close().unwrap();
     assert_eq!(probe.closes.get(), 1);
     assert_eq!(probe.drops.get(), 1);
-    assert_eq!(node.properties().err(), Some(neocogi_com::NC_E_DROPPED));
+    assert_eq!(node.properties().err(), Some(neocogi_com_sdk::NC_E_DROPPED));
     target.borrow_mut().take();
     drop(node);
     drop(widget);
@@ -1705,7 +1705,7 @@ fn review_dispatch_child_surface_precedes_raised_parent() {
             NcCopyFromBufferOffset::new(0, b"child"),
             RECT,
             child.into_interface(),
-            neocogi_com::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&neocogi_ui::abi::core::EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     parent.raise().unwrap();
@@ -1783,8 +1783,8 @@ impl ILeafLayout for ReviewStickyWidget {
     }
 }
 impl ITextContent for ReviewStickyWidget {
-    fn text(&self) -> Result<ComPtr<neocogi_com::INcStringAbi>, NcStatus> {
-        Ok(neocogi_com::NcString::from_utf8_str(&self.text))
+    fn text(&self) -> Result<ComPtr<neocogi_com_sdk::INcStringAbi>, NcStatus> {
+        Ok(neocogi_com_sdk::NcString::from_utf8_str(&self.text))
     }
     fn set_text(&mut self, input: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
         self.state.writable()?;
@@ -1903,13 +1903,13 @@ fn bounded_surface_and_input_coordinates_reject_without_committing_an_edit() {
     let original = window.snapshot().unwrap();
     assert_eq!(
         window.set_rect(Rect { x: 131_072, y: 0, width: 1, height: 1 }),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(window.snapshot().unwrap().rect, original.rect);
-    assert_eq!(ui.update(Size { width: 131_073, height: 400 }), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(ui.update(Size { width: 131_073, height: 400 }), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     assert_eq!(
         ui.input(UiInput::Pointer(Point { x: i32::MAX, y: 0 }), NcCopyFromBufferOffset::new(0, &[])),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     ui.update(SIZE).unwrap();
     window.set_rect(RECT).unwrap();

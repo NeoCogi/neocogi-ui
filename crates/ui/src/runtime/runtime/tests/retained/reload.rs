@@ -1,6 +1,6 @@
 //! Real loaded controls exercise publication, binding, authored defaults, and stale handles.
 use super::*;
-use neocogi_com::INcStringComPtrExt;
+use neocogi_com_sdk::ComStringExt;
 use neocogi_ui::document::*;
 
 /// Prepares the single constructor binding used by these behavioral fixtures.
@@ -56,7 +56,7 @@ fn failed_reload_preserves_live_widget_handles_and_authored_save() {
             &document,
             Resources::new(),
             |_| Ok(EventBindings::new()),
-            |_, _| Err(neocogi_com::NC_E_INVALID_ARG)
+            |_, _| Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         )
         .is_err()
     );
@@ -65,8 +65,8 @@ fn failed_reload_preserves_live_widget_handles_and_authored_save() {
     let replacement = slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
     assert!(!slot.accepts(loaded.generation));
     assert!(slot.accepts(replacement.generation));
-    assert_eq!(title.set_text("Stale handle"), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(title.text(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(title.set_text("Stale handle"), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(title.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
     fixture.frame(VIEW).unwrap();
 }
 
@@ -696,7 +696,7 @@ fn application_handles_real_click_and_closed_form_retires() {
     slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
     // Container closure queues retirement until the next safe runtime boundary.
     fixture.frame(VIEW).unwrap();
-    assert_eq!(root.properties(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(root.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(button.label().is_err());
 }
 
@@ -861,7 +861,7 @@ fn construction_bindings_reject_duplicate_unknown_and_nonemitting_sources() {
                 .unwrap()
                 .as_com_ref()
         ),
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     );
     assert!(matches!(rejected.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
     let component = loader.compile_with_events(&document, events).unwrap();
@@ -869,7 +869,7 @@ fn construction_bindings_reject_duplicate_unknown_and_nonemitting_sources() {
     assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
     drop(component);
     assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
-    assert_eq!(retained.label(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(retained.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Both loading paths install the same receiver before returning a candidate; live bindings never enter saved bytes.
@@ -901,7 +901,7 @@ fn typed_and_binary_candidates_own_constructor_mappings_and_preserve_recipe_byte
         assert_eq!(candidate.save(&crate::runtime::test_support::host_runtime()).unwrap(), bytes);
         assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
         drop(candidate);
-        assert_eq!(retained.label(), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(retained.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
         assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
     }
 }
@@ -971,7 +971,7 @@ fn compiled_metadata_can_drop_before_the_actual_root_is_mounted() {
         assert!(button.label().is_ok(), "the runtime owns the mounted tree");
         assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
         window.close().unwrap();
-        assert_eq!(button.label(), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
         assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
     }
 }
@@ -998,15 +998,15 @@ fn rejected_reload_closes_retained_candidate_handles_without_touching_the_live_f
         },
         |candidate, _| {
             retained = Some((candidate.root()?, candidate.widget::<ButtonAbi>("save")?));
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         },
     );
     assert!(result.is_err());
     assert!(slot.accepts(active.generation));
     assert!(previous.label().is_ok());
     let (root, button) = retained.unwrap();
-    assert_eq!(root.node_interface().unwrap().properties(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(button.label(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(root.node_interface().unwrap().properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 }
 
@@ -1033,7 +1033,7 @@ fn failed_component_mount_returns_its_unmounted_root_for_retry() {
         Err((status, _component)) => status,
         Ok(_) => panic!("negative window extent must be rejected"),
     };
-    assert_eq!(status, neocogi_com::NC_E_INVALID_ARG);
+    assert_eq!(status, neocogi_com_sdk::NC_E_INVALID_ARG);
     assert!(root.as_interface().is_alive());
     let window = fixture
         .ui
@@ -1105,7 +1105,7 @@ fn loaded_grid_uses_host_limits_on_both_construction_paths() {
         let bytes = document.to_binary(&crate::test_formats()).unwrap();
         let source = Document::from_json(&crate::test_formats(), &document.to_json(&crate::test_formats()).unwrap()).unwrap();
         assert!(loader.compile(&source).is_err());
-        assert_eq!(loader.load(&bytes).err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
+        assert_eq!(loader.load(&bytes).err(), Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     }
     let larger = Loader::new(
         &crate::test_formats(),
@@ -1289,7 +1289,7 @@ fn rejected_reload_attempts_never_reuse_tokens_or_replace_active_identity() {
             Resources::new(),
             |generation| {
                 send.send(generation).unwrap();
-                Err(neocogi_com::NC_E_INVALID_ARG)
+                Err(neocogi_com_sdk::NC_E_INVALID_ARG)
             },
             |_, _| panic!("receiver rejection must precede field binding")
         )
@@ -1321,7 +1321,7 @@ fn rejected_reload_attempts_never_reuse_tokens_or_replace_active_identity() {
                 send.send(generation).unwrap();
                 Ok(EventBindings::new())
             },
-            |_, _| Err(neocogi_com::NC_E_INVALID_ARG)
+            |_, _| Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         )
         .is_err()
     );

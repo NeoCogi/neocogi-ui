@@ -11,7 +11,7 @@ description = "Reusable NeoCogi sample widget contracts and event constructors"
 repository.workspace = true
 
 [dependencies]
-neocogi-com = { workspace = true, features = ["std", "macros"] }
+neocogi-com-sdk = { workspace = true, features = ["std", "macros"] }
 neocogi-ui-contracts = { workspace = true }
 
 [build-dependencies]

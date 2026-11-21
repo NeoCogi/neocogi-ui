@@ -33,7 +33,7 @@
 //! atlas packing detail crosses the widget boundary. The same code runs on every platform backend.
 use neocogi_ui_contracts::*;
 use neocogi_demo_host::{AppState, Host, HostError, report_exit};
-use neocogi_com::{ComRef, NcStatus};
+use neocogi_com_sdk::{ComRef, NcStatus};
 use rs_math3d::{EPS_F32, Vec2f, Vec3f, Quatf, lookat, perspective, project3};
 use std::{cell::Cell, rc::Rc};
 
@@ -140,7 +140,7 @@ impl AppState for State {
 }
 
 /// Creates one concrete COM leaf; standard host ownership handles all input/update/render phases.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     neocogi_demo_host::initialize(runtime)?;
     let host = Host::new(
         runtime,
@@ -157,7 +157,7 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
 }
 
 /// Reports startup and frame failures through formatting retained by the min-size profile.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     report_exit(run(runtime))
 }

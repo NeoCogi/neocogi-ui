@@ -5,7 +5,7 @@
 //! local traversal. The SDK owns framing, containers, diagnostics and parsing.
 use super::*;
 use crate::authoring::role_keys::{ReadMap, WriteMap};
-use neocogi_com::{
+use neocogi_com_sdk::{
     NcStatus,
     serialization::{Deserializer, Serializer},
 };
@@ -313,7 +313,7 @@ mod tests {
             path: std::ffi::OsString::from_vec(vec![b'a', 255]).into(),
         };
         let error = crate::json::to_vec(&crate::test_formats(), &icon).unwrap_err();
-        assert_eq!(error.status, neocogi_com::NC_E_INVALID_ARG);
+        assert_eq!(error.status, neocogi_com_sdk::NC_E_INVALID_ARG);
         assert!(error.message.contains("UTF-8"));
         assert!(!error.path.is_empty());
     }

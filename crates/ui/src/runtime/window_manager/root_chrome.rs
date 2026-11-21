@@ -806,7 +806,7 @@ pub(super) fn record_root_background(
     frame_kind: RootFrameKind,
     active: bool,
     enabled: bool,
-) -> Result<(), neocogi_com::NcStatus> {
+) -> Result<(), neocogi_com_sdk::NcStatus> {
     // Chrome uses a screen-space painter because it is outside the retained application tree.
     let mut painter = Painter::screen_space(display_list, viewport);
     // A shadow belongs behind the complete surface. Its translated rectangle may extend past
@@ -842,7 +842,7 @@ pub(super) fn record_root_overlay(
     active: bool,
     enabled: bool,
     visual: RootChromeVisualState,
-) -> Result<(), neocogi_com::NcStatus> {
+) -> Result<(), neocogi_com_sdk::NcStatus> {
     // Reuse committed geometry so hit-testing and painting cannot disagree within one UI commit.
     let mut painter = Painter::screen_space(display_list, viewport);
     // Explicit disabling wins over activation. Pointer interaction is reserved for caption and
@@ -935,7 +935,7 @@ fn paint_window_corner(
     style: &Skin,
     chrome: ChromeState,
     visual: RootChromeVisualState,
-) -> Result<(), neocogi_com::NcStatus> {
+) -> Result<(), neocogi_com_sdk::NcStatus> {
     use neocogi_ui::abi::core::WindowCornerStyle;
     let Some(corner) = corner.filter(|rect| rect.width > 0 && rect.height > 0) else {
         return Ok(());
@@ -962,7 +962,7 @@ fn paint_caption_button(
     window_active: bool,
     window_enabled: bool,
     visual: RootChromeVisualState,
-) -> Result<(), neocogi_com::NcStatus> {
+) -> Result<(), neocogi_com_sdk::NcStatus> {
     let role = match button {
         RootCaptionButton::Minimize => ControlRole::MinimizeButton,
         RootCaptionButton::Maximize if visual.maximized => ControlRole::RestoreButton,

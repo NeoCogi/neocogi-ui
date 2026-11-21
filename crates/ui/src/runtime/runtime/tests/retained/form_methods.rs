@@ -85,8 +85,8 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
         assert!(
             combo
                 .replace_menu(
-                    neocogi_com::NcCopyFromBufferOffset::new(0, text),
-                    neocogi_com::NcCopyFromBufferOffset::new(0, &entries),
+                    neocogi_com_sdk::NcCopyFromBufferOffset::new(0, text),
+                    neocogi_com_sdk::NcCopyFromBufferOffset::new(0, &entries),
                     ChoiceSelection::Selected(0),
                 )
                 .is_err()
@@ -110,12 +110,12 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
     // The application's old Form cannot mutate a replacement generation even
     // though its concrete COM references keep the old allocations alive.
     slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
-    assert_eq!(form.widget_button_1.label(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(form.widget_text_3.set_text("stale"), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(form.widget_split_6.set_position(10), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(form.widget_button_1.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(form.widget_text_3.set_text("stale"), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(form.widget_split_6.set_position(10), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(
         form.widget_combo_7.replace_items(&["stale"], ChoiceSelection::None),
-        Err(neocogi_com::NC_E_DROPPED)
+        Err(neocogi_com_sdk::NC_E_DROPPED)
     );
 }
 

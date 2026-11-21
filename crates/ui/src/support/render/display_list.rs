@@ -71,7 +71,7 @@ pub enum DrawKind {
     /// Reserved painter-order position; None means explicitly cancelled or not yet harvested.
     GpuView {
         /// Exclusive sealed block owned through the synchronous GFX submission.
-        block: Option<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderViewBlockAbi>>,
+        block: Option<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewBlockAbi>>,
     },
     /// Atlas geometry already expanded by a COM widget's private UI algorithms.
     AtlasTriangles {
@@ -81,7 +81,7 @@ pub enum DrawKind {
     /// Owned external image used by the COM renderer path.
     ComTexture {
         /// Resource retains its renderer/device until submission and GPU destruction finish.
-        texture: neocogi_com::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
+        texture: neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
         /// Destination in screen coordinates.
         rect: Recti,
         /// Normalized source region, retained through repeated clipping.
@@ -153,27 +153,27 @@ impl DisplayList {
 
     /// Charges one COM drawing operation before its input is scanned, copied, or expanded.
     /// The budget belongs to the frame, so moving the list between widget scopes cannot reset it.
-    pub fn reserve_draw(&mut self, bytes: usize, work: usize) -> Result<(), neocogi_com::NcStatus> {
+    pub fn reserve_draw(&mut self, bytes: usize, work: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.input_budget.charge(bytes, work)
     }
 
     /// Bounds both retained point storage and worst-case ear-clipping work before tessellation.
-    pub fn reserve_polygon(&mut self, points: usize) -> Result<(), neocogi_com::NcStatus> {
+    pub fn reserve_polygon(&mut self, points: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         if points > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         self.reserve_draw(points * core::mem::size_of::<neocogi_ui::abi::core::PaintPoint>(), points * points)
     }
 
     /// Reserves before any retained allocation; foreign intake remains an independent boundary.
-    fn reserve_retained(&mut self, bytes: usize, work: usize) -> Result<(), neocogi_com::NcStatus> {
+    fn reserve_retained(&mut self, bytes: usize, work: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.retained_budget.charge(bytes.saturating_add(core::mem::size_of::<DrawOp>()), work)
     }
 
     /// Bounds polygon scanning, scratch storage, output triangles, and quadratic triangulation work.
-    fn reserve_retained_polygon(&mut self, points: usize) -> Result<(), neocogi_com::NcStatus> {
+    fn reserve_retained_polygon(&mut self, points: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         if points > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         // Simplification appends behind the copied boundary, so reserve/charge both fixed spans.
         let bytes = points * (core::mem::size_of::<SolidTriangle>() + 2 * core::mem::size_of::<neocogi_ui::geometry::WidePoint>());
@@ -181,9 +181,9 @@ impl DisplayList {
     }
 
     /// Reserves order before a client records any commands, including before later ordinary paint.
-    pub fn reserve_gpu_view(&mut self, clip: Recti) -> Result<usize, neocogi_com::NcStatus> {
+    pub fn reserve_gpu_view(&mut self, clip: Recti) -> Result<usize, neocogi_com_sdk::NcStatus> {
         self.reserve_retained(0, 0)?;
-        self.ops.try_reserve(1).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+        self.ops.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
         let slot = self.ops.len();
         self.push(clip, DrawKind::GpuView { block: None });
         Ok(slot)
@@ -193,26 +193,26 @@ impl DisplayList {
     pub fn complete_gpu_view(
         &mut self,
         slot: usize,
-        block: neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderViewBlockAbi>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        block: neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewBlockAbi>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         match self.ops.get_mut(slot).map(|operation| &mut operation.kind) {
             Some(DrawKind::GpuView { block: output @ None }) => {
                 *output = Some(block);
                 Ok(())
             }
-            _ => Err(neocogi_com::NC_E_INVALID_ARG),
+            _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
         }
     }
 
     /// Retains a complete atlas batch in painter order for final viewport clipping.
-    pub fn push_atlas_triangles(&mut self, clip: Recti, origin: Vec2i, vertices: &[neocogi_ui::abi::core::RenderVertex]) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_atlas_triangles(&mut self, clip: Recti, origin: Vec2i, vertices: &[neocogi_ui::abi::core::RenderVertex]) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(core::mem::size_of_val(vertices), vertices.len())?;
         if !vertices.len().is_multiple_of(3) {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         for vertex in vertices {
             if !vertex.u.is_finite() || !vertex.v.is_finite() {
-                return Err(neocogi_com::NC_E_INVALID_ARG);
+                return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
             }
             translated_position(Vec2f::new(vertex.x, vertex.y), origin)?;
         }
@@ -241,11 +241,11 @@ impl DisplayList {
         clip: Recti,
         origin: Vec2i,
         vertices: &[neocogi_ui::abi::core::ColoredVertex],
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         use super::geometry::SolidVertex;
         self.reserve_retained(core::mem::size_of_val(vertices), vertices.len())?;
         if !vertices.len().is_multiple_of(3) {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         for vertex in vertices {
             translated_position(Vec2f::new(vertex.x, vertex.y), origin)?;
@@ -273,15 +273,15 @@ impl DisplayList {
         rect: Recti,
         source: neocogi_ui::abi::core::TextureRegion,
         color: Color,
-        texture: neocogi_com::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        texture: neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(0, 4)?;
         self.push(clip, DrawKind::ComTexture { texture, rect, source, color });
         Ok(())
     }
 
     /// Appends one semantic three-by-three patch operation.
-    pub fn push_nine_patch(&mut self, clip: Recti, rect: Recti, patch: NinePatch) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_nine_patch(&mut self, clip: Recti, rect: Recti, patch: NinePatch) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(0, 54)?;
         // Retain the compact patch value instead of expanding up to nine operations while the
         // display list is recorded. Renderer execution remains the sole clipping and tessellation
@@ -291,7 +291,7 @@ impl DisplayList {
     }
 
     /// Appends one owned text operation.
-    pub fn push_text(&mut self, clip: Recti, font: FontId, pos: Vec2i, color: Color, text: &str) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_text(&mut self, clip: Recti, font: FontId, pos: Vec2i, color: Color, text: &str) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(text.len(), text.len())?;
         let first = self.text.len();
         self.text.push_str(text);
@@ -308,14 +308,14 @@ impl DisplayList {
     }
 
     /// Appends one atlas icon operation.
-    pub fn push_icon(&mut self, clip: Recti, id: IconId, rect: Recti, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_icon(&mut self, clip: Recti, id: IconId, rect: Recti, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(0, 6)?;
         self.push(clip, DrawKind::Icon { id, rect, color });
         Ok(())
     }
 
     /// Appends strongly typed solid triangles and records their valid contiguous range.
-    pub fn push_solid_triangles(&mut self, clip: Recti, triangles: &[SolidTriangle]) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_solid_triangles(&mut self, clip: Recti, triangles: &[SolidTriangle]) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(core::mem::size_of_val(triangles), triangles.len().saturating_mul(3))?;
         if let Some(range) = self.solid_geometry.append_triangles(triangles, Vec2f::new(0.0, 0.0))? {
             self.push_solid_range(clip, range);
@@ -324,7 +324,7 @@ impl DisplayList {
     }
 
     /// Tessellates and records one translated thick line.
-    pub fn push_line(&mut self, clip: Recti, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2f) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_line(&mut self, clip: Recti, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(2 * core::mem::size_of::<SolidTriangle>(), 6)?;
         if let Some(range) = self.solid_geometry.append_line(from, to, width, color, offset)? {
             self.push_solid_range(clip, range);
@@ -333,7 +333,7 @@ impl DisplayList {
     }
 
     /// Tessellates and records one translated simple polygon.
-    pub fn push_polygon(&mut self, clip: Recti, points: &[Vec2f], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_polygon(&mut self, clip: Recti, points: &[Vec2f], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         if let Some(range) = self.solid_geometry.append_polygon(points, color, offset)? {
             self.push_solid_range(clip, range);
@@ -342,7 +342,7 @@ impl DisplayList {
     }
 
     /// Copies validated integer pixels directly into the one fixed-point polygon workspace.
-    pub fn push_integer_polygon(&mut self, clip: Recti, points: &[neocogi_ui::Point], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com::NcStatus> {
+    pub fn push_integer_polygon(&mut self, clip: Recti, points: &[neocogi_ui::Point], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         let points = points.iter().map(|point| Vec2f::new(point.x as f32, point.y as f32));
         if let Some(range) = self.solid_geometry.append_polygon_points(points, color, offset)? {
@@ -358,7 +358,7 @@ impl DisplayList {
         points: &[neocogi_ui::abi::core::PaintPoint],
         color: Color4b,
         offset: Vec2f,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         let points = points.iter().map(|point| Vec2f::new(point.x, point.y));
         if let Some(range) = self.solid_geometry.append_polygon_points(points, color, offset)? {
@@ -409,7 +409,7 @@ impl DisplayList {
 }
 
 /// Converts fractional UI input and applies the integer origin using one checked fixed kernel.
-fn translated_position(point: Vec2f, origin: Vec2i) -> Result<Vec2f, neocogi_com::NcStatus> {
+fn translated_position(point: Vec2f, origin: Vec2i) -> Result<Vec2f, neocogi_com_sdk::NcStatus> {
     use neocogi_ui::geometry::{self, WidePoint, wide_integer};
     use rs_math3d::Vector;
     let point = geometry::wide_fractional_point(point)?;
@@ -575,7 +575,7 @@ mod tests {
         }
         assert_eq!(
             list.push_nine_patch(clip, clip, NinePatch::solid(color(1, 2, 3, 255))),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert!(list.is_empty());
         list.clear();
@@ -593,12 +593,12 @@ mod tests {
         let oversized = "x".repeat(neocogi_platform_contracts::render::abi::MAX_DRAW_WORK + 1);
         assert_eq!(
             list.push_text(clip, font, Vec2i::default(), color(1, 2, 3, 255), &oversized),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         let points = vec![Vec2f::new(f32::NAN, 0.0); neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS + 1];
         assert_eq!(
             list.push_polygon(clip, &points, color4b(1, 2, 3, 255), Vec2f::default()),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert_eq!(list.text.capacity(), 0);
         assert_eq!(list.solid_geometry.polygon_capacity(), 0);

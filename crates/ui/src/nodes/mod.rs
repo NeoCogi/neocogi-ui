@@ -71,16 +71,16 @@ pub(crate) use neocogi_ui::support::widget_context;
 /// Dynamic deployments acquire `neocogi.ui`, call its `nodes()` getter and use the generated `NodesPluginFactory`
 /// instead. This helper performs the same typed binding without a loader and does not make the
 /// core runtime object expose or construct `UiFactory`.
-pub fn bind_builtin_nodes(runtime: neocogi_com::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>) -> Result<neocogi_ui::Ui, neocogi_com::NcStatus> {
+pub fn bind_builtin_nodes(runtime: neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>) -> Result<neocogi_ui::Ui, neocogi_com_sdk::NcStatus> {
     let factory = UiFactory::bind(runtime.as_com_ref())?;
     neocogi_ui::Ui::from_interfaces(runtime, factory)
 }
 
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 use neocogi_ui::abi::core::UiRuntimeAbi;
 use neocogi_ui::abi::nodes::{NodesPluginFactory, UiFactoryAbi};
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::NodesPluginFactory)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::NodesPluginFactory)]
 /// Stateless activation root that binds concrete nodes to one independently created core runtime.
 struct NodesPluginFactoryObject;
 
@@ -92,7 +92,7 @@ impl NodesPluginFactory for NodesPluginFactoryObject {
 }
 
 /// Acquires one owned root; object construction remains on its typed methods.
-pub(crate) fn factory() -> Result<neocogi_com::ComPtr<neocogi_ui::abi::nodes::NodesPluginFactoryAbi>, neocogi_com::NcStatus> {
+pub(crate) fn factory() -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::nodes::NodesPluginFactoryAbi>, neocogi_com_sdk::NcStatus> {
     NodesPluginFactoryObject::from_value(NodesPluginFactoryObject).query()
 }
 

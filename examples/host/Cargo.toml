@@ -19,7 +19,7 @@ wgpu = ["neocogi-platform?/wgpu", "neocogi-demo-plugins?/wgpu"]
 webgl = ["dep:neocogi-ui", "neocogi-ui/ui", "neocogi-ui/gfx", "dep:neocogi-platform", "dep:neocogi-com-serialization", "neocogi-platform/webgl"]
 png-assets = []
 skin = ["dep:neocogi-ui", "neocogi-ui/skin"]
-monolith = ["dep:neocogi-com-serialization", "neocogi-com/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
+monolith = ["dep:neocogi-com-serialization", "neocogi-com-sdk/runtime", "dep:neocogi-ui", "neocogi-ui/ui", "dep:neocogi-platform"]
 monolith-gfx = ["monolith", "neocogi-ui/builder"]
 monolith-skin = ["monolith", "skin", "neocogi-ui/theme-json"]
 
@@ -27,7 +27,7 @@ monolith-skin = ["monolith", "skin", "neocogi-ui/theme-json"]
 neocogi-com-serialization = { workspace = true, features = ["plugin", "json"], optional = true }
 neocogi-platform-contracts = { workspace = true }
 neocogi-demo-assets = { workspace = true }
-neocogi-com = { workspace = true, features = ["std", "macros"] }
+neocogi-com-sdk = { workspace = true, features = ["std", "macros"] }
 neocogi-platform = { workspace = true, optional = true }
 neocogi-example-ui-extension = { path = "../../examples/ui-extension", optional = true, version = "=0.2.0" }
 neocogi-ui-contracts = { workspace = true }
@@ -35,9 +35,9 @@ neocogi-ui = { workspace = true, optional = true }
 
 [target."cfg(not(target_arch = \"wasm32\"))".dependencies]
 neocogi-demo-plugins = { path = "../plugins", optional = true, version = "=0.2.0" }
-neocogi-com = { workspace = true, features = ["runtime"] }
+neocogi-com-sdk = { workspace = true, features = ["runtime"] }
 
 [target."cfg(target_arch = \"wasm32\")".dependencies]
-neocogi-com = { workspace = true, features = ["runtime"] }
+neocogi-com-sdk = { workspace = true, features = ["runtime"] }
 wasm-bindgen = { workspace = true }
 web-sys = { workspace = true, features = ["Window", "Performance", "Location", "UrlSearchParams", "console"] }

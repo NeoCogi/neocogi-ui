@@ -4,8 +4,7 @@ The retained runtime already owns the widget being updated. It selects that
 widget as the current event origin for the synchronous `IWidget::update` call,
 and selects each composite for its `IWidgetDispatcher::dispatch_next` call.
 Ordinary widgets keep their constructor-selected receiver, not a weak pointer to
-themselves. This changes the pre-release UI contract without changing COM runtime
-ABI v2, core ABI v2 or the separately versioned UI catalog schema.
+themselves. The UI catalog schema has its own version.
 
 ## Posting and ownership
 

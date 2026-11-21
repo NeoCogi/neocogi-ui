@@ -6,7 +6,6 @@ mod native;
 
 /// This test executable explicitly owns its process runtime.
 #[cfg(test)]
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: The executable links the immutable process-lived host implementation exactly once.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible host")
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }

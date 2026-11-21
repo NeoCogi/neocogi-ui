@@ -4,7 +4,7 @@ use super::composite_fixture::Composite;
 use neocogi_ui::events::MessageProcessor;
 use std::sync::mpsc::{self, Sender};
 
-#[neocogi_com::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
 /// Records every attempted notification, including ones deliberately rejected.
 struct WindowQueue {
     /// Application-owned facts must survive destruction of their producer.
@@ -18,9 +18,9 @@ impl neocogi_ui::events::IEventReceiver for WindowQueue {
     /// Accepts ordinary lifecycle facts and optionally rejects terminal delivery.
     fn post(
         &mut self,
-        _: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
-        event_owner: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+        _: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event_owner: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
         let event = if event_owner.query_weak::<neocogi_ui::IWindowDestroyedEventAbi>().is_ok() {
             "destroyed"
         } else if event_owner.query_weak::<neocogi_ui::IWindowHiddenEventAbi>().is_ok() {
@@ -124,7 +124,7 @@ fn runtime_shutdown_is_silent_and_preserves_already_queued_facts() {
         ui.close().unwrap();
         assert!(views.iter().all(|view| !view.is_alive()));
         for view in views {
-            assert_eq!(view.properties(), Err(neocogi_com::NC_E_DROPPED));
+            assert_eq!(view.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
         }
         let mut found: Vec<_> = drops.try_iter().collect();
         found.sort();
@@ -181,7 +181,7 @@ fn busy_shutdown_preserves_tree_and_queue_until_retry() {
     ui.update(SIZE).unwrap();
     let _ = events.try_iter().collect::<Vec<_>>();
     ui.close().unwrap();
-    assert_eq!(observed.with(|_| ()), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.with(|_| ()), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(events.try_recv().is_err());
     assert_eq!(drops.try_iter().count(), 2);
 }

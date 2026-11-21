@@ -1,6 +1,6 @@
 //! Complete theme choices from the skin plugin, or explicitly embedded build-time tables.
 use neocogi_ui_contracts::IAssetBundleAbi;
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 
 /// Windows 3.11 compiled data also remains usable as an independent source bundle.
 #[cfg(feature = "embed-assets")]
@@ -46,7 +46,7 @@ impl Theme {
     /// Native callers must register the skin plugin first; its JSON loader owns all theme compilation.
     /// Failed native theme compilation prints the loader's owned diagnostic to stderr before
     /// releasing that service, while returning the exact original COM status to the caller.
-    pub fn load(self, runtime: neocogi_com::Runtime, base: ComRef<'_, IAssetBundleAbi>) -> Result<ComPtr<IAssetBundleAbi>, NcStatus> {
+    pub fn load(self, runtime: neocogi_com_sdk::RuntimeHandle, base: ComRef<'_, IAssetBundleAbi>) -> Result<ComPtr<IAssetBundleAbi>, NcStatus> {
         if self == Self::Default {
             return base.try_add_ref();
         }
@@ -70,7 +70,7 @@ impl Theme {
                 Self::MacOs9 => super::recipe_data::THEMES[2].1,
                 Self::Default => unreachable!(),
             };
-            let path = super::files::asset_path(path).map_err(|_| neocogi_com::NC_E_LOAD_FAILED)?;
+            let path = super::files::asset_path(path).map_err(|_| neocogi_com_sdk::NC_E_LOAD_FAILED)?;
             let gfx = neocogi_ui_contracts::services::gfx(runtime)?;
             let assets = gfx.asset_loader()?;
             let publisher = gfx.asset_publisher()?;
@@ -83,7 +83,7 @@ impl Theme {
                 let detail = loader
                     .query::<neocogi_ui_contracts::ISkinDiagnosticsAbi>()
                     .and_then(|diagnostics| diagnostics.diagnostic())
-                    .and_then(|text| neocogi_com::INcStringComPtrExt::to_string(&text))
+                    .and_then(|text| neocogi_com_sdk::ComStringExt::to_string(&text))
                     .unwrap_or_default();
                 if detail.is_empty() {
                     eprintln!("Loading {} from {} failed: {status}", self.label(), path.display());

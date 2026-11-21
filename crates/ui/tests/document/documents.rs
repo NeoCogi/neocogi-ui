@@ -126,7 +126,7 @@ fn removed_inputs_and_previous_document_revisions_are_rejected() {
     // The persistence envelope and inner document each carry an independent
     // revision. Reject either mismatch before publishing any widget tree.
     use neocogi_com_serialization::ncb as binary;
-    use neocogi_com::persistence::ObjectRecord;
+    use neocogi_com_sdk::persistence::ObjectRecord;
     let bytes = document.to_binary(&crate::test_formats()).unwrap();
     let mut envelope: ObjectRecord = binary::from_slice(&bytes).unwrap();
     envelope.schema_version = VERSION - 1;

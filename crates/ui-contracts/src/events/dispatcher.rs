@@ -1,7 +1,7 @@
 //! Owned message processor and typed inbox, independent of widget attachment.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
-use neocogi_com::{NcStatus, com_object};
+use neocogi_com_sdk::{NcStatus, com_object};
 use neocogi_ui_contracts::abi::core::{ApplicationDispatch, InputBoundary, IApplicationDispatcher, IApplicationDispatcherAbi, IApplicationDispatcherVtblFor};
 
 /// Result of applying application-owned pending changes at an empty-inbox boundary.
@@ -90,7 +90,7 @@ mod tests {
         fn handle(&mut self, value: Self::Message) -> Result<(), NcStatus> {
             self.0.push(*value);
             match *value {
-                1 => Err(neocogi_com::NC_E_INVALID_ARG),
+                1 => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
                 _ => Ok(()),
             }
         }
@@ -106,12 +106,12 @@ mod tests {
         send.send(Rc::new(2)).unwrap();
         {
             let held = local.try_borrow_mut().unwrap();
-            assert_eq!(events.dispatch_next(), Err(neocogi_com::NC_E_BUSY));
-            assert_eq!(events.input_boundary(InputBoundary::End), Err(neocogi_com::NC_E_BUSY));
+            assert_eq!(events.dispatch_next(), Err(neocogi_com_sdk::NC_E_BUSY));
+            assert_eq!(events.input_boundary(InputBoundary::End), Err(neocogi_com_sdk::NC_E_BUSY));
             assert!(held.processor.0.is_empty());
         }
         assert_eq!(events.input_boundary(InputBoundary::End), Ok(()));
-        assert_eq!(events.dispatch_next(), Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(events.dispatch_next(), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(events.dispatch_next(), Ok(ApplicationDispatch::MessageHandled));
         assert_eq!(events.dispatch_next(), Ok(ApplicationDispatch::Idle));
         assert_eq!(&local.try_borrow().unwrap().processor.0, &[1, 2]);
@@ -180,7 +180,7 @@ mod tests {
             assert_eq!(local.try_borrow().unwrap().processor.trace, ["handled"]);
             {
                 let held = local.try_borrow_mut().unwrap();
-                assert_eq!(dispatcher.dispatch_next(), Err(neocogi_com::NC_E_BUSY));
+                assert_eq!(dispatcher.dispatch_next(), Err(neocogi_com_sdk::NC_E_BUSY));
                 assert_eq!(held.processor.trace, ["handled"]);
             }
             assert_eq!(dispatcher.dispatch_next(), Ok(ApplicationDispatch::PendingChangesApplied));
@@ -196,12 +196,12 @@ mod tests {
         let local = Dispatcher::into_local(Dispatcher::new(
             PendingProcessor {
                 trace: Vec::new(),
-                pending: Pending::Apply(Err(neocogi_com::NC_E_INVALID_ARG)),
+                pending: Pending::Apply(Err(neocogi_com_sdk::NC_E_INVALID_ARG)),
             },
             messages,
         ));
         let mut dispatcher = local.query::<IApplicationDispatcherAbi>().unwrap();
-        assert_eq!(dispatcher.dispatch_next(), Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(dispatcher.dispatch_next(), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(dispatcher.dispatch_next(), Ok(ApplicationDispatch::Idle));
         assert_eq!(local.try_borrow().unwrap().processor.trace, ["applied", "idle"]);
     }

@@ -1,6 +1,6 @@
 //! Construction-bound shared-service delivery with explicit terminal closure.
 use super::{EventOrigin, IEventAbi, IEventReceiverAbi};
-use neocogi_com::{ComBox, ComInterface, ComPtr, NcStatus, NcValueRef, WeakComPtr, NC_E_CLOSED, NC_E_DROPPED};
+use neocogi_com_sdk::{ComBox, ComInterface, ComPtr, NcStatus, NcValueRef, WeakComPtr, NC_E_CLOSED, NC_E_DROPPED};
 
 /// Delivery changes only from its constructor-selected policy to terminal closure.
 enum Phase {

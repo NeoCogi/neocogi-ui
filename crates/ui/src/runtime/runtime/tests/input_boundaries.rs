@@ -67,7 +67,7 @@ impl State {
                     }
                     Failure::Both => {
                         self.failure = Failure::None;
-                        Err(neocogi_com::NC_E_OUT_OF_MEMORY)
+                        Err(neocogi_com_sdk::NC_E_OUT_OF_MEMORY)
                     }
                     _ => Ok(()),
                 }

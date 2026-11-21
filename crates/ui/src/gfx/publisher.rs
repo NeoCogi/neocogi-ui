@@ -1,7 +1,7 @@
 //! Resource-preserving GFX revision publication independent of optional atlas construction.
 
 use super::Diagnostic;
-use neocogi_com::{ComPtr, ComRef, INcStringAbi, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NcCopyFromBufferOffset, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, INcStringAbi, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui_contracts::gfx::AssetTables;
 

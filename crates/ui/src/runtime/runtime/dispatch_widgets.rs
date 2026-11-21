@@ -1,6 +1,6 @@
 //! Weak dispatch selection is separate from handler execution and its errors.
 use crate::runtime::window_manager::WindowManager;
-use neocogi_com::{NcStatus, WeakComBox};
+use neocogi_com_sdk::{NcStatus, WeakComBox};
 use neocogi_ui::abi::core::IWidgetDispatcherAbi;
 
 /// Reusable descendant-first snapshot checked out for one exclusive UI update.
@@ -38,7 +38,7 @@ mod tests {
     /// Concrete private behavior makes this a capability-liveness test, rather than a passive control test.
     struct Probe;
     impl neocogi_ui::LeafContent for Probe {
-        fn measure(&self, _: neocogi_ui::LayoutLimits, _: neocogi_com::ComRef<'_, neocogi_ui::ITextMetricsAbi>) -> Result<neocogi_ui::Size, NcStatus> {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: neocogi_com_sdk::ComRef<'_, neocogi_ui::ITextMetricsAbi>) -> Result<neocogi_ui::Size, NcStatus> {
             Ok(neocogi_ui::Size { width: 10, height: 10 })
         }
         fn paint(&mut self, _: neocogi_ui::WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
@@ -85,11 +85,11 @@ mod tests {
         assert_eq!(snapshot.widgets.capacity(), capacity);
         assert!(snapshot.iter().next().is_none());
         drop(first);
-        assert_eq!(selected.dispatch_next(), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(selected.dispatch_next(), Err(neocogi_com_sdk::NC_E_DROPPED));
     }
     #[test]
     fn review_callback_shutdown_does_not_restore_expired_cache_entries() {
-        use neocogi_com::{ComPtr, NcCopyFromBufferOffset, NcValueRef};
+        use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcValueRef};
         use neocogi_ui::abi::core::{IWindowManagerAbi, Rect, Size, UiRuntimeAbi, UI_E_CLOSED};
         let bundle =
             crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_atlas(crate::runtime::test_support::test_atlas())).unwrap();

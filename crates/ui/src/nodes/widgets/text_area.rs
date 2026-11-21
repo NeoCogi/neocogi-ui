@@ -97,7 +97,7 @@ use super::text_edit::{
 };
 
 /// Concrete editable text leaf retained as the ordinary content of a [`ScrollArea`].
-#[neocogi_com::com_object(interfaces(
+#[neocogi_com_sdk::com_object(interfaces(
     neocogi_ui::abi::core::IMultilineEditor,
     neocogi_ui::abi::core::ILeafLayout,
     neocogi_ui::abi::core::IFontStyle
@@ -126,14 +126,14 @@ pub struct TextEditor {
 }
 
 /// Concrete fixed scrolling text-area class with one actual editor child.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::TextArea, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::TextArea, ownership = exclusive)]
 pub struct TextArea {
     /// Exactly three owned structural children: surface and both scrollbar objects.
-    pub(crate) editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    pub(crate) editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Multiline editing capability of the sole content child.
-    pub(crate) text: neocogi_com::WeakComBox<neocogi_ui::abi::core::IMultilineEditorAbi>,
+    pub(crate) text: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IMultilineEditorAbi>,
     /// Font capability queried from that same content child.
-    pub(crate) font: neocogi_com::WeakComBox<neocogi_ui::abi::core::IFontStyleAbi>,
+    pub(crate) font: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IFontStyleAbi>,
     /// Scalar scrolling state shared with the surface, scrollbars, and editor caret requests.
     pub(crate) model: std::rc::Rc<crate::nodes::ScrollModel>,
     /// Private editor facts waiting for the public text-area dispatch scope.
@@ -146,9 +146,9 @@ impl TextArea {
     /// Combines the completed fixed topology and its queried editor capabilities in one class value.
     pub(crate) fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
-        text: neocogi_com::WeakComBox<neocogi_ui::abi::core::IMultilineEditorAbi>,
-        font: neocogi_com::WeakComBox<neocogi_ui::abi::core::IFontStyleAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        text: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IMultilineEditorAbi>,
+        font: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IFontStyleAbi>,
         model: std::rc::Rc<crate::nodes::ScrollModel>,
         events: crate::nodes::widget_object::CompositeEvents,
     ) -> Self {
@@ -175,7 +175,7 @@ impl Widget for TextArea {
     }
 
     /// Applies wheel input to the scroll model shared with the actual editor and bars.
-    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         Ok(crate::nodes::ScrollComposition::update_scroll(self, input))
     }
 
@@ -292,7 +292,7 @@ impl TextEditor {
     }
 
     /// Applies one routed editing event and publishes resulting semantic events.
-    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         // Runtime-only navigation preference is reset lazily so typed cursor setters need no phase
         // context and remain safe between retained updates.
         if self.reset_preferred_x {
@@ -620,7 +620,7 @@ fn textarea_paint(ctx: &mut WidgetPaintCtx<'_>, state: &TextEditor, font: FontId
 
 impl Widget for TextEditor {
     /// Applies one routed event to retained text and cursor state.
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         // Keep the trait boundary thin so unit tests and retained traversal share one implementation.
         self.update_widget(ctx, input)
     }
@@ -716,7 +716,7 @@ use neocogi_ui::abi::core::{
     GeometryChange, IFontStyle, IMultilineEditor, IMultilineEditorAbi, ITextContent, ITextEditor, IWidgetAbi, IWidgetHostAbi, FontRole, TextWrapping,
 };
 use neocogi_ui::abi::nodes::{TextAreaAbi};
-use neocogi_com::{ComPtr, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
 
 direct_widget_phase_impl!(TextEditor);
 direct_leaf_layout_impl!(TextEditor);
@@ -801,7 +801,7 @@ impl TextArea {
         wrapping: TextWrapping,
         scrolling: bool,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<TextAreaAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<TextAreaAbi>, NcStatus> {
         let text_value = crate::nodes::boundary::text(text)?;
         let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
         let (events, receiver) = crate::nodes::widget_object::CompositeEvents::new(queue.is_some());
@@ -815,7 +815,7 @@ impl TextArea {
             crate::nodes::FontRef::Role(crate::nodes::FontRole::Body),
             Some(parts.model.clone()),
         ));
-        let text: neocogi_com::WeakComBox<IMultilineEditorAbi> = editor.query()?;
+        let text: neocogi_com_sdk::WeakComBox<IMultilineEditorAbi> = editor.query()?;
         let font = text.query()?;
         parts
             .content
@@ -900,7 +900,7 @@ mod tests {
     }
 
     /// Owns the actual composite and observes its private editor through the checked local weak handle.
-    type TextAreaFixture = crate::nodes::test_support::algorithm::Algorithm<(neocogi_com::ComBox<TextAreaAbi>, neocogi_com::WeakLocalBox<TextEditor>)>;
+    type TextAreaFixture = crate::nodes::test_support::algorithm::Algorithm<(neocogi_com_sdk::ComBox<TextAreaAbi>, neocogi_com_sdk::WeakLocalBox<TextEditor>)>;
 
     /// Maps both enum variants into one ordinary consumer FIFO, preserving their actual post order.
     fn text_dispatcher(
@@ -910,7 +910,7 @@ mod tests {
         let queue = neocogi_ui::test_event_queue!(neocogi_ui::TextAreaAbi, RecordedEvent, events_tx, |_queue, _origin, event| {
             match event.query_weak::<neocogi_ui::ITextChangedEventAbi>() {
                 Ok(value) => RecordedEvent::Changed(value.text()?.to_string()?, value.cursor()?),
-                Err(neocogi_com::NC_E_NOINTERFACE) => {
+                Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {
                     let value = event.query_weak::<neocogi_ui::ITextSubmittedEventAbi>()?;
                     RecordedEvent::Submitted(value.text()?.to_string()?)
                 }

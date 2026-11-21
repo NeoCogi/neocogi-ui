@@ -159,7 +159,7 @@ fn unknown_application_dispatch_outcome_stops_before_input_and_allows_retry() {
     ui.update(SIZE).unwrap();
     let dispatcher: ComPtr<IApplicationDispatcherAbi> = UnknownOutcome::from_value(UnknownOutcome).query().unwrap();
     key(&ui, KeyCode::Space);
-    assert_eq!(ui.update_with_events(SIZE, dispatcher.as_com_ref()), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(ui.update_with_events(SIZE, dispatcher.as_com_ref()), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     let (renderer, _) = renderer();
     assert_eq!(ui.render(SIZE, renderer.as_com_ref()).map_err(|error| error.status), Err(UI_E_UPDATE_REQUIRED));
     let app = TestApp::new(0, messages, |count, ()| {

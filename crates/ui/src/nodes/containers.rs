@@ -59,8 +59,8 @@ pub(super) enum EdgeEdit<E> {
 
 impl<E> EdgeEdit<E> {
     /// Checks indices and computes prospective cardinality before allocation or attachment.
-    fn resulting_len(&self, len: usize) -> Result<usize, neocogi_com::NcStatus> {
-        use neocogi_com::NC_E_OUT_OF_RANGE;
+    fn resulting_len(&self, len: usize) -> Result<usize, neocogi_com_sdk::NcStatus> {
+        use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
         match self {
             Self::Insert { index, .. } if *index <= len && len < u32::MAX as usize => Ok(len + 1),
             Self::Replace { index, .. } if *index < len => Ok(len),
@@ -96,7 +96,7 @@ pub(super) trait ContainerAlgorithm: crate::nodes::widget_object::WidgetAlgorith
 
     /// Prepares a prospective edit without changing observable metadata or ownership.
     /// Reserving scratch capacity is allowed; failure leaves the old semantic state intact.
-    fn prepare_edges(&mut self, edit: EdgeEdit<Self::Edge>) -> Result<Self::Prepared, neocogi_com::NcStatus>;
+    fn prepare_edges(&mut self, edit: EdgeEdit<Self::Edge>) -> Result<Self::Prepared, neocogi_com_sdk::NcStatus>;
 
     /// Publishes prepared metadata after the matching host operation succeeds.
     fn commit_edges(&mut self, prepared: Self::Prepared);
@@ -106,13 +106,13 @@ pub(super) trait ContainerAlgorithm: crate::nodes::widget_object::WidgetAlgorith
 macro_rules! container_methods {
     () => {
         /// Exposes read-only topology without allowing callers to bypass relationship metadata.
-        fn children(&self) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::IChildrenAbi>, neocogi_com::NcStatus> {
+        fn children(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::IChildrenAbi>, neocogi_com_sdk::NcStatus> {
             <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
             self.editor.view()
         }
 
         /// Publishes matching metadata after the editor drops the removed owner.
-        fn remove(&mut self, index: u32) -> Result<(), neocogi_com::NcStatus> {
+        fn remove(&mut self, index: u32) -> Result<(), neocogi_com_sdk::NcStatus> {
             <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
             let prepared = <Self as crate::nodes::containers::ContainerAlgorithm>::prepare_edges(
                 self,
@@ -124,7 +124,7 @@ macro_rules! container_methods {
         }
 
         /// Clears topology and relationship metadata in the same guarded operation.
-        fn clear(&mut self) -> Result<(), neocogi_com::NcStatus> {
+        fn clear(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
             <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
             let prepared = <Self as crate::nodes::containers::ContainerAlgorithm>::prepare_edges(self, crate::nodes::containers::EdgeEdit::Clear)?;
             let outcome = self.editor.clear()?;
@@ -138,18 +138,18 @@ macro_rules! container_methods {
 macro_rules! container_edges {
     ($edge:ty, $decode:ident, $encode:ident) => {
         /// Returns one copied relationship after checking the container's logical lifetime.
-        fn edge(&self, index: u32) -> Result<$edge, neocogi_com::NcStatus> {
+        fn edge(&self, index: u32) -> Result<$edge, neocogi_com_sdk::NcStatus> {
             <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
             Ok($encode(
-                <Self as crate::nodes::containers::ContainerAlgorithm>::edge(self, index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?,
+                <Self as crate::nodes::containers::ContainerAlgorithm>::edge(self, index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?,
             ))
         }
 
         /// Replaces valid metadata and invalidates layout only when the value changes.
-        fn set_edge(&mut self, index: u32, edge: $edge) -> Result<(), neocogi_com::NcStatus> {
+        fn set_edge(&mut self, index: u32, edge: $edge) -> Result<(), neocogi_com_sdk::NcStatus> {
             <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
             let edge = $decode(edge)?;
-            let previous = <Self as crate::nodes::containers::ContainerAlgorithm>::edge(self, index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+            let previous = <Self as crate::nodes::containers::ContainerAlgorithm>::edge(self, index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
             if previous != edge {
                 let prepared = <Self as crate::nodes::containers::ContainerAlgorithm>::prepare_edges(
                     self,
@@ -167,9 +167,9 @@ macro_rules! container_edges {
         fn insert(
             &mut self,
             index: u32,
-            child: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+            child: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
             edge: $edge,
-        ) -> Result<(), (neocogi_com::NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        ) -> Result<(), (neocogi_com_sdk::NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
             let prepared = (|| {
                 <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 let edge = $decode(edge)?;
@@ -191,9 +191,9 @@ macro_rules! container_edges {
         fn replace(
             &mut self,
             index: u32,
-            child: neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
+            child: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
             edge: $edge,
-        ) -> Result<(), (neocogi_com::NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
+        ) -> Result<(), (neocogi_com_sdk::NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
             let prepared = (|| {
                 <Self as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 let edge = $decode(edge)?;
@@ -214,7 +214,7 @@ macro_rules! container_edges {
 }
 
 /// Validates one typed track before topology or semantic mutation begins.
-pub(super) fn local_track(track: neocogi_ui::abi::nodes::LayoutTrack) -> Result<crate::nodes::TrackSize, neocogi_com::NcStatus> {
+pub(super) fn local_track(track: neocogi_ui::abi::nodes::LayoutTrack) -> Result<crate::nodes::TrackSize, neocogi_com_sdk::NcStatus> {
     match track {
         neocogi_ui::abi::nodes::LayoutTrack::Content => Ok(crate::nodes::TrackSize::Content),
         neocogi_ui::abi::nodes::LayoutTrack::Fixed { extent } if extent >= 0 => Ok(crate::nodes::TrackSize::Fixed(extent)),
@@ -222,7 +222,7 @@ pub(super) fn local_track(track: neocogi_ui::abi::nodes::LayoutTrack) -> Result<
             neocogi_ui::geometry::flex_weight(weight)?;
             Ok(crate::nodes::TrackSize::Flex(weight))
         }
-        _ => Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     }
 }
 

@@ -1,9 +1,9 @@
 //! An ordinary local inbox for hosts that do not need an application-specific envelope.
 use super::{EventMessage, EventOrigin, IEventAbi, IEventReceiver, IEventReceiverAbi};
-use neocogi_com::{ComBox, ComPtr, NcStatus, NcValueRef, NC_E_CLOSED};
+use neocogi_com_sdk::{ComBox, ComPtr, NcStatus, NcValueRef, NC_E_CLOSED};
 use std::sync::mpsc::{Receiver, Sender};
 
-#[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::core::IEventReceiver))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui_contracts::abi::core::IEventReceiver))]
 /// Owns posting access only; the receiver and application state belong to the host.
 struct EventChannel {
     /// Messages keep their exclusive event owner until the consumer handles them.

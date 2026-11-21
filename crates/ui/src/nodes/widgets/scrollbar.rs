@@ -106,7 +106,7 @@ impl ScrollbarParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Scrollbar, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Scrollbar, ownership = exclusive)]
 /// Standalone one-axis scrollbar and dynamically constructible COM object.
 pub struct Scrollbar {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -265,7 +265,7 @@ impl Scrollbar {
 
 impl Widget for Scrollbar {
     /// Applies track clicks and captured thumb dragging to the current offset.
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         // Resolve one geometry snapshot from this widget's local allocation so hit testing and drag
         // conversion use the exact same track and thumb for the complete event.
         let geometry = self.geometry(ctx.local_rect(), ScrollbarStyle::from_metrics(ctx.skin().metrics()));
@@ -463,14 +463,14 @@ mod tests {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{ScrollAxis, ScrollRange, ScrollbarAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(Scrollbar);
 direct_leaf_layout_impl!(Scrollbar);
 
 impl Scrollbar {
     /// Converts an already host-bound structural scrollbar into its public COM capability.
-    pub(crate) fn into_com(self) -> neocogi_com::ComBox<ScrollbarAbi> {
+    pub(crate) fn into_com(self) -> neocogi_com_sdk::ComBox<ScrollbarAbi> {
         Self::into_box(self).query().expect("Scrollbar declares its callable class contract")
     }
 
@@ -480,7 +480,7 @@ impl Scrollbar {
         resources: crate::nodes::widget_object::SharedAssets,
         range: ScrollRange,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<ScrollbarAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ScrollbarAbi>, NcStatus> {
         let mut value = Self::build(host, range, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);

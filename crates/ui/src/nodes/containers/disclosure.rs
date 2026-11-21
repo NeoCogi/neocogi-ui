@@ -84,16 +84,16 @@ impl DisclosureState {
 ///
 /// Expansion gates descendant traversal while retaining every owned runtime and its state. It does
 /// not expose or mutate generic node visibility.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Disclosure, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Disclosure, ownership = exclusive)]
 pub struct Disclosure {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
     /// Authoritative fixed header/body ownership used by COM traversal.
-    editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Text capability of the actual header child.
-    header: neocogi_com::WeakComBox<neocogi_ui::abi::core::ITextContentAbi>,
+    header: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::ITextContentAbi>,
     /// Typed editing capability of the actual vertical body child.
-    body: neocogi_com::WeakComBox<neocogi_ui::abi::nodes::LinearAbi>,
+    body: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::nodes::LinearAbi>,
     /// Same expansion scalar read by the actual header object and parent layout.
     model: Rc<DisclosureState>,
     variant: DisclosureVariant,
@@ -103,9 +103,9 @@ impl Disclosure {
     /// Combines one fixed child composition with the semantic expansion and layout policy.
     fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
-        header: neocogi_com::WeakComBox<neocogi_ui::abi::core::ITextContentAbi>,
-        body: neocogi_com::WeakComBox<neocogi_ui::abi::nodes::LinearAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        header: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::ITextContentAbi>,
+        body: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::nodes::LinearAbi>,
         model: Rc<DisclosureState>,
         variant: DisclosureVariant,
     ) -> Self {
@@ -151,7 +151,7 @@ impl Disclosure {
 /// Dispatcher-addressable disclosure header.
 ///
 /// The header owns no descendants and shares only expansion data with its layout parent.
-#[neocogi_com::com_object(interfaces(neocogi_ui::abi::core::ITextContent, neocogi_ui::abi::core::ILeafLayout), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::core::ITextContent, neocogi_ui::abi::core::ILeafLayout), ownership = exclusive)]
 struct DisclosureHeader {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
@@ -190,7 +190,7 @@ impl DisclosureHeader {
 }
 
 impl Widget for DisclosureHeader {
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         // Pointer/Enter/Space toggle while directional keys expose the conventional tree behavior.
         match ctx.action(input, self.keyboard_behavior()) {
             Some(crate::nodes::KeyboardAction::Activate) => {
@@ -384,7 +384,7 @@ impl crate::nodes::widget_object::HostedWidget for DisclosureHeader {
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_leaf_layout_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IChildrenEditorAbi, ITextContent, ITextContentAbi, IWidgetAbi, IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{CrossSize, DisclosureAbi, DisclosureStyle, FlowDirection, LinearAbi};
-use neocogi_com::{ComPtr, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
 
 direct_widget_phase_impl!(DisclosureHeader);
 direct_leaf_layout_impl!(DisclosureHeader);
@@ -398,7 +398,7 @@ impl DisclosureHeader {
         label: String,
         variant: DisclosureVariant,
         resources: Option<&crate::nodes::widget_object::SharedAssets>,
-    ) -> Result<neocogi_com::ComBox<ITextContentAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ITextContentAbi>, NcStatus> {
         let runtime = WidgetRuntime::for_resources(host, options, resources)?;
         Ok(Self::into_box(Self::from_runtime(runtime, model, label, variant))
             .query()
@@ -436,7 +436,7 @@ impl Disclosure {
         label: NcCopyFromBufferOffset<'_, u8>,
         style: DisclosureStyle,
         expanded: bool,
-    ) -> Result<neocogi_com::ComBox<DisclosureAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<DisclosureAbi>, NcStatus> {
         let value = Self::build(host, label, style, expanded, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("Disclosure declares its callable class contract"))
     }
@@ -454,7 +454,7 @@ impl Disclosure {
         let variant = match style {
             DisclosureStyle::Header => DisclosureVariant::Header,
             DisclosureStyle::Tree => DisclosureVariant::Tree,
-            _ => return Err(neocogi_com::NC_E_INVALID_ARG),
+            _ => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
         };
         let model = DisclosureState::new(expanded);
         let runtime = WidgetRuntime::for_resources(host.clone(), crate::nodes::WidgetOption::NO_INTERACT, resources)?;
@@ -483,13 +483,13 @@ impl neocogi_ui::abi::nodes::Disclosure for Disclosure {
     }
 
     /// Returns the actual header whose widget options control presentation and input.
-    fn header(&self) -> Result<neocogi_com::WeakComBox<ITextContentAbi>, NcStatus> {
+    fn header(&self) -> Result<neocogi_com_sdk::WeakComBox<ITextContentAbi>, NcStatus> {
         self.runtime().state.readable()?;
         Ok(self.header.clone())
     }
 
     /// Returns the actual Linear body whose typed edits preserve relationship cardinality.
-    fn body(&self) -> Result<neocogi_com::WeakComBox<LinearAbi>, NcStatus> {
+    fn body(&self) -> Result<neocogi_com_sdk::WeakComBox<LinearAbi>, NcStatus> {
         self.runtime().state.readable()?;
         Ok(self.body.clone())
     }
@@ -498,11 +498,11 @@ impl neocogi_ui::abi::nodes::Disclosure for Disclosure {
 /// Completed fixed disclosure topology consumed by either construction path.
 struct DisclosureChildren {
     /// Writer owning the header and body in permanent traversal order.
-    editor: neocogi_com::ComBox<IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<IChildrenEditorAbi>,
     /// Text capability of the actual header returned by the public class.
-    header: neocogi_com::WeakComBox<ITextContentAbi>,
+    header: neocogi_com_sdk::WeakComBox<ITextContentAbi>,
     /// Concrete Linear capability of the actual body returned by the public class.
-    body: neocogi_com::WeakComBox<LinearAbi>,
+    body: neocogi_com_sdk::WeakComBox<LinearAbi>,
 }
 
 /// Builds both structural children before publishing their authoritative sequence.

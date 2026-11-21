@@ -1,7 +1,7 @@
 //! Runtime authority shared by mounted widget objects and retained node services.
 
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, NcStatus, com_object};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -52,9 +52,9 @@ impl IWidgetHost for WidgetHost {
     /// Reads the active scoped origin without exposing stack control over COM.
     fn post_event(
         &self,
-        receiver: neocogi_com::ComRef<'_, neocogi_ui::abi::core::IEventReceiverAbi>,
-        event: neocogi_com::ComBox<neocogi_ui::abi::core::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::abi::core::IEventAbi>)> {
+        receiver: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IEventReceiverAbi>,
+        event: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IEventAbi>)> {
         if let Err(status) = self.check_mutation() {
             return Err((status, event));
         }
@@ -69,7 +69,7 @@ impl IWidgetHost for WidgetHost {
     /// Clones only the installed platform capability, without exposing retained runtime state.
     fn clipboard(&self) -> Result<ComPtr<neocogi_ui::abi::core::ITextClipboardAbi>, NcStatus> {
         self.check_mutation()?;
-        let installed = self.state.clipboard.borrow().clone().ok_or(neocogi_com::NC_E_NOT_FOUND)?;
+        let installed = self.state.clipboard.borrow().clone().ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)?;
         // The selected owner remains pinned even if AddRef replaces the service or closes the
         // runtime. This already-admitted lookup returns that snapshot; later calls see closure.
         Ok(ComPtr::clone(installed.as_ref()))
@@ -77,14 +77,14 @@ impl IWidgetHost for WidgetHost {
     /// Exposes current metadata to independent widget implementations without granting tree ownership.
     fn assets(&self) -> Result<ComPtr<IAssetBundleAbi>, NcStatus> {
         self.check_open()?;
-        let factory = self.state.factory.borrow().upgrade().ok_or(neocogi_com::NC_E_DROPPED)?;
+        let factory = self.state.factory.borrow().upgrade().ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         // Retain the immutable local value first; no cache borrow spans foreign AddRef.
         let revision = factory.resources.borrow().clone();
         revision.source().try_add_ref()
     }
 
     /// Issues a private writer and distinct read-only view for a new empty collection.
-    fn create_children(&self) -> Result<neocogi_com::ComBox<IChildrenEditorAbi>, NcStatus> {
+    fn create_children(&self) -> Result<neocogi_com_sdk::ComBox<IChildrenEditorAbi>, NcStatus> {
         self.check_mutation()?;
         let factory = self
             .state
@@ -92,7 +92,7 @@ impl IWidgetHost for WidgetHost {
             .try_borrow()
             .map_err(|_| UI_E_BUSY)?
             .upgrade()
-            .ok_or(neocogi_com::NC_E_DROPPED)?;
+            .ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         Ok(super::child_store::create(factory))
     }
 

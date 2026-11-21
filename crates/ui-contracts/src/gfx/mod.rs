@@ -8,7 +8,7 @@
 extern crate alloc;
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_platform_contracts::render::abi::{IRgbaImageAbi, IRgbaImageVtblFor};
-use neocogi_com::{ComPtr, ComRef, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, com_object};
 use std::borrow::Cow;
 
 mod glyph_index;
@@ -238,7 +238,7 @@ impl IRgbaImage for Image {
 }
 
 /// Rejects invalid whole ranges before changing any destination element.
-fn copy<T: neocogi_com::ComInlineValue>(values: &[T], mut output: NcOutputWriter<'_, T>) -> Result<(), NcStatus> {
+fn copy<T: neocogi_com_sdk::ComInlineValue>(values: &[T], mut output: NcOutputWriter<'_, T>) -> Result<(), NcStatus> {
     let first = usize::try_from(output.offset()).map_err(|_| NC_E_INVALID_ARG)?;
     let end = first.checked_add(output.capacity()).ok_or(NC_E_INVALID_ARG)?;
     output.extend_from_slice(values.get(first..end).ok_or(NC_E_INVALID_ARG)?)?;
@@ -308,11 +308,11 @@ pub mod abi;
 
 /// Permissions delegated to a UI compositor on either a framebuffer or an image surface.
 /// UI writes color and resources and imports images; depth and attachment clears remain denied.
-pub const fn compositor_permissions() -> neocogi_platform_contracts::render::abi::RenderClientPermissions {
-    neocogi_platform_contracts::render::abi::RenderClientPermissions {
+pub const fn compositor_permissions() -> neocogi_platform_contracts::render::abi::RenderGroupPermissions {
+    neocogi_platform_contracts::render::abi::RenderGroupPermissions {
         write_color: true,
         write_resources: true,
         import_images: true,
-        ..neocogi_platform_contracts::render::abi::RenderClientPermissions::none()
+        ..neocogi_platform_contracts::render::abi::RenderGroupPermissions::none()
     }
 }

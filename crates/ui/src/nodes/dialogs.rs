@@ -3,8 +3,8 @@ use crate::nodes::factory::NodeServices;
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::{ContentIcon, CrossSize, FlowDirection, LayoutTrack, LinearEdge};
 use neocogi_ui::{ScrollAreaWidget, TextBlockWidget, TextboxWidget};
-use neocogi_com::{
-    ComBox, WeakComBox, ComPtr, ComRef, WeakLocalBox, INcStringComPtrExt, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString, NC_E_INVALID_ARG,
+use neocogi_com_sdk::{
+    ComBox, WeakComBox, ComPtr, ComRef, WeakLocalBox, ComStringExt, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString, NC_E_INVALID_ARG,
     com_object,
 };
 use std::{
@@ -53,7 +53,7 @@ impl Request {
     /// A refused owner is dropped here after preserving the receiver's exact status.
     fn post(&mut self, event: ComBox<neocogi_ui::events::IEventAbi>) -> Result<(), NcStatus> {
         match &mut self.completed {
-            Some((queue, origin)) => queue.post(neocogi_com::NcValueRef::new(origin)?, event).map_err(|(status, _event)| status),
+            Some((queue, origin)) => queue.post(neocogi_com_sdk::NcValueRef::new(origin)?, event).map_err(|(status, _event)| status),
             None => Ok(()),
         }
     }
@@ -98,9 +98,9 @@ struct Model {
     /// Complete most recent directory-read diagnostic, also available through the component interface.
     diagnostic: String,
     /// Toolbar identities and commands remain plain exclusively owned model data.
-    buttons: Vec<(neocogi_com::WeakComBox<neocogi_ui::ButtonAbi>, Command)>,
+    buttons: Vec<(neocogi_com_sdk::WeakComBox<neocogi_ui::ButtonAbi>, Command)>,
     /// Only installed directory rows may resolve commands, even if old rows remain retained.
-    rows: Vec<(neocogi_com::WeakComBox<neocogi_ui::ListItemAbi>, Command)>,
+    rows: Vec<(neocogi_com_sdk::WeakComBox<neocogi_ui::ListItemAbi>, Command)>,
 }
 impl Model {
     /// Returns the modal after the one-time construction transaction has installed it.
@@ -200,7 +200,7 @@ struct Column {
     /// Actual COM content root to install into the stable scroll controller.
     root: OwnedWidget<neocogi_ui::LinearAbi>,
     /// Exact row identities and actions prepared with this content candidate.
-    actions: Vec<(neocogi_com::WeakComBox<neocogi_ui::ListItemAbi>, Command)>,
+    actions: Vec<(neocogi_com_sdk::WeakComBox<neocogi_ui::ListItemAbi>, Command)>,
 }
 /// Complete directory candidate; neither column becomes live if any native read fails.
 struct Listing {
@@ -525,7 +525,7 @@ impl FileDialog {
                 NcCopyFromBufferOffset::new(0, b"Open File"),
                 FILE_DIALOG_RECT,
                 root,
-                neocogi_com::NcValueRef::new(&window_binding)?,
+                neocogi_com_sdk::NcValueRef::new(&window_binding)?,
             )
             .map_err(|(status, _unpublished)| status)?;
         let connected = (|| {

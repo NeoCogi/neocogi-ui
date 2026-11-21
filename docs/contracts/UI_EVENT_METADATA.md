@@ -43,7 +43,7 @@ Transfers, borrowed outputs, buffer operations, duplicate event identities and
 ambiguous getter names are rejected by UI. Legal ordinary COM interfaces remain
 usable regardless of whether UI admits them as snapshots.
 
-The generic records live in `neocogi_com::idl_metadata`.
+The generic records live in `neocogi_com_sdk::idl_metadata`.
 Names and complete digests use ordinary static Rust borrows; UI conversion copies
 them without reading raw physical descriptor pointers. The producer's identity
 must match its first chain entry. An incompatible required IEvent ancestor is

@@ -56,7 +56,7 @@ the same transactional asset boundary used for a complete theme replacement:
 ```rust,no_run
 use neocogi_ui::{FlatPalette, RenderError, Ui};
 use neocogi_ui_contracts::appearance::skin::{StyleCompilerAbi, PaletteEdit};
-use neocogi_com::ComRef;
+use neocogi_com_sdk::ComRef;
 fn customize(ui: &mut Ui, compiler: ComRef<'_, StyleCompilerAbi>) -> Result<(), RenderError> {
     let mut metrics = ui.assets()?.metrics()?;
     metrics.padding = 8;

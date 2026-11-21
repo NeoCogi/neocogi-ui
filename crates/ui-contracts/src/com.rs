@@ -33,7 +33,7 @@ pub use neocogi_ui_contracts::gfx::abi::{
 pub use neocogi_ui_contracts::appearance::skin::{
     ISkinDiagnostics, ISkinDiagnosticsAbi, PaletteEdit, SkinPluginFactory, SkinPluginFactoryAbi, StyleCompiler, StyleCompilerAbi, ThemeLoader, ThemeLoaderAbi,
 };
-use neocogi_com::{ComBox, WeakComBox, ComInterface, ComPtr, ComRef, INcStringComPtrExt, IUnknown, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComBox, WeakComBox, ComInterface, ComPtr, ComRef, ComStringExt, IUnknown, NcCopyFromBufferOffset, NcStatus};
 mod containers;
 pub use containers::{DisclosureWidget, FormWidget, GridWidget, LinearWidget, ScrollAreaWidget, WindowScrollAreaWidget, SplitViewWidget};
 mod mount;
@@ -169,7 +169,7 @@ pub type ButtonWidget = Widget<ButtonAbi>;
 
 impl<P> Widget<ButtonAbi, P>
 where
-    P: WidgetStorage<ButtonAbi> + core::ops::DerefMut<Target = <ButtonAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ButtonAbi> + core::ops::DerefMut<Target = <ButtonAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Replaces the label with a synchronous UTF-8 copy owned by the plugin.
     pub fn set_label(&mut self, label: &str) -> Result<(), NcStatus> {
@@ -208,7 +208,7 @@ macro_rules! text_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Copies the current immutable text snapshot into application storage.
             pub fn text(&self) -> Result<String, NcStatus> {
@@ -236,7 +236,7 @@ text_proxy!(ListBoxAbi);
 
 impl<P> Widget<CheckboxAbi, P>
 where
-    P: WidgetStorage<CheckboxAbi> + core::ops::DerefMut<Target = <CheckboxAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<CheckboxAbi> + core::ops::DerefMut<Target = <CheckboxAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Reads the current checked value.
     pub fn checked(&self) -> Result<bool, NcStatus> {
@@ -268,7 +268,7 @@ macro_rules! editor_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Returns the Unicode scalar-boundary byte cursor.
             pub fn cursor(&self) -> Result<u64, NcStatus> {
@@ -289,7 +289,7 @@ macro_rules! wrapping_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Returns the current explicit wrapping policy.
             pub fn wrapping(&self) -> Result<TextWrapping, NcStatus> {
@@ -307,7 +307,7 @@ wrapping_proxy!(TextAreaAbi);
 wrapping_proxy!(IMultilineEditorAbi);
 impl<P> Widget<TextAreaAbi, P>
 where
-    P: WidgetStorage<TextAreaAbi> + core::ops::DerefMut<Target = <TextAreaAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<TextAreaAbi> + core::ops::DerefMut<Target = <TextAreaAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Queries scrolling on this same root identity; it cannot replace the fixed editor content.
     pub fn scrolling(&self) -> Result<Widget<IScrollingAbi>, NcStatus> {
@@ -319,7 +319,7 @@ macro_rules! numeric_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Reads the current finite numeric value.
             pub fn value(&self) -> Result<f32, NcStatus> {
@@ -340,7 +340,7 @@ numeric_proxy!(SliderAbi);
 numeric_proxy!(NumberAbi);
 impl<P> Widget<ColorSwatchAbi, P>
 where
-    P: WidgetStorage<ColorSwatchAbi> + core::ops::DerefMut<Target = <ColorSwatchAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ColorSwatchAbi> + core::ops::DerefMut<Target = <ColorSwatchAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Reads the packed RGBA paint color.
     pub fn fill(&self) -> Result<u32, NcStatus> {
@@ -353,7 +353,7 @@ where
 }
 impl<P> Widget<ScrollbarAbi, P>
 where
-    P: WidgetStorage<ScrollbarAbi> + core::ops::DerefMut<Target = <ScrollbarAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ScrollbarAbi> + core::ops::DerefMut<Target = <ScrollbarAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Reads a coherent range and offset snapshot.
     pub fn range(&self) -> Result<ScrollRange, NcStatus> {
@@ -400,7 +400,7 @@ impl WidgetFactory {
             NcCopyFromBufferOffset::new(0, text.as_bytes()),
             wrapping,
             scrolling,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted checkbox in this runtime.
@@ -413,14 +413,14 @@ impl WidgetFactory {
         Ok(OwnedWidget::from_interface(self.interface.create_checkbox(
             checked,
             NcCopyFromBufferOffset::new(0, label.as_bytes()),
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted textbox in this runtime.
     pub fn textbox_with_queue(&self, text: &str, queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>) -> Result<OwnedWidget<TextboxAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_textbox(
             NcCopyFromBufferOffset::new(0, text.as_bytes()),
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted text block in this runtime.
@@ -437,7 +437,7 @@ impl WidgetFactory {
     ) -> Result<OwnedWidget<SliderAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_slider(
             options,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted number in this runtime.
@@ -448,7 +448,7 @@ impl WidgetFactory {
     ) -> Result<OwnedWidget<NumberAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_number(
             options,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted color swatch in this runtime.
@@ -461,14 +461,14 @@ impl WidgetFactory {
     pub fn list_item_with_queue(&self, label: &str, queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>) -> Result<OwnedWidget<ListItemAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_list_item(
             NcCopyFromBufferOffset::new(0, label.as_bytes()),
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted list box in this runtime.
     pub fn list_box_with_queue(&self, label: &str, queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>) -> Result<OwnedWidget<ListBoxAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_list_box(
             NcCopyFromBufferOffset::new(0, label.as_bytes()),
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Constructs an initialized, unmounted scrollbar in this runtime.
@@ -479,7 +479,7 @@ impl WidgetFactory {
     ) -> Result<OwnedWidget<ScrollbarAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_scrollbar(
             range,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
 
@@ -492,7 +492,7 @@ impl WidgetFactory {
     pub fn button_with_queue(&self, label: &str, queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>) -> Result<OwnedWidget<ButtonAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_button(
             NcCopyFromBufferOffset::new(0, label.as_bytes()),
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
 }
@@ -521,10 +521,10 @@ impl<'a> Painter<'a> {
         let result = parent.checked_intersect(&requested).map_err(crate::geometry::status)?;
         let clip = if let Some(r) = result {
             Rect {
-                x: i32::try_from(r.x.to_bits() / 4096).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?,
-                y: i32::try_from(r.y.to_bits() / 4096).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?,
-                width: i32::try_from(r.width.to_bits() / 4096).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?,
-                height: i32::try_from(r.height.to_bits() / 4096).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?,
+                x: i32::try_from(r.x.to_bits() / 4096).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?,
+                y: i32::try_from(r.y.to_bits() / 4096).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?,
+                width: i32::try_from(r.width.to_bits() / 4096).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?,
+                height: i32::try_from(r.height.to_bits() / 4096).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?,
             }
         } else {
             Rect {
@@ -543,7 +543,7 @@ impl<'a> Painter<'a> {
     pub fn begin_render_view(
         &mut self,
         resources: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>, NcStatus> {
         self.interface.begin_render_view(self.scope, resources)
     }
 
@@ -625,7 +625,7 @@ impl Ui {
             NcCopyFromBufferOffset::new(0, &menu_text),
             NcCopyFromBufferOffset::new(0, &entries),
             selection,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?;
         Ok(OwnedWidget::from_interface(combo))
     }
@@ -644,7 +644,7 @@ impl Ui {
             NcCopyFromBufferOffset::new(0, menu_text.as_bytes()),
             NcCopyFromBufferOffset::new(0, entries),
             selection,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?;
         Ok(OwnedWidget::from_interface(combo))
     }
@@ -657,7 +657,7 @@ impl Ui {
     ) -> Result<crate::FileDialog, NcStatus> {
         Ok(crate::FileDialog::from_interface(self.factory.interface.query::<IFileDialogsAbi>()?.create(
             parent,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
 
@@ -697,7 +697,7 @@ impl Ui {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
-        let binding = match neocogi_com::NcValueRef::new(&queue_binding) {
+        let binding = match neocogi_com_sdk::NcValueRef::new(&queue_binding) {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
@@ -724,7 +724,7 @@ impl Ui {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
-        let binding = match neocogi_com::NcValueRef::new(&queue_binding) {
+        let binding = match neocogi_com_sdk::NcValueRef::new(&queue_binding) {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
@@ -751,7 +751,7 @@ impl Ui {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
-        let binding = match neocogi_com::NcValueRef::new(&queue_binding) {
+        let binding = match neocogi_com_sdk::NcValueRef::new(&queue_binding) {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
@@ -777,7 +777,7 @@ impl Ui {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
-        let binding = match neocogi_com::NcValueRef::new(&queue_binding) {
+        let binding = match neocogi_com_sdk::NcValueRef::new(&queue_binding) {
             Ok(binding) => binding,
             Err(status) => return Err((status, root)),
         };
@@ -838,7 +838,7 @@ macro_rules! font_proxy {
     (direct $interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Selects typography directly through the concrete class contract.
             pub fn set_font_role(&mut self, role: FontRole) -> Result<(), NcStatus> {
@@ -853,7 +853,7 @@ macro_rules! font_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Selects typography through this same widget object's optional capability.
             pub fn set_font_role(&mut self, role: FontRole) -> Result<(), NcStatus> {
@@ -880,7 +880,7 @@ font_proxy!(direct ListItemAbi);
 
 impl<P> Widget<ListItemAbi, P>
 where
-    P: WidgetStorage<ListItemAbi> + core::ops::DerefMut<Target = <ListItemAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ListItemAbi> + core::ops::DerefMut<Target = <ListItemAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Selects an icon role directly through the concrete ListItem class contract.
     pub fn set_icon_role(&mut self, icon: ContentIcon) -> Result<(), NcStatus> {
@@ -893,7 +893,7 @@ where
 }
 impl<P> Widget<ButtonAbi, P>
 where
-    P: WidgetStorage<ButtonAbi> + core::ops::DerefMut<Target = <ButtonAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ButtonAbi> + core::ops::DerefMut<Target = <ButtonAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Selects typography directly through the Button class contract.
     pub fn set_font_role(&mut self, role: FontRole) -> Result<(), NcStatus> {
@@ -933,7 +933,7 @@ where
 pub type ComboWidget = Widget<ComboAbi>;
 impl<P> Widget<ComboAbi, P>
 where
-    P: WidgetStorage<ComboAbi> + core::ops::DerefMut<Target = <ComboAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ComboAbi> + core::ops::DerefMut<Target = <ComboAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Returns the positive per-panel row limit; initially ten.
     pub fn max_visible_items(&self) -> Result<u32, NcStatus> {
@@ -953,11 +953,11 @@ where
     }
     /// Returns the current number of retained choice labels.
     pub fn choice_count(&self) -> Result<usize, NcStatus> {
-        usize::try_from(self.interface.choice_count()?).map_err(|_| neocogi_com::NC_E_INVALID_ARG)
+        usize::try_from(self.interface.choice_count()?).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)
     }
     /// Copies one exact leaf label by its preorder ordinal after strict range validation.
     pub fn choice_label(&self, ordinal: usize) -> Result<String, NcStatus> {
-        let ordinal = u64::try_from(ordinal).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let ordinal = u64::try_from(ordinal).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
         self.interface.choice_label(ordinal)?.to_string()
     }
     /// Atomically replaces all labels and the explicit optional selection.
@@ -1001,7 +1001,7 @@ fn encoded_combo_items<Item: AsRef<str>>(items: &[Item]) -> Result<(Vec<u8>, Vec
     let mut text = Vec::new();
     let mut entries = Vec::with_capacity(items.len());
     for (id, item) in items.iter().enumerate() {
-        let id = u64::try_from(id).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let id = u64::try_from(id).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
         let label = combo_label_range(&mut text, item.as_ref())?;
         entries.push(ChoiceMenuEntry::Choice { id, label });
     }
@@ -1010,15 +1010,15 @@ fn encoded_combo_items<Item: AsRef<str>>(items: &[Item]) -> Result<(Vec<u8>, Vec
 
 /// Appends one label and returns its checked range in the shared operation buffer.
 fn combo_label_range(text: &mut Vec<u8>, label: &str) -> Result<MenuTextRange, NcStatus> {
-    let first = u32::try_from(text.len()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
-    let count = u32::try_from(label.len()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+    let first = u32::try_from(text.len()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
+    let count = u32::try_from(label.len()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
     text.extend_from_slice(label.as_bytes());
     Ok(MenuTextRange { first, count })
 }
 
 impl<P> Widget<ListBoxAbi, P>
 where
-    P: WidgetStorage<ListBoxAbi> + core::ops::DerefMut<Target = <ListBoxAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<ListBoxAbi> + core::ops::DerefMut<Target = <ListBoxAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Installs this renderer-owned image directly through the concrete class contract.
     pub fn set_image(&mut self, image: ComRef<'_, ITextureAbi>, fit_width: bool) -> Result<(), NcStatus> {

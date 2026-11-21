@@ -16,4 +16,4 @@ default = []
 
 [dependencies]
 provider = { package = "neocogi-example-ui-extension", path = "..", default-features = false, version = "=0.2.0" }
-neocogi-com = { workspace = true, default-features = false, features = ["std"] }
+neocogi-com-sdk = { workspace = true, default-features = false, features = ["std"] }

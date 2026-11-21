@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 dynamic-plugin = []
 
 [dependencies]
-neocogi-com = { workspace = true, features = ["std", "macros", "runtime"] }
+neocogi-com-sdk = { workspace = true, features = ["std", "macros", "runtime"] }
 
 [build-dependencies]
 neocogi-idl = { workspace = true }

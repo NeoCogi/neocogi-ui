@@ -47,7 +47,7 @@ edition = "2024"
 [workspace]
 [dependencies]
 neocogi-ui-contracts = {{ path = {rust_path(ROOT / 'crates/ui-contracts')}, features = ["compiled-assets"] }}
-{registry_dependency(ROOT, "neocogi-com", ["std", "runtime"])}{registry_dependency(ROOT, "neocogi-com-host")}
+{registry_dependency(ROOT, "neocogi-com-sdk", ["std", "runtime"])}{registry_dependency(ROOT, "neocogi-com-host")}
 {extra}
 {PROFILES}
 '''
@@ -119,7 +119,7 @@ fn main() {{
 {modules}
 fn main() {{
     // One ordinary process runtime supplies the published COM implementations.
-    let _runtime = unsafe {{ neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }}.unwrap();
+    let _runtime = neocogi_com_host::initialize_runtime();
     {''.join(checks)}
     println!("all generated fields, bytes and COM copies agree");
 }}

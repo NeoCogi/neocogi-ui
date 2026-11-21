@@ -32,7 +32,7 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
     }
     let dependencies = format!(
         "[dependencies]\n{}{}{}neocogi-ui-contracts={{path={:?}}}\nneocogi-ui={{path={:?},features=['document']}}\n",
-        com_dependencies::dependency("neocogi-com", &["std", "macros", "runtime"]),
+        com_dependencies::dependency("neocogi-com-sdk", &["std", "macros", "runtime"]),
         com_dependencies::dependency("neocogi-com-host", &[]),
         com_dependencies::dependency("neocogi-com-serialization", &["std", "plugin", "json"]),
         root.join("crates/ui-contracts"),
@@ -98,14 +98,14 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
         pub mod r#type {
             include!(env!("PATH_BINDINGS"));
             neocogi_ui_contracts::ui_event_sources! { CounterAbi => [ICounterEventAbi]; }
-            #[neocogi_com::com_object(interfaces(ICounterEvent), ownership = exclusive)]
+            #[neocogi_com_sdk::com_object(interfaces(ICounterEvent), ownership = exclusive)]
             struct Snapshot(CounterEvent);
             impl neocogi_ui_contracts::events::IEvent for Snapshot {}
             impl ICounterEvent for Snapshot {
-                fn value(&self) -> Result<CounterEvent, neocogi_com::NcStatus> { Ok(self.0) }
+                fn value(&self) -> Result<CounterEvent, neocogi_com_sdk::NcStatus> { Ok(self.0) }
             }
             /// Creates the immutable event directly; form generation has no event adapters.
-            pub fn changed(value: CounterEvent) -> Result<neocogi_com::ComBox<neocogi_ui_contracts::events::IEventAbi>, neocogi_com::NcStatus> {
+            pub fn changed(value: CounterEvent) -> Result<neocogi_com_sdk::ComBox<neocogi_ui_contracts::events::IEventAbi>, neocogi_com_sdk::NcStatus> {
                 Snapshot::into_box(Snapshot(value)).query().map_err(|(status, _)| status)
             }
         }

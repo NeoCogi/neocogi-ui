@@ -2,7 +2,7 @@
 // Link this executable's runtime explicitly, including on MSVC without section GC.
 extern crate neocogi_com_host as _;
 
-use neocogi_com::{ComBox, INcStringComPtrExt, NcStatus, NC_E_DROPPED, NC_E_INVALID_ARG, NC_E_NOINTERFACE};
+use neocogi_com_sdk::{ComBox, ComStringExt, NcStatus, NC_E_DROPPED, NC_E_INVALID_ARG, NC_E_NOINTERFACE};
 use neocogi_ui_contracts::events::{IEvent, IEventAbi};
 use neocogi_ui_contracts::abi::core::*;
 use neocogi_ui_contracts::abi::nodes::*;
@@ -80,7 +80,7 @@ fn scalar_events_keep_domain_invariants() {
     assert_eq!(snapshot::split_changed(-1).unwrap_err(), NC_E_INVALID_ARG);
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::nodes::INumericChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui_contracts::abi::nodes::INumericChangedEvent), ownership = exclusive)]
 /// A foreign provider can reject a getter even after successful QueryInterface.
 struct RejectedNumeric;
 impl IEvent for RejectedNumeric {}
@@ -155,7 +155,7 @@ fn file_dialog_events_preserve_native_paths_and_cancellation() {
 /// The production channel moves the same allocation and restores it on rejection.
 #[test]
 fn common_channel_retains_exclusive_owner_and_returns_it_when_disconnected() {
-    use neocogi_com::{NcValueRef, NC_E_CLOSED};
+    use neocogi_com_sdk::{NcValueRef, NC_E_CLOSED};
     use neocogi_ui_contracts::events::{channel, EventOrigin, IEventReceiverAbi};
     let (source, _source_inbox) = channel();
     let origin = EventOrigin::Service(source.downgrade().unwrap().into_unknown());

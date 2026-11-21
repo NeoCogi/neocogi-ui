@@ -1,6 +1,6 @@
 //! Independent application/plugin roles communicating only through generated ABI calls.
 pub mod contract;
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 use neocogi_ui_contracts::{events, UiEventSource};
 neocogi_ui_contracts::ui_event_sources! { contract::CounterAbi => [contract::IChangedEventAbi, contract::ISubmittedEventAbi]; }
 use std::sync::mpsc;
@@ -59,9 +59,9 @@ struct Queue {
 }
 impl neocogi_ui_contracts::events::IEventReceiver for Queue {
     /// Transfer the exclusive event to the inbox; a failed send restores its owner.
-    fn post(&mut self, origin: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventOrigin>, event: neocogi_com::ComBox<neocogi_ui_contracts::events::IEventAbi>) -> Result<(), (neocogi_com::NcStatus, neocogi_com::ComBox<neocogi_ui_contracts::events::IEventAbi>)> {
+    fn post(&mut self, origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui_contracts::events::EventOrigin>, event: neocogi_com_sdk::ComBox<neocogi_ui_contracts::events::IEventAbi>) -> Result<(), (neocogi_com_sdk::NcStatus, neocogi_com_sdk::ComBox<neocogi_ui_contracts::events::IEventAbi>)> {
         let message = neocogi_ui_contracts::events::EventMessage::capture(origin, event)?;
-        self.send.send(message).map_err(|error| (neocogi_com::NC_E_CLOSED, error.0.event))
+        self.send.send(message).map_err(|error| (neocogi_com_sdk::NC_E_CLOSED, error.0.event))
     }
 }
 #[test]

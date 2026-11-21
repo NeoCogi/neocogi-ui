@@ -1,7 +1,7 @@
 //! Small native host using the static facade/contracts and runtime binding.
 //! Implementations may be loaded from an assembly or linked into one monolith.
 use neocogi_ui_contracts::*;
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
 use std::{error::Error, time::Duration};
 #[cfg(feature = "extension")]
 mod extension;
@@ -70,16 +70,16 @@ impl Options {
 }
 
 /// Initializes the Cargo composition and runs interactively or exercises its smoke gate.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     neocogi_demo_host::report_exit(run(runtime))
 }
 
 /// Keeps ordinary startup errors intact until the shared Display reporting boundary.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn Error>> {
     let options = Options::read()?;
     neocogi_demo_host::initialize(runtime)?;
-    let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com::guid_from_qualified_name(renderer_plugin_name()))?;
+    let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name(renderer_plugin_name()))?;
     let assets = neocogi_demo_assets::load_bundle(runtime)?;
     let native = platform.create_window(NcCopyFromBufferOffset::new(0, b"NeoCogi UI"), Size { width: 640, height: 400 })?;
     let renderer: ComPtr<IRendererAbi> = native.query()?;
@@ -129,7 +129,7 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
             let detail = loader
                 .query::<ISkinDiagnosticsAbi>()
                 .and_then(|diagnostics| diagnostics.diagnostic())
-                .and_then(|text| neocogi_com::INcStringComPtrExt::to_string(&text))
+                .and_then(|text| neocogi_com_sdk::ComStringExt::to_string(&text))
                 .unwrap_or_default();
             format!("theme load failed: {error}: {detail}")
         })?;
@@ -171,7 +171,7 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), Box<dyn Error>> {
         ui.update_with_events(size, owner.as_com_ref())?;
         ui.render(size, renderer.as_com_ref())?;
         window.close()?;
-        assert_eq!(button.set_label("closed"), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(button.set_label("closed"), Err(neocogi_com_sdk::NC_E_DROPPED));
         smoke_containers(&ui, size, renderer.as_com_ref())?;
         smoke_components(&ui, size, renderer.as_com_ref())?;
         gpu::smoke(&ui, size, renderer.as_com_ref())?;
@@ -278,8 +278,8 @@ fn smoke_containers(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
     ui.update(size)?;
     ui.render(size, renderer)?;
     window.close()?;
-    assert_eq!(text.text(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(section.expanded(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(text.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(section.expanded(), Err(neocogi_com_sdk::NC_E_DROPPED));
     Ok(())
 }
 
@@ -409,7 +409,7 @@ fn smoke_components(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
     picker.close()?;
     window.close()?;
     ui.update_with_events(size, owner.as_com_ref())?;
-    assert_eq!(combo.selection(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(combo.selection(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(item.label(), Err(UI_E_CLOSED));
     Ok(())
 }

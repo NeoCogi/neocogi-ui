@@ -87,7 +87,7 @@ impl Document {
             )
             .unwrap();
         }
-        source.push_str("}\n/// Resolves concrete fields after construction has installed every receiver.\npub fn bind(\n    component: &neocogi_ui::document::Component,\n) -> Result<Form, neocogi_com::NcStatus> {\n    let form = Form {\n");
+        source.push_str("}\n/// Resolves concrete fields after construction has installed every receiver.\npub fn bind(\n    component: &neocogi_ui::document::Component,\n) -> Result<Form, neocogi_com_sdk::NcStatus> {\n    let form = Form {\n");
         for (index, node) in nodes.iter().enumerate() {
             writeln!(
                 source,

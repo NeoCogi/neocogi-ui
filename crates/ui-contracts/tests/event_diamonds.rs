@@ -3,7 +3,7 @@
 mod com_dependencies;
 #[path = "support/event_support.rs"]
 mod event_support;
-use neocogi_idl::{AbiType, Module, parse_module};
+use neocogi_idl::{IdlType, Module, parse_module};
 use std::{fs, path::Path, process::Command};
 
 /// Parses a fixture under the module identity used by its generated imports.
@@ -64,7 +64,7 @@ fn shared_plain_and_generic_ancestors_publish_getters_once() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='event-diamonds-proof'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}neocogi-ui-contracts={{path={:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros"]),
             root.join("crates/ui-contracts"),
         ),
     )
@@ -83,8 +83,8 @@ fn shared_plain_and_generic_ancestors_publish_getters_once() {
             for declaration in graph.module(&owner).unwrap().source.declarations() {
                 let Some(instance) = &declaration.specialization else { continue };
                 let alias = match instance.arguments.as_slice() {
-                    [AbiType::Scalar(value)] if value == "u32" => "ScalarSnapshot",
-                    [AbiType::Named(_)] => "DetailSnapshot",
+                    [IdlType::Scalar(value)] if value == "u32" => "ScalarSnapshot",
+                    [IdlType::Named(_)] => "DetailSnapshot",
                     arguments => panic!("unexpected fixture specialization: {arguments:?}"),
                 };
                 generated.push_str(&format!(

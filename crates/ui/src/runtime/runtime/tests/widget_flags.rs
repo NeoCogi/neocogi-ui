@@ -50,21 +50,21 @@ fn widget_flag_edits_reject_unknown_masks_and_closed_objects() {
     widget.set_flags(WidgetOptions::ALIGN_RIGHT).unwrap();
     let before = widget.properties().unwrap();
     for mask in [WidgetOptions::from_raw(8), WidgetOptions::from_raw(8) | WidgetOptions::FRAME] {
-        assert_eq!(widget.replace_flags(mask), Err(neocogi_com::NC_E_INVALID_TAG));
-        assert_eq!(widget.set_flags(mask), Err(neocogi_com::NC_E_INVALID_TAG));
+        assert_eq!(widget.replace_flags(mask), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
+        assert_eq!(widget.set_flags(mask), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
         // Clearing an unknown bit must fail even though masking it out could appear harmless.
-        assert_eq!(widget.clear_flags(mask), Err(neocogi_com::NC_E_INVALID_TAG));
+        assert_eq!(widget.clear_flags(mask), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
         assert_eq!(widget.properties().unwrap(), before);
     }
     assert_eq!(widget.take_change().unwrap(), GeometryChange::Changed);
-    assert_eq!(widget.clear_flags(WidgetOptions::from_raw(8)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(widget.clear_flags(WidgetOptions::from_raw(8)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(widget.take_change().unwrap(), GeometryChange::NoChange);
 
     drop(owner);
-    assert_eq!(widget.requested_flags(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(widget.replace_flags(WidgetOptions::NONE), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(widget.set_flags(WidgetOptions::FRAME), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(widget.clear_flags(WidgetOptions::NONE), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(widget.requested_flags(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(widget.replace_flags(WidgetOptions::NONE), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(widget.set_flags(WidgetOptions::FRAME), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(widget.clear_flags(WidgetOptions::NONE), Err(neocogi_com_sdk::NC_E_DROPPED));
 
     // Unmounted handles are also invalidated when their allocating runtime closes.
     let mut detached: ComBox<IWidgetAbi> = button(&runtime).query().unwrap();

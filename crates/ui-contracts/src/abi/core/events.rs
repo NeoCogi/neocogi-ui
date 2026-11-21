@@ -1,9 +1,9 @@
 //! Immutable COM event construction. Every result is the sole owner of its captured snapshot.
 use crate::abi::core::*;
-use neocogi_com::{ComBox, ComPtr, NcStatus, NcString, INcStringAbi, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComBox, ComPtr, NcStatus, NcString, INcStringAbi, NC_E_INVALID_ARG};
 use crate::abi::core::{IEvent, IEventAbi};
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IActivatedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IActivatedEvent), ownership = exclusive)]
 /// Activation occurrence; the envelope independently retains weak source identity.
 struct Activated;
 impl IEvent for Activated {}
@@ -13,7 +13,7 @@ pub fn activated() -> Result<ComBox<IEventAbi>, NcStatus> {
     Activated::into_box(Activated).query().map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::ITextChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::ITextChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct TextChanged {
     /// Captured text, independent of subsequent producer edits.
@@ -46,7 +46,7 @@ pub fn text_changed(text: &str, cursor: u64) -> Result<ComBox<IEventAbi>, NcStat
     .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::ITextSubmittedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::ITextSubmittedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct TextSubmitted {
     /// Captured text, independent of subsequent producer edits.
@@ -66,7 +66,7 @@ pub fn text_submitted(text: &str) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowGeometryChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowGeometryChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowGeometryChanged {
     /// Captured rect, independent of subsequent producer edits.
@@ -91,7 +91,7 @@ pub fn window_geometry_changed(rect: Rect) -> Result<ComBox<IEventAbi>, NcStatus
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowCloseRequestedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowCloseRequestedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowCloseRequested {}
 impl IEvent for WindowCloseRequested {}
@@ -104,7 +104,7 @@ pub fn window_close_requested() -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowHiddenEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowHiddenEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowHidden {}
 impl IEvent for WindowHidden {}
@@ -115,7 +115,7 @@ pub fn window_hidden() -> Result<ComBox<IEventAbi>, NcStatus> {
     WindowHidden::into_box(WindowHidden {}).query().map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowDestroyedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowDestroyedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowDestroyed {}
 impl IEvent for WindowDestroyed {}
@@ -126,7 +126,7 @@ pub fn window_destroyed() -> Result<ComBox<IEventAbi>, NcStatus> {
     WindowDestroyed::into_box(WindowDestroyed {}).query().map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowMinimizedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowMinimizedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowMinimized {
     /// Captured rect, independent of subsequent producer edits.
@@ -151,7 +151,7 @@ pub fn window_minimized(rect: Rect) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowMaximizedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowMaximizedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowMaximized {
     /// Captured rect, independent of subsequent producer edits.
@@ -176,7 +176,7 @@ pub fn window_maximized(rect: Rect) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IWindowRestoredEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IWindowRestoredEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct WindowRestored {
     /// Captured rect, independent of subsequent producer edits.
@@ -201,7 +201,7 @@ pub fn window_restored(rect: Rect) -> Result<ComBox<IEventAbi>, NcStatus> {
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IPopupDismissedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IPopupDismissedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct PopupDismissed {}
 impl IEvent for PopupDismissed {}
@@ -211,7 +211,7 @@ pub fn popup_dismissed() -> Result<ComBox<IEventAbi>, NcStatus> {
     PopupDismissed::into_box(PopupDismissed {}).query().map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IChoiceChangedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IChoiceChangedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct ChoiceChanged {
     /// Captured selection, independent of subsequent producer edits.
@@ -231,7 +231,7 @@ pub fn choice_changed(selection: ChoiceSelection) -> Result<ComBox<IEventAbi>, N
         .map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IFileAcceptedEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IFileAcceptedEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct FileAccepted {
     /// Captured path, independent of subsequent producer edits.
@@ -249,7 +249,7 @@ pub fn file_accepted(path: ComPtr<INativePathAbi>) -> Result<ComBox<IEventAbi>, 
     FileAccepted::into_box(FileAccepted { path }).query().map_err(|(status, _unpublished)| status)
 }
 
-#[neocogi_com::com_object(interfaces(crate::abi::core::IFileCancelledEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(crate::abi::core::IFileCancelledEvent), ownership = exclusive)]
 /// Immutable captured fact; this allocation retains no source widget or service.
 struct FileCancelled {}
 impl IEvent for FileCancelled {}

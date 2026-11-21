@@ -1,6 +1,6 @@
 //! Owned test applications exercise production dispatcher gating and runtime scheduling.
 
-use neocogi_com::{ComPtr, ComRef, LocalCom, LocalMut, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, LocalCom, LocalRefMut, NcStatus};
 use crate::{
     IApplicationDispatcherAbi, InputBoundary, Size, Ui,
     events::{ApplyOutcome, Dispatcher, MessageProcessor},
@@ -94,7 +94,7 @@ impl<State: 'static, Message: 'static, Context: 'static> TestApp<State, Message,
 }
 
 /// Maps a typed local guard to fixture state without an erased pointer or separate cell.
-struct StateGuard<'a, State: 'static, Message: 'static, Context: 'static>(LocalMut<'a, Dispatcher<Processor<State, Message, Context>>>);
+struct StateGuard<'a, State: 'static, Message: 'static, Context: 'static>(LocalRefMut<'a, Dispatcher<Processor<State, Message, Context>>>);
 impl<State, Message, Context> Deref for StateGuard<'_, State, Message, Context> {
     type Target = State;
     /// The underlying COM lease keeps this exact allocation alive and exclusively borrowed.
@@ -121,7 +121,7 @@ macro_rules! test_event_queue {
     ($object:ty,
         $message:ty, $sender:expr, |$this:ident, $origin:pat_param, $event:pat_param| $body:expr
         $(, { $($field:ident: $ty:ty = $value:expr),* $(,)? })? $(,)?) => {{
-        #[neocogi_com::com_object(interfaces($crate::events::IEventReceiver))]
+        #[neocogi_com_sdk::com_object(interfaces($crate::events::IEventReceiver))]
         /// Fixture-local receiver with concrete, fully owned observation storage.
         struct RecordingQueue {
             /// Posting capability does not own the tested widget or application model.
@@ -132,18 +132,18 @@ macro_rules! test_event_queue {
         impl $crate::events::IEventReceiver for RecordingQueue {
             /// This terminal test recorder reads the snapshot while owning its COM event.
             /// Production inboxes retain EventMessage itself until dispatch.
-            fn post(&mut self, origin: neocogi_com::NcValueRef<'_, $crate::events::EventOrigin>,
-                event_owner: neocogi_com::ComBox<$crate::events::IEventAbi>) -> Result<(), (neocogi_com::NcStatus, neocogi_com::ComBox<$crate::events::IEventAbi>)> {
-                let result = (|| -> Result<(), neocogi_com::NcStatus> {
+            fn post(&mut self, origin: neocogi_com_sdk::NcValueRef<'_, $crate::events::EventOrigin>,
+                event_owner: neocogi_com_sdk::ComBox<$crate::events::IEventAbi>) -> Result<(), (neocogi_com_sdk::NcStatus, neocogi_com_sdk::ComBox<$crate::events::IEventAbi>)> {
+                let result = (|| -> Result<(), neocogi_com_sdk::NcStatus> {
                     #[allow(unused_imports)]
-                    use neocogi_com::INcStringComPtrExt as _;
+                    use neocogi_com_sdk::ComStringExt as _;
                     let captured = origin.to_owned()?;
                     let widget = captured.widget::<$object>()?;
                     let service = captured.service::<$object>()?.map(|origin| origin.upgrade()).transpose()?.flatten();
                     let $origin = match (&widget, &service) {
                         (Some(origin), _) => origin.as_com_ref(),
                         (_, Some(origin)) => origin.as_com_ref(),
-                        _ => return Err(neocogi_com::NC_E_INVALID_ARG),
+                        _ => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
                     };
                     let $event = &event_owner;
                     let $this = self;

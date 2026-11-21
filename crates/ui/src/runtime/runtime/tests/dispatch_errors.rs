@@ -105,7 +105,7 @@ fn mount_probe(
 #[test]
 fn live_errors_stop_before_successors_widgets_and_application_messages() {
     for kind in [Kind::Leaf, Kind::Composite] {
-        for error in [neocogi_com::NC_E_CLOSED, neocogi_com::NC_E_DROPPED, NC_E_INVALID_ARG] {
+        for error in [neocogi_com_sdk::NC_E_CLOSED, neocogi_com_sdk::NC_E_DROPPED, NC_E_INVALID_ARG] {
             let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
             let (trace, observed) = mpsc::channel();
             let (later, messages) = mpsc::channel();
@@ -150,7 +150,7 @@ fn expired_dependency_error_propagates_from_live_leaf_and_composite() {
         send.send(Command::Read(dependency)).unwrap();
         send.send(Command::Record("successor")).unwrap();
 
-        assert_eq!(ui.update(SIZE), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(ui.update(SIZE), Err(neocogi_com_sdk::NC_E_DROPPED));
         assert!(receiver.is_alive());
         assert_eq!(observed.try_iter().collect::<Vec<_>>(), ["dependency"]);
         ui.update(SIZE).unwrap();
@@ -162,7 +162,7 @@ fn expired_dependency_error_propagates_from_live_leaf_and_composite() {
 #[test]
 fn topology_change_then_failure_rebuilds_before_retry() {
     for kind in [Kind::Leaf, Kind::Composite] {
-        for error in [neocogi_com::NC_E_CLOSED, neocogi_com::NC_E_DROPPED] {
+        for error in [neocogi_com_sdk::NC_E_CLOSED, neocogi_com_sdk::NC_E_DROPPED] {
             let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
             let (trace, observed) = mpsc::channel();
             let (removed, messages) = mpsc::channel();
@@ -214,10 +214,10 @@ fn failed_widget_dispatch_preserves_later_raw_text_input() {
     }
     ui.update(SIZE).unwrap();
     assert!(matches!(ui.text_input_area().unwrap(), TextInputArea::Area(_)));
-    send.send(Command::Fail(neocogi_com::NC_E_CLOSED)).unwrap();
+    send.send(Command::Fail(neocogi_com_sdk::NC_E_CLOSED)).unwrap();
     ui.input(UiInput::Text, "!").unwrap();
 
-    assert_eq!(ui.update(SIZE), Err(neocogi_com::NC_E_CLOSED));
+    assert_eq!(ui.update(SIZE), Err(neocogi_com_sdk::NC_E_CLOSED));
     assert_eq!(retained.text().unwrap(), "before");
     assert_eq!(observed.try_iter().collect::<Vec<_>>(), ["failed"]);
     ui.update(SIZE).unwrap();

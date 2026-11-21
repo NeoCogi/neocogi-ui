@@ -1,7 +1,7 @@
 //! Exercise the real service root under each independently selected production feature set.
 use neocogi_ui::*;
 use neocogi_ui_contracts::abi::library::UiLibraryFactoryAbi;
-use neocogi_com::{ComInterface, IUnknown};
+use neocogi_com_sdk::{ComInterface, IUnknown};
 
 /// The real bootstrap and generated getters agree with every selected feature set.
 #[test]
@@ -20,7 +20,7 @@ fn one_descriptor_exposes_exactly_the_selected_services() {
         ("gfx", root.gfx().map(drop), cfg!(feature = "gfx")),
         ("skin", root.skin().map(drop), cfg!(feature = "skin")),
     ] {
-        assert_eq!(result, if enabled { Ok(()) } else { Err(neocogi_com::NC_E_NOT_FOUND) }, "{name}");
+        assert_eq!(result, if enabled { Ok(()) } else { Err(neocogi_com_sdk::NC_E_NOT_FOUND) }, "{name}");
     }
     if cfg!(feature = "gfx") {
         assert_eq!(
@@ -28,7 +28,7 @@ fn one_descriptor_exposes_exactly_the_selected_services() {
             if cfg!(feature = "builder") {
                 Ok(())
             } else {
-                Err(neocogi_com::NC_E_NOT_FOUND)
+                Err(neocogi_com_sdk::NC_E_NOT_FOUND)
             },
             "the optional atlas builder follows its own feature inside the enabled GFX service"
         );
@@ -54,7 +54,6 @@ fn graphics_factory_outlives_its_library_root() {
 }
 
 /// One process-owned runtime supplies both production bootstrap and returned factories.
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: this final test executable links one process-lived COM host implementation.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap()
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }

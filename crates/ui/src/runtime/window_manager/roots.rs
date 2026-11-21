@@ -278,7 +278,7 @@ impl Surface {
         clip: Recti,
         minimized_content_height: Option<i32>,
         managed_size: bool,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Commit the inherited surface boundary before any concrete body sees it. Every later
         // manager-owned hit or paint path reads this same snapshot until the next complete layout.
         self.clip = clip;
@@ -342,7 +342,7 @@ impl Surface {
 
     /// Measures popup content at its permitted width, then fits and commits one outer allocation.
     /// Automatic sizing is resolved here and cannot re-expand the fitted height in layout.
-    fn fit_popup(&mut self, request: PopupPlacement, clip: Recti, style: &Skin, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com::NcStatus> {
+    fn fit_popup(&mut self, request: PopupPlacement, clip: Recti, style: &Skin, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
         let requested = request.preferred_rect();
         // A zero-sized previous request must not erase frame/padding before
         // measuring wrapping content at the width it will actually receive.
@@ -417,7 +417,7 @@ impl SurfaceBody {
     fn prepare_window_layout(
         &mut self,
         state: neocogi_ui::abi::core::WindowContentState,
-    ) -> Result<neocogi_ui::abi::core::WindowPadding, neocogi_com::NcStatus> {
+    ) -> Result<neocogi_ui::abi::core::WindowPadding, neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { root, content_layout: Some(layout), .. } => layout.prepare(root, state),
             Self::Widgets { content_layout: None, .. } | Self::Menu(_) => Ok(neocogi_ui::abi::core::WindowPadding::Window),
@@ -426,7 +426,7 @@ impl SurfaceBody {
 
     /// Specialized content owns scrollbar-corner presentation. Ordinary windows use the same
     /// state rule without a scrollbar corner; neither path infers behavior from IScrolling.
-    fn corner_style(&mut self, style: &Skin, active: bool, enabled: bool) -> Result<neocogi_ui::abi::core::WindowCornerStyle, neocogi_com::NcStatus> {
+    fn corner_style(&mut self, style: &Skin, active: bool, enabled: bool) -> Result<neocogi_ui::abi::core::WindowCornerStyle, neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { content_layout: Some(layout), .. } => layout.corner_style(active, enabled),
             Self::Widgets { content_layout: None, .. } | Self::Menu(_) => Ok(crate::support::scroll::window_corner_style(
@@ -444,7 +444,7 @@ impl SurfaceBody {
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         constraints: crate::runtime::Constraints,
-    ) -> Result<Dimensioni, neocogi_com::NcStatus> {
+    ) -> Result<Dimensioni, neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { root, runtime, .. } => runtime.measure_tree_root(root, style, atlas, constraints),
             Self::Menu(menu) => Ok(menu.measure(style, atlas)),
@@ -452,7 +452,7 @@ impl SurfaceBody {
     }
 
     /// Commits one body allocation through the concrete variant.
-    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti, viewport: Recti) -> Result<(), neocogi_com::NcStatus> {
+    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti, viewport: Recti) -> Result<(), neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { root, runtime, .. } => runtime.layout_tree_root(root, style, atlas.clone(), rect, viewport),
             Self::Menu(menu) => {
@@ -560,7 +560,7 @@ impl SurfaceBody {
     }
 
     /// Updates widget bodies; menu state is committed synchronously by direct pointer routing.
-    fn update(&mut self, style: &Skin, atlas: crate::runtime::AtlasHandle, input: crate::runtime::input::InputSnapshot) -> Result<(), neocogi_com::NcStatus> {
+    fn update(&mut self, style: &Skin, atlas: crate::runtime::AtlasHandle, input: crate::runtime::input::InputSnapshot) -> Result<(), neocogi_com_sdk::NcStatus> {
         if let Self::Widgets { root, runtime, .. } = self {
             runtime.update_tree_root(root, style, atlas, input)?;
         }
@@ -576,7 +576,7 @@ impl SurfaceBody {
         focus_visible: bool,
         window_active: bool,
         enabled: bool,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Widget and compact-menu bodies share explicit activation and enabled facts so neither
         // infers disabled presentation from focus, hover, or the concrete body variant.
         match self {
@@ -800,7 +800,7 @@ impl SurfaceNode {
     }
 
     /// Shows or hides a root without dropping its application state.
-    fn set_root_visible(&mut self, visible: bool) -> Result<(), neocogi_com::NcStatus> {
+    fn set_root_visible(&mut self, visible: bool) -> Result<(), neocogi_com_sdk::NcStatus> {
         let root = self.root_mut().expect("visibility is defined only for root nodes");
         let hidden = root.visible && !visible;
         root.visible = visible;
@@ -893,14 +893,14 @@ impl SurfaceNode {
     }
 
     /// Emits one concrete window event at the next safe application dispatch boundary.
-    fn emit_window_event(&mut self, event: neocogi_com::ComBox<neocogi_ui::abi::core::IEventAbi>) -> Result<(), neocogi_com::NcStatus> {
+    fn emit_window_event(&mut self, event: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IEventAbi>) -> Result<(), neocogi_com_sdk::NcStatus> {
         // The record owns its receiver; posting owns no queue and invokes no app behavior.
         let events = &mut self.root_mut().expect("window events are emitted only by roots").events;
         events.post(event)
     }
 
     /// Dismisses an active popup and emits exactly one policy event.
-    fn dismiss_popup(&mut self) -> Result<(), neocogi_com::NcStatus> {
+    fn dismiss_popup(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
         // The caller walks the active leaf upward, so descendants are always notified first.
         self.surface.body.clear_transient_targets();
         if let Some(PopupState::Application { events, .. }) = self.popup_mut() {
@@ -920,7 +920,7 @@ impl SurfaceNode {
     }
 
     /// Lays out this node and its optional root-owned menu bar through concrete bodies.
-    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, viewport: Recti) -> Result<(), neocogi_com::NcStatus> {
+    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, viewport: Recti) -> Result<(), neocogi_com_sdk::NcStatus> {
         let (maximized, unminimized_height) = self
             .root()
             .map(|root| (root.restore_rect.is_some(), root.unminimized_height))
@@ -1023,8 +1023,8 @@ impl SurfaceForest {
     fn collect_dispatch_tree(
         &self,
         key: SurfaceKey,
-        drivers: &mut Vec<neocogi_com::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        drivers: &mut Vec<neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         let entry = &self.index[&key];
         for child in entry.children.iter().rev() {
             self.collect_dispatch_tree(*child, drivers)?;

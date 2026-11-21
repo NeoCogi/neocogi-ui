@@ -1,7 +1,7 @@
 //! Typed Skin-to-GFX composition for external COM JSON theme construction.
 
 use super::Diagnostic;
-use neocogi_com::{ComPtr, ComRef, INcStringAbi, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, INcStringAbi, NcStatus, com_object};
 use neocogi_ui_contracts::gfx::abi::{AssetLoaderAbi, AssetPublisherAbi, IAssetBundleAbi};
 use neocogi_platform_contracts::render::platform::INativePathAbi;
 use neocogi_ui_contracts::appearance::skin::{ISkinDiagnostics, ThemeLoader};

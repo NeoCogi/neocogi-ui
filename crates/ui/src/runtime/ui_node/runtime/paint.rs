@@ -43,7 +43,7 @@ impl UiRuntime {
         focus_visible: bool,
         window_active: bool,
         root_enabled: bool,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Every runtime remembers focus independently, but only the manager-selected keyboard
         // surface may present it. This prevents windows without activation and menu-suspended widgets from
         // showing simultaneous carets, fills, or outlines. Activation remains available to custom
@@ -74,7 +74,7 @@ impl UiRuntime {
         focus_visible: bool,
         window_active: bool,
         ancestors_enabled: bool,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Resolve the same outer/content geometry used for input and update before recording paint.
         let frame_role = node_frame_role(node);
         let screen_rect = parent_transform.resolve(node.state.layout.allocation);
@@ -151,7 +151,7 @@ impl UiRuntime {
                         enabled,
                     )?;
                 }
-                Ok::<(), neocogi_com::NcStatus>(())
+                Ok::<(), neocogi_com_sdk::NcStatus>(())
             })
             .transpose()?;
         }

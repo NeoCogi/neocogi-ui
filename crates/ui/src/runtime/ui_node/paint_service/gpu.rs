@@ -1,5 +1,5 @@
 //! Private CPU-frame lifetime shared by traversal and its separately allocated paint facades.
-use neocogi_com::{ComBox, ComPtr, ComRef, NcStatus, NC_E_BUSY, NC_E_NOT_FOUND};
+use neocogi_com_sdk::{ComBox, ComPtr, ComRef, NcStatus, NC_E_BUSY, NC_E_NOT_FOUND};
 use neocogi_platform_contracts::render::abi::*;
 use std::{cell::RefCell, rc::Rc};
 

@@ -1,5 +1,5 @@
 //! Custom controls share activation while publishing their own concrete event interface.
-use neocogi_com::{NC_E_NOINTERFACE};
+use neocogi_com_sdk::{NC_E_NOINTERFACE};
 use neocogi_ui_samples::abi::{events::counter_changed, ICounterChangedEventAbi};
 use neocogi_ui_contracts::abi::core::{events::activated, IActivatedEventAbi};
 

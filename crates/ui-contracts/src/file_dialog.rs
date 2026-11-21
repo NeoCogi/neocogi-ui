@@ -2,7 +2,7 @@
 //!
 //! ```no_run
 //! use neocogi_ui_contracts::{Ui, IWindowAbi, FileDialogRequest};
-//! use neocogi_com::{ComRef, NcStatus};
+//! use neocogi_com_sdk::{ComRef, NcStatus};
 //! fn example(ui: &Ui, owner: ComRef<'_, IWindowAbi>, queue: ComRef<'_, neocogi_ui_contracts::events::IEventReceiverAbi>) -> Result<(), NcStatus> {
 //!     let mut picker = ui.file_dialog_with_queue(owner, Some(queue))?;
 //!     picker.open(&FileDialogRequest::new(std::path::Path::new(".")))?;
@@ -27,7 +27,7 @@
 //! dispatching pending completion work. If application shutdown requires a cancellation
 //! result, call `cancel()` and handle that result before terminating the UI context.
 use crate::*;
-use neocogi_com::{ComPtr, INcStringComPtrExt, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComStringExt, NcCopyFromBufferOffset, NcStatus};
 use std::path::{Path, PathBuf};
 
 /// Complete application-owned request; path identity never passes through the title or display label.
@@ -62,15 +62,15 @@ impl FileDialogRequest {
 #[derive(Clone)]
 pub struct FileDialog {
     /// Producer-owned picker capability, independent of its window's logical lifetime.
-    interface: neocogi_com::WeakComBox<IFileDialogAbi>,
+    interface: neocogi_com_sdk::WeakComBox<IFileDialogAbi>,
 }
 impl FileDialog {
     /// Wraps an already checked picker capability without copying its request state.
-    pub fn from_interface(interface: neocogi_com::WeakComBox<IFileDialogAbi>) -> Self {
+    pub fn from_interface(interface: neocogi_com_sdk::WeakComBox<IFileDialogAbi>) -> Self {
         Self { interface }
     }
     /// Borrows the concrete component interface for custom static helpers; its single queue was attached by the constructor helper.
-    pub fn as_interface(&self) -> &neocogi_com::WeakComBox<IFileDialogAbi> {
+    pub fn as_interface(&self) -> &neocogi_com_sdk::WeakComBox<IFileDialogAbi> {
         &self.interface
     }
     /// Returns the actual modal for ordinary window operations; it cannot be replaced by arbitrary popup content.

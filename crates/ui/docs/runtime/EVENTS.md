@@ -68,7 +68,7 @@ contains the common receiver. `ui_event_sources!` supplies authoring metadata. A
 
 ```rust,no_run
 use neocogi_ui::{Ui, events::IEventReceiverAbi};
-use neocogi_com::{ComRef, NcStatus};
+use neocogi_com_sdk::{ComRef, NcStatus};
 fn example(ui: &Ui, queue: ComRef<'_, IEventReceiverAbi>) -> Result<(), NcStatus> {
     let name = ui.widgets().textbox_with_queue("", Some(queue))?;
     Ok(())

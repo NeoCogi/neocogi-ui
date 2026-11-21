@@ -40,7 +40,7 @@ use crate::nodes::widget_object::{
 };
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::{ButtonAbi, ContentIcon, FillStates};
-use neocogi_com::{ComPtr, ComRef, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
+use neocogi_com_sdk::{ComPtr, ComRef, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
 
 use super::*;
 
@@ -97,7 +97,7 @@ impl ButtonParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Button, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Button, ownership = exclusive)]
 /// Concrete retained button and dynamically constructible COM object.
 ///
 /// The allocation owns its semantic fields directly. `runtime` contains only common host,
@@ -208,7 +208,7 @@ impl Widget for Button {
         FrameRole::Control(ControlRole::Button)
     }
 
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         if ctx.action(input, self.keyboard_behavior()) != Some(KeyboardAction::Activate) {
             return Ok(crate::nodes::Change::NoChange);
         }
@@ -323,7 +323,7 @@ impl Button {
         resources: crate::nodes::widget_object::SharedAssets,
         label: NcCopyFromBufferOffset<'_, u8>,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<ButtonAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ButtonAbi>, NcStatus> {
         // The concrete provider chooses initial presentation. Facades and loaders
         // must not repeat this policy; explicit overrides use IWidget setters.
         let mut value = Self::build(host, label, WidgetOptions::FRAME, Some(&resources))?;
@@ -397,7 +397,7 @@ impl neocogi_ui::abi::nodes::Button for Button {
     /// Rejects unknown flags before committing a paint-only change.
     fn set_fill_states(&mut self, states: FillStates) -> Result<(), NcStatus> {
         self.runtime().state.writable()?;
-        let fill = crate::nodes::WidgetFillOption::from_bits(u32::from(states.raw())).ok_or(neocogi_com::NC_E_INVALID_ARG)?;
+        let fill = crate::nodes::WidgetFillOption::from_bits(u32::from(states.raw())).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
         self.com_set_fill(fill);
         Ok(())
     }
@@ -437,10 +437,10 @@ fn com_object_control_is_independent_of_interface_count() {
     println!(
         "Button: state={}, allocation={}",
         core::mem::size_of::<Button>(),
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Button>>()
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Button>>()
     );
     assert_eq!(
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Button>>(),
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Button>>(),
         core::mem::size_of::<Button>() + 24
     );
 }

@@ -52,7 +52,7 @@ use rs_math3d::{Recti, Vec2f, Vec2i, color4b};
 ///
 /// ```
 /// use neocogi_ui::support::{prelude::{color, Recti, Vec2f}, render::Painter};
-/// fn swatch(painter: &mut Painter<'_>) -> Result<(), neocogi_com::NcStatus> {
+/// fn swatch(painter: &mut Painter<'_>) -> Result<(), neocogi_com_sdk::NcStatus> {
 ///     let bounds = painter.local_rect();
 ///     painter.fill_rect(bounds, color(42, 48, 60, 255))?;
 ///     let inset = Recti::new(2, 2, bounds.width - 4, bounds.height - 4);
@@ -113,8 +113,8 @@ impl<'a> Painter<'a> {
         &mut self,
         rect: Recti,
         color: Color,
-        texture: neocogi_com::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        texture: neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.com_texture_region(rect, neocogi_ui::abi::core::TextureRegion::FULL, color, texture)?;
         Ok(())
     }
@@ -125,26 +125,26 @@ impl<'a> Painter<'a> {
         rect: Recti,
         source: neocogi_ui::abi::core::TextureRegion,
         color: Color,
-        texture: neocogi_com::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        texture: neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::ITextureAbi>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.list.push_com_texture(self.clip, self.screen_rect(rect), source, color, texture)?;
         Ok(())
     }
 
     /// Appends solid COM geometry directly to the reusable arena; the executor supplies the current
     /// atlas material later, so theme replacement cannot invalidate application-side UV caches.
-    pub fn colored_triangles(&mut self, vertices: &[neocogi_ui::abi::core::ColoredVertex]) -> Result<(), neocogi_com::NcStatus> {
+    pub fn colored_triangles(&mut self, vertices: &[neocogi_ui::abi::core::ColoredVertex]) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.list.push_colored_triangles(self.clip, self.origin, vertices)
     }
 
     /// Copies validated COM atlas geometry and applies this painter's local origin.
-    pub fn atlas_triangles(&mut self, vertices: &[neocogi_ui::abi::core::RenderVertex]) -> Result<(), neocogi_com::NcStatus> {
+    pub fn atlas_triangles(&mut self, vertices: &[neocogi_ui::abi::core::RenderVertex]) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.list.push_atlas_triangles(self.clip, self.origin, vertices)?;
         Ok(())
     }
 
     /// Records a semantic filled rectangle.
-    pub fn fill_rect(&mut self, rect: Recti, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn fill_rect(&mut self, rect: Recti, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         // A filled rectangle is represented as a center-only three-by-three patch. Keeping this
         // familiar convenience method lets custom widgets remain concise without bypassing the
         // unified patch path used by built-in flat and image themes.
@@ -153,7 +153,7 @@ impl<'a> Painter<'a> {
     }
 
     /// Records one backend-neutral three-by-three patch.
-    pub fn nine_patch(&mut self, rect: Recti, patch: NinePatch) -> Result<(), neocogi_com::NcStatus> {
+    pub fn nine_patch(&mut self, rect: Recti, patch: NinePatch) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Painter owns only local-to-screen translation and coarse clip rejection. Cell visibility,
         // source slicing, and final geometry are deliberately deferred to the typed GFX operation.
         if !rect.has_positive_area() {
@@ -167,7 +167,7 @@ impl<'a> Painter<'a> {
     }
 
     /// Records an inside-aligned rectangle outline with the requested integer width.
-    pub fn stroke_rect(&mut self, rect: Recti, width: i32, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn stroke_rect(&mut self, rect: Recti, width: i32, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         if !rect.has_positive_area() || color.a == 0 || width <= 0 {
             return Ok(());
         }
@@ -183,7 +183,7 @@ impl<'a> Painter<'a> {
     /// Text measurement remains outside Painter. Context's executor performs final glyph lookup,
     /// clipping, and the same underscore substitution used by
     /// [`crate::support::AtlasHandle::get_text_size`].
-    pub fn text(&mut self, font: FontId, text: &str, pos: Vec2i, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn text(&mut self, font: FontId, text: &str, pos: Vec2i, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         if text.is_empty() || color.a == 0 || !self.clip.has_positive_area() {
             return Ok(());
         }
@@ -192,17 +192,17 @@ impl<'a> Painter<'a> {
     }
 
     /// Records one atlas icon in a local rectangle.
-    pub fn icon(&mut self, id: IconId, rect: Recti, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn icon(&mut self, id: IconId, rect: Recti, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.record_rect(rect, color, |list, clip, screen_rect| list.push_icon(clip, id, screen_rect, color))?;
         Ok(())
     }
 
     /// Tessellates and records one thick local line without clipping its generated triangles.
-    pub fn stroke_line(&mut self, from: Vec2f, to: Vec2f, width: f32, color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn stroke_line(&mut self, from: Vec2f, to: Vec2f, width: f32, color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         neocogi_ui::geometry::fractional_point(from)?;
         neocogi_ui::geometry::fractional_point(to)?;
         if width < 0.0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         neocogi_ui::geometry::fractional_extent(width)?;
         if color.a == 0 || !self.clip.has_positive_area() {
@@ -222,10 +222,10 @@ impl<'a> Painter<'a> {
     ///
     /// Convex polygons use a triangle fan; concave polygons use ear clipping. Degenerate,
     /// non-finite, and self-invalidating inputs safely emit no operation.
-    pub fn fill_polygon(&mut self, points: &[Vec2f], color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn fill_polygon(&mut self, points: &[Vec2f], color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Reject oversized inputs before even the visibility bounds scan.
         if points.len() > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
 
         for &point in points {
@@ -243,9 +243,9 @@ impl<'a> Painter<'a> {
     }
 
     /// Uses validated integer pixel inputs without a temporary conversion vector.
-    pub fn fill_integer_polygon(&mut self, points: &[neocogi_ui::Point], color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn fill_integer_polygon(&mut self, points: &[neocogi_ui::Point], color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         if points.len() > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         for point in points {
             neocogi_ui::geometry::integer_point(Vec2i::new(point.x, point.y))?;
@@ -262,9 +262,9 @@ impl<'a> Painter<'a> {
     }
 
     /// Tessellates copied COM polygon points directly into this painter's retained frame storage.
-    pub fn fill_contract_polygon(&mut self, points: &[neocogi_ui::abi::core::PaintPoint], color: Color) -> Result<(), neocogi_com::NcStatus> {
+    pub fn fill_contract_polygon(&mut self, points: &[neocogi_ui::abi::core::PaintPoint], color: Color) -> Result<(), neocogi_com_sdk::NcStatus> {
         if points.len() > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         for point in points {
             neocogi_ui::geometry::fractional_point(Vec2f::new(point.x, point.y))?;
@@ -283,7 +283,7 @@ impl<'a> Painter<'a> {
 
     /// Rejects definitely hidden primitives using exact fixed bounds before any pixel narrowing.
     /// All input points are admitted even when the complete shape falls outside the current clip.
-    fn has_visible_bounds(&self, points: impl Iterator<Item = Vec2f>, width: f32) -> Result<bool, neocogi_com::NcStatus> {
+    fn has_visible_bounds(&self, points: impl Iterator<Item = Vec2f>, width: f32) -> Result<bool, neocogi_com_sdk::NcStatus> {
         use neocogi_ui::geometry::{self, WidePoint, WideRectangle, WideScalar, wide_integer};
         use rs_math3d::Vector;
         let half = geometry::fractional_extent(width)?
@@ -358,8 +358,8 @@ impl<'a> Painter<'a> {
         &mut self,
         rect: Recti,
         color: Color,
-        record: impl FnOnce(&mut DisplayList, Recti, Recti) -> Result<(), neocogi_com::NcStatus>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        record: impl FnOnce(&mut DisplayList, Recti, Recti) -> Result<(), neocogi_com_sdk::NcStatus>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         if !rect.has_positive_area() || color.a == 0 {
             return Ok(());
         }

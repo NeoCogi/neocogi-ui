@@ -1,7 +1,7 @@
 //! Shared construction authority, independent of any root forest or runtime transaction.
 use super::HostState;
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, IUnknown, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, IUnknown, NcStatus, NC_E_INVALID_ARG};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -38,9 +38,9 @@ impl NodeFactory {
     /// Validates every fallible capability query before claiming the sole attachment.
     pub(crate) fn mount_node(
         self: &Rc<Self>,
-        mount: neocogi_com::ComBox<IWidgetAbi>,
+        mount: neocogi_com_sdk::ComBox<IWidgetAbi>,
         parent: Option<&Rc<ChildStore>>,
-    ) -> Result<crate::runtime::Node, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<crate::runtime::Node, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         let prepared = (|| {
             self.check_edit()?;
             self.attaching.set(true);
@@ -58,8 +58,8 @@ impl NodeFactory {
             let leaf = mount.query_weak::<ILeafLayoutAbi>();
             let branch = mount.query_weak::<IContainerLayoutAbi>();
             let layout = match (leaf, branch) {
-                (Ok(leaf), Err(neocogi_com::NC_E_NOINTERFACE)) => NodeLayoutKind::Leaf(leaf),
-                (Err(neocogi_com::NC_E_NOINTERFACE), Ok(policy)) => {
+                (Ok(leaf), Err(neocogi_com_sdk::NC_E_NOINTERFACE)) => NodeLayoutKind::Leaf(leaf),
+                (Err(neocogi_com_sdk::NC_E_NOINTERFACE), Ok(policy)) => {
                     let view = policy.children()?;
                     let identity = view.query::<IUnknown>()?.as_raw().object as usize;
                     let children = self
@@ -73,7 +73,7 @@ impl NodeFactory {
                     NodeLayoutKind::Branch { policy, _view: view, children }
                 }
                 (Ok(_), Ok(_)) => return Err(NC_E_INVALID_ARG),
-                (Err(error), _) if error != neocogi_com::NC_E_NOINTERFACE => return Err(error),
+                (Err(error), _) if error != neocogi_com_sdk::NC_E_NOINTERFACE => return Err(error),
                 (_, Err(error)) | (Err(error), Ok(_)) => return Err(error),
             };
             // Specialized window content has one legal parent boundary. Reject nesting before
@@ -81,13 +81,13 @@ impl NodeFactory {
             if parent.is_some() {
                 match mount.query_weak::<IWindowContentLayoutAbi>() {
                     Ok(_) => return Err(UI_E_POLICY),
-                    Err(neocogi_com::NC_E_NOINTERFACE) => {}
+                    Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {}
                     Err(status) => return Err(status),
                 }
             }
             let dispatcher = match mount.query_weak::<IWidgetDispatcherAbi>() {
                 Ok(dispatcher) => Some(dispatcher),
-                Err(neocogi_com::NC_E_NOINTERFACE) => None,
+                Err(neocogi_com_sdk::NC_E_NOINTERFACE) => None,
                 Err(status) => return Err(status),
             };
             // Attachment forbids new node creation; callbacks may still destroy unrelated unmounted nodes.
@@ -95,7 +95,7 @@ impl NodeFactory {
                 .dispatcher_count
                 .get()
                 .checked_add(usize::from(dispatcher.is_some()))
-                .ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+                .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
             let properties = widget.properties()?;
             properties.validate()?;
             // All capability and topology checks precede the widget's sole attachment claim.

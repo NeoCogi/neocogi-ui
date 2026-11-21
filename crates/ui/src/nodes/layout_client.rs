@@ -4,7 +4,7 @@
 //! retained children or traversal state; all authoritative operations cross ILayoutService.
 use crate::nodes::boundary::copied_rect;
 use crate::nodes::{Constraints, Dimensioni};
-use neocogi_com::{ComRef, NcStatus};
+use neocogi_com_sdk::{ComRef, NcStatus};
 use neocogi_ui::abi::core::*;
 pub(crate) use neocogi_ui::support::layout::constraints;
 use neocogi_ui::support::layout::limits;
@@ -27,7 +27,7 @@ impl<'a> ScopedLayout<'a> {
     }
     /// Prevents usize truncation at the indexed ABI boundary.
     pub(crate) fn index(&self, index: usize) -> Result<u32, NcStatus> {
-        u32::try_from(index).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)
+        u32::try_from(index).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     }
     /// Measures with the same constraints and node cache as an independent COM container.
     pub(crate) fn measure(&mut self, index: usize, constraints: Constraints) -> Result<Dimensioni, NcStatus> {

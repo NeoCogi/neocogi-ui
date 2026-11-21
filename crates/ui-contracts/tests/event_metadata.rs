@@ -41,7 +41,7 @@ fn ui_admits_snapshot_contracts_and_merges_their_value_graphs() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='ui-admission-proof'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}neocogi-ui-contracts={{path={:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros"]),
             root.join("crates/ui-contracts"),
         ),
     )

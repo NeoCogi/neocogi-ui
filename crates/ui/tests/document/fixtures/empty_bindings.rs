@@ -8,7 +8,7 @@ pub struct Form {
 /// Resolves concrete fields after construction has installed every receiver.
 pub fn bind(
     component: &neocogi_ui::document::Component,
-) -> Result<Form, neocogi_com::NcStatus> {
+) -> Result<Form, neocogi_com_sdk::NcStatus> {
     let form = Form {
         widget_root_0: component.widget::<neocogi_ui::ButtonAbi>("root")?,
     };

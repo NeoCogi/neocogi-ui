@@ -6,9 +6,9 @@
 //! and descriptor references never cross the plugin boundary.
 #![deny(missing_docs)]
 
-use neocogi_com::idl_metadata::{InterfaceMetadata, MethodType, TypeShape};
+use neocogi_com_sdk::idl_metadata::{InterfaceMetadata, MethodType, TypeShape};
 use neocogi_ui_contracts::abi::core::{EventSourceMetadata, IEventAbi};
-use neocogi_com::{ComSerialize, ComDeserialize};
+use neocogi_com_sdk::{ComSerialize, ComDeserialize};
 
 /// Maximum encoded bytes accepted for one plugin-provided widget description.
 pub const MAX_DESIGN_DESCRIPTOR_BYTES: usize = 64 * 1024;
@@ -26,8 +26,8 @@ pub fn validate_settings_size(settings: &[u8]) -> Result<(), String> {
 }
 
 /// Shared symmetric NCB policy for plugin settings; other budgets retain COM defaults.
-fn settings_limits() -> neocogi_com::serialization::Limits {
-    neocogi_com::serialization::Limits {
+fn settings_limits() -> neocogi_com_sdk::serialization::Limits {
+    neocogi_com_sdk::serialization::Limits {
         bytes: MAX_SETTINGS_BYTES,
         ..Default::default()
     }
@@ -79,7 +79,7 @@ pub enum DesignValueType {
 impl ComDeserialize for DesignValueType {
     /// Constructs recursive owned children within the SDK's admitted value scopes.
     /// Boxing belongs to this metadata model; the format only supplies typed children.
-    fn com_deserialize(reader: &mut neocogi_com::serialization::Deserializer<'_>) -> Result<Self, neocogi_com::NcStatus> {
+    fn com_deserialize(reader: &mut neocogi_com_sdk::serialization::Deserializer<'_>) -> Result<Self, neocogi_com_sdk::NcStatus> {
         match reader.variant(&["Unit", "Scalar", "Text", "Named", "Object", "WeakObject", "WeakBoxObject", "Sequence", "Array"])? {
             0 => Ok(Self::Unit),
             1 => Ok(Self::Scalar(reader.read()?)),
@@ -101,10 +101,10 @@ impl ComDeserialize for DesignValueType {
         }
     }
 }
-impl From<&neocogi_com::idl_metadata::ValueType> for DesignValueType {
+impl From<&neocogi_com_sdk::idl_metadata::ValueType> for DesignValueType {
     /// Copies structure without recursively expanding named definitions.
-    fn from(source: &neocogi_com::idl_metadata::ValueType) -> Self {
-        use neocogi_com::idl_metadata::ValueType as I;
+    fn from(source: &neocogi_com_sdk::idl_metadata::ValueType) -> Self {
+        use neocogi_com_sdk::idl_metadata::ValueType as I;
         match source {
             I::Unit => Self::Unit,
             I::Text => Self::Text,
@@ -178,16 +178,16 @@ pub enum DesignShape {
 pub struct DesignType {
     /// Dotted IDL module and declaration name.
     pub qualified_name: String,
-    /// Public Rust type path used in generated handlers; checked by [`neocogi_com::validate_rust_path`].
+    /// Public Rust type path used in generated handlers; checked by [`neocogi_com_sdk::validate_rust_path`].
     pub rust_type: String,
     /// Complete struct, enum, or bit-enum shape.
     pub shape: DesignShape,
 }
 
-impl From<&neocogi_com::idl_metadata::TypeMetadata> for DesignType {
+impl From<&neocogi_com_sdk::idl_metadata::TypeMetadata> for DesignType {
     /// Copies a single named definition; recursive named edges remain references.
-    fn from(source: &neocogi_com::idl_metadata::TypeMetadata) -> Self {
-        fn fields(values: &[neocogi_com::idl_metadata::FieldMetadata]) -> Vec<DesignField> {
+    fn from(source: &neocogi_com_sdk::idl_metadata::TypeMetadata) -> Self {
+        fn fields(values: &[neocogi_com_sdk::idl_metadata::FieldMetadata]) -> Vec<DesignField> {
             values
                 .iter()
                 .map(|field| DesignField {
@@ -250,7 +250,7 @@ impl DesignEvent {
             let MethodType::Value(ty) = method.returns else {
                 return Err(format!("Event getter {} must return a repeatable value", method.name));
             };
-            if method.receiver != neocogi_com::NcAbiReceiver::Shared || !method.parameters.is_empty() {
+            if method.receiver != neocogi_com_sdk::NcAbiReceiver::Shared || !method.parameters.is_empty() {
                 return Err(format!("Event getter {} must be immutable and parameterless", method.name));
             }
             if !names.insert(method.name) {
@@ -277,7 +277,7 @@ pub struct DesignInterface {
     pub iid: [u8; 16],
     /// Full transitive ABI signature of that projection.
     pub signature: [u8; 32],
-    /// Public Rust `*Abi` projection used by generated forms; checked by [`neocogi_com::validate_rust_path`].
+    /// Public Rust `*Abi` projection used by generated forms; checked by [`neocogi_com_sdk::validate_rust_path`].
     pub rust_abi: String,
     /// Concrete event interfaces advertised by this widget.
     pub events: Vec<DesignEvent>,
@@ -350,7 +350,7 @@ impl DesignWidgetManifest {
         if self.version != DESIGN_DESCRIPTOR_VERSION || self.kind.is_empty() || self.interface.iid == [0; 16] {
             return Err("Invalid design widget descriptor identity or version".into());
         }
-        neocogi_com::validate_rust_path(&self.interface.rust_abi).map_err(|error| format!("Widget {:?}, interface.rust_abi: {error}", self.kind))?;
+        neocogi_com_sdk::validate_rust_path(&self.interface.rust_abi).map_err(|error| format!("Widget {:?}, interface.rust_abi: {error}", self.kind))?;
         validate_settings_size(&self.defaults)?;
         let mut names = std::collections::BTreeSet::new();
         let mut identities = std::collections::BTreeSet::new();
@@ -387,7 +387,7 @@ fn validate_value_graph(values: &[DesignType], events: &[DesignEvent]) -> Result
     for (index, value) in values.iter().enumerate() {
         // Logical graph names and Rust source spellings have different grammars.
         // Check every reachable definition, including types nested in the event.
-        neocogi_com::validate_rust_path(&value.rust_type)
+        neocogi_com_sdk::validate_rust_path(&value.rust_type)
             .map_err(|error| format!("interface.values[{index}].rust_type ({:?}): {error}", value.qualified_name))?;
         if !qualified_name(&value.qualified_name) || definitions.insert(value.qualified_name.as_str(), value).is_some() {
             return Err("Invalid or duplicate value definition".into());
@@ -594,10 +594,10 @@ mod tests {
     /// Transport, display and catalog validation must retain weak field ownership.
     #[test]
     fn weak_capability_metadata_retains_its_ownership() {
-        let weak = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakObject("example.Service"));
+        let weak = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakObject("example.Service"));
         assert_eq!(weak.to_string(), "WeakComPtr<example.Service>");
         assert_ne!(weak, DesignValueType::Object("example.Service".into()));
-        let widget = DesignValueType::from(&neocogi_com::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
+        let widget = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
         assert_eq!(widget.to_string(), "WeakComBox<example.Widget>");
         assert_ne!(widget, DesignValueType::WeakObject("example.Widget".into()));
         let mut manifest = counter_manifest();
@@ -705,9 +705,9 @@ mod tests {
             "api::Event; panic!()",
             "api::Évent",
             "api ::Event",
-            &"a".repeat(neocogi_com::NC_DESCRIPTOR_RUST_PATH_MAX_LEN + 1),
+            &"a".repeat(neocogi_com_sdk::NC_DESCRIPTOR_RUST_PATH_MAX_LEN + 1),
         ] {
-            let reason = neocogi_com::validate_rust_path(path).unwrap_err().to_string();
+            let reason = neocogi_com_sdk::validate_rust_path(path).unwrap_err().to_string();
             for (field, is_interface) in [("interface.rust_abi", true), ("interface.values[0].rust_type", false)] {
                 let mut manifest = counter_manifest();
                 match is_interface {

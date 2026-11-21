@@ -9,12 +9,12 @@ neocogi_ui_contracts::ui_event_sources! { source::SourceAbi => [source::ScalarFa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neocogi_com::{ComInterface, NcStatus, NC_E_DROPPED};
+    use neocogi_com_sdk::{ComInterface, NcStatus, NC_E_DROPPED};
     use neocogi_ui_contracts::events::{IEvent, IEventAbi};
     use neocogi_ui_contracts::UiEventSource;
     use neocogi_ui_contracts::design::{DesignValueType, DesignWidgetManifest};
 
-    #[neocogi_com::com_object(interfaces(source::Fact), ownership = exclusive)]
+    #[neocogi_com_sdk::com_object(interfaces(source::Fact), ownership = exclusive)]
     /// One immutable captured value serves both local projections of its ancestor.
     struct FactEvent;
     impl IEvent for FactEvent {}
@@ -49,7 +49,7 @@ mod tests {
         }
     }
 
-    #[neocogi_com::com_object(interfaces(source::ScalarFact), ownership = exclusive)]
+    #[neocogi_com_sdk::com_object(interfaces(source::ScalarFact), ownership = exclusive)]
     /// Scalar specialization is distinct from the record-valued shared ancestor.
     struct ScalarEvent;
     impl IEvent for ScalarEvent {}
@@ -69,7 +69,7 @@ mod tests {
     impl right::ScalarRight for ScalarEvent {}
     impl source::ScalarFact for ScalarEvent {}
 
-    #[neocogi_com::com_object(interfaces(source::PlainFact), ownership = exclusive)]
+    #[neocogi_com_sdk::com_object(interfaces(source::PlainFact), ownership = exclusive)]
     /// Ordinary diamonds also retain a single shared ancestor getter.
     struct PlainEvent;
     impl IEvent for PlainEvent {}
@@ -100,10 +100,10 @@ mod tests {
 
     /// Compares complete local contracts to their physical projections in query order.
     fn assert_local_identity(
-        local: &neocogi_com::idl_metadata::InterfaceMetadata,
-        descriptor: &neocogi_com::NcInterfaceDescriptor,
-        physical_chain: &[&neocogi_com::NcInterfaceDescriptor],
-        expected: &[neocogi_com::idl_metadata::InterfaceIdentity],
+        local: &neocogi_com_sdk::idl_metadata::InterfaceMetadata,
+        descriptor: &neocogi_com_sdk::NcInterfaceDescriptor,
+        physical_chain: &[&neocogi_com_sdk::NcInterfaceDescriptor],
+        expected: &[neocogi_com_sdk::idl_metadata::InterfaceIdentity],
     ) {
         // SAFETY: all inputs are actual generated descriptors with static storage.
         assert_eq!(local.qualified_name, unsafe { descriptor.qualified_name.as_str().unwrap() });
@@ -148,10 +148,10 @@ mod tests {
         for metadata in [&source::FactAbi::IDL_INTERFACE, &source::PlainFactAbi::IDL_INTERFACE] {
             assert_eq!(metadata.methods.iter().map(|method| method.name).collect::<Vec<_>>(),
                 ["value", "left", "right", "revision"]);
-            assert!(metadata.methods.iter().all(|method| method.receiver == neocogi_com::NcAbiReceiver::Shared
+            assert!(metadata.methods.iter().all(|method| method.receiver == neocogi_com_sdk::NcAbiReceiver::Shared
                 && method.parameters.is_empty()));
-            assert_eq!(metadata.methods[0].returns, neocogi_com::idl_metadata::MethodType::Value(
-                neocogi_com::idl_metadata::ValueType::Named("proof.contracts.Detail")));
+            assert_eq!(metadata.methods[0].returns, neocogi_com_sdk::idl_metadata::MethodType::Value(
+                neocogi_com_sdk::idl_metadata::ValueType::Named("proof.contracts.Detail")));
         }
         assert_eq!(source::ScalarFactAbi::IDL_INTERFACE.methods.len(), 1);
         let descriptor = &source::SourceAbi::EVENT_SOURCE;

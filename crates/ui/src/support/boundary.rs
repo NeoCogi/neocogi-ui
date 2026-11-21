@@ -4,7 +4,7 @@
 //! and copies geometry between the contract representation and the retained math representation.
 
 use neocogi_ui::abi::core::Rect;
-use neocogi_com::{NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
 
 /// Validates a whole UTF-8 replacement before touching any live object state.
 pub fn text(input: NcCopyFromBufferOffset<'_, u8>) -> Result<&str, NcStatus> {

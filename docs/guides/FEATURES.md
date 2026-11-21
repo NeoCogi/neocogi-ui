@@ -5,7 +5,7 @@ owns canonical UI/GFX/Skin/document contracts, typed application clients, immuta
 resource values, appearance values, design metadata and shared IDL sources.
 `neocogi-ui` reexports those definitions and owns all concrete implementations.
 `neocogi-ui-dylib` forwards selected implementation features and exports only the
-`nc_get_plugin_descriptor_v2` entrypoint as `nc_ui`.
+`nc_get_plugin_descriptor_v3` entrypoint as `nc_ui`.
 
 Both libraries have empty default features. Merely importing contracts or clients
 creates no retained tree, renderer, theme parser or process runtime.
@@ -46,7 +46,7 @@ make private object state cross these boundaries. Former UI runtime, nodes, GFX
 and Skin plugin identities and their separate dylibs are retired.
 
 The executable links `neocogi-com-host`, initializes it through `#[com_main]`, and
-passes `Runtime` to implementations. There is no COM runtime DSO or implicit
+passes `RuntimeHandle` to implementations. There is no COM runtime DSO or implicit
 initializer. Platform uses its matching `neocogi-platform-contracts`,
 `neocogi-platform` and `neocogi-platform-dylib` packages; backend selection remains
 under Platform's features.

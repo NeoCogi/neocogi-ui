@@ -1,7 +1,7 @@
 //! External menu declarations transfer compact rows into the manager's sole surface forest.
 use super::*;
 use crate::runtime::menu::{Menu, MenuEntry, MenuItemParameters};
-use neocogi_com::{INcStringAbi, NcString};
+use neocogi_com_sdk::{INcStringAbi, NcString};
 use std::rc::Weak;
 
 /// One existing native declaration tree, shared only by its scoped construction capabilities.
@@ -35,7 +35,7 @@ impl Drop for Builder {
 impl Builder {
     /// Checks logical lifetime and mutation policy before borrowing declaration storage.
     fn owner(&self) -> Result<Rc<RuntimeStorage>, NcStatus> {
-        let runtime = self.runtime.upgrade().ok_or(neocogi_com::NC_E_DROPPED)?;
+        let runtime = self.runtime.upgrade().ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         runtime.factory.host.check_mutation()?;
         if !self.declaration.alive.get() {
             return Err(UI_E_CLOSED);
@@ -48,7 +48,7 @@ impl IMenuBuilder for Builder {
     fn item(
         &self,
         input: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IMenuItemAbi>, NcStatus> {
         let runtime = self.owner()?;
         let label = text(input)?;
@@ -111,7 +111,7 @@ impl IMenuBuilder for Builder {
 /// Admits one append against the actual tree and addressed panel, before any record is published.
 fn admit_append(root: &Menu, path: &[usize], submenu: bool) -> Result<(), NcStatus> {
     if root.validate_limits()? >= neocogi_ui::MAX_MENU_ENTRIES || path.len() + 1 + usize::from(submenu) > neocogi_ui::MAX_MENU_DEPTH {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     Ok(())
 }
@@ -176,7 +176,7 @@ impl Edit {
 impl Item {
     /// Upgrades only for one operation and rejects retained capabilities after runtime closure.
     fn owner(&self) -> Result<Rc<RuntimeStorage>, NcStatus> {
-        let runtime = self.runtime.upgrade().ok_or(neocogi_com::NC_E_DROPPED)?;
+        let runtime = self.runtime.upgrade().ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
         runtime.open()?;
         Ok(runtime)
     }
@@ -259,7 +259,7 @@ impl IFontStyle for Item {
     fn set_named_font(&mut self, input: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
         let runtime = self.owner()?;
         let name = text(input)?;
-        let font = runtime.factory.resources.borrow().original().font_id(name).ok_or(neocogi_com::NC_E_NOT_FOUND)?;
+        let font = runtime.factory.resources.borrow().original().font_id(name).ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)?;
         self.edit(Edit::Font(crate::runtime::FontRef::Named(font)))
     }
 }
@@ -333,7 +333,7 @@ impl IMenus for Runtime {
         &self,
         window: ComRef<'_, IWindowAbi>,
         menu: ComRef<'_, IMenuBuilderAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IPopupAbi>, NcStatus> {
         self.storage.factory.host.check_mutation()?;
         let queue = events.to_owned()?.into_queue();

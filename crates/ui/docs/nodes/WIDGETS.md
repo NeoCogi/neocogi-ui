@@ -20,7 +20,7 @@ selection-menu popup after receiving the popup's owning window.
 ```rust,no_run
 use neocogi_ui::{CrossSize, FlowDirection, IWindowAbi,
     LayoutTrack, LinearEdge, Rect, Ui};
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 fn install(ui: &Ui, queue: ComRef<'_, neocogi_ui::events::IEventReceiverAbi>) -> Result<ComPtr<IWindowAbi>, NcStatus> {
     let checkbox = ui.widgets().checkbox_with_queue("Enable preview", false, Some(queue))?;
     let mut column = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch)?;
@@ -102,7 +102,7 @@ There is no split-specific core routing or editor-side drag callback.
 
 ```rust,no_run
 use neocogi_ui::{SplitAxis, SplitOptions, OwnedWidget, SplitViewAbi, Ui};
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 fn split(ui: &Ui) -> Result<OwnedWidget<SplitViewAbi>, NcStatus> {
     let mut split = ui.widgets().split_view_unobserved(SplitOptions {
         axis: SplitAxis::Horizontal, // Left/right panes and a vertical handle.

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod message_tests {
     use super::*;
-    use neocogi_com::{com_object, ComValue, ComPtr, NcValueRef, NcStatus};
+    use neocogi_com_sdk::{com_object, ComValue, ComPtr, NcValueRef, NcStatus};
 
     #[com_object(interfaces(IMessageInput))]
     /// Explicit message arguments retain their concrete contents after the caller returns.
@@ -124,13 +124,13 @@ mod message_tests {
             values: vec![NumberChanged { value: 1.0, checked: true }],
         };
         let guard = NcValueRef::new(&source).unwrap();
-        let mut element = source.values[0].encode_value(&mut neocogi_com::ValueBudget::default()).unwrap().0;
+        let mut element = source.values[0].encode_value(&mut neocogi_com_sdk::ValueBudget::default()).unwrap().0;
         element.checked = 2;
         let mut wire = unsafe { guard.as_ptr().read() };
         wire.values.pointer = &element;
         assert_eq!(
             receiver.batch(unsafe { NcValueRef::from_raw(&wire) }.unwrap()),
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         );
         let shapes = Shapes {
             optional: OptionalNumber::None.into(),
@@ -141,7 +141,7 @@ mod message_tests {
         wire.optional.tag = 3;
         assert_eq!(
             receiver.shapes(unsafe { NcValueRef::from_raw(&wire) }.unwrap()),
-            Err(neocogi_com::NC_E_INVALID_TAG)
+            Err(neocogi_com_sdk::NC_E_INVALID_TAG)
         );
         assert_eq!(local.try_borrow().unwrap().accepted, 0);
     }
@@ -158,21 +158,21 @@ mod message_tests {
         raw.children.pointer = &raw;
         assert_eq!(
             receiver.tree(unsafe { NcValueRef::from_raw(&raw) }.unwrap()),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert_eq!(local.try_borrow().unwrap().accepted, 0);
         let text = TextChanged {
-            text: "x".repeat(neocogi_com::MAX_VALUE_BYTES + 1),
+            text: "x".repeat(neocogi_com_sdk::MAX_VALUE_BYTES + 1),
             cursor: 0,
         };
-        assert!(matches!(NcValueRef::new(&text), Err(neocogi_com::NC_E_OUT_OF_RANGE)));
+        assert!(matches!(NcValueRef::new(&text), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)));
         let pair = TextPair {
             left: "a".repeat(8),
             right: "b".repeat(8),
         };
         assert!(matches!(
-            pair.encode_value(&mut neocogi_com::ValueBudget::new(15, 100, 64)),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            pair.encode_value(&mut neocogi_com_sdk::ValueBudget::new(15, 100, 64)),
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         ));
     }
 
@@ -189,7 +189,7 @@ mod message_tests {
         raw.changed.text.len = 1;
         assert!(matches!(
             unsafe { NcValueRef::<TextEnvelope>::from_raw(&raw) }.unwrap().to_owned(),
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         ));
         let decoded = guard.to_owned().unwrap();
         drop(guard);
@@ -208,7 +208,7 @@ mod message_tests {
     /// Inspection exposes a finite named graph for actual recursively generated values.
     #[test]
     fn resolved_recursive_metadata_is_complete_and_does_not_expand_cycles() {
-        use neocogi_com::idl_metadata::{TypeShape, ValueType};
+        use neocogi_com_sdk::idl_metadata::{TypeShape, ValueType};
         let values = IValidateAbi::IDL_INTERFACE.values;
         assert_eq!(values.iter().filter(|value| value.qualified_name == "example.messages.Tree").count(), 1);
         let tree = values.iter().find(|value| value.qualified_name == "example.messages.Tree").unwrap();
@@ -218,21 +218,21 @@ mod message_tests {
         assert!(values.iter().any(|value| value.qualified_name == "example.messages.NumberChanged"));
     }
 
-#[neocogi_com::com_object(interfaces(ICancelledEvent), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(ICancelledEvent), ownership = exclusive)]
 struct CancelledSnapshot;
 impl neocogi_ui_contracts::events::IEvent for CancelledSnapshot {}
 impl ICancelledEvent for CancelledSnapshot {}
-#[neocogi_com::com_object(interfaces(IAcceptedEvent), ownership = exclusive)]
-struct AcceptedSnapshot(neocogi_com::ComPtr<ITokenAbi>);
+#[neocogi_com_sdk::com_object(interfaces(IAcceptedEvent), ownership = exclusive)]
+struct AcceptedSnapshot(neocogi_com_sdk::ComPtr<ITokenAbi>);
 impl neocogi_ui_contracts::events::IEvent for AcceptedSnapshot {}
 impl IAcceptedEvent for AcceptedSnapshot {
-    fn token(&self) -> Result<neocogi_com::ComPtr<ITokenAbi>, neocogi_com::NcStatus> { Ok(self.0.clone()) }
+    fn token(&self) -> Result<neocogi_com_sdk::ComPtr<ITokenAbi>, neocogi_com_sdk::NcStatus> { Ok(self.0.clone()) }
 }
 
     #[test]
     fn event_getter_retains_object_capability_after_event_owner_drops() {
         let token = Token::from_value(Token).query().unwrap();
-        let event: neocogi_com::ComBox<neocogi_ui_contracts::events::IEventAbi> = AcceptedSnapshot::into_box(AcceptedSnapshot(token)).query().unwrap();
+        let event: neocogi_com_sdk::ComBox<neocogi_ui_contracts::events::IEventAbi> = AcceptedSnapshot::into_box(AcceptedSnapshot(token)).query().unwrap();
         let retained = event.query_weak::<IAcceptedEventAbi>().unwrap().token().unwrap();
         drop(event);
         assert_eq!(retained.value(), Ok(42));

@@ -1,7 +1,7 @@
 //! Explicit conversion from the retained router to copied COM input contracts.
 use crate::support::boundary::copied_rect;
 use neocogi_ui::abi::core::*;
-use neocogi_com::{NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
 use crate::support::{KeyboardAction, Key, KeyEvent, UiInputEvent, WidgetUpdateCtx};
 
 /// Copies local point coordinates without exporting the math crate's Rust layout.

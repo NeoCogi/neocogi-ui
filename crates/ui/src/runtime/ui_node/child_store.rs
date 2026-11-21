@@ -1,6 +1,6 @@
 //! One authoritative owned child collection with separate read/edit COM capabilities.
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, IUnknown, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, IUnknown, NcStatus, com_object};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -150,9 +150,9 @@ impl IChildren for ChildView {
         Ok(self.store.count.get())
     }
     /// Returns one actual child projection; checked-out collections report BUSY.
-    fn child(&self, index: u32) -> Result<neocogi_com::WeakComBox<IWidgetAbi>, NcStatus> {
+    fn child(&self, index: u32) -> Result<neocogi_com_sdk::WeakComBox<IWidgetAbi>, NcStatus> {
         let nodes = self.store.take()?;
-        let node = nodes.get(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = nodes.get(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         Ok(node.data.widget.downgrade())
     }
 }
@@ -173,7 +173,7 @@ struct ChildEditor {
 }
 
 /// Creates both capabilities around one empty child sequence and registers only its view.
-pub(super) fn create(factory: Rc<NodeFactory>) -> neocogi_com::ComBox<IChildrenEditorAbi> {
+pub(super) fn create(factory: Rc<NodeFactory>) -> neocogi_com_sdk::ComBox<IChildrenEditorAbi> {
     let store = Rc::new(ChildStore {
         factory: factory.clone(),
         nodes: RefCell::new(Some(Children::new())),
@@ -201,18 +201,18 @@ impl IChildrenEditor for ChildEditor {
         Ok(self.view.clone())
     }
     /// Validates the slot and candidate before consuming the child's mount-once claim.
-    fn insert(&self, index: u32, widget: neocogi_com::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    fn insert(&self, index: u32, widget: neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         // Validation borrows the destination only; rejection returns the candidate.
         let prepared = (|| {
             self.store.factory.host.check_mutation()?;
             self.store.factory.check_edit()?;
             let mut nodes = self.store.take()?;
             if index as usize > nodes.len() || nodes.len() == u32::MAX as usize {
-                return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+                return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
             }
             // The metadata provider has prepared its state. Reserve the owning
             // list too, so no Vec growth remains after mount_node consumes the token.
-            nodes.deref_mut().nodes.try_reserve(1).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+            nodes.deref_mut().nodes.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
             Ok(nodes)
         })();
         let mut nodes = match prepared {
@@ -228,14 +228,14 @@ impl IChildrenEditor for ChildEditor {
         Ok(())
     }
     /// Validates the entire replacement before committing removal of the old subtree.
-    fn replace(&self, index: u32, widget: neocogi_com::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    fn replace(&self, index: u32, widget: neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         // Validation borrows the destination only; rejection returns the candidate.
         let prepared = (|| {
             self.store.factory.host.check_mutation()?;
             self.store.factory.check_edit()?;
             let nodes = self.store.take()?;
             if index as usize >= nodes.len() {
-                return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+                return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
             }
             nodes.get(index as usize).expect("validated index").data.ensure_idle()?;
             Ok(nodes)
@@ -257,11 +257,11 @@ impl IChildrenEditor for ChildEditor {
         self.store.factory.check_edit()?;
         let mut nodes = self.store.take()?;
         if index as usize >= nodes.len() {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         nodes.get(index as usize).expect("validated index").data.ensure_idle()?;
         if !nodes.remove_drop(index as usize) {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         self.store.dirty.set(true);
         self.store.factory.state.changes_pending.set(true);

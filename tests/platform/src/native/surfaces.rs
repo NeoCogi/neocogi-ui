@@ -101,7 +101,7 @@ fn independent_surface_snapshots_keep_orientation_and_device_lifetime() {
     assert!(!physical.native_alive(), "final image release tears down the physical owner");
 }
 
-#[com_object(interfaces(IRenderHost, IRenderClientFactory))]
+#[com_object(interfaces(IRenderHost, IRenderResourceGroupFactory))]
 /// Native fixture captures its actual UI factory and gives it a bounded logical byte quota.
 struct QuotaHost {
     /// All native preparation/maintenance uses the production host, not a test renderer.
@@ -122,7 +122,7 @@ impl IRenderHost for QuotaHost {
         &self,
         resources: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
         image: ComRef<'_, neocogi_platform_contracts::render::abi::ITextureAbi>,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
         self.native.import_texture_result(resources, image)
     }
     fn prepare_texture_result(
@@ -192,18 +192,18 @@ fn gfx_maintenance_precedes_geometry_admission_at_exact_quota_pressure() {
 }
 
 /// Delegates group creation while retaining the fixture's upload/quota observations.
-impl neocogi_platform_contracts::render::abi::IRenderClientFactory for QuotaHost {
-    fn create_client(
+impl neocogi_platform_contracts::render::abi::IRenderResourceGroupFactory for QuotaHost {
+    fn create_group(
         &self,
-        mut limits: neocogi_platform_contracts::render::abi::RenderClientLimits,
+        mut limits: neocogi_platform_contracts::render::abi::RenderGroupLimits,
         surface: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderSurfaceAbi>,
-        permissions: neocogi_platform_contracts::render::abi::RenderClientPermissions,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderClientDomainAbi>, NcStatus> {
+        permissions: neocogi_platform_contracts::render::abi::RenderGroupPermissions,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderResourceGroupAbi>, NcStatus> {
         limits.live_bytes = 8 * 1024 * 1024;
         let domain = self
             .native
-            .query::<neocogi_platform_contracts::render::abi::IRenderClientFactoryAbi>()?
-            .create_client(limits, surface, permissions)?;
+            .query::<neocogi_platform_contracts::render::abi::IRenderResourceGroupFactoryAbi>()?
+            .create_group(limits, surface, permissions)?;
         *self.factory.borrow_mut() = Some(domain.resources()?);
         Ok(domain)
     }

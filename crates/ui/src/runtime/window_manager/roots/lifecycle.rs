@@ -27,7 +27,7 @@ impl WindowManager {
     }
 
     /// Validates complete runtime shutdown before changing any lifetime state.
-    pub(crate) fn ensure_widgets_idle(&self) -> Result<(), neocogi_com::NcStatus> {
+    pub(crate) fn ensure_widgets_idle(&self) -> Result<(), neocogi_com_sdk::NcStatus> {
         for surface in &self.surfaces.nodes {
             if let SurfaceBody::Widgets { root, .. } = &surface.surface.body {
                 root.data.ensure_idle()?;
@@ -40,8 +40,8 @@ impl WindowManager {
     /// Child adjacency follows global chronology; reversed siblings run newest first.
     pub(crate) fn collect_dispatch_widgets(
         &self,
-        drivers: &mut Vec<neocogi_com::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+        drivers: &mut Vec<neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         for node in self.surfaces.nodes.iter().rev().filter(|node| node.parent.is_none()) {
             self.surfaces.collect_dispatch_tree(node.key, drivers)?;
         }

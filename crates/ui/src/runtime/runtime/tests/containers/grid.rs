@@ -16,20 +16,20 @@ fn grid_construction_validates_limits_and_explicit_tracks() {
     }
     assert_eq!(
         ui.widgets().grid(&[], &[], GridLimits { max_columns: u32::MAX, max_rows: 1 }).err(),
-        Some(neocogi_com::NC_E_OUT_OF_RANGE)
+        Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(
         ui.widgets().grid(&[LayoutTrack::Content; 3], &[], LIMITS).err(),
-        Some(neocogi_com::NC_E_OUT_OF_RANGE)
+        Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(
         ui.widgets().grid(&[], &[LayoutTrack::Content; 2], LIMITS).err(),
-        Some(neocogi_com::NC_E_OUT_OF_RANGE)
+        Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     for weight in [1e30, f32::MIN_POSITIVE] {
         assert_eq!(
             ui.widgets().grid(&[LayoutTrack::Flex { weight }], &[], LIMITS).err(),
-            Some(neocogi_com::NC_E_OUT_OF_RANGE)
+            Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
     }
     let mut grid = ui.widgets().grid(&[], &[], LIMITS).unwrap();
@@ -63,21 +63,21 @@ fn grid_rejected_edits_preserve_owners_and_support_retry() {
     let identity = candidate.node_interface().unwrap();
     // Each span is individually legal, but a third child needs a second implicit row.
     let (status, candidate) = grid.insert(2, candidate, CELL).unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     assert!(identity.same_object(&candidate.node_interface().unwrap()));
     let (status, candidate) = grid.replace(0, candidate, GridExtent { columns: 1, rows: u32::MAX }).unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     assert!(identity.same_object(&candidate.node_interface().unwrap()));
     let (status, candidate) = grid.insert(3, candidate, CELL).unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     let (status, candidate) = grid.replace(2, candidate, CELL).unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     let (status, candidate) = grid.insert(2, candidate, GridExtent { columns: 0, rows: 1 }).unwrap_err();
     assert_eq!(status, NC_E_INVALID_ARG);
-    assert_eq!(grid.set_edge(0, GridExtent { columns: 2, rows: 1 }), Err(neocogi_com::NC_E_OUT_OF_RANGE));
-    assert_eq!(grid.set_columns(&columns[..1]), Err(neocogi_com::NC_E_OUT_OF_RANGE));
-    assert_eq!(grid.set_rows(&[LayoutTrack::Content; 2]), Err(neocogi_com::NC_E_OUT_OF_RANGE));
-    assert_eq!(grid.remove(2), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.set_edge(0, GridExtent { columns: 2, rows: 1 }), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.set_columns(&columns[..1]), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.set_rows(&[LayoutTrack::Content; 2]), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.remove(2), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     assert_eq!(grid.edge(0).unwrap(), CELL);
     assert_eq!(grid.edge(1).unwrap(), CELL);
     assert_eq!(grid.columns().unwrap(), columns);
@@ -100,7 +100,7 @@ fn grid_rejected_edits_preserve_owners_and_support_retry() {
     grid.clear().unwrap();
     assert_eq!(candidate_probe.closes.get(), 1);
     assert_eq!(grid.children().unwrap().child_count().unwrap(), 0);
-    assert_eq!(grid.edge(0), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.edge(0), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     window.close().unwrap();
 }
 
@@ -122,7 +122,7 @@ fn grid_removal_prepares_reflow_before_dropping_any_child() {
         grid.insert(index as u32, child, edge).unwrap();
         probes.push(probe);
     }
-    assert_eq!(grid.remove(0), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.remove(0), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     assert_eq!(grid.children().unwrap().child_count().unwrap(), 4);
     assert_eq!(grid.edge(0).unwrap(), CELL);
     assert!(probes.iter().all(|probe| probe.closes.get() == 0));
@@ -145,7 +145,7 @@ fn grid_host_rejection_keeps_metadata_and_returns_reusable_foreign_owner() {
     assert_eq!(status, UI_E_OWNER);
     assert!(identity.same_object(&foreign.node_interface().unwrap()));
     assert_eq!(grid.children().unwrap().child_count().unwrap(), 0);
-    assert_eq!(grid.edge(0), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(grid.edge(0), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     let mut other = other_ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Content).unwrap();
     other.insert(0, foreign, LinearEdge::new(LayoutTrack::Content)).unwrap();
     assert_eq!(probe.closes.get(), 0);

@@ -1,7 +1,7 @@
 //! Skin integration tests cross the real generated GFX construction and publication interfaces.
 
 use super::ThemeLoaderObject;
-use neocogi_com::{ComPtr, INcStringComPtrExt};
+use neocogi_com_sdk::{ComPtr, ComStringExt};
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui::gfx::{AssetLoaderObject, AssetPublisherObject};
 use neocogi_ui_contracts::gfx::{AssetData, AssetTables};
@@ -84,7 +84,7 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
     let missing = NativePath::new(&root.join("missing-theme.json"));
     assert_eq!(
         loader.load_theme(missing.as_interface(), base.as_com_ref()).unwrap_err(),
-        neocogi_com::NC_E_INVALID_ARG
+        neocogi_com_sdk::NC_E_INVALID_ARG
     );
     let detail = loader.query::<ISkinDiagnosticsAbi>().unwrap().diagnostic().unwrap().to_string().unwrap();
     assert!(detail.contains("missing-theme.json"));
@@ -94,7 +94,7 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
 /// load must preserve those pixels and bind its own placements to different keys.
 #[test]
 fn original_application_artwork_names_survive_first_and_repeated_theme_loads() {
-    use neocogi_com::NcCopyFromBufferOffset;
+    use neocogi_com_sdk::NcCopyFromBufferOffset;
     let mut original = AssetData::read(test_bundle().as_com_ref()).unwrap();
     original.tables.size = Size { width: 64, height: 64 };
     original.pixels = vec![255; 64 * 64 * 4].into();

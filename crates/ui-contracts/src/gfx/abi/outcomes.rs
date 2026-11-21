@@ -1,9 +1,9 @@
 //! Rust clients retain each graphics operation's status and owned failure text.
 use super::*;
-use neocogi_com::ComRef;
+use neocogi_com_sdk::ComRef;
 use neocogi_platform_contracts::render::abi::{IRenderHostAbi, IRenderSurfaceAbi, IRendererAbi, RenderError, check_outcome};
 
-impl GfxCompositorClient {
+impl GfxCompositorWrapper {
     /// Prepares a complete candidate for the selected surface before replacing the current binding.
     pub fn bind_render_host(&mut self, host: ComRef<'_, IRenderHostAbi>, surface: ComRef<'_, IRenderSurfaceAbi>) -> Result<(), RenderError> {
         let report = self.bind_render_host_result(host, surface)?;

@@ -127,7 +127,7 @@ pub fn outer_preferred(preferred: Dimensioni, insets: SliceInsets) -> Dimensioni
 }
 
 /// Paints a checked inside-aligned internal frame and returns its usable interior.
-pub fn paint_internal_frame(painter: &mut Painter<'_>, outer: Recti, patch: NinePatch) -> Result<Option<Recti>, neocogi_com::NcStatus> {
+pub fn paint_internal_frame(painter: &mut Painter<'_>, outer: Recti, patch: NinePatch) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
     // Invalid outer geometry produces neither layout content nor paint. Positive rectangles share
     // the same normalized inset calculation used by node layout before one compact patch record.
     if outer.width <= 0 || outer.height <= 0 {
@@ -265,12 +265,12 @@ pub fn frame_contract(role: crate::support::FrameRole) -> neocogi_ui::abi::core:
 }
 
 /// Decodes a validated semantic frame role for runtime-owned paint resolution.
-pub fn local_frame(role: neocogi_ui::abi::core::WidgetFrame) -> Result<crate::support::FrameRole, neocogi_com::NcStatus> {
+pub fn local_frame(role: neocogi_ui::abi::core::WidgetFrame) -> Result<crate::support::FrameRole, neocogi_com_sdk::NcStatus> {
     FRAME_ROLES
         .iter()
         .find(|(contract, _)| *contract == role)
         .map(|(_, local)| *local)
-        .ok_or(neocogi_com::NC_E_INVALID_ARG)
+        .ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)
 }
 
 #[cfg(all(test, feature = "test-support"))]

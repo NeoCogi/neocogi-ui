@@ -1,6 +1,6 @@
 //! Static native-path conversion preserves platform filename identity across COM.
 use crate::{INativePath, INativePathAbi, PathEncoding};
-use neocogi_com::{ComPtr, ComRef, INcStringAbi, INcStringComPtrExt, NcOutputWriter, NcStatus, NcString, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, INcStringAbi, ComStringExt, NcOutputWriter, NcStatus, NcString, NC_E_INVALID_ARG, com_object};
 use std::path::{Path, PathBuf};
 
 /// Typed static client for an immutable native-path capability.
@@ -99,7 +99,7 @@ impl INativePath for PathValue {
 }
 
 /// Validates an entire typed range before writing any caller-owned output elements.
-fn copy_range<T: neocogi_com::ComInlineValue>(source: &[T], mut output: NcOutputWriter<'_, T>) -> Result<(), NcStatus> {
+fn copy_range<T: neocogi_com_sdk::ComInlineValue>(source: &[T], mut output: NcOutputWriter<'_, T>) -> Result<(), NcStatus> {
     let start = usize::try_from(output.offset()).map_err(|_| NC_E_INVALID_ARG)?;
     let end = start.checked_add(output.capacity()).ok_or(NC_E_INVALID_ARG)?;
     let source = source.get(start..end).ok_or(NC_E_INVALID_ARG)?;
@@ -121,18 +121,18 @@ mod tests {
         let interface = path.as_interface();
         #[cfg(not(windows))]
         {
-            let mut bytes = neocogi_com::NcOutputBuffer::new();
+            let mut bytes = neocogi_com_sdk::NcOutputBuffer::new();
             interface.unix_bytes(bytes.output(1, 4)).unwrap();
             assert_eq!(bytes.as_slice(), b"olde");
             assert_eq!(interface.unix_bytes(bytes.output(u64::MAX, 4)), Err(NC_E_INVALID_ARG));
             assert!(bytes.is_empty());
-            let mut units = neocogi_com::NcOutputBuffer::new();
+            let mut units = neocogi_com_sdk::NcOutputBuffer::new();
             assert_eq!(interface.windows_units(units.output(0, 2)), Err(NC_E_INVALID_ARG));
             assert!(units.is_empty());
         }
         #[cfg(windows)]
         {
-            let mut units = neocogi_com::NcOutputBuffer::new();
+            let mut units = neocogi_com_sdk::NcOutputBuffer::new();
             interface.windows_units(units.output(1, 4)).unwrap();
             assert_eq!(units.as_slice(), [111, 108, 100, 101]);
             assert_eq!(interface.windows_units(units.output(u64::MAX, 4)), Err(NC_E_INVALID_ARG));
@@ -140,8 +140,8 @@ mod tests {
         }
         // Oversized capacity is rejected by the shared output preflight before dispatch.
         assert_eq!(
-            neocogi_com::NcOutputBuffer::<u16>::new().output(0, usize::MAX).prepare().err(),
-            Some(neocogi_com::NC_E_OUT_OF_RANGE)
+            neocogi_com_sdk::NcOutputBuffer::<u16>::new().output(0, usize::MAX).prepare().err(),
+            Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
     }
 

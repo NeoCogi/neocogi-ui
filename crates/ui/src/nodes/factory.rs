@@ -2,7 +2,7 @@
 
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::*;
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
 use std::rc::Rc;
 
 /// Public-COM services and one shared imported resource cache used by all standard node products.
@@ -63,8 +63,8 @@ impl IFileDialogs for UiFactory {
     fn create(
         &self,
         parent: ComRef<'_, IWindowAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::WeakComBox<IFileDialogAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::WeakComBox<IFileDialogAbi>, NcStatus> {
         crate::nodes::dialogs::create(self.services.clone(), parent, events.to_owned()?.into_queue())
     }
 }
@@ -76,8 +76,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         input: NcCopyFromBufferOffset<'_, u8>,
         wrapping: TextWrapping,
         scrolling: bool,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<TextAreaAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<TextAreaAbi>, NcStatus> {
         crate::nodes::TextArea::create_com(
             self.services.host.clone(),
             self.services.resources.clone(),
@@ -94,30 +94,30 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         label: NcCopyFromBufferOffset<'_, u8>,
         style: DisclosureStyle,
         expanded: bool,
-    ) -> Result<neocogi_com::ComBox<DisclosureAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<DisclosureAbi>, NcStatus> {
         crate::nodes::Disclosure::create_com(self.services.host.clone(), self.services.resources.clone(), label, style, expanded)
     }
 
     /// Composes real bars and a transform container around validated application content.
     fn create_scroll_area(
         &self,
-        content: neocogi_com::ComBox<IWidgetAbi>,
+        content: neocogi_com_sdk::ComBox<IWidgetAbi>,
         enabled: bool,
-    ) -> Result<neocogi_com::ComBox<ScrollAreaAbi>, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<neocogi_com_sdk::ComBox<ScrollAreaAbi>, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         crate::nodes::ScrollArea::create_com(self.services.host.clone(), self.services.resources.clone(), content, enabled)
     }
 
     /// Constructs the explicit window-content component using the common scroll engine.
     fn create_window_scroll_area(
         &self,
-        content: neocogi_com::ComBox<IWidgetAbi>,
+        content: neocogi_com_sdk::ComBox<IWidgetAbi>,
         enabled: bool,
-    ) -> Result<neocogi_com::ComBox<WindowScrollAreaAbi>, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<neocogi_com_sdk::ComBox<WindowScrollAreaAbi>, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         crate::nodes::WindowScrollArea::create_com(self.services.host.clone(), self.services.resources.clone(), content, enabled)
     }
 
     /// Validates both policies before creating a container and its host-owned child store.
-    fn create_linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<neocogi_com::ComBox<LinearAbi>, NcStatus> {
+    fn create_linear(&self, direction: FlowDirection, cross: CrossSize) -> Result<neocogi_com_sdk::ComBox<LinearAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Linear::create_com(self.services.host.clone(), self.services.resources.clone(), direction, cross)
     }
@@ -126,8 +126,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_split_view(
         &self,
         settings: SplitOptions,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<SplitViewAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<SplitViewAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::SplitView::create_com(
             self.services.host.clone(),
@@ -138,7 +138,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     }
 
     /// Creates the fixed-coordinate container through the same host as other nodes.
-    fn create_form(&self, size: Size) -> Result<neocogi_com::ComBox<FormAbi>, NcStatus> {
+    fn create_form(&self, size: Size) -> Result<neocogi_com_sdk::ComBox<FormAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Form::create_com(self.services.host.clone(), self.services.resources.clone(), size)
     }
@@ -149,7 +149,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         columns: NcCopyFromBufferOffset<'_, LayoutTrack>,
         rows: NcCopyFromBufferOffset<'_, LayoutTrack>,
         limits: GridLimits,
-    ) -> Result<neocogi_com::ComBox<GridAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<GridAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Grid::create_com(self.services.host.clone(), self.services.resources.clone(), columns, rows, limits)
     }
@@ -159,8 +159,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         &self,
         checked: bool,
         label: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<CheckboxAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<CheckboxAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Checkbox::create_com(
             self.services.host.clone(),
@@ -175,8 +175,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_textbox(
         &self,
         input: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<TextboxAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<TextboxAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Textbox::create_com(
             self.services.host.clone(),
@@ -187,7 +187,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     }
 
     /// Validates text and wrapping before allocating the display object's identity.
-    fn create_text_block(&self, input: NcCopyFromBufferOffset<'_, u8>, wrapping: TextWrapping) -> Result<neocogi_com::ComBox<TextBlockAbi>, NcStatus> {
+    fn create_text_block(&self, input: NcCopyFromBufferOffset<'_, u8>, wrapping: TextWrapping) -> Result<neocogi_com_sdk::ComBox<TextBlockAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::TextBlock::create_com(self.services.host.clone(), self.services.resources.clone(), input, wrapping)
     }
@@ -196,8 +196,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_slider(
         &self,
         options: SliderOptions,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<SliderAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<SliderAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Slider::create_com(
             self.services.host.clone(),
@@ -211,8 +211,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_number(
         &self,
         options: NumberOptions,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<NumberAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<NumberAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Number::create_com(
             self.services.host.clone(),
@@ -223,7 +223,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     }
 
     /// Validates the label before allocating a color swatch with copied RGBA state.
-    fn create_color_swatch(&self, rgba: u32, label: NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com::ComBox<ColorSwatchAbi>, NcStatus> {
+    fn create_color_swatch(&self, rgba: u32, label: NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com_sdk::ComBox<ColorSwatchAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::ColorSwatch::create_com(self.services.host.clone(), self.services.resources.clone(), rgba, label)
     }
@@ -232,8 +232,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_list_item(
         &self,
         label: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<ListItemAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<ListItemAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::ListItem::create_com(
             self.services.host.clone(),
@@ -247,8 +247,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_list_box(
         &self,
         label: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<ListBoxAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<ListBoxAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::ListBox::create_com(
             self.services.host.clone(),
@@ -262,8 +262,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_scrollbar(
         &self,
         range: ScrollRange,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<ScrollbarAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<ScrollbarAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Scrollbar::create_com(
             self.services.host.clone(),
@@ -277,8 +277,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
     fn create_button(
         &self,
         label: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<ButtonAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<ButtonAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         crate::nodes::Button::create_com(
             self.services.host.clone(),
@@ -295,8 +295,8 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         menu_text: NcCopyFromBufferOffset<'_, u8>,
         entries: NcCopyFromBufferOffset<'_, ChoiceMenuEntry>,
         selection: ChoiceSelection,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<ComboAbi>, NcStatus> {
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<ComboAbi>, NcStatus> {
         self.services.host.check_mutation()?;
         let queue = events.to_owned()?.into_queue();
         let (inbox, receiver) = crate::nodes::widget_object::CompositeEvents::new(queue.is_some());
@@ -304,7 +304,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         let menu = self
             .services
             .choices
-            .create_choice_menu(parent, menu_text, entries, selection, neocogi_com::NcValueRef::new(&binding)?)?;
+            .create_choice_menu(parent, menu_text, entries, selection, neocogi_com_sdk::NcValueRef::new(&binding)?)?;
         crate::nodes::Combo::create_com(
             self.services.host.clone(),
             self.services.resources.clone(),

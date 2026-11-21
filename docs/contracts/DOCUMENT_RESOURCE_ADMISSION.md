@@ -8,7 +8,7 @@ The caller still owns any input it allocated before calling these APIs.
 
 ## One binary policy in both directions
 
-The binary codec retains symmetric accounting and NCB-v1 bytes. COM 0.3.0-alpha.1 uses
+The binary codec retains symmetric accounting and NCB-v1 bytes. COM 0.4.0-alpha.2 uses
 the builtin serialization protocol and a fixed 128-value scope stack. The document
 policy now states that effective ceiling explicitly; authored ownership depth
 remains 32. Both limits must pass independently.

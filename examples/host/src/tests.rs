@@ -5,9 +5,9 @@ use super::*;
 #[test]
 fn first_bind_error_preserves_phase_status_and_owned_detail() {
     for text in ["compiler rejected UI shader".to_string(), String::new(), "é".repeat(2048)] {
-        let status = neocogi_com::NC_E_INVALID_ARG;
+        let status = neocogi_com_sdk::NC_E_INVALID_ARG;
         let error = render_error("UI renderer setup", RenderError::new(status, text.clone()));
-        let _later = render_error("frame rendering", RenderError::new(neocogi_com::NC_E_OUT_OF_MEMORY, "unrelated failure"));
+        let _later = render_error("frame rendering", RenderError::new(neocogi_com_sdk::NC_E_OUT_OF_MEMORY, "unrelated failure"));
         match &error {
             HostError::Operation { operation, status: actual, detail } => {
                 assert_eq!(*operation, "UI renderer setup");
@@ -26,8 +26,8 @@ fn first_bind_error_preserves_phase_status_and_owned_detail() {
 fn report_exit_accepts_host_status_and_boxed_errors() {
     assert_eq!(report_exit(Ok::<_, HostError>(())), std::process::ExitCode::SUCCESS);
     assert_eq!(report_exit(Err(HostError::Message("host diagnostic".into()))), std::process::ExitCode::FAILURE);
-    assert_eq!(report_exit(Err(neocogi_com::NC_E_INVALID_ARG)), std::process::ExitCode::FAILURE);
-    let boxed: Box<dyn std::error::Error> = Box::new(neocogi_com::NC_E_INVALID_ARG);
+    assert_eq!(report_exit(Err(neocogi_com_sdk::NC_E_INVALID_ARG)), std::process::ExitCode::FAILURE);
+    let boxed: Box<dyn std::error::Error> = Box::new(neocogi_com_sdk::NC_E_INVALID_ARG);
     assert_eq!(report_exit(Err(boxed)), std::process::ExitCode::FAILURE);
 }
 

@@ -1,6 +1,6 @@
 //! Bulk GFX resource validation independent of UI state and resource construction.
 use super::*;
-use neocogi_com::NC_E_OUT_OF_MEMORY;
+use neocogi_com_sdk::NC_E_OUT_OF_MEMORY;
 
 impl AssetData {
     /// Copies and validates one complete immutable resource revision.
@@ -260,7 +260,7 @@ impl AssetTables {
         }
         let rect = self.white_rect();
         let row_bytes = rect.width as usize * 4;
-        let mut row = neocogi_com::NcOutputBuffer::<u8>::new();
+        let mut row = neocogi_com_sdk::NcOutputBuffer::<u8>::new();
         for y in rect.y..rect.y + rect.height {
             let first = (y as usize * self.size.width as usize + rect.x as usize) * 4;
             image.pixels(row.output(first as u64, row_bytes))?;
@@ -324,11 +324,11 @@ fn validate_insets(insets: Insets) -> Result<(), NcStatus> {
 
 /// Acquires an exact fresh table after its header bounded the requested capacity.
 /// A short successful foreign result is a protocol error, never default-filled data.
-fn read_output<T: neocogi_com::ComInlineValue>(
+fn read_output<T: neocogi_com_sdk::ComInlineValue>(
     count: usize,
-    copy: impl FnOnce(neocogi_com::NcOutput<'_, T>) -> Result<(), NcStatus>,
+    copy: impl FnOnce(neocogi_com_sdk::NcOutput<'_, T>) -> Result<(), NcStatus>,
 ) -> Result<Vec<T>, NcStatus> {
-    let mut output = neocogi_com::NcOutputBuffer::new();
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
     copy(output.output(0, count))?;
     if output.len() != count {
         return Err(NC_E_INVALID_ARG);

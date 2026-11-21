@@ -8,7 +8,7 @@ struct Model {
     /// Activation markers and captured counter values establish deferred delivery order.
     labels: Vec<String>,
     /// Typed extension interface acquired once during construction.
-    counter: neocogi_com::WeakComBox<CounterAbi>,
+    counter: neocogi_com_sdk::WeakComBox<CounterAbi>,
 }
 impl events::MessageProcessor for Model {
     type Message = neocogi_ui_contracts::events::EventMessage;
@@ -34,8 +34,8 @@ impl events::MessageProcessor for Model {
 }
 
 /// Runs real routing, layout, GPU recording and lifecycle through three independently built assemblies.
-pub(super) fn smoke(runtime: neocogi_com::Runtime, ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> Result<(), RenderError> {
-    let provider = runtime.acquire_plugin_root::<ExtensionProviderAbi>(neocogi_com::guid_from_qualified_name("neocogi.example.ui-extension"))?;
+pub(super) fn smoke(runtime: neocogi_com_sdk::RuntimeHandle, ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> Result<(), RenderError> {
+    let provider = runtime.acquire_plugin_root::<ExtensionProviderAbi>(neocogi_com_sdk::guid_from_qualified_name("neocogi.example.ui-extension"))?;
     let host = ui.widgets().host()?;
     // Exercise rejection through the independent extension and runtime DLLs.
     // B belongs to A, so accepting A under B would form an owning cycle. Every
@@ -54,24 +54,24 @@ pub(super) fn smoke(runtime: neocogi_com::Runtime, ui: &Ui, size: Size, renderer
     assert_eq!(a_view.children()?.child_count()?, 1);
     assert_eq!(b_view.children()?.child_count()?, 0);
     drop(a);
-    assert_eq!(a_view.children().unwrap_err(), neocogi_com::NC_E_DROPPED);
-    assert_eq!(b_view.children().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(a_view.children().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
+    assert_eq!(b_view.children().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 
     let (queue, events) = neocogi_ui_contracts::events::channel();
     let binding = neocogi_ui_contracts::events::EventBinding::from_queue(Some(queue.as_com_ref()))?;
-    let counter_owner = provider.counter(host.as_com_ref(), neocogi_com::NcValueRef::new(&binding)?)?;
+    let counter_owner = provider.counter(host.as_com_ref(), neocogi_com_sdk::NcValueRef::new(&binding)?)?;
     let mut counter = counter_owner.downgrade();
-    let probe: neocogi_com::WeakComBox<IWidgetProbeAbi> = counter.query()?;
+    let probe: neocogi_com_sdk::WeakComBox<IWidgetProbeAbi> = counter.query()?;
     // These construction-only error paths abandon fresh, idle candidates after
     // the provider has returned; ordinary forwarding code must return the owner.
     let widget = counter_owner.query::<IWidgetAbi>().map_err(|(status, _candidate)| status)?;
     // Both derived and inherited projections identify the same COM allocation.
-    let derived_identity: neocogi_com::WeakComBox<neocogi_com::IUnknown> = counter.query()?;
-    let base_identity: neocogi_com::WeakComBox<neocogi_com::IUnknown> = widget.downgrade().query()?;
+    let derived_identity: neocogi_com_sdk::WeakComBox<neocogi_com_sdk::IUnknown> = counter.query()?;
+    let base_identity: neocogi_com_sdk::WeakComBox<neocogi_com_sdk::IUnknown> = widget.downgrade().query()?;
     assert_eq!(derived_identity.as_raw(), base_identity.as_raw());
     let inset_owner = provider.inset(host.as_com_ref())?;
     let mut inset = inset_owner.downgrade();
-    let parent_probe: neocogi_com::WeakComBox<IWidgetProbeAbi> = inset.query()?;
+    let parent_probe: neocogi_com_sdk::WeakComBox<IWidgetProbeAbi> = inset.query()?;
     inset.set_child(widget).map_err(|(status, _candidate)| status)?;
     // The second parent cannot acquire the same owner: set_child consumes it.
     let root = neocogi_ui_contracts::OwnedWidget::from_interface(inset_owner);
@@ -99,7 +99,7 @@ pub(super) fn smoke(runtime: neocogi_com::Runtime, ui: &Ui, size: Size, renderer
         first.measures,
         "NO_CHANGE retains measurement caches across ordinary updates"
     );
-    assert_eq!(inset.set_padding(-1), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(inset.set_padding(-1), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
     ui.render(size, renderer)?; // Rejected edits cannot invalidate a committed frame.
 
     key(ui, KeyCode::Tab)?;
@@ -129,14 +129,14 @@ pub(super) fn smoke(runtime: neocogi_com::Runtime, ui: &Ui, size: Size, renderer
     ui.render(size, renderer)?;
 
     inset.clear()?;
-    assert_eq!(counter.count(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(probe.calls(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(counter.count(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(probe.calls(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(inset.children()?.child_count()?, 0);
     ui.update_with_events(size, owner.as_com_ref())?;
     ui.render(size, renderer)?;
     let replacement = provider.counter(
         host.as_com_ref(),
-        neocogi_com::NcValueRef::new(&neocogi_ui_contracts::events::EventBinding::Unobserved)?,
+        neocogi_com_sdk::NcValueRef::new(&neocogi_ui_contracts::events::EventBinding::Unobserved)?,
     )?;
     let replacement_view = replacement.downgrade();
     let replacement_probe = replacement_view.query::<IWidgetProbeAbi>()?;
@@ -144,10 +144,10 @@ pub(super) fn smoke(runtime: neocogi_com::Runtime, ui: &Ui, size: Size, renderer
     inset.set_child(replacement).map_err(|(status, _candidate)| status)?;
     ui.update_with_events(size, owner.as_com_ref())?;
     window.close()?;
-    assert_eq!(replacement_view.count(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(replacement_probe.calls(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(parent_probe.calls(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(probe.calls(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(replacement_view.count(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(replacement_probe.calls(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(parent_probe.calls(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(probe.calls(), Err(neocogi_com_sdk::NC_E_DROPPED));
     println!("Independent extension passed: inherited counter, shared events, one-child layout, caches, resize, rejected ownership, mutation and teardown");
     Ok(())
 }

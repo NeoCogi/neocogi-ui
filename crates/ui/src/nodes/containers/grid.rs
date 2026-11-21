@@ -108,7 +108,7 @@ impl GridItems {
         let mut spans = Vec::new();
         spans
             .try_reserve_exact(len.max(self.spans.len()))
-            .map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+            .map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
         spans.extend_from_slice(&self.spans);
         if let Some(edit) = edit {
             edit.apply(&mut spans);
@@ -154,12 +154,12 @@ impl GridItems {
 ///
 /// Grid always has an effective track on each axis, but an implicit empty Content track contributes
 /// zero. An empty generic Grid remains zero-sized unless an explicit Fixed track contributes extent.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Grid, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Grid, ownership = exclusive)]
 pub struct Grid {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
     /// Sole writer for children mounted through this container's COM contract.
-    pub(crate) editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    pub(crate) editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Application-selected immutable ceilings; documents cannot override these.
     limits: GridLimits,
     /// Grid-owned spans and their derived row-major placements.
@@ -176,7 +176,7 @@ impl Grid {
     /// Combines tracks/limits already validated by construction with the authoritative child writer.
     pub(crate) fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         column_tracks: Vec<TrackSize>,
         row_tracks: Vec<TrackSize>,
         limits: GridLimits,
@@ -240,7 +240,7 @@ impl super::ContainerAlgorithm for Grid {
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{GridAbi, GridExtent, GridLimits, LayoutTrack};
-use neocogi_com::{ComPtr, NcCopyFromBufferOffset, NcOutputWriter, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcOutputWriter, NcStatus};
 
 direct_widget_phase_impl!(Grid);
 direct_container_layout_impl!(Grid);
@@ -253,7 +253,7 @@ impl Grid {
         columns: NcCopyFromBufferOffset<'_, LayoutTrack>,
         rows: NcCopyFromBufferOffset<'_, LayoutTrack>,
         limits: GridLimits,
-    ) -> Result<neocogi_com::ComBox<GridAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<GridAbi>, NcStatus> {
         let value = Self::build(host, columns, rows, limits, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("Grid declares its callable class contract"))
     }
@@ -328,13 +328,13 @@ impl neocogi_ui::abi::nodes::Grid for Grid {
 /// Validates a complete track sequence before constructing or mutating Grid state.
 fn local_tracks(tracks: NcCopyFromBufferOffset<'_, LayoutTrack>, maximum: u32) -> Result<Vec<TrackSize>, NcStatus> {
     if tracks.offset() != 0 {
-        return Err(neocogi_com::NC_E_INVALID_ARG);
+        return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
     }
     if tracks.len() > maximum as usize {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     let mut result = Vec::new();
-    result.try_reserve_exact(tracks.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+    result.try_reserve_exact(tracks.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
     for track in tracks.as_slice() {
         result.push(super::local_track(*track)?);
     }
@@ -343,18 +343,18 @@ fn local_tracks(tracks: NcCopyFromBufferOffset<'_, LayoutTrack>, maximum: u32) -
 
 /// Copies a requested track range and returns the complete retained cardinality.
 fn copy_tracks(tracks: &[TrackSize], mut output: NcOutputWriter<'_, LayoutTrack>) -> Result<u32, NcStatus> {
-    let offset = usize::try_from(output.offset()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
-    let source = tracks.get(offset..).ok_or(neocogi_com::NC_E_INVALID_ARG)?;
+    let offset = usize::try_from(output.offset()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
+    let source = tracks.get(offset..).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
     for track in source.iter().take(output.capacity()) {
         output.push(super::layout_track(*track))?;
     }
-    u32::try_from(tracks.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)
+    u32::try_from(tracks.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)
 }
 
 /// Rejects empty spans before the existing Grid placement algorithm can clamp their edges.
 fn local_grid_edge(edge: GridExtent) -> Result<GridSpan, NcStatus> {
     if edge.columns == 0 || edge.rows == 0 {
-        return Err(neocogi_com::NC_E_INVALID_ARG);
+        return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
     }
     Ok(GridSpan::new(edge.columns as usize, edge.rows as usize))
 }
@@ -655,7 +655,7 @@ fn resolve_columns_into(ctx: &mut impl GridMeasureCtx, state: &Grid, available_w
     let count = state.column_tracks.len().max(1);
     let spacing = ctx.spacing();
     columns.clear();
-    columns.try_reserve(count).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+    columns.try_reserve(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
     for index in 0..count {
         columns.push(preferred_column(ctx, state, index, spacing)?);
     }
@@ -674,7 +674,7 @@ fn resolve_rows_into(
     let (_, count) = grid_dimensions(state);
     let spacing = ctx.spacing();
     rows.clear();
-    rows.try_reserve(count).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+    rows.try_reserve(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
     for index in 0..count {
         rows.push(preferred_row(ctx, state, index, spacing, |_ctx, placement| {
             Ok(track_span(columns, placement.column, placement.column_span, spacing))
@@ -761,27 +761,27 @@ fn grid_placements(spans: &[GridSpan], columns: usize, max_rows: usize) -> Resul
     let maximum = columns
         .checked_mul(max_rows)
         .filter(|cells| *cells <= isize::MAX as usize)
-        .ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
     if spans.len() > maximum || spans.iter().any(|span| span.rows() > max_rows) {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     let mut occupied = Vec::new();
     let mut placements = Vec::new();
-    placements.try_reserve_exact(spans.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+    placements.try_reserve_exact(spans.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
     let mut search_row = 0;
     let mut search_column = 0;
     for (index, span) in spans.iter().copied().enumerate() {
         let (row, column) = first_free_grid_rectangle(&occupied, columns, search_row, search_column, span, max_rows)?;
         let column_span = span.columns().min(columns - column);
-        let end_row = row.checked_add(span.rows()).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let end_row = row.checked_add(span.rows()).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         let required = end_row
             .checked_mul(columns)
             .filter(|cells| *cells <= maximum)
-            .ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+            .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         if required > occupied.len() {
             occupied
                 .try_reserve_exact(required - occupied.len())
-                .map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+                .map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
             occupied.resize(required, false);
         }
         // Search checked this exact rectangle; marking and publication cannot fail.
@@ -820,7 +820,7 @@ fn first_free_grid_rectangle(
         let end_row = row
             .checked_add(span.rows())
             .filter(|end| *end <= max_rows)
-            .ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+            .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         while column < columns {
             let end_column = column + span.columns().min(columns - column);
             let free = (row..end_row.min(occupied.len() / columns)).all(|y| occupied[y * columns + column..y * columns + end_column].iter().all(|cell| !cell));
@@ -913,7 +913,7 @@ mod tests {
     /// Overflow and cumulative row exhaustion are rejected without a large allocation.
     #[test]
     fn placement_rejects_unrepresentable_or_exhausted_footprints() {
-        use neocogi_com::NC_E_OUT_OF_RANGE;
+        use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
         assert_eq!(grid_placements(&[GridSpan::ONE], usize::MAX, 2), Err(NC_E_OUT_OF_RANGE));
         assert_eq!(grid_placements(&[GridSpan::new(1, u32::MAX as usize)], 1, 2), Err(NC_E_OUT_OF_RANGE));
         assert_eq!(grid_placements(&[GridSpan::new(1, 2), GridSpan::ONE], 1, 2), Err(NC_E_OUT_OF_RANGE));
@@ -940,7 +940,7 @@ mod tests {
             let placements = match grid_placements(&spans, 3, 3) {
                 Ok(placements) => placements,
                 Err(status) => {
-                    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+                    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
                     continue;
                 }
             };
@@ -1022,7 +1022,7 @@ mod tests {
         fn measure_child(&mut self, _: usize, _: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
             self.calls += 1;
             match self.calls == self.fail_at {
-                true => Err(neocogi_com::NC_E_OUT_OF_RANGE),
+                true => Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE),
                 false => Ok(Dimensioni::new(12, 8)),
             }
         }
@@ -1048,14 +1048,14 @@ mod tests {
         let mut columns = Vec::new();
         assert_eq!(
             resolve_columns_into(&mut context, &grid, AvailableSpace::Unbounded, &mut columns),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert_eq!(context.calls, 2);
         context.calls = 0;
         let mut rows = Vec::new();
         assert_eq!(
             resolve_rows_into(&mut context, &grid, AvailableSpace::Unbounded, &[12, 12], &mut rows),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert_eq!(context.calls, 2);
     }
@@ -1068,11 +1068,11 @@ mod tests {
             let result = measured_tracks(&[TrackSize::Content; 2], 2, AvailableSpace::Unbounded, 0, |_| {
                 calls += 1;
                 match calls == fail_at {
-                    true => Err(neocogi_com::NC_E_OUT_OF_RANGE),
+                    true => Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE),
                     false => Ok(10),
                 }
             });
-            assert_eq!(result, Err(neocogi_com::NC_E_OUT_OF_RANGE));
+            assert_eq!(result, Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
             assert_eq!(calls, fail_at);
         }
     }

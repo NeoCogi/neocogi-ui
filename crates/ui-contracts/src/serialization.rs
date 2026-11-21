@@ -3,8 +3,8 @@
 //! This module owns no codec, loader or process registry. The final composition
 //! supplies a static or dynamically acquired serialization root. Clones retain
 //! its concrete format factories; every operation creates an independent session.
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
-use neocogi_com::serialization::{Error, Format, ISerializationFormatAbi, ISerializationPluginAbi, Limits, Serializer};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::serialization::{Error, Format, ISerializationFormatAbi, ISerializationPluginAbi, Limits, Serializer};
 
 /// Owned NCB and JSON factories from one explicitly selected COM provider.
 #[derive(Clone)]
@@ -28,7 +28,7 @@ impl Formats {
     }
     /// Commits a bounded binary document without copying its output into caller storage.
     /// The provider may buffer bytes internally; failure retains its owned diagnostic.
-    pub fn validate_ncb<T: neocogi_com::ComSerialize + ?Sized>(&self, value: &T, limits: Limits) -> Result<(), Error> {
+    pub fn validate_ncb<T: neocogi_com_sdk::ComSerialize + ?Sized>(&self, value: &T, limits: Limits) -> Result<(), Error> {
         let writer = self.ncb(limits).serializer()?;
         Serializer::new(writer.as_com_ref())
             .serialize(value)

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neocogi_com::*;
+    use neocogi_com_sdk::*;
     use neocogi_ui_contracts::events::{EventMessage, EventOrigin, IEvent, IEventAbi, IEventReceiver, IEventReceiverAbi};
     use std::{cell::Cell, rc::Rc, sync::mpsc};
 
@@ -145,19 +145,15 @@ mod tests {
         assert!(!result.one.is_alive());
         assert!(result.many[0].same_object(&weak));
         assert!(result.fixed[1].same_object(&weak));
-        let neocogi_com::idl_metadata::TypeShape::Struct(fields) = Origins::IDL_TYPE.shape else {
+        let neocogi_com_sdk::idl_metadata::TypeShape::Struct(fields) = Origins::IDL_TYPE.shape else {
             panic!("record")
         };
-        assert_eq!(fields[0].ty, neocogi_com::idl_metadata::ValueType::WeakBoxObject("proof.events.Widget"));
+        assert_eq!(fields[0].ty, neocogi_com_sdk::idl_metadata::ValueType::WeakBoxObject("proof.events.Widget"));
     }
 
-    /// Valid raw backing can still name the wrong ownership mode, type, or null shape.
+    /// A boxed weak field validates pair shape, exact identity, and budget before retention.
     #[test]
     fn malformed_weak_fields_reject_before_acquiring_an_observer() {
-        let shared = ServiceObject::from_value(ServiceObject).query::<IUnknown>().unwrap();
-        // SAFETY: shared owns a readable common header/table; its ownership kind is intentionally wrong.
-        let result = unsafe { WeakComBox::<IUnknown>::decode_value(&shared.as_raw(), &mut ValueBudget::default()) };
-        assert_eq!(result.unwrap_err(), NC_E_INVALID_ARG);
         // SAFETY: null is a valid initialized wire shape for rejection.
         assert_eq!(
             unsafe { WeakComBox::<IUnknown>::decode_value(&ComRaw::null(), &mut ValueBudget::default()) }.unwrap_err(),
@@ -166,6 +162,16 @@ mod tests {
         let drops = Rc::new(Cell::new(0));
         let widget = WidgetObject::into_local_box(WidgetObject { drops: drops.clone() });
         let weak = widget.query::<WidgetAbi>().unwrap();
+        let missing_table = ComRaw::<WidgetAbi> {
+            object: weak.as_raw().object,
+            vtable: core::ptr::null(),
+        };
+        // SAFETY: the source retains genuine boxed backing and the incomplete pair
+        // is rejected before table lookup.
+        assert_eq!(
+            unsafe { WeakComBox::<WidgetAbi>::decode_value(&missing_table, &mut ValueBudget::default()) }.unwrap_err(),
+            NC_E_POINTER
+        );
         let wrong = ComRaw::<ServiceAbi> {
             object: weak.as_raw().object,
             vtable: weak.as_raw().vtable.cast(),

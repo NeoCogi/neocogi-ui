@@ -5,7 +5,7 @@
 //! atlas packer, bundle storage, or plugin identity.
 #![deny(missing_docs)]
 
-use neocogi_com::{ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcStatus, NcString};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcStatus, NcString};
 use std::cell::RefCell;
 
 mod style;

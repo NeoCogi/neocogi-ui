@@ -1,6 +1,6 @@
 //! Lazy cache replacement through real bundle and widget COM calls, including reentry.
 use super::*;
-use neocogi_com::WeakComPtr;
+use neocogi_com_sdk::WeakComPtr;
 
 /// One-shot provider behavior; observers do not retain widgets or their runtime.
 enum RefreshAction {
@@ -62,7 +62,7 @@ impl IAssetBundle for ReentrantAssets {
             match action {
                 RefreshAction::Sibling(mut sibling) => named_font(&mut sibling)?,
                 RefreshAction::Replace { runtime, next, sibling } => {
-                    let mut runtime = runtime.upgrade()?.ok_or(neocogi_com::NC_E_DROPPED)?;
+                    let mut runtime = runtime.upgrade()?.ok_or(neocogi_com_sdk::NC_E_DROPPED)?;
                     runtime.install_assets(next.as_com_ref()).map_err(|error| error.status)?;
                     if let Some(mut sibling) = sibling {
                         named_font(&mut sibling)?;
@@ -146,10 +146,10 @@ impl Fixture {
         let factory = neocogi_ui::nodes::UiFactory::bind(runtime.as_com_ref()).unwrap();
         let binding = neocogi_ui::events::EventBinding::Unobserved;
         let first = factory
-            .create_button(NcCopyFromBufferOffset::new(0, b"first"), neocogi_com::NcValueRef::new(&binding).unwrap())
+            .create_button(NcCopyFromBufferOffset::new(0, b"first"), neocogi_com_sdk::NcValueRef::new(&binding).unwrap())
             .unwrap();
         let sibling = factory
-            .create_button(NcCopyFromBufferOffset::new(0, b"sibling"), neocogi_com::NcValueRef::new(&binding).unwrap())
+            .create_button(NcCopyFromBufferOffset::new(0, b"sibling"), neocogi_com_sdk::NcValueRef::new(&binding).unwrap())
             .unwrap();
         let observations = (first.downgrade(), sibling.downgrade());
         let windows = [

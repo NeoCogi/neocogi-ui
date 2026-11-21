@@ -136,7 +136,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         "generation check precedes even widget lookup"
     );
     assert!(!form.widget_text_3.as_interface().is_alive());
-    assert_eq!(form.widget_text_3.text().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(form.widget_text_3.text().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     let outsider = ui.widgets().button_unobserved("outsider").unwrap();
     let outside = DocumentEvent {
         generation: next,
@@ -161,9 +161,9 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
     let event = neocogi_ui::events::activated().unwrap();
     let allocation = event.as_raw();
     let (status, returned) = receiver
-        .post(neocogi_com::NcValueRef::new(&outside.message.origin).unwrap(), event)
+        .post(neocogi_com_sdk::NcValueRef::new(&outside.message.origin).unwrap(), event)
         .unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_CLOSED);
+    assert_eq!(status, neocogi_com_sdk::NC_E_CLOSED);
     assert_eq!(returned.as_raw(), allocation);
     window.close().unwrap();
 }

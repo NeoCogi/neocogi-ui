@@ -1,5 +1,5 @@
 //! Generates forms from real COM catalog calls using IDL-published raw identifiers.
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 use neocogi_ui_contracts::UiEventSource;
 use neocogi_ui_contracts::abi::core::{IWidgetAbi, IWidgetHostAbi};
 use neocogi_ui::document::{CustomWidgetRegistry, Document, Node, design::DesignWidgetManifest};
@@ -17,10 +17,10 @@ impl IDesignWidgetCatalog for Catalog {
     fn create_editor(
         &self,
         _: u32,
-        _: neocogi_com::ComRef<'_, neocogi_ui_contracts::UiFactoryAbi>,
-        _: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-    ) -> Result<neocogi_com::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        _: neocogi_com_sdk::ComRef<'_, neocogi_ui_contracts::UiFactoryAbi>,
+        _: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_ui::document::contracts::IDesignSettingsEditorAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 
     /// One description is sufficient to exercise registry admission and form export.
@@ -45,8 +45,8 @@ impl IDesignWidgetCatalog for Catalog {
         _: u32,
         _: ComRef<'_, IWidgetHostAbi>,
         _: NcCopyFromBufferOffset<'_, u8>,
-        _: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
-    ) -> Result<neocogi_com::ComBox<IWidgetAbi>, NcStatus> {
+        _: neocogi_com_sdk::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<IWidgetAbi>, NcStatus> {
         panic!("catalog inspection must not construct widgets")
     }
 }

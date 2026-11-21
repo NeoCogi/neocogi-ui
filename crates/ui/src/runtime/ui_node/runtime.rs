@@ -146,7 +146,7 @@ impl UiRuntime {
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         constraints: Constraints,
-    ) -> Result<Dimensioni, neocogi_com::NcStatus> {
+    ) -> Result<Dimensioni, neocogi_com_sdk::NcStatus> {
         self.geometry.measure_node(root, style, atlas, constraints)
     }
 
@@ -158,7 +158,7 @@ impl UiRuntime {
         atlas: crate::runtime::AtlasHandle,
         outer: Recti,
         viewport: Recti,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Root layout establishes the transform reused by subsequent routing, update, and paint.
         self.root_transform = Transform::root(viewport);
         self.geometry.layout_node_ref(root, style, &atlas, outer)?;
@@ -176,7 +176,7 @@ impl UiRuntime {
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
         self.update_node_ref(root, self.root_transform, style, atlas, input)?;
         // Topology may change during update; remove identities whose retained path no longer

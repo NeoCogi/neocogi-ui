@@ -5,7 +5,7 @@
 #![deny(missing_docs)]
 use neocogi_ui_contracts::*;
 use neocogi_ui_contracts::events::ApplyOutcome;
-use neocogi_com::{com_object, ComPtr, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{com_object, ComPtr, NcCopyFromBufferOffset, NcStatus};
 use std::fmt;
 
 /// Owns browser animation callbacks and releases their platform session on stop or failure.
@@ -156,7 +156,7 @@ pub trait AppState: 'static {
 /// One demo UI and platform window; these fields are concrete capabilities, with no native handles.
 pub struct Host {
     /// Supplied access to the executable-owned COM services; copying it owns no registry.
-    pub runtime: neocogi_com::Runtime,
+    pub runtime: neocogi_com_sdk::RuntimeHandle,
     /// Bound core runtime and nodes factory share canonical host identity, not one COM allocation.
     pub ui: Ui,
     /// Selected backend owns all images and custom render items used by this host.
@@ -177,9 +177,9 @@ impl Host {
     }
 
     /// Loads/registers trusted assemblies once and creates one complete demo host from immutable assets.
-    pub fn new(runtime: neocogi_com::Runtime, title: &str, size: Size, assets: ComPtr<IAssetBundleAbi>) -> Result<Self, HostError> {
+    pub fn new(runtime: neocogi_com_sdk::RuntimeHandle, title: &str, size: Size, assets: ComPtr<IAssetBundleAbi>) -> Result<Self, HostError> {
         initialize(runtime)?;
-        let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com::guid_from_qualified_name(renderer_plugin_name()))?;
+        let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name(renderer_plugin_name()))?;
         let window = platform.create_window(NcCopyFromBufferOffset::new(0, title.as_bytes()), size)?;
         let renderer = window.query()?;
         let gfx = neocogi_ui_contracts::services::gfx(runtime)?;
@@ -275,7 +275,7 @@ impl Host {
                 let detail = decoder
                     .query::<IGfxDiagnosticsAbi>()
                     .and_then(|diagnostics| diagnostics.diagnostic())
-                    .and_then(|text| neocogi_com::INcStringComPtrExt::to_string(&text))
+                    .and_then(|text| neocogi_com_sdk::ComStringExt::to_string(&text))
                     .unwrap_or_default();
                 HostError::Message(format!("PNG upload failed: {status}: {detail}"))
             })
@@ -306,9 +306,9 @@ impl IInputSink for PollInput {
     /// Validates UTF-8 and offset before retaining an owned copy of the native input.
     fn input(&self, event: UiInput, text: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
         if text.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let text = std::str::from_utf8(text.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?.to_owned();
+        let text = std::str::from_utf8(text.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?.to_owned();
         self.send.send(InputObservation { event, text }).map_err(|_| UI_E_CLOSED)
     }
 }
@@ -364,7 +364,7 @@ struct Driver<State: AppState> {
     /// Owns exactly one UI/renderer pair for this application.
     host: std::rc::Rc<Host>,
     /// Persistent owned state; short local guards end before entering UI dispatch.
-    state: neocogi_com::LocalCom<neocogi_ui_contracts::events::Dispatcher<Application<State>>>,
+    state: neocogi_com_sdk::LocalCom<neocogi_ui_contracts::events::Dispatcher<Application<State>>>,
     /// Checked once at construction and borrowed for every frame without querying.
     owner: ComPtr<neocogi_ui_contracts::IApplicationDispatcherAbi>,
     /// Optional finite run counts successfully rendered frames, including the final frame.
@@ -524,7 +524,7 @@ compile_error!("select one native linkage: dynamic or monolith; disable defaults
 
 #[cfg(all(not(target_arch = "wasm32"), not(any(feature = "dynamic", feature = "monolith"))))]
 /// Reports missing linkage selection without entering the runtime.
-fn register(_runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn register(_runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     Err(HostError::Message("select dynamic or monolith for native execution".to_owned()))
 }
 
@@ -546,7 +546,7 @@ impl From<RenderError> for HostError {
 
 /// Registers the process plugin catalog before loading assets or constructing windows.
 /// Repeated calls reuse the first result; Host::new also calls this for callers supplying their own bundle.
-pub fn initialize(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+pub fn initialize(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     static STARTUP: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
     STARTUP
         .get_or_init(|| register(runtime).map_err(|error| error.to_string()))
@@ -558,14 +558,14 @@ pub fn initialize(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
 /// Loads the exact native artifacts Cargo built for this composition.
 /// One UI root and one Platform root expose their explicitly selected services.
 #[cfg(all(not(target_arch = "wasm32"), feature = "dynamic", not(feature = "monolith")))]
-fn register(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn register(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     neocogi_demo_plugins::register(runtime)?;
     Ok(())
 }
 
 /// Registers the implementation descriptors selected by static Cargo features.
 #[cfg(any(target_arch = "wasm32", feature = "monolith"))]
-fn register(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn register(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     let descriptors = [
         neocogi_com_serialization::plugin_descriptor(),
         neocogi_ui::plugin_descriptor(),

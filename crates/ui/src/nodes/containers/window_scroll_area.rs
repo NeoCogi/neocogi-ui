@@ -2,7 +2,7 @@
 use super::scroll_area::{ScrollComposition, ScrollModel, ScrollParts};
 use crate::nodes::{FrameRole, Skin, SliceInsets, UiInputEvent, Widget, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx};
 use crate::nodes::widget_object::{HostedWidget, SharedAssets, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl};
-use neocogi_com::{ComBox, ComPtr, NcStatus, WeakComBox};
+use neocogi_com_sdk::{ComBox, ComPtr, NcStatus, WeakComBox};
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::{ScrollArea, WindowScrollAreaAbi};
 use std::rc::Rc;
@@ -18,7 +18,7 @@ enum Placement {
 
 /// A concrete window-content component with one scrolling model and the same three children as
 /// ScrollArea. It owns no second ScrollArea widget, window backpointer, or parallel scroll state.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::WindowScrollArea, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::WindowScrollArea, ownership = exclusive)]
 pub struct WindowScrollArea {
     /// Lifecycle and resource authority shared by the concrete class's phase methods.
     runtime: WidgetRuntime,

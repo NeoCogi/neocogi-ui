@@ -87,7 +87,7 @@ impl NumberParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Number, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Number, ownership = exclusive)]
 /// Concrete retained number input and dynamically constructible COM object.
 pub struct Number {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -141,7 +141,7 @@ impl Number {
 
     /// Test construction binds delivery before allocating the ordinary exclusive object.
     #[cfg(all(test, feature = "test-support"))]
-    pub(crate) fn into_observed(mut self, queue: ComPtr<neocogi_ui::events::IEventReceiverAbi>) -> neocogi_com::LocalBox<Self> {
+    pub(crate) fn into_observed(mut self, queue: ComPtr<neocogi_ui::events::IEventReceiverAbi>) -> neocogi_com_sdk::LocalBox<Self> {
         self.runtime.state = self.runtime.state.with_events(Some(queue));
         Self::into_local_box(self)
     }
@@ -152,7 +152,7 @@ impl Number {
     }
 
     /// Updates number value from shift-click text entry or horizontal drag.
-    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let last = self.value;
         if !self.edit.editing {
@@ -219,7 +219,7 @@ impl Widget for Number {
         FrameRole::Control(ControlRole::TextInput)
     }
 
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         self.update_widget(ctx, input)
     }
 
@@ -274,7 +274,7 @@ impl crate::nodes::widget_object::FontState for Number {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{NumberAbi, NumberOptions};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(Number);
 direct_leaf_layout_impl!(Number);
@@ -286,7 +286,7 @@ impl Number {
         resources: crate::nodes::widget_object::SharedAssets,
         options: NumberOptions,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<NumberAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<NumberAbi>, NcStatus> {
         let mut value = Self::build(host, options, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);

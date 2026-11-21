@@ -1,6 +1,6 @@
 //! Single-slot publication keeps failed candidates from replacing a live UI.
 use crate::document::{Component, Document, Loader, Resources};
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 use neocogi_ui::*;
 
 /// Application-owned slot-ID allocator for one message-dispatch domain.
@@ -28,7 +28,7 @@ impl ReloadIds {
     /// Reserves a non-recycled slot ID before invoking a concrete container factory.
     /// Attempt zero is private counter state; only reload() issues application tokens.
     fn reserve_slot(&mut self) -> Result<Generation, NcStatus> {
-        self.last_slot = self.last_slot.checked_add(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        self.last_slot = self.last_slot.checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         Ok(Generation { slot_id: self.last_slot, attempt: 0 })
     }
 }
@@ -49,7 +49,7 @@ impl Generation {
     /// Advances the private per-slot counter before receivers can capture its token.
     /// On exhaustion leave the counter unchanged; never wrap into an earlier attempt.
     fn reserve_next(&mut self) -> Result<Self, NcStatus> {
-        self.attempt = self.attempt.checked_add(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        self.attempt = self.attempt.checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         Ok(*self)
     }
 }
@@ -125,7 +125,7 @@ impl ReloadSlot {
     }
     /// Transfers the slot into the application's owning layout exactly once.
     pub fn take_widget(&mut self) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
-        self.slot_owner.take().ok_or(neocogi_com::NC_E_CLOSED)
+        self.slot_owner.take().ok_or(neocogi_com_sdk::NC_E_CLOSED)
     }
     /// Returns the stable slot root, whose identity does not change during reload.
     pub fn widget(&self) -> &LinearWidget {
@@ -217,7 +217,7 @@ mod tests {
         let mut last = ids.reserve_slot().unwrap();
         assert_eq!(last.slot_id, u64::MAX);
         for _ in 0..2 {
-            assert_eq!(ids.reserve_slot(), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+            assert_eq!(ids.reserve_slot(), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
             assert_eq!(ids.last_slot, u64::MAX);
         }
         // Exhausting slot allocation does not prevent a previously created slot reloading.
@@ -231,7 +231,7 @@ mod tests {
         let last = counter.reserve_next().unwrap();
         assert_eq!(last, Generation { slot_id: 7, attempt: u64::MAX });
         for _ in 0..2 {
-            assert_eq!(counter.reserve_next(), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+            assert_eq!(counter.reserve_next(), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
             assert_eq!(counter, last);
         }
     }

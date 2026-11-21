@@ -1,8 +1,8 @@
 //! Typed constructor receivers preserve ownership, validation and queue ordering.
 use super::*;
-use neocogi_com::INcStringComPtrExt;
+use neocogi_com_sdk::ComStringExt;
 use neocogi_ui::events as snapshot;
-use neocogi_com::NC_E_INVALID_ARG;
+use neocogi_com_sdk::NC_E_INVALID_ARG;
 use neocogi_ui::events::EventPort;
 use std::{cell::Cell, rc::Rc};
 
@@ -20,10 +20,10 @@ struct ExclusiveReceiver;
 impl neocogi_ui::events::IEventReceiver for ExclusiveReceiver {
     fn post(
         &mut self,
-        _origin: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        _origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
         event: ComBox<neocogi_ui::events::IEventAbi>,
     ) -> Result<(), (NcStatus, ComBox<neocogi_ui::events::IEventAbi>)> {
-        Err((neocogi_com::NC_E_CLOSED, event))
+        Err((neocogi_com_sdk::NC_E_CLOSED, event))
     }
 }
 
@@ -80,7 +80,7 @@ fn direct_post_owns_cleanup_for_absence_unhandled_delivery_and_rejection() {
     drop(unhandled);
     assert_eq!(drops.get(), 2);
     drop(inbox);
-    assert_eq!(driver.with_origin(origin, || state.post(fact())).unwrap(), Err(neocogi_com::NC_E_CLOSED));
+    assert_eq!(driver.with_origin(origin, || state.post(fact())).unwrap(), Err(neocogi_com_sdk::NC_E_CLOSED));
     assert_eq!(drops.get(), 3);
 }
 
@@ -173,7 +173,7 @@ fn close_releases_queue_once_and_preserves_already_queued_facts() {
     port.close();
     port.close();
     assert_eq!(drops.get(), 1);
-    assert_eq!(port.post(snapshot::text_submitted("after close").unwrap()), Err(neocogi_com::NC_E_CLOSED));
+    assert_eq!(port.post(snapshot::text_submitted("after close").unwrap()), Err(neocogi_com_sdk::NC_E_CLOSED));
     assert_eq!(messages.try_recv().unwrap(), "before close");
     drop(port);
     assert_eq!(drops.get(), 1);
@@ -208,7 +208,7 @@ fn unobserved_port_has_no_delivery_and_cannot_emit_after_close() {
     let mut port = EventPort::new();
     port.post(snapshot::text_submitted("ignored").unwrap()).unwrap();
     port.close();
-    assert_eq!(port.post(snapshot::text_submitted("closed").unwrap()), Err(neocogi_com::NC_E_CLOSED));
+    assert_eq!(port.post(snapshot::text_submitted("closed").unwrap()), Err(neocogi_com_sdk::NC_E_CLOSED));
 }
 
 /// The generated aggregate sink preserves facade domain checks before queue.
@@ -222,7 +222,7 @@ fn constructor_queues_reject_invalid_payloads_before_recording() {
     assert!(receiver.try_recv().is_err());
     let origin = EventOrigin::Widget(origin.as_interface().downgrade().into_unknown());
     for value in [snapshot::text_changed("é", 2).unwrap(), snapshot::text_submitted("é").unwrap()] {
-        sink.post(neocogi_com::NcValueRef::new(&origin).unwrap(), value).unwrap();
+        sink.post(neocogi_com_sdk::NcValueRef::new(&origin).unwrap(), value).unwrap();
     }
     assert_eq!(
         receiver
@@ -250,7 +250,7 @@ fn constructor_queues_reject_invalid_payloads_before_recording() {
     assert_eq!(snapshot::numeric_changed(f32::INFINITY).unwrap_err(), NC_E_INVALID_ARG);
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
 /// Queue owns immutable event boxes and never enters the emitting widget.
 struct AppQueue {
     /// Posting access holds no application model or strong widget reference.
@@ -260,14 +260,14 @@ impl neocogi_ui::events::IEventReceiver for AppQueue {
     /// Confirms the source gate stays closed while acquiring a non-owning identity.
     fn post(
         &mut self,
-        origin: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
-        event: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+        origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
         let message = neocogi_ui::events::EventMessage::capture(origin, event)?;
         if let Some(origin) = message.origin.widget::<ButtonAbi>().unwrap() {
-            assert_eq!(origin.label().err(), Some(neocogi_com::NC_E_BUSY));
+            assert_eq!(origin.label().err(), Some(neocogi_com_sdk::NC_E_BUSY));
         }
-        self.sender.send(message).map_err(|error| (neocogi_com::NC_E_CLOSED, error.0.event))
+        self.sender.send(message).map_err(|error| (neocogi_com_sdk::NC_E_CLOSED, error.0.event))
     }
 }
 
@@ -304,7 +304,7 @@ fn one_application_queue_handles_two_widget_types_without_retaining_origins() {
     ui.update(SIZE).unwrap();
     window.close().unwrap();
     let retained = button_origin.clone();
-    assert_eq!(retained.label().err(), Some(neocogi_com::NC_E_DROPPED));
+    assert_eq!(retained.label().err(), Some(neocogi_com_sdk::NC_E_DROPPED));
     drop((retained, window, buttons, texts, queue));
     assert!(!button_origin.is_alive());
     assert!(!text_origin.is_alive());
@@ -415,9 +415,9 @@ fn expired_origin_and_explicit_port_close_have_distinct_statuses() {
     // Drop both owners while leaving this separate port and its weak origin alive.
     drop(origin);
     drop(menu);
-    assert_eq!(port.post(snapshot::text_submitted("expired origin").unwrap()), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(port.post(snapshot::text_submitted("expired origin").unwrap()), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
     port.close();
-    assert_eq!(port.post(snapshot::text_submitted("expired origin").unwrap()), Err(neocogi_com::NC_E_CLOSED));
+    assert_eq!(port.post(snapshot::text_submitted("expired origin").unwrap()), Err(neocogi_com_sdk::NC_E_CLOSED));
     assert!(matches!(messages.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 }

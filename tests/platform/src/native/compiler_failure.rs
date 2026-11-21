@@ -10,9 +10,9 @@ fn shader_rejection_returns_owned_operation_error() {
     let weak = native.probe.clone();
     let host = native.window.graphics_host().unwrap();
     let surface = framebuffer(host.as_com_ref());
-    let factory = host.query::<IRenderClientFactoryAbi>().unwrap();
+    let factory = host.query::<IRenderResourceGroupFactoryAbi>().unwrap();
     let domain = factory
-        .create_client(RenderClientLimits::default(), surface.as_com_ref(), RenderClientPermissions::default())
+        .create_group(RenderGroupLimits::default(), surface.as_com_ref(), RenderGroupPermissions::default())
         .unwrap();
     let resources = domain.resources().unwrap();
     let code = neocogi_platform_contracts::render::source::Bytes::source(b"rejected_ui_shader_diagnostic".to_vec());

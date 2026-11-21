@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests {
     use super::generated;
-    use neocogi_com::{INcStringComPtrExt, NcStatus};
+    use neocogi_com_sdk::{ComStringExt, NcStatus};
     use neocogi_ui::{CrossSize, FlowDirection, GridLimits, IActivatedEventAbi, KeyCode, KeyStroke, LayoutTrack, LinearEdge, Rect, Size, Ui, UiInput};
     use neocogi_ui::document::{CustomWidgetRegistry, Document, DocumentEvent, EventBindings, ReloadIds, ReloadSlot, Resources, document_receiver};
 
@@ -92,9 +92,8 @@ extern crate neocogi_com_host as _;
 
 /// This generated walkthrough executable explicitly selects its host owner.
 #[cfg(test)]
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: its linked implementation owns the complete immutable process-lived graph.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap()
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }
 
 #[cfg(test)]

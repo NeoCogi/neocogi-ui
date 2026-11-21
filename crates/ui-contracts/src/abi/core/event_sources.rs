@@ -1,5 +1,5 @@
 //! Typed UI authoring declarations; callable interfaces remain ordinary IDL.
-use neocogi_com::{ComInterface, idl_metadata::InterfaceMetadata};
+use neocogi_com_sdk::{ComInterface, idl_metadata::InterfaceMetadata};
 
 /// Static UI publication policy for one producer, copied into an owned design catalog.
 /// Neither these Rust references nor an event list participate in COM ABI identity.

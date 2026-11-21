@@ -5,7 +5,7 @@
 use crate::support::{AtlasHandle, ResourceCatalog, Skin, SkinBundle};
 use neocogi_ui::abi::core::*;
 use neocogi_ui::assets::AssetTables;
-use neocogi_com::{ComPtr, ComRef, IUnknown, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, ComRef, IUnknown, NcStatus, NC_E_INVALID_ARG};
 use std::rc::Rc;
 
 /// Immutable original application namespace, independently owned during imports.

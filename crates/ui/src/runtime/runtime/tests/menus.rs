@@ -342,9 +342,9 @@ fn command_menus_enforce_total_entry_and_depth_limits_through_com() {
         root.separator().unwrap();
     }
     let branch = root.submenu("the 64th entry").unwrap();
-    assert_eq!(root.separator(), Err(neocogi_com::NC_E_OUT_OF_RANGE));
-    assert_eq!(root.item("overflow").err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
-    assert_eq!(branch.item("overflow in descendant").err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(root.separator(), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(root.item("overflow").err(), Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(branch.item("overflow in descendant").err(), Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     let mut popup = menus.popup(owner.as_com_ref(), &root).unwrap();
     popup.show_at(Rect { x: 0, y: 0, width: 120, height: 1 }).unwrap();
     ui.update(SIZE).unwrap();
@@ -355,7 +355,7 @@ fn command_menus_enforce_total_entry_and_depth_limits_through_com() {
     for _ in 1..neocogi_ui::MAX_MENU_DEPTH {
         deepest = deepest.submenu("branch").unwrap();
     }
-    assert_eq!(deepest.submenu("ninth level").err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(deepest.submenu("ninth level").err(), Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     deepest.item("still a valid eighth-level item").unwrap();
     root.item("root remains usable").unwrap();
     menus.popup(owner.as_com_ref(), &root).unwrap();
@@ -375,7 +375,7 @@ fn choice_menu_limits_preserve_the_previous_model_and_selection() {
             NcCopyFromBufferOffset::new(0, b"a"),
             NcCopyFromBufferOffset::new(0, &entries),
             ChoiceSelection::Selected(63),
-            neocogi_com::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     let mut oversized = entries.clone();
@@ -387,10 +387,10 @@ fn choice_menu_limits_preserve_the_previous_model_and_selection() {
                 NcCopyFromBufferOffset::new(0, b"a"),
                 NcCopyFromBufferOffset::new(0, &oversized),
                 ChoiceSelection::None,
-                neocogi_com::NcValueRef::new(&EventBinding::Unobserved).unwrap()
+                neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap()
             )
             .err(),
-        Some(neocogi_com::NC_E_OUT_OF_RANGE)
+        Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(
         menu.replace(
@@ -398,7 +398,7 @@ fn choice_menu_limits_preserve_the_previous_model_and_selection() {
             NcCopyFromBufferOffset::new(0, &oversized),
             ChoiceSelection::None
         ),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(menu.choice_count().unwrap(), 64);
     assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(63));
@@ -413,7 +413,7 @@ fn choice_menu_limits_preserve_the_previous_model_and_selection() {
         if branches == 7 {
             result.unwrap();
         } else {
-            assert_eq!(result, Err(neocogi_com::NC_E_OUT_OF_RANGE));
+            assert_eq!(result, Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
         }
         assert_eq!(menu.choice_count().unwrap(), 1);
         assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(42));

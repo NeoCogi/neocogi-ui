@@ -1,6 +1,6 @@
 //! The runtime COM builder and generated direct exporter must publish equivalent portable data.
 use super::*;
-use neocogi_com::{ComPtr, INcStringAbi, INcStringComPtrExt, NC_E_INVALID_ARG, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, ComStringExt, NC_E_INVALID_ARG, NcStatus, com_object};
 use neocogi_ui::{NativePath, PathEncoding};
 use neocogi_ui::support::assets::ImportedAssets;
 
@@ -30,11 +30,11 @@ impl INativePath for ReenterPath {
         self.path.as_interface().unit_count()
     }
     /// Forwards bytes without a lossy conversion through display text.
-    fn unix_bytes(&self, output: neocogi_com::NcOutputWriter<'_, u8>) -> Result<(), NcStatus> {
+    fn unix_bytes(&self, output: neocogi_com_sdk::NcOutputWriter<'_, u8>) -> Result<(), NcStatus> {
         self.path.as_interface().unix_bytes(output.forward()?)
     }
     /// Keeps the same test valid for native Windows UTF-16 paths.
-    fn windows_units(&self, output: neocogi_com::NcOutputWriter<'_, u16>) -> Result<(), NcStatus> {
+    fn windows_units(&self, output: neocogi_com_sdk::NcOutputWriter<'_, u16>) -> Result<(), NcStatus> {
         self.path.as_interface().windows_units(output.forward()?)
     }
     /// Display remains an independent human-readable snapshot.

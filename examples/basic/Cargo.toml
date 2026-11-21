@@ -20,7 +20,7 @@ wgpu = ["neocogi-demo-host/wgpu"]
 
 [dependencies]
 neocogi-com-host = { workspace = true }
-neocogi-com = { workspace = true, default-features = false, features = ["std", "macros"] }
+neocogi-com-sdk = { workspace = true, default-features = false, features = ["std", "macros"] }
 neocogi-demo-assets = { workspace = true }
 neocogi-demo-host = { workspace = true }
 rs-math3d = { workspace = true }

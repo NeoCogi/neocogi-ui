@@ -1,6 +1,6 @@
 //! Named-asset limits exercise generated builder calls and actual bulk readers with owned storage.
 use super::*;
-use neocogi_com::{NcOutputWriter, ComInlineValue, com_object};
+use neocogi_com_sdk::{NcOutputWriter, ComInlineValue, com_object};
 use neocogi_ui_contracts::gfx::AssetTables;
 use neocogi_ui::{NativePath, PathEncoding};
 use std::{cell::Cell, rc::Rc};
@@ -41,7 +41,7 @@ impl PathProbe {
     /// Unexpected access remains a valid COM error, avoiding a panic across the ABI boundary.
     fn accessed<T>(&self) -> Result<T, NcStatus> {
         self.calls.set(self.calls.get() + 1);
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     }
 }
 impl INativePath for PathProbe {
@@ -77,15 +77,15 @@ fn bounded_names_reject_before_foreign_calls_and_publish_a_large_legal_pool() {
     let path: ComPtr<INativePathAbi> = PathProbe::from_value(PathProbe { calls: calls.clone() }).query().unwrap();
     for name in ["a".repeat(2049), "é".repeat(1025)] {
         let name = NcCopyFromBufferOffset::new(0, name.as_bytes());
-        assert_eq!(builder.add_icon(name, path.as_com_ref()), Err(neocogi_com::NC_E_INVALID_ARG));
-        assert_eq!(builder.add_font(name, path.as_com_ref(), 8), Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(builder.add_icon(name, path.as_com_ref()), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
+        assert_eq!(builder.add_font(name, path.as_com_ref(), 8), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(
             builder.add_icon_bytes(name, NcCopyFromBufferOffset::new(0, &png)).unwrap_err(),
-            neocogi_com::NC_E_INVALID_ARG
+            neocogi_com_sdk::NC_E_INVALID_ARG
         );
         assert_eq!(
             builder.add_font_bytes(name, NcCopyFromBufferOffset::new(0, &[0]), 8),
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         );
     }
     assert_eq!(calls.get(), 0);
@@ -162,22 +162,22 @@ fn inherited_counts_share_one_limit_and_rejection_preserves_terminal_publication
     let path: ComPtr<INativePathAbi> = PathProbe::from_value(PathProbe { calls: calls.clone() }).query().unwrap();
     assert_eq!(
         builder.add_icon(NcCopyFromBufferOffset::new(0, b"crossing-icon"), path.as_com_ref()),
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     );
     assert_eq!(
         builder.add_font(NcCopyFromBufferOffset::new(0, b"crossing-font"), path.as_com_ref(), 8),
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     );
     assert_eq!(calls.get(), 0);
     assert_eq!(
         builder
             .add_icon_bytes(NcCopyFromBufferOffset::new(0, b"crossing-bytes"), NcCopyFromBufferOffset::new(0, &png))
             .unwrap_err(),
-        neocogi_com::NC_E_INVALID_ARG
+        neocogi_com_sdk::NC_E_INVALID_ARG
     );
     assert_eq!(
         builder.add_artwork_bytes(NcCopyFromBufferOffset::new(0, &png)).unwrap_err(),
-        neocogi_com::NC_E_INVALID_ARG
+        neocogi_com_sdk::NC_E_INVALID_ARG
     );
     let result = builder.finish().unwrap();
     let info = result.info().unwrap();
@@ -235,7 +235,7 @@ fn inherited_counts_share_one_limit_and_rejection_preserves_terminal_publication
         replacements
             .add_icon_bytes(NcCopyFromBufferOffset::new(0, b"one-too-many"), NcCopyFromBufferOffset::new(0, &png))
             .unwrap_err(),
-        neocogi_com::NC_E_INVALID_ARG
+        neocogi_com_sdk::NC_E_INVALID_ARG
     );
     let replaced = replacements.finish().unwrap();
     let info = replaced.info().unwrap();
@@ -318,9 +318,9 @@ impl RawBundle {
 }
 /// Uses checked generated output writers with the real owned allocation extent.
 fn copy<T: ComInlineValue>(mut output: NcOutputWriter<'_, T>, values: &[T]) -> Result<(), NcStatus> {
-    let first = usize::try_from(output.offset()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
-    let end = first.checked_add(output.capacity()).ok_or(neocogi_com::NC_E_INVALID_ARG)?;
-    output.extend_from_slice(values.get(first..end).ok_or(neocogi_com::NC_E_INVALID_ARG)?)
+    let first = usize::try_from(output.offset()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
+    let end = first.checked_add(output.capacity()).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
+    output.extend_from_slice(values.get(first..end).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?)
 }
 impl IAssetBundle for RawBundle {
     /// Returns the untrusted advertised bounds without accessing any payload.
@@ -404,8 +404,8 @@ fn malformed_bulk_headers_are_rejected_before_any_payload_calls() {
         },
     ] {
         let (source, reads) = RawBundle::source(base.clone(), data.clone(), header);
-        assert_eq!(AssetTables::read(source.as_com_ref()).err(), Some(neocogi_com::NC_E_INVALID_ARG));
-        assert_eq!(AssetData::read(source.as_com_ref()).err(), Some(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(AssetTables::read(source.as_com_ref()).err(), Some(neocogi_com_sdk::NC_E_INVALID_ARG));
+        assert_eq!(AssetData::read(source.as_com_ref()).err(), Some(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(reads.get(), 0);
     }
 }
@@ -426,8 +426,8 @@ fn bulk_readers_validate_individual_font_and_icon_name_ranges() {
                     AssetData::read(source.as_com_ref()).unwrap();
                 }
                 2049 => {
-                    assert_eq!(AssetTables::read(source.as_com_ref()).err(), Some(neocogi_com::NC_E_INVALID_ARG));
-                    assert_eq!(AssetData::read(source.as_com_ref()).err(), Some(neocogi_com::NC_E_INVALID_ARG));
+                    assert_eq!(AssetTables::read(source.as_com_ref()).err(), Some(neocogi_com_sdk::NC_E_INVALID_ARG));
+                    assert_eq!(AssetData::read(source.as_com_ref()).err(), Some(neocogi_com_sdk::NC_E_INVALID_ARG));
                 }
                 _ => unreachable!(),
             }

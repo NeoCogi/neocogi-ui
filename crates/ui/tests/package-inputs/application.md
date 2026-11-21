@@ -7,7 +7,7 @@ static implementation and one thin UI shared library; Platform has its own servi
 
 [NeoCogi Platform](https://github.com/NeoCogi/neocogi-platform) supplies native/browser
 platform services, generic graphics resources, shader compilation and renderer
-backends through the published `0.3.0-alpha.2` prerelease.
+backends through the published `0.4.0-alpha.1` prerelease.
 
 The coordinated UI release is `0.2.0`. See the
 [release guide](docs/project/RELEASING.md) for archive qualification and publishing.
@@ -46,7 +46,7 @@ Mac OS 9 themes. Select a theme from **View → Theme** in the Demo Window.
 
 The [COM SDK, host implementation, IDL compiler and inspector](https://github.com/NeoCogi/neocogi-com)
 are maintained together. All COM dependencies use the exact published crates.io
-release `0.3.0-alpha.1`; see the
+release `0.4.0-alpha.2`; see the
 [dependency guide](docs/guides/COM_DEPENDENCY.md) for updates and validation.
 
 ## Build and run
@@ -55,10 +55,11 @@ The development workspace selects `nightly-2026-09-29` with `rust-src` for
 Cargo artifact dependencies and the min-size profile. Native applications need
 SDL2 and the libraries for their selected graphics backend; see
 [backend prerequisites](crates/ui/docs/runtime/BACKENDS.md).
-The checked-in lockfile fixes the standalone dependency graph.
+The checked-in lockfile fixes the standalone dependency graph. Rebuild the host
+and all providers together for COM ABI v3.
 
-Platform packages use exact `=0.3.0-alpha.2` requirements, COM/IDL use
-`=0.3.0-alpha.1`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
+Platform packages use exact `=0.4.0-alpha.1` requirements, COM/IDL use
+`=0.4.0-alpha.2`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
 use the exact UI release `=0.2.0`. All release tests are package-contained;
 normalized archives need no restored dependency declarations.
 Cargo downloads the pinned packages from crates.io; no companion checkout or
@@ -103,7 +104,7 @@ this ABI migration:
 ```toml
 [dependencies]
 neocogi-ui = { path = "path/to/neocogi-ui/crates/ui", version = "=0.2.0" }
-neocogi-com = { version = "=0.3.0-alpha.1" }
+neocogi-com-sdk = { version = "=0.4.0-alpha.2" }
 ```
 
 With an initialized `Ui`, the facade creates and edits the actual objects:
@@ -111,7 +112,7 @@ With an initialized `Ui`, the facade creates and edits the actual objects:
 <!-- checked-example: application-install -->
 ```rust
 use neocogi_ui::*;
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 
 fn install(ui: &Ui) -> Result<ComPtr<IWindowAbi>, NcStatus> {
     let hello = ui.widgets().button_unobserved("Hello, world!")?;

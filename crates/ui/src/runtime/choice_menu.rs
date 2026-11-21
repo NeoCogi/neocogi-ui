@@ -5,7 +5,7 @@
 
 use crate::runtime::menu::{Menu, MenuEntry};
 use crate::runtime::window_manager::{PopupHandle, SurfaceMutationError, WindowManager};
-use neocogi_com::{ComPtr, INcStringAbi, INcStringComPtrExt, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, ComStringExt, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString, NC_E_INVALID_ARG, com_object};
 use neocogi_ui::abi::core::{ChoiceMenuEntry, ChoiceSelection, IChoiceMenu, IChoiceMenuAbi, IChoiceMenuVtblFor, MenuTextRange, Rect};
 
 use neocogi_ui::{MAX_MENU_ENTRIES, MAX_MENU_DEPTH};
@@ -49,21 +49,21 @@ pub(crate) struct ChoiceDefinition {
 impl ChoiceDefinition {
     /// Validates once and builds matching metadata before any live state can be replaced.
     fn new(text: String, entries: Vec<ChoiceMenuEntry>) -> Result<Self, NcStatus> {
-        u32::try_from(text.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?;
+        u32::try_from(text.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         if entries.len() > MAX_MENU_ENTRIES {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         validate_menu(&text, &entries, None)?;
         let count = entries.iter().filter(|entry| matches!(entry, ChoiceMenuEntry::Choice { .. })).count();
         #[cfg(all(test, feature = "test-support"))]
         if probes::build() {
-            return Err(neocogi_com::NC_E_OUT_OF_MEMORY);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_MEMORY);
         }
         let mut choices = Vec::new();
-        choices.try_reserve_exact(count).map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+        choices.try_reserve_exact(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
         for (position, entry) in entries.iter().enumerate() {
             if matches!(entry, ChoiceMenuEntry::Choice { .. }) {
-                choices.push(u32::try_from(position).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?);
+                choices.push(u32::try_from(position).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?);
             }
         }
         Ok(Self { text, entries, choices })
@@ -274,7 +274,7 @@ impl IChoiceMenuState for ChoiceMenuState {
         let source = self.definition.entries.get(offset..).ok_or(NC_E_INVALID_ARG)?;
         let count = source.len().min(output.capacity());
         output.extend_from_slice(&source[..count])?;
-        u32::try_from(self.definition.entries.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)
+        u32::try_from(self.definition.entries.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     }
 
     /// Reads cardinality from the same derived index used by ordinal resolution.
@@ -454,7 +454,7 @@ impl IChoiceMenu for ChoiceMenuState {
 /// Builds one checked recursive choice-menu snapshot from the authoritative serialized model.
 pub(crate) fn choice_menu(state: &ComPtr<IChoiceMenuStateAbi>) -> Result<Menu, NcStatus> {
     let menu_text = state.menu_text()?.to_string()?;
-    let mut entries = neocogi_com::NcOutputBuffer::new();
+    let mut entries = neocogi_com_sdk::NcOutputBuffer::new();
     let count = usize::try_from(state.menu_entries(entries.output(0, 0))?).map_err(|_| NC_E_INVALID_ARG)?;
     let copied = state.menu_entries(entries.output(0, count))?;
     if usize::try_from(copied).ok() != Some(count) || entries.len() != count {
@@ -467,7 +467,7 @@ pub(crate) fn choice_menu(state: &ComPtr<IChoiceMenuStateAbi>) -> Result<Menu, N
 struct ChoiceMenuController {
     /// The header owns the menu model. Coordination observes it weakly so header
     /// destruction needs no fallible callback, including during menu submission.
-    state: neocogi_com::WeakComPtr<IChoiceMenuStateAbi>,
+    state: neocogi_com_sdk::WeakComPtr<IChoiceMenuStateAbi>,
     /// Generic popup capability; no choice menu policy is embedded in its forest node.
     popup: PopupHandle,
     /// Last model revision copied into the compact relational menu hierarchy.
@@ -580,7 +580,7 @@ impl ChoiceMenuManager {
 /// Converts generic surface policy failures at this private composition boundary.
 fn surface_status(error: SurfaceMutationError) -> NcStatus {
     match error {
-        SurfaceMutationError::MenuLimit => neocogi_com::NC_E_OUT_OF_RANGE,
+        SurfaceMutationError::MenuLimit => neocogi_com_sdk::NC_E_OUT_OF_RANGE,
         SurfaceMutationError::Busy => neocogi_ui::abi::core::UI_E_BUSY,
         SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup => neocogi_ui::abi::core::UI_E_CLOSED,
         SurfaceMutationError::InvalidLayer(_) => NC_E_INVALID_ARG,
@@ -625,10 +625,10 @@ pub(crate) fn copied_menu(
         return Err(NC_E_INVALID_ARG);
     }
     if entries.len() > MAX_MENU_ENTRIES {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     let text = std::str::from_utf8(menu_text.as_slice()).map_err(|_| NC_E_INVALID_ARG)?;
-    u32::try_from(text.len()).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?;
+    u32::try_from(text.len()).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
     ChoiceDefinition::new(text.to_owned(), entries.as_slice().to_vec())
 }
 
@@ -652,7 +652,7 @@ fn choice_label<'a>(text: &'a str, entries: &[ChoiceMenuEntry], selected: u64) -
 /// Validates ranges, direct-child counts, unique leaf identities, and selection together.
 fn validate_menu(text: &str, entries: &[ChoiceMenuEntry], selection: Option<u64>) -> Result<(), NcStatus> {
     if entries.len() > MAX_MENU_ENTRIES {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     let mut ids = std::collections::HashSet::new();
     let mut index = 0;
@@ -679,7 +679,7 @@ fn validate_node(text: &str, entries: &[ChoiceMenuEntry], index: usize, depth: u
                 return Err(NC_E_INVALID_ARG);
             }
             if depth + 1 >= MAX_MENU_DEPTH {
-                return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+                return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
             }
             let mut next = index.checked_add(1).ok_or(NC_E_INVALID_ARG)?;
             for _ in 0..children {
@@ -830,7 +830,7 @@ mod tests {
                 NcCopyFromBufferOffset::new(0, &entries),
                 ChoiceSelection::Selected(42)
             ),
-            Err(neocogi_com::NC_E_OUT_OF_MEMORY)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_MEMORY)
         );
         assert_eq!((state.revision, state.popup, state.selection), old);
         assert_eq!(state.definition.text, "AppleBananaCherry");

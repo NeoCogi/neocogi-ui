@@ -2,7 +2,7 @@
 use crate::abi::core::{GeometryChange, IWindowContentLayoutAbi, WindowContentState, WindowCornerStyle, WindowPadding};
 use crate::runtime::Node;
 use crate::runtime::ui_node::{HostState, Observation};
-use neocogi_com::{NcStatus, WeakComBox, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{NcStatus, WeakComBox, NC_E_INVALID_ARG};
 use std::rc::Rc;
 
 /// One observer of the actual content root, owned only by its containing window. The root retains

@@ -30,7 +30,7 @@
 
 use crate::runtime::ui_node::ComNode;
 use crate::runtime::ui_node::mounted_node::NodeLayoutKind;
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 
 use crate::runtime::math::RectExt;
 use crate::runtime::{AtlasHandle, Constraints, Dimensioni, Recti, SliceInsets, Skin};
@@ -180,7 +180,7 @@ impl Node {
     /// is an error, never a silently skipped subtree.
     pub(crate) fn collect_dispatch_widgets(
         &self,
-        drivers: &mut Vec<neocogi_com::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
+        drivers: &mut Vec<neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IWidgetDispatcherAbi>>,
     ) -> Result<(), NcStatus> {
         match &self.data.layout {
             NodeLayoutKind::Leaf(_) => {}
@@ -283,14 +283,14 @@ impl Node {
     }
 
     /// Consumes widget mutation markers and invalidates each changed node's ancestor path.
-    pub(crate) fn synchronize_measurement_invalidation(&mut self) -> Result<bool, neocogi_com::NcStatus> {
+    pub(crate) fn synchronize_measurement_invalidation(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let collected = (|| {
             let mut measurement_dirty = self.data.take_measurement_dirty()?;
             self.with_children_mut(|children| {
                 for child in children.iter_mut() {
                     measurement_dirty |= child.synchronize_measurement_invalidation()?;
                 }
-                Ok::<(), neocogi_com::NcStatus>(())
+                Ok::<(), neocogi_com_sdk::NcStatus>(())
             })
             .transpose()?;
             Ok(measurement_dirty)

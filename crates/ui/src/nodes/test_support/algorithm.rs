@@ -2,7 +2,7 @@
 
 use crate::nodes::widget_object::WidgetRuntime;
 use crate::nodes::WidgetOption;
-use neocogi_com::ComPtr;
+use neocogi_com_sdk::ComPtr;
 use neocogi_ui::abi::core::UiRuntimeAbi;
 use std::ops::{Deref, DerefMut};
 
@@ -62,7 +62,7 @@ impl<W> DerefMut for Algorithm<W> {
     }
 }
 
-impl<W: neocogi_com::ComObject> Algorithm<neocogi_com::LocalBox<W>> {
+impl<W: neocogi_com_sdk::ComObject> Algorithm<neocogi_com_sdk::LocalBox<W>> {
     /// Borrows the actual concrete object inside a synchronous owner-selected source scope.
     pub(crate) fn dispatch<R>(&mut self, call: impl FnOnce(&mut W) -> R) -> R {
         let origin = self

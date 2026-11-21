@@ -36,7 +36,7 @@ pub static UNCLIPPED_RECT: Recti = Recti {
     width: i32::MAX,
     height: i32::MAX,
 };
-use neocogi_com::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
+use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
 use neocogi_ui::geometry::{self, WidePoint, WideScalar};
 use rs_math3d::{Color4b, RealVector, Recti, Scalar, Vec2f, Vector};
 use std::ops::Range;

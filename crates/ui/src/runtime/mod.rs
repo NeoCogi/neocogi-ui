@@ -153,23 +153,23 @@ pub use engine::{Runtime, create_runtime_from_assets};
 pub use engine::testing;
 
 /// Stateless process entry that creates independent retained UI runtimes.
-#[neocogi_com::com_object(neocogi_ui::abi::core::UiPluginFactory)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::core::UiPluginFactory)]
 struct UiPluginFactoryObject;
 
 impl neocogi_ui::abi::core::UiPluginFactory for UiPluginFactoryObject {
     /// Imports the complete revision and privately creates a compositor before publishing a UI.
     fn create_runtime(
         &self,
-        assets: neocogi_com::ComRef<'_, neocogi_ui::abi::core::IAssetBundleAbi>,
-        gfx: neocogi_com::ComRef<'_, neocogi_ui_contracts::gfx::abi::GfxPluginFactoryAbi>,
-    ) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>, neocogi_com::NcStatus> {
+        assets: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IAssetBundleAbi>,
+        gfx: neocogi_com_sdk::ComRef<'_, neocogi_ui_contracts::gfx::abi::GfxPluginFactoryAbi>,
+    ) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>, neocogi_com_sdk::NcStatus> {
         // The same constructor enforces ownership for direct Rust and deployed COM callers.
         create_runtime_from_assets(assets, gfx)
     }
 }
 
 /// Acquires one owned root; object construction remains on its typed methods.
-pub(crate) fn factory() -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::UiPluginFactoryAbi>, neocogi_com::NcStatus> {
+pub(crate) fn factory() -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::UiPluginFactoryAbi>, neocogi_com_sdk::NcStatus> {
     UiPluginFactoryObject::from_value(UiPluginFactoryObject).query()
 }
 

@@ -1,7 +1,7 @@
 //! Concrete factory mappings and ownership cleanup for unpublished candidates.
 use crate::document::model::*;
 use crate::document::Resources;
-use neocogi_com::{ComPtr, ComInterface, NcStatus, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND};
+use neocogi_com_sdk::{ComPtr, ComInterface, NcStatus, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND};
 use neocogi_ui::*;
 use std::collections::BTreeMap;
 
@@ -61,7 +61,7 @@ impl Construction<'_> {
         if let WidgetSpec::Grid { columns, rows } = &node.widget
             && (columns.len() > self.grid_limits.max_columns as usize || rows.len() > self.grid_limits.max_rows as usize)
         {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         let mut children = node.children.iter().map(|child| self.build(&child.node)).collect::<Result<Vec<_>, _>>()?;
         let factory = self.ui.widgets();

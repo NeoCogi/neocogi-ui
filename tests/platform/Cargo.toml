@@ -14,12 +14,16 @@ webgl = ["neocogi-platform/webgl"]
 
 [dev-dependencies]
 neocogi-platform-contracts = { workspace = true }
-neocogi-platform = { workspace = true, features = ["test-support"] }
+neocogi-platform = { workspace = true }
 neocogi-demo-assets = { workspace = true, features = ["embed-assets"] }
-neocogi-com = { workspace = true, features = ["runtime"] }
+neocogi-com-sdk = { workspace = true, features = ["runtime", "macros"] }
 neocogi-com-host = { workspace = true }
 neocogi-ui-contracts = { workspace = true }
-neocogi-ui = { workspace = true, features = ["ui", "gfx", "builder", "test-support"] }
+neocogi-ui = { workspace = true, features = ["ui", "gfx", "builder"] }
+
+[target."cfg(not(target_arch = \"wasm32\"))".dev-dependencies]
+neocogi-platform = { workspace = true, features = ["test-support"] }
+neocogi-ui = { workspace = true, features = ["test-support"] }
 
 [target."cfg(target_arch = \"wasm32\")".dev-dependencies]
 wasm-bindgen = { workspace = true }

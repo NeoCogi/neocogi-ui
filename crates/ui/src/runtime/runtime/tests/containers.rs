@@ -264,7 +264,7 @@ impl IContainerLayout for TestContainer {
             let editor = self.editor.take();
             drop(editor);
             assert_eq!(view.child_count(), Err(UI_E_CLOSED));
-            assert_eq!(child.properties(), Err(neocogi_com::NC_E_DROPPED));
+            assert_eq!(child.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
         }
         if self.probe.fail_place.get() {
             return Err(NC_E_INVALID_ARG);
@@ -324,7 +324,7 @@ fn nested_container_layout_scopes_expire_and_teardown_closes_descendants() {
     runtime.update(SIZE).unwrap();
     window.close().unwrap();
     assert_eq!(child_view.child_count(), Err(UI_E_CLOSED));
-    assert_eq!(leaf.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(leaf.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// Cyclic edges, aliased collections and reentrant mount edits fail before consuming legitimate ownership.
@@ -344,8 +344,8 @@ fn container_topology_rejects_cycles_and_reentrant_edits_without_retaining_owner
     assert_eq!(b_editor.view().unwrap().child_count(), Ok(0));
     drop(a);
     assert!(!observed.is_alive());
-    assert_eq!(a_editor.view().unwrap_err(), neocogi_com::NC_E_DROPPED);
-    assert_eq!(b_editor.view().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(a_editor.view().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
+    assert_eq!(b_editor.view().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     let (a, _, a_probe) = container(&runtime, Rc::default());
     let (b, b_editor, _) = container(&runtime, Rc::default());
     *a_probe.mount_edit.borrow_mut() = Some(b_editor);
@@ -401,7 +401,7 @@ fn final_child_writer_release_during_layout_closes_retained_descendants() {
     probe.abandon.set(true);
     assert_eq!(runtime.update(SIZE), Err(UI_E_CLOSED));
     assert_eq!(view.child_count(), Err(UI_E_CLOSED));
-    assert_eq!(leaf.label().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(leaf.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     // Child ownership was released; ordinary window removal remains valid.
     window.close().unwrap();
 }
@@ -455,14 +455,14 @@ fn builtin_linear_reuses_track_resolution_and_validates_edges_before_mounting() 
     row.insert(1, second, LinearEdge::new(LayoutTrack::Flex { weight: 1.0 })).unwrap();
     row.insert(2, third, LinearEdge::new(LayoutTrack::Flex { weight: 2.0 })).unwrap();
     let common = row.node_interface().unwrap();
-    assert_eq!(common.query::<IContainerAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(common.query::<IContainerAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     assert_eq!(
         common.query::<IUnknown>().unwrap().as_raw().object,
         row.as_interface().clone().query::<IUnknown>().unwrap().as_raw().object
     );
     assert_eq!(
         row.children().unwrap().query::<IChildrenEditorAbi>().unwrap_err(),
-        neocogi_com::NC_E_NOINTERFACE
+        neocogi_com_sdk::NC_E_NOINTERFACE
     );
     let window = ui.window("Linear", RECT, row_owner).unwrap();
     runtime.update(SIZE).unwrap();
@@ -618,7 +618,7 @@ fn builtin_scroll_area_uses_real_children_and_shared_sticky_invalidation() {
     let scroll_owner = ui.widgets().scroll_area(content_owner, true).unwrap();
     let mut scroll = scroll_owner.handle();
     let root = scroll.node_interface().unwrap();
-    assert_eq!(root.query::<IContainerAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(root.query::<IContainerAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     let structural = root.query::<IContainerLayoutAbi>().unwrap().children().unwrap();
     assert_eq!(structural.child_count().unwrap(), 3);
     let mut horizontal = structural.child(1).unwrap().query::<ScrollbarAbi>().unwrap();
@@ -666,14 +666,14 @@ fn builtin_scroll_area_uses_real_children_and_shared_sticky_invalidation() {
     let replacement_owner = ui.widgets().text_block("short replacement", TextWrapping::None).unwrap();
     let replacement = replacement_owner.handle();
     scroll.replace_content(replacement_owner).unwrap();
-    assert_eq!(content.text(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(content.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
     runtime.update(SIZE).unwrap();
     assert_eq!(scroll.info().unwrap().maximum, Point::default());
     assert_eq!(structural.child_count().unwrap(), 3);
     window.close().unwrap();
-    assert_eq!(horizontal.range().unwrap_err(), neocogi_com::NC_E_DROPPED);
-    assert_eq!(vertical.range().unwrap_err(), neocogi_com::NC_E_DROPPED);
-    assert_eq!(replacement.text(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(horizontal.range().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
+    assert_eq!(vertical.range().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
+    assert_eq!(replacement.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Explicit window content rejects nesting and popup attachment without consuming the candidate;
@@ -700,7 +700,7 @@ fn window_scroll_area_attachment_rejects_wrong_parents_and_preserves_retry() {
     ui.update(SIZE).unwrap();
     assert!(observed.info().unwrap().maximum.y > 0);
     window.close().unwrap();
-    assert_eq!(observed.info(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.info(), Err(neocogi_com_sdk::NC_E_DROPPED));
     parent.close().unwrap();
 }
 
@@ -720,7 +720,7 @@ fn ordinary_scroll_area_root_is_independent_of_window_integration_policy() {
     let ordinary_handle = ordinary.handle();
     assert!(matches!(
         ordinary_handle.node_interface().unwrap().query::<IWindowContentLayoutAbi>(),
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     ));
     let window = ui.window("ordinary", RECT, ordinary).unwrap();
     let content = ui.widgets().text_block(&"row\n".repeat(80), TextWrapping::None).unwrap();
@@ -763,7 +763,7 @@ fn window_scroll_area_rejects_malformed_window_facts_through_real_abi() {
     let mut layout = owner.as_interface().query_weak::<IWindowContentLayoutAbi>().unwrap();
     let facts = WindowContentState { use_padding: true, resizable: true };
     for padding in [false, true] {
-        let mut wire = neocogi_com::encode_inline(&facts).unwrap();
+        let mut wire = neocogi_com_sdk::encode_inline(&facts).unwrap();
         if padding {
             wire.use_padding = 2;
         } else {
@@ -1017,7 +1017,7 @@ fn disclosure_com_header_controls_the_actual_body_without_a_parent_backpointer()
     let mut header = disclosure.header().unwrap();
     let mut body = disclosure.body().unwrap();
     let root = disclosure.node_interface().unwrap();
-    assert_eq!(root.query::<IContainerAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(root.query::<IContainerAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     let children = root.query::<IContainerLayoutAbi>().unwrap().children().unwrap();
     assert_eq!(children.child_count().unwrap(), 2);
     assert_eq!(
@@ -1068,8 +1068,8 @@ fn disclosure_com_header_controls_the_actual_body_without_a_parent_backpointer()
     assert_eq!(header.text().unwrap(), "Longer tree label");
     runtime.render(SIZE, renderer.as_com_ref()).unwrap();
     window.close().unwrap();
-    assert_eq!(header.text(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(body.children().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(header.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(body.children().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     assert_eq!(probe.closes.get(), 1);
 }
 
@@ -1084,8 +1084,8 @@ fn textarea_com_preserves_inherited_editing_caret_reveal_and_fixed_content_ident
     let identity = root.query::<IUnknown>().unwrap();
     let concrete = area.as_interface().downgrade();
     assert_eq!(concrete.query::<IUnknown>().unwrap().as_raw().object, identity.as_raw().object);
-    assert_eq!(root.query::<ITextEditorAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
-    assert_eq!(root.query::<ScrollAreaAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(root.query::<ITextEditorAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
+    assert_eq!(root.query::<ScrollAreaAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     let mut scroll = area.scrolling().unwrap();
     assert_eq!(
         scroll.node_interface().unwrap().query::<IUnknown>().unwrap().as_raw().object,
@@ -1096,7 +1096,7 @@ fn textarea_com_preserves_inherited_editing_caret_reveal_and_fixed_content_ident
     let surface = structural.child(0).unwrap().query::<IContainerLayoutAbi>().unwrap();
     let editor = surface.children().unwrap().child(0).unwrap().query::<IMultilineEditorAbi>().unwrap();
     assert_ne!(editor.query::<IUnknown>().unwrap().as_raw().object, identity.as_raw().object);
-    assert_eq!(editor.query::<TextAreaAbi>().unwrap_err(), neocogi_com::NC_E_NOINTERFACE);
+    assert_eq!(editor.query::<TextAreaAbi>().unwrap_err(), neocogi_com_sdk::NC_E_NOINTERFACE);
     area.set_cursor(3).unwrap();
     assert_eq!(area.cursor().unwrap(), 1); // A byte inside the snowman clamps to its preceding scalar boundary.
     assert_eq!(editor.cursor().unwrap(), 1);
@@ -1165,15 +1165,15 @@ fn textarea_com_preserves_inherited_editing_caret_reveal_and_fixed_content_ident
     area.set_wrapping(TextWrapping::WordOrCharacter).unwrap();
     assert_eq!(editor.wrapping().unwrap(), TextWrapping::WordOrCharacter);
     runtime.update(SIZE).unwrap();
-    assert_eq!(area.set_wrapping(TextWrapping::from_raw(255)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(area.set_wrapping(TextWrapping::from_raw(255)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     runtime.render(SIZE, renderer.as_com_ref()).unwrap();
     scroll.set_enabled(false).unwrap();
     runtime.update(SIZE).unwrap();
     assert_eq!(scroll.info().unwrap().maximum, Point::default());
     window.close().unwrap();
-    assert_eq!(area.text(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(editor.cursor(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(scroll.info().unwrap_err(), neocogi_com::NC_E_DROPPED);
+    assert_eq!(area.text(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(editor.cursor(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(scroll.info().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
 }
 
 /// Common frame policy remains observable on the actual header object and invalidates only on edits.
@@ -1230,8 +1230,8 @@ fn reentrant_child_clear_rejection_preserves_the_parent_and_its_children() {
     assert_eq!(retained.label().unwrap(), "retained descendant");
     let observed = victim.handle();
     drop(victim);
-    assert_eq!(retained.label(), Err(neocogi_com::NC_E_DROPPED));
-    assert_eq!(observed.node_interface().unwrap().properties(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(retained.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(observed.node_interface().unwrap().properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Retained weak views cannot postpone or repeat the child destructor.
@@ -1244,7 +1244,7 @@ fn dropping_a_parent_destroys_its_child_once_despite_retained_weak_views() {
     parent.insert(0, child, LinearEdge::new(LayoutTrack::Flex { weight: 1.0 })).unwrap();
     let observed = parent.node_interface().unwrap();
     drop(parent);
-    assert_eq!(observed.properties(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(probe.closes.get(), 1);
     drop(observed);
     assert_eq!(probe.closes.get(), 1);
@@ -1320,7 +1320,7 @@ fn idle_composite_destruction_releases_child_and_parent_queues_once() {
         observed.extend(observations.try_iter());
         assert_eq!(observed, ["first", "second", "parent"]);
         for child in &children {
-            assert_eq!(child.label(), Err(neocogi_com::NC_E_DROPPED));
+            assert_eq!(child.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
         }
         drop(children);
         observed.extend(observations.try_iter());
@@ -1368,7 +1368,7 @@ impl neocogi_ui::LeafContent for ResponsiveScrollLeaf {
     fn measure(&self, limits: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
         self.measures.set(self.measures.get() + 1);
         if self.fail.get() {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         Ok(Size {
             width: if limits.width.kind == LimitKind::Finite && limits.width.extent < 100 {
@@ -1444,7 +1444,7 @@ fn responsive_scroll_cycle_uses_chosen_geometry_and_retained_measurement_cache()
     assert_eq!(observed.info().unwrap().requested.y, 5);
     requested.set(120);
     fail.set(true);
-    assert_eq!(ui.update(size), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(ui.update(size), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     fail.set(false);
     ui.update(size).unwrap();
     assert!(observed.info().unwrap().maximum.y > 5);

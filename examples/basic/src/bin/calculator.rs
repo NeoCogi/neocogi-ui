@@ -30,7 +30,7 @@
 //! Calculator with concrete application state and typed COM button handlers.
 use neocogi_ui_contracts::*;
 use neocogi_demo_host::{AppState, Host, HostError, report_exit};
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 
 /// Maximum typed display length; calculated results retain the existing decimal formatting policy.
 const DISPLAY_MAX_LEN: usize = 24;
@@ -336,7 +336,7 @@ struct State {
     /// Arithmetic and formatting are ordinary concrete Rust state, independent of any plugin.
     calculator: Calculator,
     /// Application-owned keypad associations; no widget retains this model.
-    keys: Vec<(neocogi_com::WeakComBox<ButtonAbi>, Action)>,
+    keys: Vec<(neocogi_com_sdk::WeakComBox<ButtonAbi>, Action)>,
 }
 impl AppState for State {
     /// All keypad controls post to one concrete queue and are resolved by identity.
@@ -368,7 +368,7 @@ impl AppState for State {
     }
 }
 /// Builds one COM grid of buttons; no separate CalcButton, event port or shadow node list is needed.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     neocogi_demo_host::initialize(runtime)?;
     let host = Host::new(
         runtime,
@@ -440,7 +440,7 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
 }
 
 /// Reports startup and frame failures through formatting retained by the min-size profile.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     report_exit(run(runtime))
 }

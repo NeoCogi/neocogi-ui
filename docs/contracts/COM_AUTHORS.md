@@ -59,7 +59,7 @@ Measurement constraints and allocated rectangles have different meanings. Unboun
 
 Generated interfaces have one safe calling convention. `ComPtr<IFooAbi>`,
 `ComBox<IFooAbi>`, `WeakComBox<IFooAbi>` and `ComRef<'_, IFooAbi>` lend the generated
-`IFooClient` view, so callers use
+`IFooWrapper` view, so callers use
 `pointer.method()` without importing an interface-specific extension trait.
 Derived client views dereference through their declared base views for inherited
 method lookup. An owned base projection still requires checked `QueryInterface`;
@@ -127,7 +127,7 @@ processor. It returns `WeakLocalCom<Dispatcher<Processor>>`; `upgrade()?` return
 an optional strong local owner without borrowing the value. The promoted owner's
 `try_borrow` methods enforce the same gate, and final strong release expires the
 weak handle. Concrete local types stay inside Rust; IDL transports shared weak
-interface references as `WeakComPtr<I>`. See [typed local ownership](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/com/README.md).
+interface references as `WeakComPtr<I>`. See [typed local ownership](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/crates/com/README.md).
 
 For coalesced publication, implement `MessageProcessor::apply_pending_changes` (or the
 host's `AppState::apply_pending_changes`) and return `ApplyOutcome::ChangesApplied`
@@ -972,7 +972,7 @@ ui.update_with_events(drawable_size, owner.as_com_ref())?;
 ```
 
 The common queue receives an owned `IFileAcceptedEvent` or `IFileCancelledEvent`.
-The handler queries the accepted interface and calls `neocogi_com::path::decode`
+The handler queries the accepted interface and calls `neocogi_com_sdk::path::decode`
 on its `path()` result when it needs a host-native `PathBuf`. Cancellation is a
 separate marker interface; display text is never reconstructed as a lookup key.
 Acceptance is lexical: application code decides whether the path must exist or
@@ -1097,7 +1097,7 @@ and fence already-issued immediate work. Packets and physical cores retain no
 driver/domain/source-version/sender back-edge. Plugins remain loaded for the
 process lifetime; hot unloading is unsupported.
 
-The trusted host creates a client domain through `IRenderClientFactory::create_client`.
+The trusted host creates a resource group through `IRenderResourceGroupFactory::create_client`.
 It keeps the exclusive controller and delegates only `domain.resources()` to widgets.
 Factories and GPU resources have separate COM identities from the native window,
 renderer and host controls. Cloning a factory shares the domain and its budgets.
@@ -1231,13 +1231,13 @@ results and converted writable buffers; the maximum must fit before dispatch.
 Your implementation still prepares its own fallible work before committing.
 Completion does not allocate replacement buffers, and all converted outputs are
 validated before any is published. Direct numeric buffers remain in-place.
-[Prepared output completion](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_COMPLETION.md) explains the IDL/Rust
+[Prepared output completion](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/COM_OUTPUT_COMPLETION.md) explains the IDL/Rust
 contract, its conservative enum limit, and failure-injection tests.
 
 Fresh private builders may deliberately discard returned candidates after a
 failed ABI call, provided those candidates cannot own an active receiver. There
 is no implicit tuple-to-status conversion that would hide that decision. See
-[ABI v2](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md) for wire slots, forwarding, multiple inputs
+[ABI v3](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/abi-v3.md) for wire slots, forwarding, multiple inputs
 and the requirement to return valid output after accepting ownership.
 
 For construction code that deliberately abandons failed candidates, convert to
@@ -1257,8 +1257,8 @@ input. Providers implement `NcOutputWriter<'_, T>`, write using `push` or
 `NcOutputBuffer<T>::output(offset, capacity)` and read its published `as_slice()`
 after success. Short results expose only their initialized prefix. A true
 transformation takes a distinct `&[T]` input and output argument. See
-[the complete contract](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/COM_OUTPUT_BUFFERS.md) for forwarding, allocation-free
-identity storage, failure semantics, wire validation, and ABI v2.
+[the complete contract](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/COM_OUTPUT_BUFFERS.md) for forwarding, allocation-free
+identity storage, failure semantics, wire validation, and ABI v3.
 
 Private content created by `WidgetFactory::dispatching_leaf` receives a borrowed
 `LeafDispatchContext` in `DispatchingLeafContent::dispatch_next`. After committing
@@ -1284,7 +1284,7 @@ callbacks. Failed measurements propagate normally and leave layout retryable.
 
 ### Pre-release declaration baseline
 
-COM/IDL 0.3.0-alpha.1 derives compatibility from declaration structure; declaration-version
+COM/IDL 0.4.0-alpha.2 derives compatibility from declaration structure; declaration-version
 attributes are deprecated and ignored. Workspace-authored declarations omit them.
 Rebuild all generated providers and consumers together when a declaration changes.
 The SDK-derived structural fingerprint distinguishes incompatible contracts.

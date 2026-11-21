@@ -61,11 +61,11 @@ use super::{
 use neocogi_ui_contracts::{events::*, *};
 use neocogi_demo_assets::themes::Theme;
 use neocogi_demo_host::{AppState, Host, HostError};
-use neocogi_com::{ComBox, ComInterface, ComPtr, ComRef, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComBox, ComInterface, ComPtr, ComRef, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcStatus};
 use std::{cell::RefCell, rc::Rc};
 mod queue;
 pub(super) use queue::Inputs;
-use neocogi_com::INcStringComPtrExt;
+use neocogi_com_sdk::ComStringExt;
 
 /// Application-owned combo values never cross the ABI as an erased generic collection.
 const FRUIT: [&str; 16] = [
@@ -167,7 +167,7 @@ fn button(ui: &Ui, events_tx: &mut Inputs, text: &str, action: Action) -> Result
 #[inline(never)]
 fn section(
     ui: &Ui,
-    parent: &mut nodes::LinearClient<neocogi_com::ThreadLocal>,
+    parent: &mut nodes::LinearWrapper<neocogi_com_sdk::ThreadLocal>,
     text: &str,
     style: DisclosureStyle,
     expanded: bool,
@@ -206,7 +206,7 @@ pub(super) struct State {
     /// Plain owned control identities and the one shared posting capability.
     inputs: Inputs,
     /// Trusted application ownership controls client-domain closure; widgets receive factories only.
-    gpu_domains: Vec<ComBox<neocogi_platform_contracts::render::abi::IRenderClientDomainAbi>>,
+    gpu_domains: Vec<ComBox<neocogi_platform_contracts::render::abi::IRenderResourceGroupAbi>>,
     /// A retained runtime projection reads during handlers and installs after dispatch returns.
     pub(super) ui: Ui,
     /// Named palette authoring and the actual retained editor controls.
@@ -523,7 +523,7 @@ fn menu_item(menu: &MenuBuilder, send: &mut Inputs, text: &str, action: Action) 
 }
 
 /// Creates the complete demo with the same structural desktop and floating examples on every backend.
-fn create(runtime: neocogi_com::Runtime) -> Result<(Host, State, std::sync::mpsc::Receiver<neocogi_ui_contracts::events::EventMessage>), HostError> {
+fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::sync::mpsc::Receiver<neocogi_ui_contracts::events::EventMessage>), HostError> {
     neocogi_demo_host::initialize(runtime)?;
     let host = Host::new(
         runtime,
@@ -666,7 +666,7 @@ fn create(runtime: neocogi_com::Runtime) -> Result<(Host, State, std::sync::mpsc
 }
 
 /// The normal entry point owns the completed tree and receiver through the concrete demo host.
-pub(super) fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+pub(super) fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     let (host, state, events) = create(runtime)?;
     host.run(state, events)
 }
@@ -800,11 +800,11 @@ fn build_controls(
 
 /// Mounts the log, typography, layout and custom drawing examples as ordinary structural children.
 fn build_examples(host: &Host, state: &mut State, log_owner: OwnedWidget<ScrollAreaAbi>, entry_owner: OwnedWidget<TextboxAbi>) -> Result<(), HostError> {
-    let clients = host.renderer.query::<neocogi_platform_contracts::render::abi::IRenderClientFactoryAbi>()?;
-    let domain = clients.create_client(
-        neocogi_platform_contracts::render::abi::RenderClientLimits::default(),
+    let clients = host.renderer.query::<neocogi_platform_contracts::render::abi::IRenderResourceGroupFactoryAbi>()?;
+    let domain = clients.create_group(
+        neocogi_platform_contracts::render::abi::RenderGroupLimits::default(),
         host.surface.as_com_ref(),
-        neocogi_platform_contracts::render::abi::RenderClientPermissions::default(),
+        neocogi_platform_contracts::render::abi::RenderGroupPermissions::default(),
     )?;
     let resources = domain.resources()?;
     state.gpu_domains.push(domain);

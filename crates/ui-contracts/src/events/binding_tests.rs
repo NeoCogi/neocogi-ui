@@ -1,10 +1,10 @@
 //! Receiver ownership regressions moved with the UI protocol.
 //! Receiver capture distinguishes a valid borrow from shared lifetime authority.
 use super::*;
-use neocogi_com::{ComBox, NcStatus, NcValueRef, NC_E_CLOSED, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComBox, NcStatus, NcValueRef, NC_E_CLOSED, NC_E_INVALID_ARG};
 use std::{cell::Cell, rc::Rc};
 
-#[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::core::IEventReceiver), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui_contracts::abi::core::IEventReceiver), ownership = exclusive)]
 /// A valid exclusive receiver which must never gain a second owner.
 struct ExclusiveReceiver {
     /// Independent observation of synchronous owner destruction.

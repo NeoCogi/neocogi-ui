@@ -2,13 +2,13 @@
 use crate::support::{ResourceCatalog, SkinBundle};
 use crate::support::assets::ImportedAssets;
 use neocogi_ui::abi::core::IAssetBundleAbi;
-use neocogi_com::{ComPtr, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG};
 
 /// Copies pixels explicitly for a fixture revision instead of adding transfers to runtime import.
 pub fn export_imported_data(imported: &ImportedAssets, bundle: &SkinBundle) -> Result<neocogi_ui::assets::AssetData, NcStatus> {
     let mut data = export_bundle_data(bundle)?;
     let count = imported.source().info()?.rgba_bytes()?;
-    let mut pixels = neocogi_com::NcOutputBuffer::new();
+    let mut pixels = neocogi_com_sdk::NcOutputBuffer::new();
     imported.source().image()?.pixels(pixels.output(0, count))?;
     data.pixels = pixels.into_vec().into();
     Ok(data)

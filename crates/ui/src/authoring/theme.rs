@@ -31,7 +31,7 @@
 
 mod encoding;
 
-use neocogi_com::{ComSerialize, ComDeserialize};
+use neocogi_com_sdk::{ComSerialize, ComDeserialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -45,7 +45,7 @@ use std::{
 mod live;
 pub use live::ThemeCompiler;
 
-use neocogi_com::{ComPtr, ComRef, INcStringComPtrExt, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, ComStringExt, NcCopyFromBufferOffset, NcStatus};
 #[cfg(feature = "builder")]
 use neocogi_ui::gfx::{AssetLoaderObject, AssetPublisherObject};
 use neocogi_ui_contracts::appearance::{AppearanceTables, rgba};

@@ -3,7 +3,7 @@ use super::*;
 
 impl WindowManager {
     /// Begins one cycle and lays out every visible tree before either callbacks or input routing.
-    pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com::NcStatus> {
+    pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.ui_commit = None;
         for node in &mut self.surfaces.nodes {
             // Hidden surfaces retain coherent staged state without receiving ordinary updates.
@@ -20,7 +20,7 @@ impl WindowManager {
 
     /// Applies the owned input, or exactly one initial eventless update when no raw event is pending.
     /// Returning releases all traversal borrows before the caller dispatches application events.
-    pub(crate) fn update_cycle_step(&mut self, event: Option<&UiInputEvent>, first: bool) -> Result<bool, neocogi_com::NcStatus> {
+    pub(crate) fn update_cycle_step(&mut self, event: Option<&UiInputEvent>, first: bool) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let atlas = self.bundle.atlas().clone();
         if let Some(event) = event {
             let input = self.input.snapshot();
@@ -36,7 +36,7 @@ impl WindowManager {
     }
 
     /// Reuses the current bundle after callbacks, so a resource replacement cannot leave an old atlas paired with new skin.
-    pub(crate) fn layout_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com::NcStatus> {
+    pub(crate) fn layout_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
         let atlas = self.bundle.atlas().clone();
         self.layout(Recti::new(0, 0, dimensions.width, dimensions.height), &atlas)
     }
@@ -51,7 +51,7 @@ impl WindowManager {
         &mut self,
         atlas: &crate::runtime::AtlasHandle,
         input: crate::runtime::input::InputSnapshot,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Copy the resolved skin once, matching event-driven traversal, then use the forest's
         // shared visible order so modal scope and popup ownership have one eligibility policy.
         let style = self.bundle.skin().clone();
@@ -112,7 +112,7 @@ impl WindowManager {
     }
 
     /// Lays out the reusable parent-first visible traversal and commits inherited surface clips.
-    pub(super) fn layout(&mut self, viewport: Recti, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com::NcStatus> {
+    pub(super) fn layout(&mut self, viewport: Recti, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.sync_menu_presentation();
         let style = self.bundle.skin().clone();
         for index in 0..self.surfaces.nodes.len() {
@@ -171,7 +171,7 @@ impl WindowManager {
         atlas: &crate::runtime::AtlasHandle,
         event: &UiInputEvent,
         input: crate::runtime::input::InputSnapshot,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         if matches!(event, UiInputEvent::Cancel) {
             // Cancellation has no recipient and must never become a synthetic mouse release.
             // Editors still receive the ordinary update so they can finish their blur policy.
@@ -416,7 +416,7 @@ impl WindowManager {
         atlas: &crate::runtime::AtlasHandle,
         focus_surface: Option<SurfaceKey>,
         active_window: Option<RootId>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         {
             // A short node borrow records the base before recursion. Releasing it here lets direct
             // child calls borrow arbitrary later forest entries without unsafe aliasing or mirrors.
@@ -516,7 +516,7 @@ impl WindowManager {
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         focus_surface: Option<SurfaceKey>,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // `visible_order` materializes only the active popup ancestry. Filtering it reuses that
         // allocation and preserves the existing parent-first popup paint contract.
         for index in 0..self.surfaces.visible_order.len() {
@@ -575,7 +575,7 @@ impl WindowManager {
     }
 
     /// Paints fixed window families, their transient tier, and then the manager-owned modal tier.
-    pub(crate) fn paint(&mut self, _dimensions: Dimensioni) -> Result<(), neocogi_com::NcStatus> {
+    pub(crate) fn paint(&mut self, _dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Frame validation has already matched `_dimensions` to the latest UI commit. Painting uses
         // the committed per-surface clips from that transaction so no traversal can accidentally
         // widen a structurally clipped child back to the full drawable viewport.

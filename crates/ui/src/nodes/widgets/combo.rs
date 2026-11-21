@@ -71,7 +71,7 @@ impl Default for ComboParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Combo, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Combo, ownership = exclusive)]
 /// Concrete retained combo and dynamically constructible COM object.
 pub struct Combo {
     /// Core-owned hierarchy, popup lifecycle, committed selection, and user event source.
@@ -160,7 +160,7 @@ impl Combo {
     }
 
     /// Converts header activation into one private popup-state-machine transition.
-    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<(), neocogi_com::NcStatus> {
+    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<(), neocogi_com_sdk::NcStatus> {
         if let Some(action) = ctx.action(input, self.keyboard_behavior()) {
             let anchor = self.popup_anchor(ctx);
             match action {
@@ -226,7 +226,7 @@ impl Widget for Combo {
         FrameRole::Control(ControlRole::Combo)
     }
 
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         self.update_widget(ctx, input)?;
 
         // Popup coordination is deferred; the header retains the same geometry.
@@ -268,7 +268,7 @@ impl crate::nodes::widget_object::FontState for Combo {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{ChoiceMenuEntry, ChoiceSelection, FontRole, GeometryChange, IChoiceMenuAbi, IWidgetHostAbi};
 use neocogi_ui::abi::nodes::ComboAbi;
-use neocogi_com::{ComPtr, INcStringAbi, INcStringComPtrExt, NcCopyFromBufferOffset, NcStatus, NcString};
+use neocogi_com_sdk::{ComPtr, INcStringAbi, ComStringExt, NcCopyFromBufferOffset, NcStatus, NcString};
 
 direct_widget_phase_impl!(Combo);
 direct_leaf_layout_impl!(Combo);
@@ -282,7 +282,7 @@ impl Combo {
         placeholder: String,
         events: crate::nodes::widget_object::CompositeEvents,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<ComboAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ComboAbi>, NcStatus> {
         let parameters = crate::nodes::ComboParameters::new();
         let mut runtime = crate::nodes::widget_object::WidgetRuntime::for_resources(host, parameters.opt, Some(&resources))?;
         runtime.state = runtime.state.with_events(queue);
@@ -366,9 +366,9 @@ impl neocogi_ui::abi::nodes::Combo for Combo {
     fn set_placeholder(&mut self, placeholder: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
         self.runtime().state.writable()?;
         if placeholder.offset() != 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let placeholder = std::str::from_utf8(placeholder.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?;
+        let placeholder = std::str::from_utf8(placeholder.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?;
         if self.placeholder != placeholder {
             self.placeholder.clear();
             self.placeholder.push_str(placeholder);
@@ -436,7 +436,7 @@ mod limit_provider_tests {
         assert_eq!(size.height, atlas.get_font_height(font) as i32 + 5);
     }
 
-    #[neocogi_com::com_object(interfaces(IChoiceMenu))]
+    #[neocogi_com_sdk::com_object(interfaces(IChoiceMenu))]
     /// A valid alternate provider makes configuration failures observable across COM.
     struct FailingChoice {
         /// Fixed failure injection needs no shared mutation or test-only production path.
@@ -449,7 +449,7 @@ mod limit_provider_tests {
         }
         /// Fails independently after a successful observation, without changing policy.
         fn set_max_visible_items(&mut self, _: u32) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
         /// This fixture has no selected leaf.
         fn selection(&self) -> Result<ChoiceSelection, NcStatus> {
@@ -465,15 +465,15 @@ mod limit_provider_tests {
         }
         /// No ordinal is valid in the empty fixture.
         fn choice_label(&self, _: u64) -> Result<ComPtr<INcStringAbi>, NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
         /// Model edits are outside this provider's deliberately limited test contract.
         fn replace(&mut self, _: NcCopyFromBufferOffset<'_, u8>, _: NcCopyFromBufferOffset<'_, ChoiceMenuEntry>, _: ChoiceSelection) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
         /// No nonempty selection is supported by this fixture.
         fn set_selection(&mut self, _: ChoiceSelection) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
         /// This empty test model cannot open a popup.
         fn show_at(&mut self, _: neocogi_ui::abi::core::Rect) -> Result<(), NcStatus> {
@@ -496,7 +496,7 @@ mod limit_provider_tests {
     /// Both dependencies and the Combo entrypoints are real COM objects with ordinary call gates.
     #[test]
     fn visible_limit_preserves_alternate_provider_errors() {
-        for read_error in [Some(neocogi_com::NC_E_INVALID_ARG), None] {
+        for read_error in [Some(neocogi_com_sdk::NC_E_INVALID_ARG), None] {
             let mut combo = Algorithm::new(WidgetOption::NONE, |runtime| {
                 let menu = FailingChoice::from_value(FailingChoice { read_error }).query::<IChoiceMenuAbi>().unwrap();
                 Combo::from_runtime(
@@ -513,7 +513,7 @@ mod limit_provider_tests {
                 assert_eq!(combo.set_max_visible_items(5), Err(status));
             } else {
                 assert_eq!(combo.max_visible_items(), Ok(10));
-                assert_eq!(combo.set_max_visible_items(5), Err(neocogi_com::NC_E_NOT_FOUND));
+                assert_eq!(combo.set_max_visible_items(5), Err(neocogi_com_sdk::NC_E_NOT_FOUND));
                 assert_eq!(combo.max_visible_items(), Ok(10));
             }
         }

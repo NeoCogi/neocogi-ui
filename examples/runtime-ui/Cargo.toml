@@ -18,7 +18,7 @@ embed-assets = ["neocogi-demo-assets/embed-assets"]
 
 [dependencies]
 neocogi-com-host = { workspace = true }
-neocogi-com = { workspace = true, features = ["std", "macros"] }
+neocogi-com-sdk = { workspace = true, features = ["std", "macros"] }
 neocogi-demo-host = { workspace = true }
 neocogi-demo-assets = { workspace = true }
 neocogi-ui-contracts = { workspace = true }

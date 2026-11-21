@@ -11,7 +11,7 @@ fn assets() -> super::super::SharedAssets {
 }
 
 /// A wide allocation has only its right 30-by-40 area visible in the committed client.
-fn recorder(frames: std::rc::Rc<gpu::Frames>, invocation: u64) -> neocogi_com::LocalCom<Recorder> {
+fn recorder(frames: std::rc::Rc<gpu::Frames>, invocation: u64) -> neocogi_com_sdk::LocalCom<Recorder> {
     let value = Recorder::new(
         assets(),
         frames,
@@ -45,10 +45,10 @@ fn committed_views_keep_their_original_position_and_visible_client_root() {
         .unwrap(),
     );
     let domain = device
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
@@ -59,7 +59,7 @@ fn committed_views_keep_their_original_position_and_visible_client_root() {
     let mut painter: ComPtr<IPainterAbi> = local.query().unwrap();
     let mut view = painter.begin_render_view(scope(1), resources.as_com_ref()).unwrap();
     let info = view.info().unwrap();
-    assert_eq!(info.client, Rect { x: 50, y: 20, width: 30, height: 40 });
+    assert_eq!(info.root, Rect { x: 50, y: 20, width: 30, height: 40 });
     assert_eq!(info.viewport, Rect { x: 0, y: 0, width: 30, height: 40 });
     // Ordinary output occurs before finish but remains after the position reserved at begin.
     painter.fill(scope(1), Rect { x: 50, y: 20, width: 30, height: 40 }, 0xff112233).unwrap();
@@ -96,10 +96,10 @@ fn unhandled_view_failure_rejects_the_whole_invocation_even_if_the_widget_retrie
         .unwrap(),
     );
     let domain = device
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
@@ -130,10 +130,10 @@ fn dropped_and_cancelled_rejections_remain_sticky_at_the_host_harvest_boundary()
             .unwrap(),
         );
         let domain = device
-            .create_client(
-                RenderClientLimits::default(),
+            .create_group(
+                RenderGroupLimits::default(),
                 device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-                RenderClientPermissions::default(),
+                RenderGroupPermissions::default(),
             )
             .unwrap();
         let resources = domain.resources().unwrap();
@@ -173,13 +173,13 @@ fn cancelled_views_are_empty_and_retained_painters_cannot_join_a_later_widget() 
         .unwrap(),
     );
     let domain = device
-        .create_client(
-            RenderClientLimits {
+        .create_group(
+            RenderGroupLimits {
                 frame_draws: 2,
-                ..RenderClientLimits::default()
+                ..RenderGroupLimits::default()
             },
             device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
@@ -207,7 +207,7 @@ fn cancelled_views_are_empty_and_retained_painters_cannot_join_a_later_widget() 
     let mut exhausted: ComPtr<IPainterAbi> = third.query().unwrap();
     assert_eq!(
         exhausted.begin_render_view(scope(3), resources.as_com_ref()).err(),
-        Some(neocogi_com::NC_E_OUT_OF_RANGE)
+        Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert!(third.try_borrow_mut().unwrap().finish(3).unwrap().display_list.is_empty());
     frame.finish().unwrap();
@@ -221,14 +221,14 @@ fn bounded_ui_geometry_rejects_before_publication_and_keeps_fractional_drawing()
     let s = scope(1);
     let point = Point { x: 60, y: 30 };
     let far = Point { x: i32::MIN, y: 30 };
-    assert_eq!(painter.stroke_line(s, far, point, 2, 0xffffffff), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+    assert_eq!(painter.stroke_line(s, far, point, 2, 0xffffffff), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     assert_eq!(
         painter.stroke_line_f32(s, PaintPoint { x: 1e20, y: 30.0 }, PaintPoint { x: 60.0, y: 30.0 }, 2.0, 0xffffffff),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(
         painter.fill_polygon(s, NcCopyFromBufferOffset::new(0, &[point, far, Point { x: 70, y: 35 }]), 0xffffffff),
-        Err(neocogi_com::NC_E_OUT_OF_RANGE)
+        Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
     );
     assert_eq!(painter.stroke_line(s, point, point, -1, 0xffffffff), Err(NC_E_INVALID_ARG));
     assert_eq!(local.try_borrow().unwrap().context.as_ref().unwrap().display_list.ops.len(), 0);

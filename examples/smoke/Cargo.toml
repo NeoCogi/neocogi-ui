@@ -29,7 +29,7 @@ neocogi-ui-samples = { workspace = true }
 neocogi-platform-contracts = { workspace = true }
 neocogi-platform = { workspace = true, features = ["test-support"], optional = true }
 rs-math3d = { workspace = true }
-neocogi-com = { workspace = true, default-features = false, features = ["runtime", "macros", "std"] }
+neocogi-com-sdk = { workspace = true, default-features = false, features = ["runtime", "macros", "std"] }
 neocogi-demo-assets = { workspace = true, features = ["external-themes"] }
 neocogi-ui-contracts = { workspace = true, features = ["test-support"] }
 

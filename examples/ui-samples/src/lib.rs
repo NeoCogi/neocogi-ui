@@ -2,7 +2,7 @@
 #![deny(missing_docs)]
 extern crate self as neocogi_ui_samples;
 extern crate alloc;
-use neocogi_com::{ComBox, ComInterface, ComRef, NcStatus, ThreadLocal};
+use neocogi_com_sdk::{ComBox, ComInterface, ComRef, NcStatus, ThreadLocal};
 use neocogi_ui_contracts::*;
 
 /// One built sample and the real buttons created with the caller's queue.
@@ -89,7 +89,7 @@ fn button(ui: &Ui, text: &str, queue: Option<ComRef<'_, neocogi_ui_contracts::ev
 #[inline]
 pub fn append<I: ComInterface, P>(parent: &mut Widget<LinearAbi, P>, child: OwnedWidget<I>, track: LayoutTrack) -> Result<(), NcStatus>
 where
-    P: WidgetStorage<LinearAbi> + core::ops::DerefMut<Target = nodes::LinearClient<ThreadLocal>>,
+    P: WidgetStorage<LinearAbi> + core::ops::DerefMut<Target = nodes::LinearWrapper<ThreadLocal>>,
 {
     let child = child.into_interface().query::<IWidgetAbi>().map_err(|(status, _candidate)| status)?;
     append_widget(parent.as_interface_mut(), child, track)
@@ -101,7 +101,7 @@ where
 /// builders can use this entry without generic child or parent storage.
 /// Keep it out of generic callers so failure handling is not duplicated.
 #[inline(never)]
-pub fn append_widget(parent: &mut nodes::LinearClient<ThreadLocal>, child: ComBox<IWidgetAbi>, track: LayoutTrack) -> Result<(), NcStatus> {
+pub fn append_widget(parent: &mut nodes::LinearWrapper<ThreadLocal>, child: ComBox<IWidgetAbi>, track: LayoutTrack) -> Result<(), NcStatus> {
     // The client returns any rejected owner after the provider call has ended.
     // This builder then drops it through IWidget; no reverse interface query is
     // needed to destroy an object through its provider's common lifetime header.

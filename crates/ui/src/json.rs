@@ -3,9 +3,9 @@
 //! The SDK owns parsing, writing, typed traversal, limits and diagnostics. UI
 //! values implement `ComSerialize`/`ComDeserialize`; this module selects their
 //! format and the UI's maximum traversal depth. It contains no syntax codec.
-use neocogi_com::{ComDeserialize, ComSerialize};
+use neocogi_com_sdk::{ComDeserialize, ComSerialize};
 use neocogi_ui_contracts::serialization::Formats;
-pub use neocogi_com::serialization::{Error, Limits};
+pub use neocogi_com_sdk::serialization::{Error, Limits};
 
 /// Validated plugin catalog documents with their independent byte policy.
 pub mod catalog;
@@ -43,5 +43,5 @@ pub fn to_vec_with_limits<T: ComSerialize + ?Sized>(formats: &Formats, value: &T
 
 /// Returns caller-owned UTF-8 text from the same canonical COM encoding.
 pub fn to_string<T: ComSerialize + ?Sized>(formats: &Formats, value: &T) -> Result<String, Error> {
-    String::from_utf8(to_vec(formats, value)?).map_err(|_| Error::new(neocogi_com::NC_E_INVALID_ARG, "JSON output is not UTF-8"))
+    String::from_utf8(to_vec(formats, value)?).map_err(|_| Error::new(neocogi_com_sdk::NC_E_INVALID_ARG, "JSON output is not UTF-8"))
 }

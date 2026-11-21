@@ -1,10 +1,10 @@
-use neocogi_com::NcCopyFromBufferOffset;
-use web_sys::{EventTarget, HtmlTextAreaElement};
+use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_platform_contracts::render::{abi::*, platform::*};
 use neocogi_ui_contracts::UI_E_UPDATE_REQUIRED;
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlCanvasElement;
+use web_sys::{EventTarget, HtmlCanvasElement, HtmlTextAreaElement, WebGl2RenderingContext};
 #[wasm_bindgen(inline_js = r#"
 export function lose_test_context(context) {
     const extension = context.getExtension("WEBGL_lose_context");
@@ -32,8 +32,9 @@ export function exercise(target, name) {
     } else if (name === 'key') {
         target.dispatchEvent(new KeyboardEvent('keydown', {key:'F'}));
     } else if (name === 'wheel') {
-        target.dispatchEvent(new WheelEvent('wheel', {deltaY:0.5, deltaMode:0}));
-        target.dispatchEvent(new WheelEvent('wheel', {deltaY:0.5, deltaMode:0}));
+        const halfPixel = 0.5 * target.clientHeight / target.height;
+        target.dispatchEvent(new WheelEvent('wheel', {deltaY:halfPixel, deltaMode:0}));
+        target.dispatchEvent(new WheelEvent('wheel', {deltaY:halfPixel, deltaMode:0}));
     } else if (name === 'down') {
         target.setPointerCapture = () => {};
         target.dispatchEvent(new PointerEvent('pointerdown', {pointerId:7, isPrimary:true, buttons:1, clientX:10, clientY:10}));
@@ -50,21 +51,70 @@ export function exercise(target, name) {
 extern "C" {
     /// Keeps the Rust panic diagnostic in the dumped DOM even when wasm traps without unwinding.
     fn record_panic(text: &str);
+    /// Requests real WebGL loss on the same context used by the Platform window.
+    fn lose_test_context(context: &WebGl2RenderingContext);
     /// Dispatches one deterministic DOM sequence against the actual installed Rust listeners.
-    fn lose_test_context(context: &web_sys::WebGl2RenderingContext);
     fn exercise(target: &EventTarget, name: &str);
 }
 
-/// Executes platform DOM checks and the real UI integration from this application-owned test artifact.
+/// Executes the browser integration through the published Platform and UI interfaces.
 #[wasm_bindgen]
 pub async fn run_browser_input_tests() {
-    neocogi_platform::platform::testing::run_platform_input_tests().await;
+    std::panic::set_hook(Box::new(|info| record_panic(&info.to_string())));
     static_com_editing_and_webgl();
 }
+
+/// Records copied input in delivery order through the public COM polling boundary.
+#[com_object(IInputSink)]
+struct InputRecorder {
+    /// Poll delivers through a shared receiver. Take the owned batch between calls.
+    events: RefCell<Vec<(UiInput, Vec<u8>)>>,
+}
+
+impl IInputSink for InputRecorder {
+    /// Copies the payload before the platform's callback releases its borrow.
+    fn input(&self, event: UiInput, text: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
+        assert_eq!(text.offset(), 0);
+        self.events.borrow_mut().push((event, text.as_slice().to_vec()));
+        Ok(())
+    }
+}
+
+/// Checks DOM input routing through the same window and textarea used by the editor.
+fn browser_input(window: &ComPtr<IPlatformWindowAbi>, canvas: &HtmlCanvasElement, text: &HtmlTextAreaElement) {
+    let recorder = InputRecorder::into_local(InputRecorder { events: RefCell::default() });
+    let sink = recorder.query::<IInputSinkAbi>().unwrap();
+    let capture = |target: &EventTarget, name: &str| {
+        exercise(target, name);
+        let mut status = window.poll(sink.as_com_ref()).unwrap();
+        while status == PollStatus::Event {
+            status = window.poll(sink.as_com_ref()).unwrap();
+        }
+        assert_eq!(status, PollStatus::Idle);
+        recorder.try_borrow().unwrap().events.take()
+    };
+
+    let text: &EventTarget = text.unchecked_ref();
+    assert_eq!(capture(text, "paste"), [(UiInput::Text, "é\n pasted".as_bytes().to_vec())]);
+    assert!(matches!(
+        capture(text, "key").as_slice(),
+        [(UiInput::Key(key), bytes)] if key.key == KeyCode::Character(u32::from('F')) && bytes.is_empty()
+    ));
+    let canvas: &EventTarget = canvas.unchecked_ref();
+    assert_eq!(capture(canvas, "wheel"), [(UiInput::Scroll(Point { x: 0, y: 1 }), Vec::new())]);
+    assert!(matches!(capture(canvas, "down").as_slice(), [(UiInput::Pointer(_), _), (UiInput::Down { buttons: 1, .. }, _)]));
+    assert!(matches!(capture(canvas, "chord").as_slice(), [(UiInput::Pointer(_), _), (UiInput::Down { buttons: 2, .. }, _)]));
+    assert!(matches!(
+        capture(canvas, "up").as_slice(),
+        [(UiInput::Pointer(_), _), (UiInput::Up { buttons: 1, .. }, _), (UiInput::Up { buttons: 2, .. }, _)]
+    ));
+    capture(canvas, "down");
+    assert_eq!(capture(canvas, "cancel"), [(UiInput::Cancel, Vec::new())]);
+}
+
 /// Registers all provider descriptors in one linked runtime, then exercises real DOM input,
 /// inherited editing, committed IME placement and WebGL submission through their COM interfaces.
 fn static_com_editing_and_webgl() {
-    use neocogi_com::ComPtr;
     let runtime = crate::host_runtime();
     // SAFETY: All descriptions and referenced code/data live in this statically linked wasm.
     unsafe {
@@ -72,7 +122,7 @@ fn static_com_editing_and_webgl() {
         runtime.register_plugin_descriptor(neocogi_platform::platform::plugin_descriptor()).unwrap();
     }
     let platform = runtime
-        .acquire_plugin_root::<PlatformAbi>(neocogi_com::guid_from_qualified_name("neocogi.platform.webgl"))
+        .acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name("neocogi.platform.webgl"))
         .unwrap();
     let assets = neocogi_demo_assets::load_bundle(crate::host_runtime()).unwrap();
     let native = platform
@@ -127,6 +177,11 @@ fn static_com_editing_and_webgl() {
     );
     ui.update(resized).unwrap();
     ui.render(resized, renderer.as_com_ref()).unwrap();
+    browser_input(&native, &canvas, &text);
+    let context = canvas.get_context("webgl2").unwrap().unwrap().dyn_into::<WebGl2RenderingContext>().unwrap();
+    lose_test_context(&context);
+    assert!(context.is_context_lost());
+    assert_eq!(native.size(), Err(PLATFORM_E_BACKEND));
     window.close().unwrap();
     assert!(!editor.as_interface().is_alive(), "closing the window releases its exclusively owned editor");
     ui.close().unwrap();

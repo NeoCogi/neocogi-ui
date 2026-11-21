@@ -64,7 +64,7 @@ fn constructor_owns_one_permanent_sink_and_publishes_its_reachable_types() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='construction-events-proof'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}neocogi-ui-contracts={{path={:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros"]),
             root().join("crates/ui-contracts")
         ),
     )
@@ -95,7 +95,7 @@ fn constructor_owns_one_permanent_sink_and_publishes_its_reachable_types() {
         r#"
             pub mod contract;
             use contract::*;
-            use neocogi_com::ComPtr;
+            use neocogi_com_sdk::ComPtr;
             use neocogi_ui_contracts::events::IEventReceiverAbi;
             pub fn cannot_attach(
                 mut product: ComPtr<CounterAbi>,

@@ -23,7 +23,7 @@ impl<Processor: MessageProcessor> Composite<Processor> {
         ui: &neocogi_ui::Ui,
         processor: Processor,
         messages: Receiver<Processor::Message>,
-    ) -> (neocogi_com::LocalBox<Self>, neocogi_ui::LinearWidget) {
+    ) -> (neocogi_com_sdk::LocalBox<Self>, neocogi_ui::LinearWidget) {
         let shell = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
         let layout = shell.node_interface().unwrap().query().unwrap();
         let handle = shell.handle();

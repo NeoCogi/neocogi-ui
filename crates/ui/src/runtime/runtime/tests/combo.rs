@@ -85,7 +85,7 @@ fn combo_owns_optional_selection_and_popup_state_end_to_end() {
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
 
     window.close().unwrap();
-    assert_eq!(combo.selection(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(combo.selection(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Construction rejects an invalid initial selection without altering the owner window.
@@ -178,7 +178,7 @@ fn combo_choice_menu_uses_shared_submenu_navigation() {
     assert_eq!(*app.state(), [ChoiceSelection::Selected(11), ChoiceSelection::Selected(11)]);
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
 /// Deliberately reentrant queue attempts removal during composite output.
 /// Application queues normally only enqueue; the active widget gate must reject this.
 struct RemoveComboDuringPost {
@@ -191,9 +191,9 @@ impl neocogi_ui::events::IEventReceiver for RemoveComboDuringPost {
     /// A receiver cannot destroy the composite whose dispatch call is active.
     fn post(
         &mut self,
-        _: neocogi_com::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
-        event_owner: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+        _: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event_owner: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
         let result = (|| -> Result<(), NcStatus> {
             event_owner.query_weak::<neocogi_ui::IChoiceChangedEventAbi>()?;
             self.calls.set(self.calls.get() + 1);
@@ -234,7 +234,7 @@ fn combo_forwarding_rejects_active_removal_then_releases_menu_and_queue() {
     assert_eq!(calls.get(), 1);
     assert_eq!(combo.selection(), Ok(ChoiceSelection::Selected(1)));
     root.clear().unwrap();
-    assert_eq!(combo.selection(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(combo.selection(), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(
         weak_queue.upgrade().unwrap().is_none(),
         "the popup coordinator must not retain the dead header's destination"

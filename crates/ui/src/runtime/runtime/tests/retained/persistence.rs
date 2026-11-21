@@ -3,11 +3,11 @@
 
 use super::*;
 use neocogi_com_serialization::ncb as binary;
-use neocogi_com::{
+use neocogi_com_sdk::{
     ComBox, WeakComBox, com_object, guid_from_qualified_name, ComDeserialize, ComSerialize, ComRef, INcBytesAbi, IUnknown, NcBytes,
     NcCopyFromBufferOffset, NcGuid, NC_E_ABI_VERSION, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE,
 };
-use neocogi_com::persistence::{snapshot, FactoryRegistry, ObjectRecord};
+use neocogi_com_sdk::persistence::{snapshot, FactoryRegistry, ObjectRecord};
 use crate::runtime::test_composition::{ICompositionRoot, ICompositionRootAbi};
 
 /// Persistent recipe identity remains independent from runtime/widget identities.
@@ -29,7 +29,7 @@ struct Settings {
 }
 
 /// Private control handles never cross the application's integration boundary.
-#[com_object(interfaces(neocogi_com::persistence::IPersistable, crate::runtime::test_composition::ICompositionRoot))]
+#[com_object(interfaces(neocogi_com_sdk::persistence::IPersistable, crate::runtime::test_composition::ICompositionRoot))]
 struct SettingsView {
     /// Mountable composition root.
     root: Option<OwnedWidget<LinearAbi>>,
@@ -53,11 +53,11 @@ impl ICompositionRoot for SettingsView {
         match std::str::from_utf8(name.as_slice()).map_err(|_| NC_E_INVALID_ARG)? {
             value if value == self.names.0 => self.button.as_interface().clone().query(),
             value if value == self.names.1 => self.checkbox.as_interface().clone().query(),
-            _ => Err(neocogi_com::NC_E_NOT_FOUND),
+            _ => Err(neocogi_com_sdk::NC_E_NOT_FOUND),
         }
     }
 }
-impl neocogi_com::persistence::IPersistable for SettingsView {
+impl neocogi_com_sdk::persistence::IPersistable for SettingsView {
     /// Selects the provider explicitly registered by the application.
     fn type_id(&self) -> Result<NcGuid, NcStatus> {
         Ok(VIEW_KIND)
@@ -88,7 +88,7 @@ impl neocogi_com::persistence::IPersistable for SettingsView {
 }
 
 /// Context-bound construction reuses ordinary UI factory methods.
-#[com_object(interfaces(neocogi_com::persistence::IPersistenceFactory))]
+#[com_object(interfaces(neocogi_com_sdk::persistence::IPersistenceFactory))]
 struct SettingsFactory {
     /// Runtime authority and resources are supplied by the host, never the file.
     widgets: WidgetFactory,
@@ -109,7 +109,7 @@ fn settings(version: u32, bytes: NcCopyFromBufferOffset<'_, u8>, children: u32) 
     }
     Ok(value)
 }
-impl neocogi_com::persistence::IPersistenceFactory for SettingsFactory {
+impl neocogi_com_sdk::persistence::IPersistenceFactory for SettingsFactory {
     /// Preflight validates the exact initialization and export-name contract.
     fn validate(&self, version: u32, state: NcCopyFromBufferOffset<'_, u8>, children: u32) -> Result<(), NcStatus> {
         settings(version, state, children).map(|_| ())
@@ -119,7 +119,7 @@ impl neocogi_com::persistence::IPersistenceFactory for SettingsFactory {
         &self,
         version: u32,
         state: NcCopyFromBufferOffset<'_, u8>,
-        children: ComRef<'_, neocogi_com::persistence::IObjectChildrenAbi>,
+        children: ComRef<'_, neocogi_com_sdk::persistence::IObjectChildrenAbi>,
     ) -> Result<ComPtr<IUnknown>, NcStatus> {
         let state = settings(version, state, children.count()?)?;
         let button = self.widgets.button_with_queue(

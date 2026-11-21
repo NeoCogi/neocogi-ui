@@ -1,6 +1,6 @@
 //! Real CPU allocation failures cross generated texture calls and the canonical GPU block snapshots.
 use neocogi_ui::gfx::testing::UiBatch;
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_BUSY, NC_E_OUT_OF_MEMORY, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_BUSY, NC_E_OUT_OF_MEMORY, com_object};
 use neocogi_ui_contracts::gfx::abi::{GfxCompositorAbi, SolidVertex, RenderVertex};
 use neocogi_ui::gfx::GfxCompositorObject;
 use neocogi_platform_contracts::render::abi::*;
@@ -25,8 +25,8 @@ struct Texture {
     drops: Rc<Cell<u32>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Texture {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl ITexture for Texture {
@@ -70,8 +70,8 @@ struct Renderer {
     capture: Rc<Capture>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Renderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for Renderer {
@@ -320,10 +320,10 @@ fn texture_reservation_errors_allow_cancel_and_new_begin() {
 fn texture_reservation_errors_allow_failed_submit_and_next_frame() {
     for failure in [Failure::Vertices, Failure::Batches] {
         let mut failed = fail_draw(failure);
-        failed.capture.failure.set(Some(neocogi_com::NC_E_NOT_FOUND));
+        failed.capture.failure.set(Some(neocogi_com_sdk::NC_E_NOT_FOUND));
         assert_eq!(
             failed.compositor.submit(failed.renderer.as_com_ref()).map_err(|error| error.status),
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         );
         assert_frame(&failed.capture, failure.prefix());
         assert_eq!(failed.earlier_drops.get(), 1);

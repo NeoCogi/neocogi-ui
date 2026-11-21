@@ -62,16 +62,18 @@ an interface does not determine ownership. A class cannot expose both constructo
 families. Typed plugin root acquisition returns a shared `ComPtr`; that bootstrap
 requirement does not restrict ordinary widgets or other exclusive classes.
 
-Shared classes use their existing strong count and borrow gate. Exclusive classes
-use one atomic header word for owner presence and reader/writer access, followed
-by the weak count and class descriptor pointer. Their generated allocation is one
-common header plus `UnsafeCell<MaybeUninit<T>>`; there is no separate call gate or
-execution pin. Both kinds of provider-local lease occupy two words. Only C-shaped
-records cross plugin boundaries; see [the current core ABI](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md).
+The shared ABI v3 header stores the type information pointer, strong count and
+weak count. Shared calls use a separate borrow gate. The boxed header stores
+the type information pointer, one atomic word for owner presence and
+reader/writer access, and the weak count. The generated boxed allocation backs
+application state with `UnsafeCell<MaybeUninit<T>>`. See [the current core ABI](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/abi-v3.md).
 
 ## Cached weak calls and threading
 
 A weak box stores the canonical control pointer and a validated interface table.
+An ABI producer supplying a present weak box must guarantee boxed backing.
+Decoding checks the pointer pair and the exact interface before acquiring an
+observer.
 Ordinary calls use that cached table: no interface search, temporary shared
 owner, or strong-count increment is required. Generated provider entry points
 atomically check owner presence and acquire shared/exclusive access before
@@ -167,13 +169,13 @@ caller can retry or drop it after the descendant returns. `ComBoxInput` is remov
 Facade insert/replace/window calls return the original typed widget in their error.
 `Mountable::with_mount` restores the concrete projection on failure; compiled forms
 also restore their unmounted root. No widget is detached after successful mounting.
-Bottom-up construction remains supported. See [ABI v2](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md)
+Bottom-up construction remains supported. See [ABI v3](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/abi-v3.md)
 for multi-input calls and the invalid-success-output contract.
 
 Construction helpers that intentionally abandon rejected candidates need not
 restore a concrete interface merely to drop it. The full demo and shared samples
 use one `neocogi_ui_samples::append` implementation: its thin generic entry selects
-`IWidget`, then a common body uses the parent's generated `LinearClient`. Both
+`IWidget`, then a common body uses the parent's generated `LinearWrapper`. Both
 owner and observer parents borrow that same client view without retaining another
 handle. Failure drops the returned common-interface owner only after the provider
 returns. Applications needing a typed retry continue to use `Widget::insert`;
@@ -203,7 +205,7 @@ and verifies that the destination queue is released despite the active menu call
 
 ```rust,no_run
 use neocogi_ui::{Ui, Rect, FlowDirection, CrossSize, LinearEdge, LayoutTrack};
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 fn example(ui: &Ui) -> Result<(), NcStatus> {
     let button_owner = ui.widgets().button_unobserved("Save")?;
     let mut button = button_owner.handle(); // Weak editing field.
@@ -212,7 +214,7 @@ fn example(ui: &Ui) -> Result<(), NcStatus> {
     let window = ui.window("Form", Rect { x: 0, y: 0, width: 300, height: 200 }, column)?;
     button.set_label("Save changes")?;
     window.close()?; // Removes the tree's exclusive owner.
-    assert_eq!(button.label(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
     Ok(())
 }
 ```

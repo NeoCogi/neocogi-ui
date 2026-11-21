@@ -21,7 +21,7 @@ wgpu = ["neocogi-demo-host/wgpu", "neocogi-platform/wgpu"]
 neocogi-platform-contracts = { workspace = true }
 neocogi-com-host = { workspace = true }
 neocogi-ui-samples = { workspace = true }
-neocogi-com = { workspace = true, default-features = false, features = ["std", "macros"] }
+neocogi-com-sdk = { workspace = true, default-features = false, features = ["std", "macros"] }
 neocogi-demo-assets = { workspace = true, features = ["full-demo"] }
 neocogi-demo-host = { workspace = true, features = ["png-assets"] }
 rs-math3d = { workspace = true }
@@ -34,8 +34,8 @@ wasm-bindgen-futures = "=0.4.77"
 
 [target."cfg(not(target_arch = \"wasm32\"))".dev-dependencies]
 pollster = "1"
+neocogi-platform = { workspace = true, features = ["test-support"] }
+neocogi-ui = { workspace = true, features = ["test-support"] }
 
 [dev-dependencies]
-neocogi-ui = { workspace = true, features = ["test-support"] }
-neocogi-platform = { workspace = true, features = ["test-support"] }
 neocogi-ui-contracts = { workspace = true, features = ["test-support"] }

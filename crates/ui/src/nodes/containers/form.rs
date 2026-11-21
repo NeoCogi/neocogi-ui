@@ -4,7 +4,7 @@ use crate::nodes::{
     WidgetUpdateCtx,
 };
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_widget_phase_impl};
-use neocogi_com::{ComPtr, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IWidgetHostAbi, Rect, Size};
 use neocogi_ui::abi::nodes::FormAbi;
 
@@ -29,13 +29,13 @@ fn dimensions(size: Size) -> Result<Size, NcStatus> {
     Ok(size)
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Form, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Form, ownership = exclusive)]
 /// Owns fixed child rectangles; core still owns clipping, traversal, capture and focus.
 pub struct Form {
     /// Common lifecycle, resource access and layout invalidation.
     runtime: WidgetRuntime,
     /// Exclusive child topology writer; external callers receive its immutable view.
-    editor: neocogi_com::ComBox<IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<IChildrenEditorAbi>,
     /// Preferred content extent; allocation may be smaller and clip the form.
     size: Size,
     /// Validated content-relative rectangles in exact child ownership order.
@@ -49,7 +49,7 @@ impl Form {
         host: ComPtr<IWidgetHostAbi>,
         resources: crate::nodes::widget_object::SharedAssets,
         size: Size,
-    ) -> Result<neocogi_com::ComBox<FormAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<FormAbi>, NcStatus> {
         let size = dimensions(size)?;
         let editor = host.create_children()?;
         let runtime = WidgetRuntime::for_resources(host, WidgetOption::NO_INTERACT, Some(&resources))?;
@@ -82,7 +82,7 @@ impl super::ContainerAlgorithm for Form {
         let len = edit.resulting_len(self.edges.len())?;
         self.edges
             .try_reserve(len.saturating_sub(self.edges.len()))
-            .map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+            .map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
         Ok(edit)
     }
 
@@ -132,7 +132,7 @@ impl ContainerWidget for Form {
 }
 impl Widget for Form {
     /// Interaction belongs to descendants; visual authoring is a tool concern.
-    fn update(&mut self, _: &mut WidgetUpdateCtx<'_>, _: Option<&UiInputEvent>) -> Result<Change, neocogi_com::NcStatus> {
+    fn update(&mut self, _: &mut WidgetUpdateCtx<'_>, _: Option<&UiInputEvent>) -> Result<Change, neocogi_com_sdk::NcStatus> {
         Ok(Change::NoChange)
     }
     /// The normal optional frame and descendants are painted by the existing runtime.

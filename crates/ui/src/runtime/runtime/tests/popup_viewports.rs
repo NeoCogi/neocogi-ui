@@ -66,7 +66,7 @@ impl PopupFixture {
                 NcCopyFromBufferOffset::new(0, b"a"),
                 NcCopyFromBufferOffset::new(0, &entries),
                 if count == 0 { ChoiceSelection::None } else { ChoiceSelection::Selected(0) },
-                neocogi_com::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+                neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
             )
             .unwrap()
     }
@@ -256,7 +256,7 @@ fn general_anchored_popup_constrains_an_authored_scroll_area_and_validates_atomi
     fixture.ui.update(SIZE).unwrap();
     assert_eq!(scrolling_handle.info().unwrap().requested.y, scrolling_handle.info().unwrap().maximum.y);
     assert_eq!(popup.show_anchored(Rect { width: -1, ..trigger }, PopupSide::Below), Err(NC_E_INVALID_ARG));
-    assert_eq!(popup.show_anchored(trigger, PopupSide::from_raw(255)), Err(neocogi_com::NC_E_INVALID_TAG));
+    assert_eq!(popup.show_anchored(trigger, PopupSide::from_raw(255)), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
     assert_eq!(popup.visibility().unwrap(), Visibility::Visible);
     fixture.ui.update(SIZE).unwrap();
     assert_eq!(fixture.popups()[0].height, committed.height);
@@ -344,7 +344,7 @@ fn changing_the_cap_retains_the_open_choice_path_and_visible_candidate() {
             NcCopyFromBufferOffset::new(0, b"a"),
             NcCopyFromBufferOffset::new(0, &entries),
             ChoiceSelection::Selected(100),
-            neocogi_com::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
         )
         .unwrap();
     menu.show_at(Rect { x: 100, y: 100, width: 120, height: 24 }).unwrap();

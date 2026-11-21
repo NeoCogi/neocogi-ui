@@ -94,7 +94,7 @@ impl TextBlockParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::TextBlock, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::TextBlock, ownership = exclusive)]
 /// Concrete retained text block and dynamically constructible COM object.
 pub struct TextBlock {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -261,7 +261,7 @@ mod tests {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole, TextWrapping};
 use neocogi_ui::abi::nodes::{TextBlockAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(TextBlock);
 direct_leaf_layout_impl!(TextBlock);
@@ -273,7 +273,7 @@ impl TextBlock {
         resources: crate::nodes::widget_object::SharedAssets,
         text: NcCopyFromBufferOffset<'_, u8>,
         wrapping: TextWrapping,
-    ) -> Result<neocogi_com::ComBox<TextBlockAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<TextBlockAbi>, NcStatus> {
         let value = Self::build(host, text, wrapping, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("TextBlock declares its callable class contract"))
     }
@@ -348,10 +348,10 @@ fn com_object_control_is_independent_of_interface_count() {
     println!(
         "TextBlock: state={}, allocation={}",
         core::mem::size_of::<TextBlock>(),
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<TextBlock>>()
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<TextBlock>>()
     );
     assert_eq!(
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<TextBlock>>(),
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<TextBlock>>(),
         core::mem::size_of::<TextBlock>() + 24
     );
 }

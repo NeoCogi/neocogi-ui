@@ -1,15 +1,15 @@
 //! COM reconstruction and explicit authored snapshots, independent from file transport.
 use crate::document::{*, build::Construction};
 use neocogi_ui_contracts::serialization::Formats;
-use neocogi_com::serialization::Limits as BinaryLimits;
-use neocogi_com::{ComPtr, IUnknown, NcStatus, NcGuid, NcBytes, INcBytesAbi, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE};
-use neocogi_com::persistence::{ObjectRecord, IPersistable};
+use neocogi_com_sdk::serialization::Limits as BinaryLimits;
+use neocogi_com_sdk::{ComPtr, IUnknown, NcStatus, NcGuid, NcBytes, INcBytesAbi, NcCopyFromBufferOffset, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE};
+use neocogi_com_sdk::persistence::{ObjectRecord, IPersistable};
 use neocogi_ui::{Ui, Widget, OwnedWidget, IWidgetAbi, IWindowAbi, ITextureAbi};
 use std::collections::BTreeMap;
 use neocogi_ui::Mountable;
 
 /// Recipe identity describes the authored component schema, never a runtime instance.
-pub const DOCUMENT_TYPE: NcGuid = neocogi_com::guid_from_qualified_name("neocogi.ui.authored-component");
+pub const DOCUMENT_TYPE: NcGuid = neocogi_com_sdk::guid_from_qualified_name("neocogi.ui.authored-component");
 
 /// Caller-supplied renderer-compatible image capabilities, indexed by portable logical keys.
 #[derive(Clone, Default)]
@@ -33,8 +33,8 @@ impl Resources {
     }
 }
 /// Binary limits permit a complete typed document inside one COM initialization record.
-fn limits() -> neocogi_com::persistence::Limits {
-    neocogi_com::persistence::Limits {
+fn limits() -> neocogi_com_sdk::persistence::Limits {
+    neocogi_com_sdk::persistence::Limits {
         binary: BinaryLimits {
             bytes: MAX_BYTES,
             elements: MAX_BYTES,
@@ -197,20 +197,20 @@ impl Component {
     /// Transfers the root into a window/container; repeated transfers fail.
     /// A rejected insertion returns it; the caller decides whether to retry or drop it.
     pub fn take_root(&mut self) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
-        self.root_owner.take().ok_or(neocogi_com::NC_E_CLOSED)
+        self.root_owner.take().ok_or(neocogi_com_sdk::NC_E_CLOSED)
     }
     /// Observes the actual root without owning it. Use take_root to transfer it for mounting.
     pub fn root(&self) -> Result<Widget<IWidgetAbi>, NcStatus> {
         Ok(Widget::from_interface(self.interface.root()?))
     }
     /// Resolves an authored child and checks its requested concrete COM interface.
-    pub fn widget<I: neocogi_com::ComInterface>(&self, name: &str) -> Result<Widget<I>, NcStatus> {
+    pub fn widget<I: neocogi_com_sdk::ComInterface>(&self, name: &str) -> Result<Widget<I>, NcStatus> {
         let base = self.interface.widget(NcCopyFromBufferOffset::new(0, name.as_bytes()))?;
         Ok(Widget::from_interface(base.query()?))
     }
     /// Saves authored defaults; preview interaction and widget setters never rewrite them.
-    pub fn save(&self, runtime: &neocogi_com::Runtime) -> Result<Vec<u8>, NcStatus> {
-        neocogi_com::persistence::snapshot_with_limits(runtime, self.object.as_com_ref(), limits())
+    pub fn save(&self, runtime: &neocogi_com_sdk::RuntimeHandle) -> Result<Vec<u8>, NcStatus> {
+        neocogi_com_sdk::persistence::snapshot_with_limits(runtime, self.object.as_com_ref(), limits())
     }
 }
 
@@ -218,7 +218,7 @@ impl Component {
     /// Restore the unmounted root on failure so a failed reload can be retried.
     fn try_mount<R>(
         &mut self,
-        operation: impl FnOnce(neocogi_com::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)>,
+        operation: impl FnOnce(neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)>,
     ) -> Result<R, NcStatus> {
         let root = self.take_root()?.into_interface();
         match operation(root) {
@@ -234,7 +234,7 @@ impl Mountable for Component {
     /// Release the recipe on successful transfer; return the full component on failure.
     fn with_mount<R>(
         mut self,
-        operation: impl FnOnce(neocogi_com::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)>,
+        operation: impl FnOnce(neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)>,
     ) -> Result<R, (NcStatus, Self)> {
         self.try_mount(operation).map_err(|status| (status, self))
     }
@@ -243,7 +243,7 @@ impl Mountable for &mut Component {
     /// Preserve recipe/lookups and restore the root before returning a rejected borrow.
     fn with_mount<R>(
         self,
-        operation: impl FnOnce(neocogi_com::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)>,
+        operation: impl FnOnce(neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<R, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)>,
     ) -> Result<R, (NcStatus, Self)> {
         self.try_mount(operation).map_err(|status| (status, self))
     }
@@ -253,7 +253,7 @@ impl Mountable for &mut Component {
 /// This metadata only observes widgets. Component owns an unmounted root separately;
 /// transfer into the tree makes recipe lifetime independent. Failed construction
 /// or publication destroys the candidate owner even when observers were retained.
-#[neocogi_com::com_object(interfaces(contracts::IUiComponent, contracts::IUiComponentMetadata, neocogi_com::persistence::IPersistable))]
+#[neocogi_com_sdk::com_object(interfaces(contracts::IUiComponent, contracts::IUiComponentMetadata, neocogi_com_sdk::persistence::IPersistable))]
 struct Loaded {
     /// Persistence provider outlives the metadata and every save operation.
     formats: Formats,
@@ -289,11 +289,11 @@ impl contracts::IUiComponentMetadata for Loaded {
 }
 impl contracts::IUiComponent for Loaded {
     /// Shares the mountable widget identity without copying its state.
-    fn root(&self) -> Result<neocogi_com::WeakComBox<IWidgetAbi>, NcStatus> {
+    fn root(&self) -> Result<neocogi_com_sdk::WeakComBox<IWidgetAbi>, NcStatus> {
         self.root.node_interface()
     }
     /// Resolves only widgets authored in this component; concrete type checks follow by QueryInterface.
-    fn widget(&self, name: NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com::WeakComBox<IWidgetAbi>, NcStatus> {
+    fn widget(&self, name: NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com_sdk::WeakComBox<IWidgetAbi>, NcStatus> {
         if name.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }

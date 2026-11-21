@@ -4,7 +4,7 @@ use super::*;
 impl WindowManager {
     /// Collects sticky widget changes even in hidden surfaces before a cache can be reused.
     /// Changes visit every tree; failures stop immediately and preserve retry invalidation.
-    pub(crate) fn collect_widget_changes(&mut self) -> Result<bool, neocogi_com::NcStatus> {
+    pub(crate) fn collect_widget_changes(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let mut changed = false;
         for node in &mut self.surfaces.nodes {
             if let SurfaceBody::Widgets { root, .. } = &mut node.surface.body {

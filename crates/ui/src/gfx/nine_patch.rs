@@ -4,7 +4,7 @@
 //! cells. This module knows patch structure and bundle-local image lookup; the compositor remains
 //! responsible for clipping those cells into final vertices and publishing renderer batches.
 
-use neocogi_com::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
+use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
 use neocogi_ui_contracts::gfx::abi::{AssetIcon, AssetPatch, Insets, NinePatchDraw};
 use neocogi_platform_contracts::render::abi::Rect;
 

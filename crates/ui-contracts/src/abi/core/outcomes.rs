@@ -1,8 +1,8 @@
 //! Owned failures cross the UI and GFX plugin boundaries without shared diagnostic state.
 use super::*;
-use neocogi_com::ComRef;
+use neocogi_com_sdk::ComRef;
 
-impl UiRuntimeClient {
+impl UiRuntimeWrapper {
     /// Binds this UI to an explicit drawing surface, preserving the previous binding on failure.
     pub fn set_render_host(&mut self, host: ComRef<'_, IRenderHostAbi>, surface: ComRef<'_, IRenderSurfaceAbi>) -> Result<(), RenderError> {
         let report = self.set_render_host_result(host, surface)?;

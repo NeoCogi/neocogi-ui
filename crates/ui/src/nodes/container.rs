@@ -33,7 +33,7 @@ use crate::nodes::{Constraints, Dimensioni, Recti, Skin, UiInputEvent, Vec2i, Wi
 use crate::nodes::ChildParticipation;
 use crate::nodes::layout_client::ScopedLayout;
 use neocogi_ui::abi::core::ContainerGeometry;
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 
 /// Private statically dispatched algorithms for built-in COM containers.
 /// Child ownership and traversal remain behind the same scoped service used by external plugins.

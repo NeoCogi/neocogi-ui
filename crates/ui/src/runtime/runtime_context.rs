@@ -8,7 +8,7 @@ use crate::runtime::{
     choice_menu::{ChoiceMenuManager, IChoiceMenuStateAbi},
     window_manager::{PopupHandle, WindowManager},
 };
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 use neocogi_ui_contracts::gfx::abi::GfxCompositorAbi;
 use neocogi_platform_contracts::render::abi::{IRendererAbi, IRenderHostAbi, IRenderSurfaceAbi, RenderError, Size};
 

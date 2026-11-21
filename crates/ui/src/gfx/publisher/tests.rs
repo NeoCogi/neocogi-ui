@@ -124,7 +124,7 @@ fn appearance_revision_is_a_validated_resource_preserving_transaction() {
     drop(rebuilt);
     drop(base);
     drop(publisher);
-    let mut bytes = neocogi_com::NcOutputBuffer::new();
+    let mut bytes = neocogi_com_sdk::NcOutputBuffer::new();
     image.pixels(bytes.output(0, original.pixels.len())).unwrap();
     assert_eq!(bytes.as_slice(), original.pixels.as_ref());
 }

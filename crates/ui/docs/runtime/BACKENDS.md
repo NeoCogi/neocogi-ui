@@ -87,7 +87,7 @@ unselected bytes, and streamed buffers reuse three slots while clearing unwritte
 tails. Synchronous uploads publish a slot only when its recorded and native owners
 have retired; Busy rejects without growing storage. Each draw captures the slot it
 actually consumes. All capabilities
-are authenticated to their creating device and client domain. Foreign-device resources are rejected before native work. Resource
+are authenticated to their creating device and resource group. Foreign-device resources are rejected before native work. Resource
 references retain the device owner until release; retirement queues defer destruction
 until the backend can safely perform it. Renderer destruction precedes native surface
 and GL context destruction. GL context ownership uses `Rc` on the window thread.

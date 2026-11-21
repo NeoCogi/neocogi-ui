@@ -1,18 +1,18 @@
 # COM dependency
 
 NeoCogi UI consumes the published COM SDK, host implementation and IDL compiler
-at exactly `0.3.0-alpha.1` from crates.io. The root `Cargo.toml` selects
-`=0.3.0-alpha.1` for `neocogi-com`, `neocogi-com-host` and `neocogi-idl`.
-There is no local SDK fork, Git dependency or path override.
+at exactly `0.4.0-alpha.2` from crates.io. The root `Cargo.toml` pins
+`neocogi-com-sdk`, `neocogi-com-host`, `neocogi-com-serialization` and `neocogi-idl`.
 
-`neocogi-com` supplies caller/provider contracts, owned handles, object macros
+`neocogi-com-sdk` supplies caller/provider contracts, owned handles, object macros
 and optional supplied-host service clients. Final hosts and test executables
 explicitly link `neocogi-com-host`, whose Rust crate is `neocogi_com_host`.
-`#[neocogi_com::com_main]` initializes that implementation. Providers use their
-supplied `Runtime` handle; enabling `neocogi-com/runtime` selects clients only.
+`#[neocogi_com_sdk::com_main]` initializes that implementation. Providers use their
+supplied `RuntimeHandle`. The SDK’s `runtime` feature exposes wrappers for its
+service operations.
 `neocogi-idl` generates bindings from the subsystem-owned `.ncidl` sources.
-The SDK's core and macros resolve transitively from the same published release.
-`neocogi-com-serialization-dylib = "=0.3.0-alpha.1"` supplies both runtime codecs
+The `neocogi-com` ABI base and the macros resolve transitively at the same version.
+`neocogi-com-serialization-dylib = "=0.4.0-alpha.2"` supplies both runtime codecs
 for dynamic native applications. Monoliths explicitly link and register
 `neocogi-com-serialization`; UI/contracts depend only on the COM format interfaces.
 Build-time asset generators own their static provider independently of target linkage. Typed value traits now traverse the
@@ -29,7 +29,7 @@ complete cache can select `CARGO_NET_OFFLINE=true`.
 
 ## Platform dependencies
 
-The three published Platform packages use exact `=0.3.0-alpha.2` registry requirements.
+The three published Platform packages use exact `=0.4.0-alpha.1` registry requirements.
 Math uses `rs-math3d = "=0.21.0"`. Update all three packages together:
 
 - `neocogi-platform-contracts` owns renderer, shader, audio and platform contracts,
@@ -51,15 +51,15 @@ Rendering explicitly binds each compositor to a framebuffer or image surface.
 Resource groups select permissions at creation; UI permits color/resource writes
 and image import, with all depth operations disabled. Custom 3D groups retain
 their separately selected permissions. See [rendering](../../crates/ui/docs/runtime/RENDER.md)
-for ownership and per-operation errors. These pre-release interfaces change their
-fingerprints: rebuild hosts and every provider together.
+for ownership and per-operation errors. Rebuild hosts and every provider
+together for COM ABI v3 and the updated renderer interface identities. All three
+Platform packages use the COM `0.4.0-alpha.2` cohort.
 
 ## Updating the release
 
-Update all three exact `version` requirements in the root `Cargo.toml` together,
-then update `Cargo.lock`. Preserve one SDK source and version across hosts and
-providers: a Git/path dependency and a registry dependency have different Rust
-package identities even when their version strings match. Independent Rust/Python
+Update the exact COM and Platform pins in the workspace, native artifact and
+standalone consumer manifests together. Then update `Cargo.lock`. Use the same
+registry SDK version across hosts and providers to keep one Rust package identity. Independent Rust/Python
 fixture builders copy the root declarations instead of maintaining their own pins.
 Build and deploy peers together after changing the compiler or SDK.
 
@@ -83,17 +83,17 @@ cargo check --locked -p neocogi-demo-full --target wasm32-unknown-unknown --no-d
 
 The document receiver schema belongs to `crates/ui/schemas`.
 SDK unit/ABI/compiler-floor/archive/sanitizer checks belong to the companion
-workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/tools/xtask/README.md).
+workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/tools/xtask/README.md).
 
 ## Inspector
 
 The inspector is published with the SDK. Install the matching release:
 
 ```sh
-cargo install neocogi-inspect --version '=0.3.0-alpha.1' --locked
+cargo install neocogi-inspect --version '=0.4.0-alpha.2' --locked
 neocogi-inspect dump path/to/plugin.so
 ```
 
-See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/tools/neocogi-inspect/README.md)
+See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/tools/neocogi-inspect/README.md)
 for metadata, compatibility and load-order commands. The UI examples exercise
 this workspace as callers and providers.

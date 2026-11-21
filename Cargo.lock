@@ -770,62 +770,62 @@ dependencies = [
 name = "neocogi-cargo-runtime-probe"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-idl",
 ]
 
 [[package]]
 name = "neocogi-com"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17e7fb30f381640047e9b25a72ecb329961f7a468b209b5f76210c14af29052c"
-dependencies = [
- "neocogi-com-core",
- "neocogi-com-macros",
-]
-
-[[package]]
-name = "neocogi-com-core"
-version = "0.3.0-alpha.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73d0b32336745a9fc1d6d7b2df93638bde022cce3634e3e0f9108dda04a9aca7"
+checksum = "e9a50e191180bec96b13fb193fcfbb44fa2e2a154590d0916dc85b7ae631bc19"
 
 [[package]]
 name = "neocogi-com-host"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a19843c5ba61529a25c2a292cfa759550a02257bf2d7bc943f3c77457aafc910"
+checksum = "a38d28264be96d6460ce5ca527fc7ece442df6b02fd549a81b1d357bc6d47a73"
 dependencies = [
  "neocogi-com",
- "neocogi-com-core",
+ "neocogi-com-sdk",
 ]
 
 [[package]]
 name = "neocogi-com-macros"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c5e0e450a37a4d73224e5fc77962041f7e66280bf3d78a9c4ae3be125625f70"
+checksum = "ef618582b79a2432bad73fc4423c6aa75643775d5d6e7eebb733cae95c705547"
 dependencies = [
  "neocogi-idl",
  "syn 2.0.119",
 ]
 
 [[package]]
-name = "neocogi-com-serialization"
-version = "0.3.0-alpha.1"
+name = "neocogi-com-sdk"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2254b68afd6d0a4093c3f5b6344c8e9bd37d796cabe35ef29a69f742ece2b090"
+checksum = "cd08e834776bf167da19dca0d18036830a4bd46aabc6a008146c213914913793"
 dependencies = [
  "neocogi-com",
+ "neocogi-com-macros",
+]
+
+[[package]]
+name = "neocogi-com-serialization"
+version = "0.4.0-alpha.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b91489cefb199e7815bc49648d64a66822b05fc22482f559c91b272557d070a"
+dependencies = [
+ "neocogi-com-sdk",
 ]
 
 [[package]]
 name = "neocogi-com-serialization-dylib"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dede77e36968c2993c63f1938527a4573b6e987e24e6db2afc41e42c2838c330"
+checksum = "85cb915202df7957c78053902a21d08ff7d72fa3031c6dc8cdc401d09fe354fc"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
 ]
 
@@ -833,7 +833,7 @@ dependencies = [
 name = "neocogi-demo-assets"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-platform-contracts",
  "neocogi-ui",
@@ -844,8 +844,8 @@ dependencies = [
 name = "neocogi-demo-basic"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-demo-assets",
  "neocogi-demo-host",
  "neocogi-ui-contracts",
@@ -857,8 +857,8 @@ name = "neocogi-demo-full"
 version = "0.2.0"
 dependencies = [
  "js-sys",
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-demo-assets",
  "neocogi-demo-host",
  "neocogi-platform",
@@ -876,7 +876,7 @@ dependencies = [
 name = "neocogi-demo-host"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-demo-assets",
  "neocogi-demo-plugins",
@@ -895,8 +895,8 @@ version = "0.2.0"
 dependencies = [
  "libloading",
  "neocogi-cargo-runtime-probe",
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-com-serialization-dylib",
  "neocogi-example-ui-extension-dylib",
  "neocogi-idl",
@@ -911,8 +911,8 @@ dependencies = [
 name = "neocogi-demo-smoke"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-demo-assets",
  "neocogi-demo-host",
  "neocogi-platform",
@@ -927,7 +927,7 @@ dependencies = [
 name = "neocogi-example-ui-extension"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-ui",
  "neocogi-ui-contracts",
@@ -938,17 +938,17 @@ dependencies = [
 name = "neocogi-example-ui-extension-dylib"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-example-ui-extension",
 ]
 
 [[package]]
 name = "neocogi-idl"
-version = "0.3.0-alpha.1"
+version = "0.4.0-alpha.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad62a2460af5c1e6641d30a8a9ae648dcd49803bf875350d43bb22f2f1e7f272"
+checksum = "40bc921cd1f51610a80ede02dcdf8a455c905c215228fc1a266061151c0ed193"
 dependencies = [
- "neocogi-com-core",
+ "neocogi-com",
  "prettyplease",
  "proc-macro2",
  "quote",
@@ -959,34 +959,37 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform"
-version = "0.3.0-alpha.2"
+version = "0.4.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2806ba2ce14d35b7ca6d16dff428f9181ea6157b4f7d23c4b5821930dada5168"
+checksum = "42b9d6e4b7fbb1781a6208d46f645effcd45e632bb2115370c90704db2741871"
 dependencies = [
  "ash",
  "ash-window",
  "glow 0.18.0",
  "js-sys",
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-platform-contracts",
  "pollster",
  "raw-window-handle",
  "rs-math3d",
+ "rustix",
  "sdl2",
  "spirv",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
+ "windows-sys",
+ "x11rb-protocol",
 ]
 
 [[package]]
 name = "neocogi-platform-contracts"
-version = "0.3.0-alpha.2"
+version = "0.4.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "66390bf92e0c47a22045719cd0eb6ace61c23265400f46a3aa14cf52b763edc0"
+checksum = "f7bcf48677a821c4e91bca77f9da682b14a0a3785ad82d1137969b02b8f4553b"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-idl",
  "quote",
  "rs-math3d",
@@ -999,9 +1002,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-dylib"
-version = "0.3.0-alpha.2"
+version = "0.4.0-alpha.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a532d42d7bcadffc92810f1b43e7fa9566d2ddbd4503fef329fe7473e3e89db"
+checksum = "b69030c46e336e131dc4a483ffc3aee9adf75fcf5579d025daf1eb082e5a80fe"
 dependencies = [
  "neocogi-com",
  "neocogi-platform",
@@ -1011,8 +1014,8 @@ dependencies = [
 name = "neocogi-runtime-ui-example"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-demo-assets",
  "neocogi-demo-host",
@@ -1028,8 +1031,8 @@ dependencies = [
  "bitflags 2.13.2",
  "fontdue",
  "miniz_oxide 0.8.9",
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-idl",
  "neocogi-platform",
@@ -1045,8 +1048,8 @@ name = "neocogi-ui-contracts"
 version = "0.2.0"
 dependencies = [
  "miniz_oxide 0.8.9",
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-com-serialization",
  "neocogi-idl",
  "neocogi-platform-contracts",
@@ -1059,7 +1062,7 @@ dependencies = [
 name = "neocogi-ui-dylib"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-ui",
 ]
 
@@ -1076,8 +1079,8 @@ dependencies = [
 name = "neocogi-ui-platform-tests"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
  "neocogi-com-host",
+ "neocogi-com-sdk",
  "neocogi-demo-assets",
  "neocogi-platform",
  "neocogi-platform-contracts",
@@ -1092,7 +1095,7 @@ dependencies = [
 name = "neocogi-ui-samples"
 version = "0.2.0"
 dependencies = [
- "neocogi-com",
+ "neocogi-com-sdk",
  "neocogi-idl",
  "neocogi-ui-contracts",
 ]
@@ -2098,6 +2101,12 @@ name = "winnow"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81"
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
 name = "xml-rs"

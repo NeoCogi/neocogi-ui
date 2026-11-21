@@ -2,7 +2,7 @@
 use crate::runtime::boundary::local_rect;
 use super::HostState;
 use neocogi_ui::abi::core::*;
-use neocogi_com::{ComPtr, NcStatus, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG, com_object};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -95,7 +95,7 @@ impl ILayoutService for Layout {
         let mut access = self.storage.take(scope)?;
         let constraints = constraints(limits)?;
         let mut children = access.frame().children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         // Child measurement invokes foreign widgets; retain the local immutable value
         // and release the cache borrow before descending through their COM gates.
         let resources = self.storage.resources.borrow().clone();
@@ -110,7 +110,7 @@ impl ILayoutService for Layout {
         }
         let frame = access.placement()?;
         let mut children = frame.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         // Placement may recurse into foreign widgets with independent receivers.
         let resources = self.storage.resources.borrow().clone();
         let size = frame.placement.as_mut().expect("placement was checked").layout_node_ref(
@@ -125,7 +125,7 @@ impl ILayoutService for Layout {
     fn child_content_size(&self, scope: LayoutScope, index: u32) -> Result<Size, NcStatus> {
         let mut access = self.storage.take(scope)?;
         let children = access.placement()?.children.take()?;
-        let node = children.get(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = children.get(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         self.storage.size(node.state.layout.content_size)
     }
     /// Publishes responsive participation only during placement of the direct parent.
@@ -138,7 +138,7 @@ impl ILayoutService for Layout {
             _ => return Err(NC_E_INVALID_ARG),
         };
         let mut children = access.placement()?.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         node.state.participation = participation;
         Ok(())
     }
@@ -146,7 +146,7 @@ impl ILayoutService for Layout {
     fn child_placement_changed(&self, scope: LayoutScope, index: u32) -> Result<(), NcStatus> {
         let mut access = self.storage.take(scope)?;
         let mut children = access.placement()?.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         node.state.invalidate_layout();
         Ok(())
     }
@@ -178,7 +178,7 @@ impl LayoutService {
 
     /// Installs an owned nested scope; the previous token/frame is restored even on errors.
     fn begin(&self, children: &Rc<ChildStore>, placement: Option<LayoutTraversal>) -> Result<Invocation<'_>, NcStatus> {
-        let token = self.storage.next.get().checked_add(1).ok_or(neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let token = self.storage.next.get().checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         children.open()?;
         let frame = Frame { children: children.clone(), placement };
         let previous = self.storage.frame.borrow_mut().replace(frame);
@@ -196,7 +196,7 @@ impl LayoutService {
     pub(super) fn measure(
         &self,
         children: &Rc<ChildStore>,
-        policy: &neocogi_com::WeakComBox<IContainerLayoutAbi>,
+        policy: &neocogi_com_sdk::WeakComBox<IContainerLayoutAbi>,
         bounds: LayoutLimits,
     ) -> Result<Size, NcStatus> {
         let guard = self.begin(children, None)?;
@@ -213,7 +213,7 @@ impl LayoutService {
     pub(super) fn place(
         &self,
         children: &Rc<ChildStore>,
-        policy: &neocogi_com::WeakComBox<IContainerLayoutAbi>,
+        policy: &neocogi_com_sdk::WeakComBox<IContainerLayoutAbi>,
         traversal: &LayoutTraversal,
         rect: Rect,
     ) -> Result<ContainerGeometry, NcStatus> {

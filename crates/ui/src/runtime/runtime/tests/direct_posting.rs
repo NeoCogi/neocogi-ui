@@ -11,10 +11,10 @@ struct DeferredRead {
 }
 impl ITextClipboard for DeferredRead {
     fn read(&self, completion: ComRef<'_, IClipboardCompletionAbi>) -> Result<(), NcStatus> {
-        self.requests.send(completion.try_add_ref()?).map_err(|_| neocogi_com::NC_E_CLOSED)
+        self.requests.send(completion.try_add_ref()?).map_err(|_| neocogi_com_sdk::NC_E_CLOSED)
     }
     fn write(&self, _: NcCopyFromBufferOffset<'_, u8>, _: ComRef<'_, IClipboardCompletionAbi>) -> Result<(), NcStatus> {
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     }
 }
 
@@ -25,9 +25,9 @@ struct RejectSnapshots {
     attempts: std::sync::mpsc::Sender<WeakComBox<IEventAbi>>,
 }
 impl IEventReceiver for RejectSnapshots {
-    fn post(&mut self, _: neocogi_com::NcValueRef<'_, EventOrigin>, event: ComBox<IEventAbi>) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
+    fn post(&mut self, _: neocogi_com_sdk::NcValueRef<'_, EventOrigin>, event: ComBox<IEventAbi>) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
         self.attempts.send(event.downgrade()).unwrap();
-        Err((neocogi_com::NC_E_CLOSED, event))
+        Err((neocogi_com_sdk::NC_E_CLOSED, event))
     }
 }
 
@@ -92,7 +92,7 @@ fn native_textbox_commits_before_post_and_stops_emitting_after_rejection() {
                 widget.update(focused(), key(KeyCode::Enter, 0), NcCopyFromBufferOffset::new(0, b""))
             })
             .unwrap();
-        assert_eq!(result, if reject { Err(neocogi_com::NC_E_CLOSED) } else { Ok(GeometryChange::Changed) });
+        assert_eq!(result, if reject { Err(neocogi_com_sdk::NC_E_CLOSED) } else { Ok(GeometryChange::Changed) });
         assert_eq!(handle.text().unwrap(), "pasted α");
         assert_eq!(handle.cursor().unwrap(), "pasted α".len() as u64);
         assert_eq!(widget.take_change(), Ok(GeometryChange::Changed));
@@ -176,7 +176,7 @@ fn error_reports_capture_scoped_sources_and_survive_source_destruction() {
     driver
         .with_origin(outer_origin, || -> Result<(), NcStatus> {
             state.post(error(NC_E_INVALID_ARG, "outer before")?)?;
-            driver.with_origin(inner_origin, || state.post(error(neocogi_com::NC_E_NOT_FOUND, "inner α")?))??;
+            driver.with_origin(inner_origin, || state.post(error(neocogi_com_sdk::NC_E_NOT_FOUND, "inner α")?))??;
             state.post(error(NcStatus::from_code(-987_654), "outer after")?)
         })
         .unwrap()
@@ -188,7 +188,7 @@ fn error_reports_capture_scoped_sources_and_survive_source_destruction() {
     assert!(!inner_id.is_alive());
     for (expected_source, code, text) in [
         (&outer_id, NC_E_INVALID_ARG.code(), "outer before"),
-        (&inner_id, neocogi_com::NC_E_NOT_FOUND.code(), "inner α"),
+        (&inner_id, neocogi_com_sdk::NC_E_NOT_FOUND.code(), "inner α"),
         (&outer_id, -987_654, "outer after"),
     ] {
         let message = messages.try_recv().unwrap();
@@ -220,7 +220,7 @@ fn rejected_error_report_propagates_status_and_destroys_its_owner_once() {
         driver
             .with_origin(origin, || state.post(neocogi_ui::events::error(NC_E_INVALID_ARG, "operation failed").unwrap()))
             .unwrap(),
-        Err(neocogi_com::NC_E_CLOSED)
+        Err(neocogi_com_sdk::NC_E_CLOSED)
     );
     let failed = rejected.try_recv().unwrap();
     assert!(!failed.is_alive());

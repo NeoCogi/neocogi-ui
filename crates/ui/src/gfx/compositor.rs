@@ -5,7 +5,7 @@
 //! selected renderer. Backend-native objects remain entirely behind renderer interfaces.
 
 use super::Diagnostic;
-use neocogi_com::{
+use neocogi_com_sdk::{
     ComBox, ComPtr, ComRef, WeakComBox, INcStringAbi, NC_E_BUSY, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NC_E_OUT_OF_RANGE, NcCopyFromBufferOffset, NcStatus,
     com_object,
 };

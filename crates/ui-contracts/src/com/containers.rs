@@ -15,7 +15,7 @@ pub type SplitViewWidget = Widget<SplitViewAbi>;
 
 impl<P> Widget<SplitViewAbi, P>
 where
-    P: WidgetStorage<SplitViewAbi> + core::ops::DerefMut<Target = <SplitViewAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<SplitViewAbi> + core::ops::DerefMut<Target = <SplitViewAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Observes pane identities without exposing the container's topology writer.
     pub fn children(&self) -> Result<ComPtr<IChildrenAbi>, NcStatus> {
@@ -57,7 +57,7 @@ pub type DisclosureWidget = Widget<DisclosureAbi>;
 
 impl<P> Widget<DisclosureAbi, P>
 where
-    P: WidgetStorage<DisclosureAbi> + core::ops::DerefMut<Target = <DisclosureAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<DisclosureAbi> + core::ops::DerefMut<Target = <DisclosureAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Reads expansion shared by the containing layout and its interactive header.
     pub fn expanded(&self) -> Result<bool, NcStatus> {
@@ -82,7 +82,7 @@ macro_rules! scrolling_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Reads actual offset requests and the latest committed viewport/range summary.
             pub fn info(&self) -> Result<ScrollInfo, NcStatus> {
@@ -114,7 +114,7 @@ macro_rules! scroll_area_proxy {
     ($interface:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Reads actual offset requests through this class's shared scrolling protocol.
             pub fn info(&self) -> Result<ScrollInfo, NcStatus> {
@@ -155,7 +155,7 @@ macro_rules! container_proxy {
     ($interface:ty, $edge:ty) => {
         impl<P> Widget<$interface, P>
         where
-            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+            P: WidgetStorage<$interface> + core::ops::DerefMut<Target = <$interface as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
         {
             /// Returns the read-only topology capability, which cannot be queried for a private editor.
             pub fn children(&self) -> Result<ComPtr<IChildrenAbi>, NcStatus> {
@@ -194,7 +194,7 @@ container_proxy!(GridAbi, GridExtent);
 
 impl<P> Widget<LinearAbi, P>
 where
-    P: WidgetStorage<LinearAbi> + core::ops::DerefMut<Target = <LinearAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<LinearAbi> + core::ops::DerefMut<Target = <LinearAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Returns the complete axis and leading-edge choice.
     pub fn direction(&self) -> Result<FlowDirection, NcStatus> {
@@ -223,8 +223,8 @@ impl Axis {
     /// Executes the selected concrete copied-policy read.
     fn copy(
         &self,
-        grid: &neocogi_ui_contracts::abi::nodes::GridClient<neocogi_com::ThreadLocal>,
-        output: neocogi_com::NcOutput<'_, LayoutTrack>,
+        grid: &neocogi_ui_contracts::abi::nodes::GridWrapper<neocogi_com_sdk::ThreadLocal>,
+        output: neocogi_com_sdk::NcOutput<'_, LayoutTrack>,
     ) -> Result<u32, NcStatus> {
         match self {
             Self::Columns => grid.columns(output),
@@ -232,8 +232,8 @@ impl Axis {
         }
     }
     /// Allocates an ordinary application snapshot without retaining plugin state.
-    fn read(&self, grid: &neocogi_ui_contracts::abi::nodes::GridClient<neocogi_com::ThreadLocal>) -> Result<Vec<LayoutTrack>, NcStatus> {
-        let mut values = neocogi_com::NcOutputBuffer::new();
+    fn read(&self, grid: &neocogi_ui_contracts::abi::nodes::GridWrapper<neocogi_com_sdk::ThreadLocal>) -> Result<Vec<LayoutTrack>, NcStatus> {
+        let mut values = neocogi_com_sdk::NcOutputBuffer::new();
         let count = self.copy(grid, values.output(0, 0))?;
         if self.copy(grid, values.output(0, count as usize))? != count || values.len() != count as usize {
             return Err(UI_E_BUSY);
@@ -243,7 +243,7 @@ impl Axis {
 }
 impl<P> Widget<GridAbi, P>
 where
-    P: WidgetStorage<GridAbi> + core::ops::DerefMut<Target = <GridAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<GridAbi> + core::ops::DerefMut<Target = <GridAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Returns the immutable construction policy enforced by all Grid edits.
     pub fn limits(&self) -> Result<GridLimits, NcStatus> {
@@ -276,7 +276,7 @@ impl WidgetFactory {
     ) -> Result<OwnedWidget<SplitViewAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(self.interface.create_split_view(
             settings,
-            neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
     /// Creates a disclosure whose body starts empty and whose header owns the supplied label.
@@ -315,7 +315,7 @@ impl WidgetFactory {
 pub type FormWidget = Widget<FormAbi>;
 impl<P> Widget<FormAbi, P>
 where
-    P: WidgetStorage<FormAbi> + core::ops::DerefMut<Target = <FormAbi as neocogi_com::ComClientInterface>::Client<neocogi_com::ThreadLocal>>,
+    P: WidgetStorage<FormAbi> + core::ops::DerefMut<Target = <FormAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
 {
     /// Reads the topology without exposing its writer.
     pub fn children(&self) -> Result<ComPtr<IChildrenAbi>, NcStatus> {

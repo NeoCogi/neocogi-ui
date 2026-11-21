@@ -15,11 +15,11 @@ default = []
 build-support = ["dep:neocogi-idl", "dep:tempfile", "neocogi-platform-contracts/build-support"]
 compiled-assets = ["dep:miniz_oxide"]
 test-support = []
-runtime = ["neocogi-com/runtime"]
+runtime = ["neocogi-com-sdk/runtime"]
 
 [dependencies]
 neocogi-platform-contracts.workspace = true
-neocogi-com = { workspace = true, features = ["macros", "std"] }
+neocogi-com-sdk = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
 neocogi-idl = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }

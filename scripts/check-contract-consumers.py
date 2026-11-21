@@ -63,7 +63,7 @@ CONSUMERS = (
         }
         drop(owner);
     ''', namespace="abi"),
-    Consumer("neocogi-com", "", '''
+    Consumer("neocogi-com-sdk", "", '''
         let _: Option<contract::IRendererAbi> = None;
     ''', generated_module="neocogi.renderer", implements_objects=False),
 )
@@ -77,11 +77,11 @@ def check_owner_requests(repository):
             continue
         manifest = repository / consumer.path / "Cargo.toml"
         with manifest.open("rb") as source:
-            dependency = tomllib.load(source)["dependencies"]["neocogi-com"]
+            dependency = tomllib.load(source)["dependencies"]["neocogi-com-sdk"]
         if "macros" not in dependency.get("features", []):
             missing.append(str(manifest))
     if missing:
-        raise ValueError("concrete event owners must directly request neocogi-com/macros: " + ", ".join(missing))
+        raise ValueError("concrete event owners must directly request neocogi-com-sdk/macros: " + ", ".join(missing))
 
 
 def write_consumer(consumer, repository, directory):
@@ -90,13 +90,18 @@ def write_consumer(consumer, repository, directory):
     manifest = ('[package]\nname="contract-consumer-check"\nversion="0.0.0"\nedition="2024"\n'
                 '[workspace]\n[dependencies]\n')
     if consumer.generated_module:
-        manifest += registry_dependency(repository, "neocogi-com", ["alloc"])
+        manifest += registry_dependency(repository, "neocogi-com-sdk", ["alloc"])
         manifest += '[build-dependencies]\n' + registry_dependency(repository, "neocogi-idl") + registry_dependency(repository, "neocogi-platform-contracts", ["build-support"])
-        (directory / "build.rs").write_text(
-            'fn main() { for module in neocogi_platform_contracts::build::sources(&[neocogi_platform_contracts::build::Module::Renderer]).unwrap()'
-            '.build().unwrap() {'
-            'println!("cargo::rustc-env=CONSUMER_BINDINGS={}", module.include.display()); } }\n')
-        prefix = 'extern crate self as neocogi_platform_contracts;\nmod abi { include!(env!("CONSUMER_BINDINGS")); }\nuse abi as contract;\n'
+        (directory / "build.rs").write_text('''
+use neocogi_platform_contracts::build::{Module, build, sources};
+
+fn main() {
+    let request = sources(&[(Module::Renderer, "contract_consumer_check::abi")])
+        .expect("prepare Renderer sources");
+    build(request).expect("generate local Renderer bindings");
+}
+''')
+        prefix = 'extern crate self as contract_consumer_check;\nmod abi { include!(env!("IDL_NEOCOGI_RENDERER")); }\nuse abi as contract;\n'
     else:
         manifest += 'library={package=' + json.dumps(consumer.package) + ',path=' + json.dumps(str(repository / consumer.path)) + '}\n'
         prefix = 'use library::' + consumer.namespace + ' as contract;\n'
@@ -123,7 +128,7 @@ def check_consumer(consumer, repository, directory, environment):
         # Dependency proc macros used by the host IDL compiler are irrelevant.
         # The target facade artifact reports its actual selected feature set.
         facades = [record for line in output.splitlines() if (record := json.loads(line)).get("reason") == "compiler-artifact"
-                   and record["target"]["name"] == "neocogi_com" and record["target"]["kind"] == ["lib"]
+                   and record["target"]["name"] == "neocogi_com_sdk" and record["target"]["kind"] == ["lib"]
                    and any(Path(filename).is_relative_to(target_root) for filename in record["filenames"])]
         if not facades or any("macros" in record["features"] for record in facades):
             raise ValueError("generated-only consumer must compile the facade without COM macros")

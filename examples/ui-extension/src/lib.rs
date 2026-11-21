@@ -9,7 +9,7 @@ use neocogi_ui_contracts::com::widget::WidgetState;
 use neocogi_ui_contracts::abi::core::*;
 use neocogi_ui_samples::abi::*;
 use neocogi_ui_contracts::Painter;
-use neocogi_com::{ComBox, ComPtr, ComRef, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComBox, ComPtr, ComRef, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, com_object};
 use neocogi_ui_contracts::design::DesignWidgetManifest;
 use neocogi_ui_contracts::abi::document::IDesignWidgetCatalog;
 
@@ -97,7 +97,7 @@ macro_rules! widget {
     };
 }
 
-#[neocogi_com::com_object(neocogi_ui_samples::abi::Counter, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui_samples::abi::Counter, ownership = exclusive)]
 /// Private implementation of the externally declared counter class.
 struct CounterObject {
     /// Common options are authoritative here, without a duplicate presentation copy.
@@ -156,7 +156,7 @@ impl Counter for CounterObject {
     fn set_count(&mut self, value: u32) -> Result<(), NcStatus> {
         self.common.state.writable()?;
         if !self.settings.accepts(value) {
-            return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
         }
         if self.count != value {
             self.count = value;
@@ -184,7 +184,7 @@ struct Inset {
     /// Authored inset; child measurement and placement use this same scalar.
     padding: i32,
     /// Private writer; public children() returns its distinct read-only view.
-    editor: neocogi_com::ComBox<IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<IChildrenEditorAbi>,
 }
 impl Inset {
     /// This layout-only container has no input-dependent semantic state.
@@ -216,7 +216,7 @@ impl IContainer for Inset {
 }
 impl IInset for Inset {
     /// Read cardinality from its authoritative sequence; no second has-child flag can become stale.
-    fn set_child(&mut self, child: neocogi_com::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    fn set_child(&mut self, child: neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         let prepared = (|| {
             self.common.state.writable()?;
             self.editor.view()?.child_count()
@@ -235,7 +235,7 @@ impl IInset for Inset {
     fn set_padding(&mut self, padding: i32) -> Result<(), NcStatus> {
         self.common.state.writable()?;
         if !(0..=i32::MAX / 2).contains(&padding) {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         if self.padding != padding {
             self.padding = padding;
@@ -277,7 +277,7 @@ impl IContainerLayout for Inset {
     fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.common.state.readable()?;
         if rect.width < 0 || rect.height < 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         self.common.calls.placements += 1;
         let padding = self.padding;
@@ -348,7 +348,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         index: u32,
         host: ComRef<'_, IWidgetHostAbi>,
         settings: NcCopyFromBufferOffset<'_, u8>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
     ) -> Result<ComBox<IWidgetAbi>, NcStatus> {
         if index != 0 || settings.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
@@ -386,7 +386,7 @@ impl ExtensionProvider for ExtensionProviderObject {
     fn counter(
         &self,
         host: ComRef<'_, IWidgetHostAbi>,
-        events: neocogi_com::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
     ) -> Result<ComBox<CounterAbi>, NcStatus> {
         CounterObject::create(host, events.to_owned()?.into_queue(), settings::Settings::default())
     }
@@ -405,8 +405,8 @@ impl ExtensionProvider for ExtensionProviderObject {
     }
 }
 /// Acquires one owned root; object construction remains on its typed methods.
-#[neocogi_com::plugin(name = "neocogi.example.ui-extension")]
-fn acquire_root(runtime: ::neocogi_com::Runtime) -> Result<neocogi_com::ComPtr<neocogi_ui_samples::abi::ExtensionProviderAbi>, neocogi_com::NcStatus> {
+#[neocogi_com_sdk::plugin(name = "neocogi.example.ui-extension")]
+fn acquire_root(runtime: ::neocogi_com_sdk::RuntimeHandle) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui_samples::abi::ExtensionProviderAbi>, neocogi_com_sdk::NcStatus> {
     ExtensionProviderObject::from_value(ExtensionProviderObject {
         formats: neocogi_ui_contracts::services::serialization(runtime)?,
     })

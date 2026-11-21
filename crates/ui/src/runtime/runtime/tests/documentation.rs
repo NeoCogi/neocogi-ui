@@ -37,7 +37,7 @@ fn documented_onboarding_reload_and_event_dispatch_execute() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='documented-form-events'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{}{}{}{}neocogi-ui={{path={:?},features=['test-support','document']}}\nneocogi-ui-contracts={{path={:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros", "runtime"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros", "runtime"]),
             com_dependencies::dependency("neocogi-com-host", &[]),
             com_dependencies::dependency("neocogi-com-serialization", &["std", "plugin", "json"]),
             com_dependencies::dependency("neocogi-platform", &["glow"]),

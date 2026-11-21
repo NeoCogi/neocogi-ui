@@ -154,9 +154,9 @@ fn split_topology_and_settings_are_validated_before_mutation() {
     ] {
         // Raw enum tags fail transport validation; valid axes reach domain checks.
         let expected = if bad.axis.is_known() {
-            neocogi_com::NC_E_INVALID_ARG
+            neocogi_com_sdk::NC_E_INVALID_ARG
         } else {
-            neocogi_com::NC_E_INVALID_TAG
+            neocogi_com_sdk::NC_E_INVALID_TAG
         };
         assert!(matches!(fixture.ui.widgets().split_view_unobserved(bad), Err(status) if status == expected));
     }
@@ -168,11 +168,11 @@ fn split_topology_and_settings_are_validated_before_mutation() {
     split.insert(0, first).unwrap();
     split.insert(1, second).unwrap();
     let (status, extra_owner) = split.insert(2, extra_owner).unwrap_err();
-    assert_eq!(status, neocogi_com::NC_E_OUT_OF_RANGE);
+    assert_eq!(status, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     assert_eq!(split.children().unwrap().child_count().unwrap(), 2);
     assert_eq!(
         split.set_settings(SplitOptions { handle_width: -1, ..initial }),
-        Err(neocogi_com::NC_E_INVALID_ARG)
+        Err(neocogi_com_sdk::NC_E_INVALID_ARG)
     );
     assert_eq!(split.settings().unwrap(), initial);
     // Rejection leaves this same unmounted candidate usable in another container.
@@ -189,7 +189,7 @@ fn split_topology_and_settings_are_validated_before_mutation() {
     assert_eq!(second_state.borrow().paints.last().unwrap().rect.width, 400);
     owner.close().unwrap();
     assert!(second_state.borrow().closed);
-    assert_eq!(split.settings(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(split.settings(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Direct setters retain unrelated live settings, validate before mutation and remain silent.
@@ -236,7 +236,7 @@ fn split_position_setter_preserves_policy_and_checks_the_real_com_boundary() {
         // belongs to the widget implementation, never just its Rust convenience API.
         let mut abi = split.as_interface().downgrade();
         for invalid in [-1, i32::MIN] {
-            assert_eq!(abi.set_position(invalid), Err(neocogi_com::NC_E_INVALID_ARG));
+            assert_eq!(abi.set_position(invalid), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
             assert_eq!(split.settings().unwrap(), before);
             assert_eq!(common.take_change().unwrap(), GeometryChange::NoChange);
         }
@@ -244,8 +244,8 @@ fn split_position_setter_preserves_policy_and_checks_the_real_com_boundary() {
         let handle = split.handle();
         drop(split);
         let mut split = handle;
-        assert_eq!(split.set_position(100), Err(neocogi_com::NC_E_DROPPED));
-        assert_eq!(abi.set_position(-1), Err(neocogi_com::NC_E_DROPPED));
+        assert_eq!(split.set_position(100), Err(neocogi_com_sdk::NC_E_DROPPED));
+        assert_eq!(abi.set_position(-1), Err(neocogi_com_sdk::NC_E_DROPPED));
         assert_eq!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
     }
 }

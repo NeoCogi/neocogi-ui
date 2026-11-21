@@ -70,7 +70,7 @@ impl ColorSwatchParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::ColorSwatch, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::ColorSwatch, ownership = exclusive)]
 /// Concrete retained color swatch and dynamically constructible COM object.
 pub struct ColorSwatch {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -176,7 +176,7 @@ impl crate::nodes::widget_object::FontState for ColorSwatch {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{Color, GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{ColorSwatchAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(ColorSwatch);
 direct_leaf_layout_impl!(ColorSwatch);
@@ -188,7 +188,7 @@ impl ColorSwatch {
         resources: crate::nodes::widget_object::SharedAssets,
         rgba: u32,
         label: NcCopyFromBufferOffset<'_, u8>,
-    ) -> Result<neocogi_com::ComBox<ColorSwatchAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ColorSwatchAbi>, NcStatus> {
         let value = Self::build(host, rgba, label, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("ColorSwatch declares its callable class contract"))
     }

@@ -14,12 +14,12 @@ external-themes = ["dep:neocogi-ui", "neocogi-ui/authoring"]
 embed-assets = ["neocogi-ui-contracts/compiled-assets", "dep:neocogi-ui", "neocogi-ui/builder", "neocogi-ui/save-to-rust", "neocogi-ui/theme-json"]
 
 [dependencies]
-neocogi-com = { workspace = true, features = ["runtime"] }
+neocogi-com-sdk = { workspace = true, features = ["runtime"] }
 neocogi-ui-contracts = { workspace = true }
 
 [build-dependencies]
 neocogi-platform-contracts = { workspace = true, features = ["build-support"] }
-neocogi-com = { workspace = true, features = ["std"] }
+neocogi-com-sdk = { workspace = true, features = ["std"] }
 neocogi-com-serialization = { workspace = true, features = ["plugin", "json"] }
 neocogi-ui-contracts = { workspace = true, optional = true }
 neocogi-ui = { workspace = true, optional = true }

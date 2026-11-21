@@ -25,4 +25,4 @@ document = ["neocogi-ui/document"]
 
 [dependencies]
 neocogi-ui.workspace = true
-neocogi-com = { workspace = true, features = ["std"] }
+neocogi-com-sdk = { workspace = true, features = ["std"] }

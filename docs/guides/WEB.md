@@ -90,10 +90,15 @@ and accessibility. Browser callbacks are unregistered and the textarea removed w
 
 ## Browser regression
 
-The input fixture awaits Platform's asynchronous DOM/GPU checks and the exported
-JavaScript promise before reporting success. After the web build installs the
-matching bindings tool, run `./scripts/test-browser-input.sh input`
-and `./scripts/test-browser-input.sh full`. The full suite renders every compiled theme, exercises
+The input fixture drives Platform's public window and input interfaces to check DOM
+events, retained editing, resizing and actual WebGL context loss. The published
+Platform `0.4.0-alpha.1` WebGL `test-support` feature has a compile error in its
+internal extent tests. The browser suites use the production Platform feature
+graph. Native test targets enable Platform's recorder and backend helpers.
+
+After the web build installs the matching bindings tool, run
+`./scripts/test-browser-input.sh input` and `./scripts/test-browser-input.sh full`.
+The full suite renders every compiled theme, exercises
 the photograph and typed application actions, and checks both successful and failed animation-loop
 teardown, including final application-state and canvas/textarea release.
 The full driver yields an event-loop task before each render so WebGL can retire the
@@ -121,7 +126,7 @@ browser time. Virtual time is unsuitable here: it advances timers without reliab
 advancing real RAF callbacks or retiring GPU work. An unfinished fixture releases
 the barrier at the deadline and fails with its actual `RUNNING` result.
 
-The fixture covers DOM composition/paste, keyboard,
+The input fixture covers DOM composition/paste, keyboard,
 wheel conversion, button chords, cancellation, and teardown. It stubs capture acquisition because
 synthetic pointer events cannot acquire native capture; trusted pointer/OS IME/mobile behavior
 still needs interactive platform testing.

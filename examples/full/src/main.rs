@@ -53,8 +53,8 @@
 //! Full demo binary delegates to the concrete application in its companion library.
 
 /// Native startup blocks until close; browser startup schedules one owned animation loop.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     // The shared boundary uses Display because min-size builds intentionally omit derived Debug text.
     neocogi_demo_host::report_exit(neocogi_demo_full::run(runtime))
 }

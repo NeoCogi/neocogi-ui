@@ -4,7 +4,7 @@ use super::{
     text_edit::{apply_text_input, ReturnBehavior},
 };
 use crate::nodes::{Key, KeyEvent, Modifiers};
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_ui::abi::core::{IClipboardCompletion, IClipboardCompletionAbi, IWidgetHostAbi, MAX_CLIPBOARD_BYTES};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 
@@ -37,10 +37,10 @@ impl IClipboardCompletion for Completion {
     /// Validates the complete copied result before it becomes an editor-owned fact.
     fn complete(&self, status: i32, text: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
         if text.offset() != 0 || text.as_slice().len() > MAX_CLIPBOARD_BYTES || (status != 0 && !text.as_slice().is_empty()) || status > 0 {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         let result = match status {
-            0 => Ok(std::str::from_utf8(text.as_slice()).map_err(|_| neocogi_com::NC_E_INVALID_ARG)?.to_owned()),
+            0 => Ok(std::str::from_utf8(text.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?.to_owned()),
             _ => Err(NcStatus::from_code(status)),
         };
         self.send.try_send(result).map_err(|_| neocogi_ui::abi::core::UI_E_CLOSED)
@@ -82,7 +82,7 @@ pub(super) fn advance(
     }
     let clipboard = match host.clipboard() {
         Ok(clipboard) => clipboard,
-        Err(neocogi_com::NC_E_NOT_FOUND) => return Ok(changed), // Headless or explicitly clipboard-free hosts.
+        Err(neocogi_com_sdk::NC_E_NOT_FOUND) => return Ok(changed), // Headless or explicitly clipboard-free hosts.
         Err(error) => return preserve_change(changed, error),
     };
     let selected = match operation {
@@ -93,7 +93,7 @@ pub(super) fn advance(
         },
     };
     if selected.len() > MAX_CLIPBOARD_BYTES {
-        return preserve_change(changed, neocogi_com::NC_E_OUT_OF_RANGE);
+        return preserve_change(changed, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     let (send, receipts) = mpsc::sync_channel(1);
     let completion: ComPtr<IClipboardCompletionAbi> = Completion::from_value(Completion { send })
@@ -183,11 +183,11 @@ mod tests {
     impl ITextClipboard for RejectClipboard {
         /// Simulates a denied or unavailable platform read.
         fn read(&self, _completion: ComRef<'_, IClipboardCompletionAbi>) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
         /// Simulates a denied or unavailable platform write.
         fn write(&self, _text: NcCopyFromBufferOffset<'_, u8>, _completion: ComRef<'_, IClipboardCompletionAbi>) -> Result<(), NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
     }
 
@@ -251,9 +251,9 @@ mod tests {
         };
         assert_eq!(text, "keep this");
         completion
-            .complete(neocogi_com::NC_E_INVALID_ARG.code(), NcCopyFromBufferOffset::new(0, &[]))
+            .complete(neocogi_com_sdk::NC_E_INVALID_ARG.code(), NcCopyFromBufferOffset::new(0, &[]))
             .unwrap();
-        assert_eq!(editor.step(None), Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(editor.step(None), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(editor.text, "keep this");
         editor.step(Some('x')).unwrap();
         let Request::Write(_, completion) = editor.requests.recv().unwrap() else {
@@ -359,7 +359,7 @@ mod tests {
         };
         assert_eq!(text, "retained");
         completion
-            .complete(neocogi_com::NC_E_INVALID_ARG.code(), NcCopyFromBufferOffset::new(0, &[]))
+            .complete(neocogi_com_sdk::NC_E_INVALID_ARG.code(), NcCopyFromBufferOffset::new(0, &[]))
             .unwrap();
         update(&mut textbox, None);
         assert_eq!(textbox.text(), "retained");

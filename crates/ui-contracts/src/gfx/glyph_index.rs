@@ -1,6 +1,6 @@
 //! Bounded immutable ASCII acceleration; canonical tables own all Unicode glyph semantics.
 use crate::gfx::AssetTables;
-use neocogi_com::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY};
+use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY};
 use neocogi_ui_contracts::gfx::abi::MAX_ASSETS;
 
 /// One 512-byte index per font revision, with no global cache or mutable lookup state.

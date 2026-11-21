@@ -4,7 +4,7 @@ use neocogi_platform_contracts::render::{
     source::{Bytes, PipelineDesc},
 };
 use neocogi_ui_contracts::com::widget::WidgetState;
-use neocogi_com::{ComBox, ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, com_object};
+use neocogi_com_sdk::{ComBox, ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG, com_object};
 
 #[com_object(interfaces(IWidget, ILeafLayout), ownership = exclusive)]
 /// Static host implementation owns one common widget state and typed dynamic GPU capabilities.
@@ -121,12 +121,12 @@ pub(super) fn smoke(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
         neocogi_platform_contracts::render::source::initial_bytes((NcCopyFromBufferOffset::new(0, &pixels)).as_slice().to_vec()).borrow()?,
     )?;
     assert_eq!(texture.size()?, image_size);
-    let clients: ComPtr<IRenderClientFactoryAbi> = renderer.try_add_ref()?.query()?;
+    let clients: ComPtr<IRenderResourceGroupFactoryAbi> = renderer.try_add_ref()?.query()?;
     let surface = renderer
         .try_add_ref()?
         .query::<IRenderSurfaceFactoryAbi>()?
         .create_surface(RenderSurfaceDesc::Framebuffer)?;
-    let controller = clients.create_client(RenderClientLimits::default(), surface.as_com_ref(), RenderClientPermissions::default())?;
+    let controller = clients.create_group(RenderGroupLimits::default(), surface.as_com_ref(), RenderGroupPermissions::default())?;
     let resources = controller.resources()?;
     assert!(resources.query::<IRendererAbi>().is_err());
     let code = Bytes::source(
@@ -178,7 +178,7 @@ pub(super) fn smoke(ui: &Ui, size: Size, renderer: ComRef<'_, IRendererAbi>) -> 
     let host = renderer.try_add_ref()?.query::<IPlatformWindowAbi>()?.graphics_host()?;
     let mut frame = host.recording_broker()?.begin_frame()?;
     let bounds = Rect { x: 0, y: 0, width: 16, height: 16 };
-    let mut session = frame.begin_view(RenderViewRoot { client: bounds, target: bounds }, resources.as_com_ref())?;
+    let mut session = frame.begin_view(RenderViewRoot { local: bounds, target: bounds }, resources.as_com_ref())?;
     let mut check = session.view()?;
     check.bind_pipeline(pipeline.as_com_ref())?;
     check.bind_vertex_buffer(0, vertices.as_com_ref(), 0)?;

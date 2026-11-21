@@ -52,7 +52,7 @@
 //
 //! Suzanne owns its vertex layout, shaders and camera; the renderer executes only generic commands.
 use super::{camera::Camera, graphics::*, obj_loader::MeshData, view3d::View3D};
-use neocogi_com::ComBox;
+use neocogi_com_sdk::ComBox;
 use neocogi_platform_contracts::render::buffer::{TypedGpuBuffer, TypedGpuBufferDesc, TypedGpuBufferFactory};
 use neocogi_platform_contracts::render::{
     source::{Bytes, PipelineDesc},
@@ -107,7 +107,7 @@ impl Geometry {
     fn new(resources: ComRef<'_, IRenderResourcesAbi>, vertices: Vec<[f32; 8]>, indices: Vec<u32>) -> Result<Self, RenderError> {
         let factory = TypedGpuBufferFactory::new(resources.try_add_ref()?);
         let vertex = factory.create_static(TypedGpuBufferDesc::Vertex { element_count: vertices.len() as u64 }, &vertices)?;
-        let index_count = indices.len().try_into().map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let index_count = indices.len().try_into().map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         let index = factory.create_static(TypedGpuBufferDesc::Index { element_count: indices.len() as u64 }, &indices)?;
         let code = Bytes::source(SHADER.as_bytes().to_vec());
         let vs = resources.create_shader(GpuShaderStage::Vertex, code.as_com_ref(), NcCopyFromBufferOffset::new(0, b"vs"))?;
@@ -253,7 +253,7 @@ impl LeafContent for Suzanne {
             return Ok(());
         }
         let mut commands = painter.begin_render_view(self.geometry.resources.as_com_ref())?;
-        self.view.set_viewport(local_rect(commands.info()?.client));
+        self.view.set_viewport(local_rect(commands.info()?.root));
         let uniforms = camera_values(&self.view.pvm(), &self.view.view_matrix());
         commands.bind_pipeline(self.geometry.pipeline.as_com_ref())?;
         commands.bind_vertex_buffer(0, self.geometry.vertices.as_gpu_buffer(), 0)?;
@@ -330,15 +330,17 @@ fn camera_values(projection: &Mat4f, view: &Mat4f) -> [f32; 32] {
 #[cfg(test)]
 mod viewport_tests {
     use super::*;
+    #[cfg(not(target_arch = "wasm32"))]
     use neocogi_platform::gpu::command::Command;
 
     /// Independently observes the encoded command payload at the COM boundary.
+    #[cfg(not(target_arch = "wasm32"))]
     fn camera_bytes(projection: &Mat4f, view: &Mat4f) -> Vec<u8> {
         camera_values(projection, view).into_iter().flat_map(f32::to_le_bytes).collect()
     }
 
     /// Refuses every resource operation while counting actual COM calls before any allocation.
-    #[neocogi_com::com_object(interfaces(IRenderResources))]
+    #[neocogi_com_sdk::com_object(interfaces(IRenderResources))]
     struct UnreachableResources {
         /// This shared counter is required because COM resource factories use shared receivers.
         calls: std::rc::Rc<std::cell::Cell<usize>>,
@@ -347,7 +349,7 @@ mod viewport_tests {
         /// A decoder failure must return before entering this independently observable boundary.
         fn reject<T>(&self) -> Result<T, NcStatus> {
             self.calls.set(self.calls.get() + 1);
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
     }
     impl IRenderDriverBound for UnreachableResources {
@@ -448,6 +450,7 @@ mod viewport_tests {
     }
 
     /// Pixel wheel input shares the checked camera path with W/S without jumping to a limit.
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn wheel_zoom_preserves_direction_pixel_scale_and_camera_limits() {
         let device = neocogi_platform::gpu::testing::device(
@@ -458,10 +461,10 @@ mod viewport_tests {
             .unwrap(),
         );
         let domain = device
-            .create_client(
-                RenderClientLimits::default(),
+            .create_group(
+                RenderGroupLimits::default(),
                 device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-                RenderClientPermissions::default(),
+                RenderGroupPermissions::default(),
             )
             .unwrap();
         let resources = domain.resources().unwrap();
@@ -524,6 +527,7 @@ mod viewport_tests {
     }
 
     /// Final paint uses a real scoped view and captures the late visible aspect as generic uniforms.
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn paint_captures_the_final_visible_aspect_and_skips_empty_clients() {
         let device = neocogi_platform::gpu::testing::device(
@@ -534,10 +538,10 @@ mod viewport_tests {
             .unwrap(),
         );
         let domain = device
-            .create_client(
-                RenderClientLimits::default(),
+            .create_group(
+                RenderGroupLimits::default(),
                 device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
-                RenderClientPermissions::default(),
+                RenderGroupPermissions::default(),
             )
             .unwrap();
         let resources = domain.resources().unwrap();
@@ -577,7 +581,7 @@ mod viewport_tests {
         let Command::Draw(draw) = &block.commands()[1] else {
             panic!("missing generic draw");
         };
-        assert_eq!(block.root().client, visible);
+        assert_eq!(block.root().local, visible);
         assert_eq!(draw.uniforms[0].data.bytes(), camera_bytes(&reference.pvm(), &reference.view_matrix()));
         widget
             .paint(

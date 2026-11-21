@@ -102,8 +102,8 @@ use normal Rust providers. This crate neither invokes Cargo nor resolves package
 ## One host-owned runtime
 
 The final executable depends on `neocogi-com-host` and initializes its one
-registry through `#[neocogi_com::com_main]`. Its authored main receives `Runtime`;
-application libraries accept that handle. Each plugin's typed acquisition accepts
+registry through `#[neocogi_com_sdk::com_main]`. Its authored main receives `RuntimeHandle`.
+Application libraries accept that handle. Each plugin's typed acquisition accepts
 one supplied handle, with the generated C bootstrap forwarding the immutable
 host service graph. Callbacks execute in that host; plugin code owns no registry.
 
@@ -128,7 +128,7 @@ Other rendering failures preserve their original operation/status and stop the l
 
 Host services and loaded provider code remain process/Wasm-instance-lived, so
 returned COM objects and browser callbacks can outlive main's invocation.
-See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/examples/com-plugin/README.md).
+See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/examples/com-plugin/README.md).
 
 ## Interfaces and implementation
 
@@ -137,11 +137,11 @@ ordinary interface methods with typed arguments. Concrete storage and plugin
 publication live in its Rust implementation crate:
 
 ```rust,ignore
-#[neocogi_com::com_object(api::IProvider)]
+#[neocogi_com_sdk::com_object(api::IProvider)]
 struct Provider;
 
-#[neocogi_com::plugin(name = "example.provider")]
-fn acquire_root(_runtime: neocogi_com::Runtime) -> Result<neocogi_com::ComPtr<api::IProviderAbi>, neocogi_com::NcStatus> {
+#[neocogi_com_sdk::plugin(name = "example.provider")]
+fn acquire_root(_runtime: neocogi_com_sdk::RuntimeHandle) -> Result<neocogi_com_sdk::ComPtr<api::IProviderAbi>, neocogi_com_sdk::NcStatus> {
     Provider::from_value(Provider).query()
 }
 ```
@@ -150,10 +150,10 @@ The return interface supplies root identity and threading. Version defaults to
 Cargo package version; `dependencies = [PLUGIN_ID]` declares hard providers.
 The macro generates `plugin_descriptor()` for static registration. These reusable
 packages leave its optional dynamic export gate undeclared; the final `*-dylib`
-package alone exports `nc_get_plugin_descriptor_v2` and delegates to that descriptor. No `class`/`factory`
+package alone exports `nc_get_plugin_descriptor_v3` and delegates to that descriptor. No `class`/`factory`
 IDL roles or factory bootstrap traits are required. A finished service is also a
-valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/IDL_MODULES.md) and the
-[macro reference](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/macros/README.md).
+valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/IDL_MODULES.md) and the
+[macro reference](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/crates/macros/README.md).
 
 Consumers need generated interface definitions, not a Rust dependency on their
 implementors. NCIDL imports read declarations at generation time. A public

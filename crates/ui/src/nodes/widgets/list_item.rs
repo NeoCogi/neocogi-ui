@@ -77,7 +77,7 @@ impl ListItemParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::ListItem, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::ListItem, ownership = exclusive)]
 /// Concrete retained list item and dynamically constructible COM object.
 pub struct ListItem {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -165,7 +165,7 @@ impl ListItem {
 }
 
 impl Widget for ListItem {
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         if ctx.action(input, self.keyboard_behavior()) != Some(KeyboardAction::Activate) {
             return Ok(crate::nodes::Change::NoChange);
         }
@@ -272,7 +272,7 @@ use crate::nodes::widget_object::{
 };
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{ContentIcon, ListItemAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(ListItem);
 direct_leaf_layout_impl!(ListItem);
@@ -284,7 +284,7 @@ impl ListItem {
         resources: crate::nodes::widget_object::SharedAssets,
         label: NcCopyFromBufferOffset<'_, u8>,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<ListItemAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ListItemAbi>, NcStatus> {
         let mut value = Self::build(host, label, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);

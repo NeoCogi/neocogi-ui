@@ -70,7 +70,7 @@ impl CheckboxParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Checkbox, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Checkbox, ownership = exclusive)]
 /// Concrete retained checkbox and dynamically constructible COM object.
 pub struct Checkbox {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -142,7 +142,7 @@ impl Checkbox {
 }
 
 impl Widget for Checkbox {
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         if ctx.action(input, self.keyboard_behavior()) != Some(KeyboardAction::Activate) {
             return Ok(crate::nodes::Change::NoChange);
         }
@@ -206,7 +206,7 @@ impl crate::nodes::widget_object::FontState for Checkbox {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{CheckboxAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(Checkbox);
 direct_leaf_layout_impl!(Checkbox);
@@ -219,7 +219,7 @@ impl Checkbox {
         checked: bool,
         label: NcCopyFromBufferOffset<'_, u8>,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<CheckboxAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<CheckboxAbi>, NcStatus> {
         let mut value = Self::build(host, checked, label, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);
@@ -288,10 +288,10 @@ fn com_object_control_is_independent_of_interface_count() {
     println!(
         "Checkbox: state={}, allocation={}",
         core::mem::size_of::<Checkbox>(),
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Checkbox>>()
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Checkbox>>()
     );
     assert_eq!(
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Checkbox>>(),
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Checkbox>>(),
         core::mem::size_of::<Checkbox>() + 24
     );
 }

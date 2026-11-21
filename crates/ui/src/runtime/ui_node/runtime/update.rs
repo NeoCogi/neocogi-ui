@@ -41,7 +41,7 @@ impl UiRuntime {
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
-    ) -> Result<(), neocogi_com::NcStatus> {
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Reconstruct exactly the frame/content coordinate spaces committed during layout. Widgets
         // see content-local geometry even though allocations and inherited clips use other spaces.
         let frame_role = node_frame_role(node);
@@ -108,7 +108,7 @@ impl UiRuntime {
                     // enters the tree later through the distinct paint traversal below.
                     self.update_node_ref(child, child_transform, style, atlas.clone(), input)?;
                 }
-                Ok::<(), neocogi_com::NcStatus>(())
+                Ok::<(), neocogi_com_sdk::NcStatus>(())
             })
             .transpose()?;
         }

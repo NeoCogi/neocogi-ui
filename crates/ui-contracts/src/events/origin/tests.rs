@@ -2,11 +2,12 @@
 use super::*;
 use std::{
     cell::Cell,
+    ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
     rc::Rc,
 };
-use neocogi_com::{IUnknown, IUnknownVTable, NcWeakRaw, WeakComPtr};
-use neocogi_com::lifetime::{self, NcClassLifetime, NcWeakControl};
+use neocogi_com_sdk::{ComPtr, ComRaw, IUnknown, IUnknownVTable};
+use neocogi_com_sdk::lifetime::{NcObjectTypeInfo, NcSharedLifetimeState, SHARED_UNKNOWN_VTABLE};
 
 /// Allocation-only observation outlives the deliberately destroyed application payload.
 #[derive(Default)]
@@ -22,7 +23,7 @@ struct Observation {
 #[repr(C)]
 struct Allocation {
     /// Retained by the expired weak origin until scope rollback.
-    control: NcWeakControl,
+    control: NcSharedLifetimeState,
     /// Reentered during final weak release, after the application value is dead.
     owner: Rc<EventOriginOwner>,
     /// Expected visibility of an enclosing scope during the callback.
@@ -31,13 +32,13 @@ struct Allocation {
     observation: Rc<Observation>,
 }
 /// Marks only the value lifetime dead; explicit weak ownership retains storage.
-unsafe extern "C" fn destroy(control: *mut NcWeakControl) {
+unsafe extern "C" fn destroy(control: *mut c_void) {
     // SAFETY: this class is paired only with the matching initialized Allocation.
     let allocation = unsafe { &*control.cast::<Allocation>() };
     allocation.observation.destroyed.set(true);
 }
 /// Reenters the owner before freeing storage, honoring the non-unwinding ABI.
-unsafe extern "C" fn deallocate(control: *mut NcWeakControl) {
+unsafe extern "C" fn deallocate(control: *mut c_void) {
     // SAFETY: final weak ownership uniquely releases this original Box allocation.
     let allocation = unsafe { Box::from_raw(control.cast::<Allocation>()) };
     let result = catch_unwind(AssertUnwindSafe(|| {
@@ -50,13 +51,10 @@ unsafe extern "C" fn deallocate(control: *mut NcWeakControl) {
 /// Ordinary common-header entrypoints establish a fully valid weak allocation.
 static ROOT: IUnknownVTable = IUnknownVTable {
     interface_id: &IUnknown::INTERFACE_ID,
-    query_interface: lifetime::nc_query_interface,
-    add_ref: lifetime::nc_strong_retain,
-    release: lifetime::nc_strong_release,
-    downgrade: Some(lifetime::nc_downgrade),
+    ..SHARED_UNKNOWN_VTABLE
 };
 /// Callback pairing stays permanent after the sole application owner is destroyed.
-static CLASS: NcClassLifetime = NcClassLifetime {
+static CLASS: NcObjectTypeInfo = NcObjectTypeInfo {
     destroy_value: destroy,
     deallocate,
     interfaces: [&ROOT as *const IUnknownVTable].as_ptr(),
@@ -67,19 +65,22 @@ static CLASS: NcClassLifetime = NcClassLifetime {
 fn expired(owner: &Rc<EventOriginOwner>, enclosing: bool) -> (EventOrigin, Rc<Observation>) {
     let observation = Rc::new(Observation::default());
     let allocation = Box::into_raw(Box::new(Allocation {
-        control: NcWeakControl::new(&CLASS),
+        control: NcSharedLifetimeState::new(&CLASS),
         owner: owner.clone(),
         enclosing,
         observation: observation.clone(),
     }));
-    let control = allocation.cast::<NcWeakControl>();
-    // SAFETY: exactly one explicit weak is retained before releasing the original
-    // strong. The initialized header/storage therefore remain live for this token.
-    let weak = unsafe {
-        lifetime::nc_weak_retain(control);
-        lifetime::nc_strong_release(control.cast());
-        WeakComPtr::<IUnknown>::from_raw_owned(NcWeakRaw { control }).unwrap()
-    };
+    // SAFETY: this transfers the initial shared owner over the exact IUnknown
+    // table listed in the initialized shared header at the allocation's start.
+    let strong = unsafe {
+        ComPtr::<IUnknown>::from_raw_owned(ComRaw {
+            object: allocation.cast(),
+            vtable: &ROOT,
+        })
+    }
+    .unwrap();
+    let weak = strong.downgrade().unwrap();
+    drop(strong);
     assert!(observation.destroyed.get());
     (EventOrigin::Service(weak), observation)
 }

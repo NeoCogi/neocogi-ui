@@ -4,7 +4,7 @@
 //! ties to even. This grid converts exactly to GPU f32 positions throughout the supported domain.
 //! Content lengths and scroll offsets are separate wide quantities, not visible coordinates.
 
-use neocogi_com::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
+use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
 use rs_math3d::{Fixed, MathError, Rect, Vec2f, Vec2i, Vector2};
 
 /// Inclusive magnitude limit for a visible UI coordinate, in pixels.
@@ -119,11 +119,11 @@ pub fn rectangle(value: crate::Rect) -> Result<Rectangle, NcStatus> {
 /// Coefficients are not pixel coordinates, but must be finite and remain positive after quantization.
 pub fn flex_weight(weight: f32) -> Result<WideScalar, NcStatus> {
     if !weight.is_finite() || weight <= 0.0 {
-        return Err(neocogi_com::NC_E_INVALID_ARG);
+        return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
     }
     let result = WideScalar::try_from_f32(weight).map_err(neocogi_ui_contracts::geometry::status)?;
     if result <= WideScalar::ZERO {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     Ok(result)
 }

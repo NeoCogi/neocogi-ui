@@ -6,7 +6,7 @@
 
 /// Loads trusted Cargo artifacts in their explicit provider order.
 /// The supplied host validates metadata, dependencies and process ownership.
-pub fn register(runtime: neocogi_com::Runtime) -> std::io::Result<()> {
+pub fn register(runtime: neocogi_com_sdk::RuntimeHandle) -> std::io::Result<()> {
     let executable = std::env::current_exe()?;
     let directory = executable
         .parent()

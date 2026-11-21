@@ -1,6 +1,6 @@
 //! End-to-end coverage for the deployable UI-to-GFX-to-renderer frame path.
 
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_OUT_OF_MEMORY, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_OUT_OF_MEMORY, com_object};
 use neocogi_ui_contracts::gfx::abi::{AssetAppearanceRevision, AssetPublisherAbi, GfxPluginFactoryAbi, IAssetBundleAbi};
 use neocogi_platform_contracts::render::abi::{IRenderStreamAbi, IRenderer, IRendererAbi, IRendererVtblFor, RenderInfo};
 use neocogi_ui::{Rect, Size, TextWrapping, Ui, UI_E_OWNER};
@@ -15,7 +15,7 @@ const SIZE: Size = Size { width: 200, height: 120 };
 /// Maintenance runs through the real UI/GFX boundary before client camera uploads.
 mod maintenance {
     use super::*;
-    use neocogi_com::ComBox;
+    use neocogi_com_sdk::ComBox;
     use neocogi_platform_contracts::render::abi::*;
     use neocogi_ui::{GeometryChange, ITextMetricsAbi, LayoutLimits, LeafContent, Painter, WidgetEvent, WidgetOptions, WidgetPaint, WidgetUpdate};
 
@@ -30,7 +30,7 @@ mod maintenance {
         fail: Cell<bool>,
     }
 
-    #[com_object(interfaces(IRenderHost, IRenderClientFactory))]
+    #[com_object(interfaces(IRenderHost, IRenderResourceGroupFactory))]
     /// Delegate authentic resource creation while observing maintenance admission.
     struct Host {
         /// Sole resource authority remains the canonical logical fixture device.
@@ -70,14 +70,14 @@ mod maintenance {
             self.inner.recording_broker()
         }
     }
-    impl IRenderClientFactory for Host {
-        fn create_client(
+    impl IRenderResourceGroupFactory for Host {
+        fn create_group(
             &self,
-            limits: RenderClientLimits,
+            limits: RenderGroupLimits,
             surface: ComRef<'_, IRenderSurfaceAbi>,
-            permissions: RenderClientPermissions,
-        ) -> Result<ComBox<IRenderClientDomainAbi>, NcStatus> {
-            self.inner.query::<IRenderClientFactoryAbi>()?.create_client(limits, surface, permissions)
+            permissions: RenderGroupPermissions,
+        ) -> Result<ComBox<IRenderResourceGroupAbi>, NcStatus> {
+            self.inner.query::<IRenderResourceGroupFactoryAbi>()?.create_group(limits, surface, permissions)
         }
     }
 
@@ -164,8 +164,8 @@ struct CaptureRenderer {
 }
 
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for CaptureRenderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for CaptureRenderer {
@@ -230,7 +230,7 @@ fn assert_frame(ui: &Ui, assets: ComRef<'_, IAssetBundleAbi>, renderer: ComRef<'
     assert_eq!(observation.calls.get(), calls + 1);
     let size = image.size().unwrap();
     let len = neocogi_platform_contracts::render::abi::rgba_bytes(size).unwrap();
-    let mut pixels = neocogi_com::NcOutputBuffer::new();
+    let mut pixels = neocogi_com_sdk::NcOutputBuffer::new();
     image.pixels(pixels.output(0, len)).unwrap();
     assert_eq!(observation.size.get(), Some(size));
     assert_eq!(observation.pixels.borrow().as_slice(), pixels.as_slice());
@@ -406,9 +406,8 @@ extern crate neocogi_com_host as _;
 
 /// Initializes the selected implementation owned by this test executable.
 #[cfg(test)]
-fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: this explicit host owns the complete immutable process-lived graph.
-    unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host")
+fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    neocogi_com_host::initialize_runtime()
 }
 
 #[com_object(interfaces(IRenderer))]
@@ -422,7 +421,7 @@ struct ReportedFailure {
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for ReportedFailure {
     /// The fixture consumes authentic CPU blocks without publishing native resources.
     fn driver_identity(&self) -> Result<ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for ReportedFailure {

@@ -3,7 +3,7 @@
 //! None of these helpers contribute to module identity or native contract metadata.
 
 use crate::abi::core::*;
-use neocogi_com::{NC_E_INVALID_ARG, NcStatus};
+use neocogi_com_sdk::{NC_E_INVALID_ARG, NcStatus};
 
 impl Default for PaintFont {
     /// Returns the first font slot.
@@ -58,20 +58,20 @@ pub const MAX_WINDOW_TITLE_BYTES: usize = 4096;
 /// Borrows a complete title after offset, byte-bound and UTF-8 admission, in that order.
 /// The caller retains the original storage; this helper neither allocates nor changes UI state.
 /// Window setters and composite requests share this policy before any publication or callback.
-pub fn validate_window_title<'a>(title: neocogi_com::NcCopyFromBufferOffset<'a, u8>) -> Result<&'a str, NcStatus> {
+pub fn validate_window_title<'a>(title: neocogi_com_sdk::NcCopyFromBufferOffset<'a, u8>) -> Result<&'a str, NcStatus> {
     if title.offset() != 0 {
         return Err(NC_E_INVALID_ARG);
     }
     if title.as_slice().len() > MAX_WINDOW_TITLE_BYTES {
-        return Err(neocogi_com::NC_E_OUT_OF_RANGE);
+        return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
     }
     core::str::from_utf8(title.as_slice()).map_err(|_| NC_E_INVALID_ARG)
 }
 
 /// A runtime, window, collection or transport service has closed.
 /// Its COM capability may still exist. Calls through a widget observer whose
-/// exclusive owner was dropped instead report `neocogi_com::NC_E_DROPPED`.
-pub const UI_E_CLOSED: NcStatus = neocogi_com::NC_E_CLOSED;
+/// exclusive owner was dropped instead report `neocogi_com_sdk::NC_E_DROPPED`.
+pub const UI_E_CLOSED: NcStatus = neocogi_com_sdk::NC_E_CLOSED;
 
 /// An operation is forbidden in the current phase or would reenter a traversal.
 pub const UI_E_BUSY: NcStatus = NcStatus::from_code(-1001);
@@ -103,7 +103,7 @@ impl AxisLimit {
         match self.kind {
             LimitKind::Finite if self.extent >= 0 => Ok(()),
             LimitKind::Unbounded if self.extent == 0 => Ok(()),
-            _ => Err(neocogi_com::NC_E_INVALID_ARG),
+            _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
         }
     }
 }
@@ -111,7 +111,7 @@ impl AxisLimit {
 impl WindowOptions {
     /// Validates the complete bit set at the component boundary.
     pub fn validate(self) -> Result<(), NcStatus> {
-        if self.is_valid() { Ok(()) } else { Err(neocogi_com::NC_E_INVALID_ARG) }
+        if self.is_valid() { Ok(()) } else { Err(neocogi_com_sdk::NC_E_INVALID_ARG) }
     }
 }
 
@@ -129,7 +129,7 @@ impl ContainerGeometry {
     /// Rejects negative extents before the runtime publishes geometry.
     pub fn validate(self) -> Result<(), NcStatus> {
         if self.content.width < 0 || self.content.height < 0 || self.viewport.width < 0 || self.viewport.height < 0 {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         } else {
             Ok(())
         }
@@ -139,7 +139,7 @@ impl ContainerGeometry {
 /// Validates a native event and its matching whole-text argument.
 /// The COM codec has already checked the wire tag and active field bit patterns.
 /// The returned text borrow lasts only as long as the caller's original buffer.
-pub fn decode_widget_event<'a>(event: WidgetEvent, text: neocogi_com::NcCopyFromBufferOffset<'a, u8>) -> Result<(WidgetEvent, &'a str), NcStatus> {
+pub fn decode_widget_event<'a>(event: WidgetEvent, text: neocogi_com_sdk::NcCopyFromBufferOffset<'a, u8>) -> Result<(WidgetEvent, &'a str), NcStatus> {
     if text.offset() != 0 {
         return Err(NC_E_INVALID_ARG);
     }
@@ -224,7 +224,7 @@ impl Default for ScrollbarPresence {
 #[cfg(test)]
 mod title_tests {
     use super::*;
-    use neocogi_com::NcCopyFromBufferOffset;
+    use neocogi_com_sdk::NcCopyFromBufferOffset;
 
     /// Length admission counts UTF-8 bytes, not characters, and precedes scanning.
     #[test]
@@ -235,7 +235,7 @@ mod title_tests {
         for bytes in [vec![b'x'; MAX_WINDOW_TITLE_BYTES + 1], vec![255; MAX_WINDOW_TITLE_BYTES + 1]] {
             assert_eq!(
                 validate_window_title(NcCopyFromBufferOffset::new(0, &bytes)),
-                Err(neocogi_com::NC_E_OUT_OF_RANGE)
+                Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
             );
             assert_eq!(validate_window_title(NcCopyFromBufferOffset::new(1, &bytes)), Err(NC_E_INVALID_ARG));
         }

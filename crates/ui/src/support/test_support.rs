@@ -9,7 +9,7 @@ use neocogi_ui::abi::core::{AssetFont, AssetGlyph, AssetIcon, AssetRange, Insets
 /// this same static description is idempotent, so each test can own an ordinary typed factory
 /// reference without an extra singleton, mock compositor, or mutable fixture registry.
 #[cfg(feature = "test-support")]
-pub fn gfx_factory(registry: neocogi_com::Runtime) -> neocogi_com::ComPtr<neocogi_ui::GfxPluginFactoryAbi> {
+pub fn gfx_factory(registry: neocogi_com_sdk::RuntimeHandle) -> neocogi_com_sdk::ComPtr<neocogi_ui::GfxPluginFactoryAbi> {
     // SAFETY: The description and all referenced code/data remain in the test executable.
     unsafe { registry.register_plugin_descriptor(neocogi_ui::plugin_descriptor()) }.expect("linked GFX plugin must register");
     neocogi_ui_contracts::services::gfx(registry).expect("linked GFX factory acquisition must succeed")
@@ -149,20 +149,20 @@ pub fn replace_chrome_patch(skin: &mut Skin, role: ChromeRole, state: ChromeStat
     skin.set_chrome(role, state, Visual::new(patch, skin.chrome(role, state).content_color));
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui::abi::core::ITexture))]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::core::ITexture))]
 /// CPU-only immutable texture supplies dimensions without any native GPU handle.
 struct TestImage {
     /// Positive test dimensions used by the real owning facade image wrapper.
     size: neocogi_ui::abi::core::Size,
 }
 impl neocogi_ui::abi::core::IRenderDriverBound for TestImage {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl neocogi_ui::abi::core::ITexture for TestImage {
     /// A real COM projection obeys the production immutable-dimension contract.
-    fn size(&self) -> Result<neocogi_ui::abi::core::Size, neocogi_com::NcStatus> {
+    fn size(&self) -> Result<neocogi_ui::abi::core::Size, neocogi_com_sdk::NcStatus> {
         Ok(self.size)
     }
 }

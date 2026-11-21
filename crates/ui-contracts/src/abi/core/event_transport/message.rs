@@ -1,6 +1,6 @@
 //! A single owned envelope for any concrete IDL event interface.
 use super::{EventOrigin, IEventAbi};
-use neocogi_com::{ComBox, ComInterface, ComRef, NcStatus, NcValueRef, WeakComBox, WeakComPtr, NC_E_NOINTERFACE};
+use neocogi_com_sdk::{ComBox, ComInterface, ComRef, NcStatus, NcValueRef, WeakComBox, WeakComPtr, NC_E_NOINTERFACE};
 
 /// Captured immutable fact and the producer's non-owning identity.
 /// The event remains readable after origin removal; the consumer decides staleness.

@@ -1,6 +1,6 @@
 //! Generic GPU acceptance through published COM contracts and the production native executor.
 use super::*;
-use neocogi_com::{ComBox, WeakComBox};
+use neocogi_com_sdk::{ComBox, WeakComBox};
 use neocogi_platform::gpu::source::{Bytes, PipelineDesc};
 
 /// Production GFX owns the UI shader/layout; UI, images and a client share one native executor.
@@ -38,24 +38,24 @@ fn gfx_generic_blocks_preserve_window_order_and_immutable_surface_output() {
             .unwrap(),
         )
         .unwrap();
-    let clients: ComPtr<IRenderClientFactoryAbi> = window.query().unwrap();
+    let clients: ComPtr<IRenderResourceGroupFactoryAbi> = window.query().unwrap();
     let domain = clients
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             clients
                 .query::<IRenderSurfaceFactoryAbi>()
                 .unwrap()
                 .create_surface(RenderSurfaceDesc::Framebuffer)
                 .unwrap()
                 .as_com_ref(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
     let broker = host.recording_broker().unwrap();
     let root = Rect { x: 16, y: 16, width: 32, height: 32 };
     let bounds = Rect { x: 0, y: 0, width: 64, height: 64 };
-    let fill = |compositor: &mut neocogi_com::ComPtr<neocogi_ui_contracts::gfx::abi::GfxCompositorAbi>, rect: Rect, rgba| {
+    let fill = |compositor: &mut neocogi_com_sdk::ComPtr<neocogi_ui_contracts::gfx::abi::GfxCompositorAbi>, rect: Rect, rgba| {
         let v = rectangle(rect, rgba)
             .into_iter()
             .map(|v| SolidVertex { x: v.x, y: v.y, rgba: v.rgba })
@@ -73,7 +73,7 @@ fn gfx_generic_blocks_preserve_window_order_and_immutable_surface_output() {
             &resources,
             &broker,
             RenderViewRoot {
-                client: Rect { x: 0, y: 0, width: 32, height: 32 },
+                local: Rect { x: 0, y: 0, width: 32, height: 32 },
                 target: root,
             },
         ))
@@ -107,7 +107,7 @@ fn gfx_generic_blocks_preserve_window_order_and_immutable_surface_output() {
     assert_eq!(identity(&surface.completed_image().unwrap()).unwrap(), identity(&output).unwrap());
     compositor.begin(SIZE, 0xff000000).unwrap();
     compositor
-        .render_view(graphics(&resources, &broker, RenderViewRoot { client: root, target: root }))
+        .render_view(graphics(&resources, &broker, RenderViewRoot { local: root, target: root }))
         .unwrap();
     assert_eq!(compositor.submit(preview.as_com_ref()).map_err(|error| error.status), Err(RENDER_E_OWNER));
     assert_eq!(identity(&surface.completed_image().unwrap()).unwrap(), identity(&output).unwrap());
@@ -134,7 +134,7 @@ struct ClosingUiStream {
     /// Canonical UI contributions remain owned throughout preparation.
     blocks: Vec<ComBox<IRenderViewBlockAbi>>,
     /// Dropping the controller is terminal even though the immutable block is retained.
-    close: Rc<RefCell<Option<ComBox<IRenderClientDomainAbi>>>>,
+    close: Rc<RefCell<Option<ComBox<IRenderResourceGroupAbi>>>>,
     /// A different still-open factory verifies the device-wide preparation gate.
     editing: ComPtr<IRenderResourcesAbi>,
 }
@@ -178,19 +178,19 @@ fn surfaces_recheck_ui_domains_and_exclude_resource_reentry_after_foreign_callba
     let previous = surface.completed_image().unwrap();
     {
         let first = host
-            .query::<IRenderClientFactoryAbi>()
+            .query::<IRenderResourceGroupFactoryAbi>()
             .unwrap()
-            .create_client(
-                RenderClientLimits::default(),
+            .create_group(
+                RenderGroupLimits::default(),
                 surface.as_com_ref(),
                 neocogi_ui_contracts::gfx::compositor_permissions(),
             )
             .unwrap();
         let second = host
-            .query::<IRenderClientFactoryAbi>()
+            .query::<IRenderResourceGroupFactoryAbi>()
             .unwrap()
-            .create_client(
-                RenderClientLimits::default(),
+            .create_group(
+                RenderGroupLimits::default(),
                 surface.as_com_ref(),
                 neocogi_ui_contracts::gfx::compositor_permissions(),
             )
@@ -202,7 +202,7 @@ fn surfaces_recheck_ui_domains_and_exclude_resource_reentry_after_foreign_callba
         let root = Rect { x: 0, y: 0, width: 64, height: 64 };
         let mut blocks = Vec::new();
         for resources in [&first_resources, &second_resources] {
-            let mut session = frame.begin_view(RenderViewRoot { client: root, target: root }, resources.as_com_ref()).unwrap();
+            let mut session = frame.begin_view(RenderViewRoot { local: root, target: root }, resources.as_com_ref()).unwrap();
             session.view().unwrap().finish().unwrap();
             blocks.push(session.take_block().unwrap());
         }
@@ -219,7 +219,7 @@ fn surfaces_recheck_ui_domains_and_exclude_resource_reentry_after_foreign_callba
             renderer
                 .render(RenderInfo { block_count: 2, ..info }, stream.as_com_ref())
                 .map_err(|error| error.status),
-            Err(neocogi_com::NC_E_DROPPED)
+            Err(neocogi_com_sdk::NC_E_DROPPED)
         );
         assert!(close.borrow().is_none());
         assert_eq!(identity(&surface.completed_image().unwrap()).unwrap(), identity(&previous).unwrap());
@@ -277,17 +277,17 @@ fn permitted_image_import_retains_native_pixels_without_a_com_image_cycle() {
         )
         .unwrap();
     let image_key = identity(&image).unwrap();
-    let clients: ComPtr<IRenderClientFactoryAbi> = window.query().unwrap();
+    let clients: ComPtr<IRenderResourceGroupFactoryAbi> = window.query().unwrap();
     let client = clients
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             clients
                 .query::<IRenderSurfaceFactoryAbi>()
                 .unwrap()
                 .create_surface(RenderSurfaceDesc::Framebuffer)
                 .unwrap()
                 .as_com_ref(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     assert!(matches!(
@@ -297,8 +297,8 @@ fn permitted_image_import_retains_native_pixels_without_a_com_image_cycle() {
         Err(RENDER_E_PERMISSION)
     ));
     let ui = clients
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             framebuffer(graphics.as_com_ref()).as_com_ref(),
             neocogi_ui_contracts::gfx::compositor_permissions(),
         )
@@ -344,7 +344,7 @@ fn permitted_image_import_retains_native_pixels_without_a_com_image_cycle() {
         width: SIZE.width,
         height: SIZE.height,
     };
-    let mut session = frame.begin_view(RenderViewRoot { client: root, target: root }, resources.as_com_ref()).unwrap();
+    let mut session = frame.begin_view(RenderViewRoot { local: root, target: root }, resources.as_com_ref()).unwrap();
     let mut view = session.view().unwrap();
     view.bind_pipeline(pipeline.as_com_ref()).unwrap();
     view.bind_texture(GpuShaderStage::Fragment, 0, imported.as_com_ref(), sampler.as_com_ref())
@@ -390,22 +390,22 @@ fn generic_pipeline_renders_in_its_root_and_preserves_surrounding_ui() {
     let device = native.probe.clone();
     let unknown = native.window;
     let renderer: ComPtr<IRendererAbi> = unknown.query().unwrap();
-    let clients: ComPtr<IRenderClientFactoryAbi> = unknown.query().unwrap();
+    let clients: ComPtr<IRenderResourceGroupFactoryAbi> = unknown.query().unwrap();
     let domain = clients
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             clients
                 .query::<IRenderSurfaceFactoryAbi>()
                 .unwrap()
                 .create_surface(RenderSurfaceDesc::Framebuffer)
                 .unwrap()
                 .as_com_ref(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
     assert!(resources.query::<IRendererAbi>().is_err());
-    assert!(resources.query::<IRenderClientFactoryAbi>().is_err());
+    assert!(resources.query::<IRenderResourceGroupFactoryAbi>().is_err());
     let code = Bytes::source(
         br#"
         (module
@@ -437,7 +437,7 @@ fn generic_pipeline_renders_in_its_root_and_preserves_surrounding_ui() {
     let mut session = frame
         .begin_view(
             RenderViewRoot {
-                client: Rect { x: 0, y: 0, width: 32, height: 32 },
+                local: Rect { x: 0, y: 0, width: 32, height: 32 },
                 target: root,
             },
             resources.as_com_ref(),
@@ -485,17 +485,17 @@ fn generic_indexed_texture_and_uniform_snapshots_reach_the_native_pipeline() {
     let device = native.probe.clone();
     let unknown = native.window;
     let renderer: ComPtr<IRendererAbi> = unknown.query().unwrap();
-    let clients: ComPtr<IRenderClientFactoryAbi> = unknown.query().unwrap();
+    let clients: ComPtr<IRenderResourceGroupFactoryAbi> = unknown.query().unwrap();
     let domain = clients
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             clients
                 .query::<IRenderSurfaceFactoryAbi>()
                 .unwrap()
                 .create_surface(RenderSurfaceDesc::Framebuffer)
                 .unwrap()
                 .as_com_ref(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = domain.resources().unwrap();
@@ -602,7 +602,7 @@ fn generic_indexed_texture_and_uniform_snapshots_reach_the_native_pipeline() {
     let mut session = frame
         .begin_view(
             RenderViewRoot {
-                client: Rect { x: 0, y: 0, width: 48, height: 48 },
+                local: Rect { x: 0, y: 0, width: 48, height: 48 },
                 target: Rect { x: 8, y: 8, width: 48, height: 48 },
             },
             resources.as_com_ref(),
@@ -659,12 +659,12 @@ fn generic_depth_survives_draws_and_reset_with_independent_ordered_views() {
     let window = native.window;
     let renderer: ComPtr<IRendererAbi> = window.query().unwrap();
     let controller = window
-        .query::<IRenderClientFactoryAbi>()
+        .query::<IRenderResourceGroupFactoryAbi>()
         .unwrap()
-        .create_client(
-            RenderClientLimits::default(),
+        .create_group(
+            RenderGroupLimits::default(),
             framebuffer(window.graphics_host().unwrap().as_com_ref()).as_com_ref(),
-            RenderClientPermissions::default(),
+            RenderGroupPermissions::default(),
         )
         .unwrap();
     let resources = controller.resources().unwrap();
@@ -728,7 +728,7 @@ fn generic_depth_survives_draws_and_reset_with_independent_ordered_views() {
         let mut session = frame
             .begin_view(
                 RenderViewRoot {
-                    client: Rect {
+                    local: Rect {
                         x: 0,
                         y: 0,
                         width: target.width,

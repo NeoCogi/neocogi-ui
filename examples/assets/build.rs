@@ -176,7 +176,7 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
         }
     }
     let paths: Vec<_> = files.keys().collect();
-    let format = neocogi_com::serialization::Format::new(neocogi_com_serialization::json::factory(), neocogi_com::serialization::Limits::default());
+    let format = neocogi_com_sdk::serialization::Format::new(neocogi_com_serialization::json::factory(), neocogi_com_sdk::serialization::Limits::default());
     let manifest = String::from_utf8(format.serialize(&paths)?)?;
     println!("cargo:rustc-env=NEOCOGI_RESOURCE_FILES={manifest}");
     Ok(())

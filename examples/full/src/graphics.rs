@@ -52,7 +52,7 @@
 //
 //! Local math-to-contract conversions used by the concrete graphics widgets.
 pub(super) use neocogi_ui_contracts::*;
-pub(super) use neocogi_com::{ComPtr, ComRef, NcStatus, NcCopyFromBufferOffset};
+pub(super) use neocogi_com_sdk::{ComPtr, ComRef, NcStatus, NcCopyFromBufferOffset};
 pub(super) use rs_math3d::{Vec2f, Vec2i, Vec3f, Vec4f, Mat4f, Quatf, Box3f, Recti, Dimensioni};
 pub(super) use rs_math3d::{RealVector, Vector, CrossProduct};
 pub(super) use std::f32::consts::PI;

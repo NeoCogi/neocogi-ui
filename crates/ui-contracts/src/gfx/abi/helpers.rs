@@ -4,7 +4,7 @@
 //! layers never depend on the retained UI contract for resource semantics.
 
 use crate::gfx::abi::*;
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 use neocogi_platform_contracts::render::abi::{Color, Rect, Size};
 
 /// A GFX construction session was consumed and cannot accept more edits.
@@ -133,7 +133,7 @@ impl AssetInfo {
             .fonts
             .checked_add(self.icons)
             .filter(|&count| count <= MAX_ASSETS)
-            .ok_or(neocogi_com::NC_E_INVALID_ARG)?;
+            .ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
         if self.schema != ASSET_SCHEMA_VERSION
             || self.size.width <= 0
             || self.size.height <= 0
@@ -143,14 +143,14 @@ impl AssetInfo {
             // Check the actual declared count before a reader allocates the name byte table.
             || self.names > assets * MAX_ASSET_NAME_BYTES
         {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         let bytes = (self.size.width as usize)
             .checked_mul(self.size.height as usize)
             .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or(neocogi_com::NC_E_INVALID_ARG)?;
+            .ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
         if bytes > MAX_ASSET_PIXELS_BYTES {
-            return Err(neocogi_com::NC_E_INVALID_ARG);
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         Ok(bytes)
     }
@@ -262,7 +262,7 @@ impl Default for FlatPalette {
 #[cfg(test)]
 mod limit_tests {
     use super::*;
-    use neocogi_com::NC_E_INVALID_ARG;
+    use neocogi_com_sdk::NC_E_INVALID_ARG;
 
     /// These metadata headers exercise preallocation admission independently of table contents.
     fn header(fonts: u32, icons: u32, names: u32) -> AssetInfo {

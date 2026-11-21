@@ -1,5 +1,5 @@
 //! Provider-owned NCB settings and editor. No application layout reflection is involved.
-use neocogi_com::{ComBox, ComRef, ComSerialize, ComDeserialize, NcOutputWriter, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComBox, ComRef, ComSerialize, ComDeserialize, NcOutputWriter, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui_contracts::*;
 use neocogi_ui_contracts::abi::document::{IDesignSettingsEditor, IDesignSettingsEditorAbi};
 
@@ -80,7 +80,7 @@ impl Settings {
     }
 }
 
-#[neocogi_com::com_object(interfaces(neocogi_ui_contracts::abi::document::IDesignSettingsEditor), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui_contracts::abi::document::IDesignSettingsEditor), ownership = exclusive)]
 /// Draft controller: the inspector owns the view after transfer; these controls are weak.
 struct Editor {
     /// Keeps the selected NCB provider alive while drafts can be saved.
@@ -99,7 +99,7 @@ struct Editor {
 impl IDesignSettingsEditor for Editor {
     /// A view has exactly one owner; a second transfer cannot succeed.
     fn take_view(&mut self) -> Result<ComBox<IWidgetAbi>, NcStatus> {
-        self.view.take().ok_or(neocogi_com::NC_E_NOT_FOUND)
+        self.view.take().ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)
     }
     /// Snapshot reads never modify the accepted product. Invalid drafts remain editable.
     fn settings(&self, mut output: NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
@@ -126,7 +126,7 @@ impl IDesignSettingsEditor for Editor {
 }
 
 /// Adds an ordinary control to the unique view owner, dropping rejected fresh controls after return.
-fn append<I: neocogi_com::ComInterface>(root: &mut OwnedWidget<LinearAbi>, child: OwnedWidget<I>) -> Result<(), NcStatus> {
+fn append<I: neocogi_com_sdk::ComInterface>(root: &mut OwnedWidget<LinearAbi>, child: OwnedWidget<I>) -> Result<(), NcStatus> {
     root.insert(root.children()?.child_count()?, child, LinearEdge::new(LayoutTrack::Content))
         .map_err(|(status, _child)| status)
 }

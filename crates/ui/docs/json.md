@@ -31,7 +31,7 @@ own byte ceilings and perform semantic validation. Writers bound each append
 and publish only a complete successful document; JSON output is not an
 allocation-free measurement pass.
 
-Errors are owned `neocogi_com::serialization::Error` values with the original
+Errors are owned `neocogi_com_sdk::serialization::Error` values with the original
 status, message, field/index path and available source coordinates. No Rust
 error or parser object crosses a plugin boundary.
 
@@ -40,5 +40,5 @@ error or parser object crosses a plugin boundary.
 remain in `neocogi-ui-contracts`. Opaque plugin settings and saved UI components
 use the SDK's separate NCB-v1 codec.
 
-See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/SERIALIZATION_FORMATS.md)
+See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/SERIALIZATION_FORMATS.md)
 for the provider protocol, supported values and exact limit/diagnostic semantics.

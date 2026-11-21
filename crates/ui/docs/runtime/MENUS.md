@@ -16,7 +16,7 @@ before and after mounting; they never keep a removed menu surface logically open
 
 ```rust,no_run
 use neocogi_ui::{ IWindowAbi, Rect, Ui};
-use neocogi_com::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 fn install(ui: &Ui, queue: ComRef<'_, neocogi_ui::events::IEventReceiverAbi>) -> Result<ComPtr<IWindowAbi>, NcStatus> {
     let body = ui.widgets().button_unobserved("Document")?;
     let window = ui.window("Editor", Rect { x: 20, y: 20, width: 640, height: 480 }, body).map_err(|(status, _candidate)| status)?;
@@ -38,7 +38,7 @@ The same builder creates a standalone popup:
 
 ```rust,no_run
 use neocogi_ui::{IWindowAbi, Rect, Ui};
-use neocogi_com::{ComRef, NcStatus};
+use neocogi_com_sdk::{ComRef, NcStatus};
 fn show(ui: &Ui, owner: ComRef<'_, IWindowAbi>, anchor: Rect) -> Result<(), NcStatus> {
     let menus = ui.menus()?;
     let menu = menus.create("Object actions")?;

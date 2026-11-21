@@ -54,7 +54,7 @@
 
 use rs_math3d::{Recti, Vec2i};
 use neocogi_ui::abi::core::{IPainterAbi, PaintFont, PaintIcon, PaintScope, Point, WidgetVisualState};
-use neocogi_com::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus};
 
 use crate::support::atlas::{AtlasHandle, FontId, IconId};
 use crate::support::math::RectExt;

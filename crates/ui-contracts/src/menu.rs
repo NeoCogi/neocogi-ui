@@ -1,6 +1,6 @@
 //! Static compact menu construction transfers one declaration and retains only actual row capabilities.
 use crate::*;
-use neocogi_com::{ComPtr, ComRef, INcStringComPtrExt, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, ComStringExt, NcCopyFromBufferOffset, NcStatus};
 
 /// Maximum entries across one complete menu tree, including branches and separators.
 pub const MAX_MENU_ENTRIES: usize = 64;
@@ -36,7 +36,7 @@ impl Menus {
     ) -> Result<ComPtr<IPopupAbi>, NcStatus> {
         let events = crate::events::EventBinding::from_queue(queue)?;
         self.interface
-            .create_popup(window, menu.interface.as_com_ref(), neocogi_com::NcValueRef::new(&events)?)
+            .create_popup(window, menu.interface.as_com_ref(), neocogi_com_sdk::NcValueRef::new(&events)?)
     }
     /// Wraps an already checked service capability without caching manager data.
     pub fn from_interface(interface: ComPtr<IMenusAbi>) -> Self {
@@ -60,7 +60,7 @@ impl MenuBuilder {
         Ok(MenuItem {
             interface: self.interface.item(
                 NcCopyFromBufferOffset::new(0, label.as_bytes()),
-                neocogi_com::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+                neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
             )?,
         })
     }

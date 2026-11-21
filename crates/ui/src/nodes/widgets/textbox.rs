@@ -92,7 +92,7 @@ impl TextboxParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Textbox, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Textbox, ownership = exclusive)]
 /// Concrete retained textbox and dynamically constructible COM object.
 pub struct Textbox {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -184,7 +184,7 @@ impl Textbox {
     }
 
     /// Applies input and cursor movement for this textbox.
-    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let outcome = textbox_update(ctx, input, &mut self.buf, &mut self.cursor, &mut self.editing, font, self.runtime.state.host());
         if outcome.changed {
@@ -216,7 +216,7 @@ pub(crate) fn textbox_update(
     cursor: &mut usize,
     editing: &mut super::editing::Editing,
     font: FontId,
-    host: neocogi_com::ComRef<'_, neocogi_ui::abi::core::IWidgetHostAbi>,
+    host: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetHostAbi>,
 ) -> TextboxUpdateOutcome {
     let mut outcome = TextboxUpdateOutcome::default();
     let r = ctx.local_rect();
@@ -365,7 +365,7 @@ impl Widget for Textbox {
         FrameRole::Control(ControlRole::TextInput)
     }
 
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         self.update_widget(ctx, input)
     }
 
@@ -426,14 +426,14 @@ mod tests {
     fn text_dispatcher(
         textbox: crate::nodes::test_support::algorithm::Algorithm<Textbox>,
     ) -> (
-        crate::nodes::test_support::algorithm::Algorithm<neocogi_com::LocalBox<Textbox>>,
+        crate::nodes::test_support::algorithm::Algorithm<neocogi_com_sdk::LocalBox<Textbox>>,
         impl FnMut(&mut Vec<RecordedEvent>) -> bool,
     ) {
         let (events_tx, events) = std::sync::mpsc::channel();
         let queue = neocogi_ui::test_event_queue!(neocogi_ui::TextboxAbi, RecordedEvent, events_tx, |_queue, _origin, event| {
             match event.query_weak::<neocogi_ui::ITextChangedEventAbi>() {
                 Ok(value) => RecordedEvent::Changed(value.text()?.to_string()?, value.cursor()?),
-                Err(neocogi_com::NC_E_NOINTERFACE) => {
+                Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {
                     let value = event.query_weak::<neocogi_ui::ITextSubmittedEventAbi>()?;
                     RecordedEvent::Submitted(value.text()?.to_string()?)
                 }
@@ -627,7 +627,7 @@ mod tests {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{TextboxAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(Textbox);
 direct_leaf_layout_impl!(Textbox);
@@ -639,7 +639,7 @@ impl Textbox {
         resources: crate::nodes::widget_object::SharedAssets,
         text: NcCopyFromBufferOffset<'_, u8>,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<TextboxAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<TextboxAbi>, NcStatus> {
         let mut value = Self::build(host, text, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);
@@ -708,10 +708,10 @@ fn com_object_control_is_independent_of_interface_count() {
     println!(
         "Textbox: state={}, allocation={}",
         core::mem::size_of::<Textbox>(),
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Textbox>>()
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Textbox>>()
     );
     assert_eq!(
-        core::mem::size_of::<neocogi_com::__ComBoxStorage<Textbox>>(),
+        core::mem::size_of::<neocogi_com_sdk::__ComBoxedInner<Textbox>>(),
         core::mem::size_of::<Textbox>() + 24
     );
 }

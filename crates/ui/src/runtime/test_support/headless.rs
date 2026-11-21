@@ -1,7 +1,7 @@
 //! Fixtures assemble real UI and GFX objects; only the final GPU consumer is replaced.
 
 use neocogi_ui::gfx::testing::UiBatch;
-use neocogi_com::{com_object, ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{com_object, ComPtr, ComRef, NcStatus};
 use neocogi_platform_contracts::render::abi::*;
 use neocogi_ui::{IAssetBundleAbi, Ui, RenderVertex};
 use std::{cell::RefCell, rc::Rc};
@@ -24,8 +24,8 @@ struct CaptureRenderer {
     frame: Rc<RefCell<Frame>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for CaptureRenderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for CaptureRenderer {

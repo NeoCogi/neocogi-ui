@@ -2,7 +2,7 @@
 use neocogi_ui::gfx::testing::UiBatch;
 use super::*;
 use crate::gfx::test_support::{test_bundle, data};
-use neocogi_com::{com_object};
+use neocogi_com_sdk::{com_object};
 use neocogi_platform_contracts::render::abi::{IRenderer, IRendererVtblFor};
 
 /// Native preparation observations remain separate from immutable asset ownership.
@@ -11,14 +11,14 @@ struct UploadProbe {
     /// Every attempted native preparation, including injected failures.
     calls: std::cell::Cell<u32>,
     /// Exact delegated authority requested by the real compositor during group creation.
-    permissions: std::cell::Cell<Option<neocogi_platform_contracts::render::abi::RenderClientPermissions>>,
+    permissions: std::cell::Cell<Option<neocogi_platform_contracts::render::abi::RenderGroupPermissions>>,
     /// Simulates a recoverable native allocation failure before candidate publication.
     fail: std::cell::Cell<bool>,
 }
 
 #[com_object(interfaces(
     neocogi_platform_contracts::render::abi::IRenderHost,
-    neocogi_platform_contracts::render::abi::IRenderClientFactory
+    neocogi_platform_contracts::render::abi::IRenderResourceGroupFactory
 ))]
 /// Count and reject native preparation while retaining the real CPU graphics contracts.
 struct UploadHost {
@@ -40,7 +40,7 @@ impl neocogi_platform_contracts::render::abi::IRenderHost for UploadHost {
         &self,
         resources: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
         image: ComRef<'_, neocogi_platform_contracts::render::abi::ITextureAbi>,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::ITextureImportResultAbi>, NcStatus> {
         self.inner.import_texture_result(resources, image)
     }
     fn prepare_texture_result(
@@ -141,8 +141,8 @@ struct CaptureRenderer {
 }
 
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for CaptureRenderer {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for CaptureRenderer {
@@ -150,7 +150,7 @@ impl IRenderer for CaptureRenderer {
     fn render_result(
         &self,
         info: RenderInfo,
-        stream: neocogi_com::ComRef<'_, IRenderStreamAbi>,
+        stream: neocogi_com_sdk::ComRef<'_, IRenderStreamAbi>,
     ) -> Result<ComPtr<neocogi_platform_contracts::render::abi::IRenderOutcomeAbi>, NcStatus> {
         let result = (|| -> Result<(), NcStatus> {
             let (vertices, batches) = neocogi_ui::gfx::testing::read(info, stream)?;
@@ -833,16 +833,16 @@ fn glyph_acceleration_preserves_unicode_fallback_and_revision_publication() {
 }
 
 /// Delegates group creation while retaining the fixture's upload/quota observations.
-impl neocogi_platform_contracts::render::abi::IRenderClientFactory for UploadHost {
-    fn create_client(
+impl neocogi_platform_contracts::render::abi::IRenderResourceGroupFactory for UploadHost {
+    fn create_group(
         &self,
-        limits: neocogi_platform_contracts::render::abi::RenderClientLimits,
+        limits: neocogi_platform_contracts::render::abi::RenderGroupLimits,
         surface: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderSurfaceAbi>,
-        permissions: neocogi_platform_contracts::render::abi::RenderClientPermissions,
-    ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::IRenderClientDomainAbi>, NcStatus> {
+        permissions: neocogi_platform_contracts::render::abi::RenderGroupPermissions,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderResourceGroupAbi>, NcStatus> {
         self.probe.permissions.set(Some(permissions));
         self.inner
-            .query::<neocogi_platform_contracts::render::abi::IRenderClientFactoryAbi>()?
-            .create_client(limits, surface, permissions)
+            .query::<neocogi_platform_contracts::render::abi::IRenderResourceGroupFactoryAbi>()?
+            .create_group(limits, surface, permissions)
     }
 }

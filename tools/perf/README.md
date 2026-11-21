@@ -5,7 +5,7 @@ Linux measurements require `perf`, a C compiler, Vulkan development headers and
 loader, and access to the native graphics session.
 
 Build the published dependency set with the exact release pins: Platform
-0.3.0-alpha.2, COM 0.3.0-alpha.1 and rs-math3d 0.21.0. No local override is needed:
+0.4.0-alpha.1, COM 0.4.0-alpha.2 and rs-math3d 0.21.0.
 
 ```sh
 cargo build --locked --profile min-size -p neocogi-demo-full --no-default-features --features dynamic,vulkan
@@ -63,3 +63,6 @@ The source and raw-data locations for the November investigation are recorded in
 [performance report](../../docs/project/VULKAN_PERFORMANCE_2026-11-04.md).
 The [Platform alpha.2 qualification](../../docs/project/PLATFORM_ALPHA2_QUALIFICATION_2026-11-04.md)
 records that historical registry build, deployment size and all repeated timings.
+
+The [November 20 FPS baseline](../../docs/project/BACKEND_FPS_BASELINE_2026-11-20.md)
+records the pre-upgrade full demo on Glow, Vulkan, WGPU and WebGL2.

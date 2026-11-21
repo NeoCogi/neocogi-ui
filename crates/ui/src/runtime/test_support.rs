@@ -39,8 +39,8 @@ pub(crate) use neocogi_ui::support::test_support::*;
 /// Keeping this composition in fixtures leaves the UI implementation dependent only on GFX
 /// contracts. Each fixture receives its own compositor and immutable source revision.
 pub(crate) fn runtime_from_assets(
-    source: neocogi_com::ComRef<'_, neocogi_ui::abi::core::IAssetBundleAbi>,
-) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>, neocogi_com::NcStatus> {
+    source: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IAssetBundleAbi>,
+) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi>, neocogi_com_sdk::NcStatus> {
     let gfx = neocogi_ui::support::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
     let mut runtime = crate::runtime::create_runtime_from_assets(source, gfx.as_com_ref())?;
     runtime
@@ -53,7 +53,7 @@ pub(crate) fn runtime_from_assets(
 }
 
 /// Exports an algorithm fixture once before constructing the production runtime and compositor.
-pub(crate) fn create_runtime(atlas: AtlasHandle) -> neocogi_com::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi> {
+pub(crate) fn create_runtime(atlas: AtlasHandle) -> neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::UiRuntimeAbi> {
     let source = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_atlas(atlas)).expect("fixture bundle is valid");
     runtime_from_assets(source.as_com_ref()).expect("fixture constructs the production runtime")
 }
@@ -65,9 +65,8 @@ pub(crate) use neocogi_ui::support::test_support::assets;
 
 /// Initializes the selected implementation owned by this test executable.
 #[cfg(all(test, feature = "test-support"))]
-pub(crate) fn host_runtime() -> neocogi_com::Runtime {
-    // SAFETY: this explicit host owns the complete immutable process-lived graph.
-    let runtime = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.expect("compatible test host");
+pub(crate) fn host_runtime() -> neocogi_com_sdk::RuntimeHandle {
+    let runtime = neocogi_com_host::initialize_runtime();
     // SAFETY: This test executable retains its explicitly selected static provider.
     unsafe { runtime.register_plugin_descriptor(neocogi_com_serialization::plugin_descriptor()).unwrap() };
     runtime

@@ -15,7 +15,7 @@ fn fresh_window_capabilities_deliver_direct_closure_with_their_own_identity() {
             NcCopyFromBufferOffset::new(0, b"root"),
             RECT,
             button(&runtime).query().unwrap(),
-            neocogi_com::NcValueRef::new(&binding).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
         )
         .unwrap();
     let child = manager
@@ -24,7 +24,7 @@ fn fresh_window_capabilities_deliver_direct_closure_with_their_own_identity() {
             NcCopyFromBufferOffset::new(0, b"child"),
             RECT,
             button(&runtime).query().unwrap(),
-            neocogi_com::NcValueRef::new(&binding).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
         )
         .unwrap();
     let dialog = manager
@@ -33,7 +33,7 @@ fn fresh_window_capabilities_deliver_direct_closure_with_their_own_identity() {
             NcCopyFromBufferOffset::new(0, b"dialog"),
             RECT,
             button(&runtime).query().unwrap(),
-            neocogi_com::NcValueRef::new(&binding).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
         )
         .unwrap();
     assert!(messages.try_recv().is_err(), "creation must not call the receiver");
@@ -64,7 +64,7 @@ fn fresh_popup_connects_dismissal_before_the_first_application_call() {
             root.as_com_ref(),
             NcCopyFromBufferOffset::new(0, b"popup"),
             button(&runtime).query().unwrap(),
-            neocogi_com::NcValueRef::new(&binding).unwrap(),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
         )
         .unwrap();
     assert!(messages.try_recv().is_err());

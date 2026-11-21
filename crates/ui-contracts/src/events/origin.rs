@@ -1,7 +1,7 @@
 //! Owner-controlled synchronous event origins, independent of posting handles.
 
 use std::cell::RefCell;
-use neocogi_com::{ComBox, ComRef, NcStatus, NcValueRef, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY};
+use neocogi_com_sdk::{ComBox, ComRef, NcStatus, NcValueRef, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY};
 use super::{EventOrigin, IEventAbi, IEventReceiverAbi};
 
 /// Origin authority held by a dispatcher or the owner of a private event queue.

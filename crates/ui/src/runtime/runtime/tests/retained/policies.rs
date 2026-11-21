@@ -263,7 +263,7 @@ fn foreign_surface_owner_rejection_returns_content_for_retry() {
     let owner = window(&fixture.ui, "retry", Rect { x: 10, y: 10, width: 100, height: 80 }, candidate_owner);
     fixture.frame(VIEW).unwrap();
     owner.close().unwrap();
-    assert_eq!(observed.label(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(observed.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// A deep family changes visibility and inherited layer consistently without exposing private roots.
@@ -523,7 +523,7 @@ fn caption_close_obeys_the_parents_explicit_decision() {
             }
             match *decision {
                 CaptionDecision::Keep => Ok(()),
-                CaptionDecision::Fail => Err(neocogi_com::NC_E_INVALID_ARG),
+                CaptionDecision::Fail => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
                 CaptionDecision::Hide => window.set_visibility(Visibility::Hidden),
                 CaptionDecision::Remove => window.close(),
             }
@@ -536,7 +536,7 @@ fn caption_close_obeys_the_parents_explicit_decision() {
                 assert_eq!(
                     result,
                     match decision {
-                        CaptionDecision::Fail => Err(neocogi_com::NC_E_INVALID_ARG),
+                        CaptionDecision::Fail => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
                         _ => Ok(()),
                     }
                 );
@@ -551,7 +551,7 @@ fn caption_close_obeys_the_parents_explicit_decision() {
             CaptionDecision::Remove => {
                 result.unwrap();
                 assert_eq!(window.snapshot(), Err(UI_E_CLOSED));
-                assert_eq!(body.label(), Err(neocogi_com::NC_E_DROPPED));
+                assert_eq!(body.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
             }
         }
     }
@@ -566,8 +566,8 @@ fn rejected_caption_event_leaves_the_window_visible_and_live() {
     let (send, _messages) = std::sync::mpsc::channel();
     let queue = neocogi_ui::test_event_queue!(neocogi_ui::IWindowAbi, (), send, |_queue, _origin, event| {
         match event.query_weak::<IWindowCloseRequestedEventAbi>() {
-            Ok(_) => return Err(neocogi_com::NC_E_INVALID_ARG),
-            Err(neocogi_com::NC_E_NOINTERFACE) => (),
+            Ok(_) => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE) => (),
             Err(status) => return Err(status),
         }
     })
@@ -584,7 +584,7 @@ fn rejected_caption_event_leaves_the_window_visible_and_live() {
     fixture.frame(VIEW).unwrap();
     pointer(&fixture.ui, Point { x: 200, y: 40 }, true);
     pointer(&fixture.ui, Point { x: 200, y: 40 }, false);
-    assert_eq!(fixture.ui.update(VIEW), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(fixture.ui.update(VIEW), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
     assert_eq!(window.snapshot().unwrap().visibility, Visibility::Visible);
     assert_eq!(body.label().unwrap(), "live");
 }

@@ -85,15 +85,15 @@ fn test_atlas() -> AssetData {
 fn caption_placement_and_spacing_are_validated_before_bundle_publication() {
     let mut data = test_atlas();
     data.tables.chrome.bank_order = 2u8.into();
-    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(data.validate(), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
 
     data.tables.chrome.bank_order = CaptionBankOrder::MaximizeThenMinimize;
     data.tables.chrome.placement = 2u8.into();
-    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(data.validate(), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
 
     data.tables.chrome.placement = CaptionPlacement::OuterEqual;
     data.tables.chrome.edge_spacing = -1;
-    assert_eq!(data.validate(), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(data.validate(), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
 
     data.tables.chrome.edge_spacing = 2;
     data.tables.chrome.placement = CaptionPlacement::TitleCentered;
@@ -253,7 +253,7 @@ fn invalid_recipe_image_reports_the_shared_executor_diagnostic() {
             ThemeLoadError::GfxBuild {
                 operation: "image decoding",
                 asset: Some(path),
-                status: neocogi_com::NC_E_INVALID_ARG,
+                status: neocogi_com_sdk::NC_E_INVALID_ARG,
                 diagnostic: Some(detail),
             } if path == Path::new("invalid-image.png") && !detail.is_empty()
         ),
@@ -396,7 +396,7 @@ fn patch_variants_reject_meaningless_field_combinations() {
             Err(error) => error,
         };
         assert!(
-            matches!(&error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("appearances") && source.status == neocogi_com::NC_E_INVALID_ARG),
+            matches!(&error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("appearances") && source.status == neocogi_com_sdk::NC_E_INVALID_ARG),
             "diagnostic must identify `{rejected_field}`: {error}"
         );
     }
@@ -725,8 +725,7 @@ fn bundled_windows_311_combo_measures_twenty_two_pixels_with_large_base_dropdown
     dropdown.rect = Rect { x: 0, y: 0, width: 24, height: 24 };
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-3.11/theme.json");
     let source = load(&crate::test_formats(), &path, &base).unwrap().into_data().into_bundle().unwrap();
-    // SAFETY: the test executable owns this immutable host API for the entire process.
-    let registry = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap();
+    let registry = neocogi_com_host::initialize_runtime();
     let gfx = crate::support::test_support::gfx_factory(registry);
     let runtime = crate::runtime::create_runtime_from_assets(source.as_com_ref(), gfx.as_com_ref()).unwrap();
     let ui = crate::nodes::bind_builtin_nodes(runtime).unwrap();

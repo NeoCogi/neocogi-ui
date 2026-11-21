@@ -84,8 +84,8 @@ fn clipboard_capture_rejects_exclusive_borrows_without_replacing_shared_service(
 /// Keep this fixture separate from generated providers, whose AddRef is count-only.
 mod callback {
     use super::*;
-    use neocogi_com::{ComInterface, ComRaw, IUnknownVTable, WeakComPtr};
-    use neocogi_com::lifetime::{self, NcClassLifetime, NcWeakControl};
+    use neocogi_com_sdk::{ComInterface, ComRaw, IUnknownVTable, WeakComPtr};
+    use neocogi_com_sdk::lifetime::{NcObjectTypeInfo, NcSharedLifetimeState, SHARED_UNKNOWN_VTABLE};
     use neocogi_ui::abi::core::{IClipboardCompletion, ITextClipboardVTable};
     use std::ffi::c_void;
 
@@ -114,7 +114,7 @@ mod callback {
     #[repr(C)]
     struct Clipboard {
         /// Paired permanently with CLASS and its two canonical interface tables.
-        control: NcWeakControl,
+        control: NcSharedLifetimeState,
         /// Interior mutability is necessary because foreign AddRef has no mutable receiver.
         /// Taking the action before reentry also makes all nested retention count-only.
         action: Cell<Option<Action>>,
@@ -136,7 +136,7 @@ mod callback {
             Some(Action::Close(runtime)) => runtime.upgrade().and_then(|runtime| runtime.ok_or(UI_E_CLOSED)?.close()),
             None => {
                 // SAFETY: an ordinary call retains the live incoming owner directly.
-                return unsafe { lifetime::nc_strong_retain(object) };
+                return unsafe { (SHARED_UNKNOWN_VTABLE.add_ref)(object) };
             }
         };
         // Never unwind through the C ABI or touch a destroyed application value. The
@@ -146,11 +146,11 @@ mod callback {
         }
         probe.actions.set(probe.actions.get() + 1);
         // SAFETY: the selected local runtime snapshot still owns the live provider.
-        unsafe { lifetime::nc_strong_retain(object) }
+        unsafe { (SHARED_UNKNOWN_VTABLE.add_ref)(object) }
     }
 
     /// Ends application lifetime; only inert bookkeeping remains until final weak release.
-    unsafe extern "C" fn destroy(control: *mut NcWeakControl) {
+    unsafe extern "C" fn destroy(control: *mut c_void) {
         // SAFETY: the class destroys this initialized allocation once at strong zero.
         let clipboard = unsafe { &*control.cast::<Clipboard>() };
         drop(clipboard.action.take());
@@ -158,7 +158,7 @@ mod callback {
     }
 
     /// Frees the original allocation exactly once, after all strong and weak ownership.
-    unsafe extern "C" fn deallocate(control: *mut NcWeakControl) {
+    unsafe extern "C" fn deallocate(control: *mut c_void) {
         // SAFETY: the final weak release uniquely owns the original Box allocation.
         let clipboard = unsafe { Box::from_raw(control.cast::<Clipboard>()) };
         clipboard.probe.frees.set(clipboard.probe.frees.get() + 1);
@@ -180,25 +180,20 @@ mod callback {
     /// Canonical root projection uses the ordinary published lifetime implementation.
     static ROOT: IUnknownVTable = IUnknownVTable {
         interface_id: &IUnknown::INTERFACE_ID,
-        query_interface: lifetime::nc_query_interface,
-        add_ref: lifetime::nc_strong_retain,
-        release: lifetime::nc_strong_release,
-        downgrade: Some(lifetime::nc_downgrade),
+        ..SHARED_UNKNOWN_VTABLE
     };
     /// Immutable clipboard table uses the exact generated ABI, with foreign retention.
     static TABLE: ITextClipboardVTable = ITextClipboardVTable {
         unknown: IUnknownVTable {
             interface_id: &ITextClipboardAbi::INTERFACE_ID,
-            query_interface: lifetime::nc_query_interface,
             add_ref: retain,
-            release: lifetime::nc_strong_release,
-            downgrade: Some(lifetime::nc_downgrade),
+            ..SHARED_UNKNOWN_VTABLE
         },
         read,
         write,
     };
     /// Both projections are permanently listed; no generated vtable is patched or spoofed.
-    static CLASS: NcClassLifetime = NcClassLifetime {
+    static CLASS: NcObjectTypeInfo = NcObjectTypeInfo {
         destroy_value: destroy,
         deallocate,
         interfaces: [&ROOT as *const IUnknownVTable, &TABLE as *const ITextClipboardVTable as *const IUnknownVTable].as_ptr(),
@@ -218,10 +213,10 @@ mod callback {
     fn scenario(close: bool) {
         let mut runtime = runtime();
         let host = runtime.construction_host().unwrap().host().unwrap();
-        assert_eq!(host.clipboard().unwrap_err(), neocogi_com::NC_E_NOT_FOUND);
+        assert_eq!(host.clipboard().unwrap_err(), neocogi_com_sdk::NC_E_NOT_FOUND);
         let probe = Rc::new(Probe::default());
         let allocation = Box::into_raw(Box::new(Clipboard {
-            control: NcWeakControl::new(&CLASS),
+            control: NcSharedLifetimeState::new(&CLASS),
             action: Cell::new(None),
             probe: probe.clone(),
         }));

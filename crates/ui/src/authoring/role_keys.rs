@@ -1,5 +1,5 @@
 //! Typed appearance names carried by the COM JSON provider's ordinary map protocol.
-use neocogi_com::{
+use neocogi_com_sdk::{
     ComDeserialize, ComSerialize, NcStatus,
     serialization::{Deserializer, Serializer},
 };

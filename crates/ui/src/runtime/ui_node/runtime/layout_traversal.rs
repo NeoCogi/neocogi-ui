@@ -31,7 +31,7 @@
 //! Retained-tree measurement, allocation traversal, and child-content bounds.
 
 use super::*;
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 use crate::runtime::math::RectExt;
 
 /// Geometry recursion contains no input router, runtime owner or borrowed tree.

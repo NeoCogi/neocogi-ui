@@ -3,7 +3,7 @@ use crate::document::{
     Document, Node, WidgetSpec,
     design::{DesignInterface, DesignWidgetManifest},
 };
-use neocogi_com::{ComPtr, NcGuid, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcGuid, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui::{IWidgetAbi, Ui};
 use std::{collections::BTreeMap, rc::Rc};
 
@@ -14,7 +14,7 @@ pub trait CustomWidgetFactory {
     /// Returns complete, versioned metadata for this constructible widget kind.
     fn manifest(&self) -> Result<DesignWidgetManifest, String>;
     /// Optional plugin-owned editor. Absence leaves settings read-only in the designer.
-    fn create_editor(&self, _ui: &Ui, _settings: &[u8]) -> Result<Option<neocogi_com::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
+    fn create_editor(&self, _ui: &Ui, _settings: &[u8]) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
         Ok(None)
     }
     /// Constructs one concrete COM identity using the runtime's widget host.
@@ -121,7 +121,7 @@ impl CustomWidgetRegistry {
         kind: &str,
         ui: &Ui,
         settings: &[u8],
-    ) -> Result<Option<neocogi_com::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
+    ) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
         neocogi_ui_contracts::design::validate_settings_size(settings).map_err(|_| NC_E_INVALID_ARG)?;
         self.entries.get(kind).ok_or(NC_E_INVALID_ARG)?.factory.create_editor(ui, settings)
     }

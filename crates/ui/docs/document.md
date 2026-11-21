@@ -19,7 +19,7 @@ the same policy. The 16 MiB byte ceiling does not override the one-million-value
 limit: the persistence envelope stores the encoded document as `Vec<u8>`, so each
 state byte counts as one collection element and one value, alongside the outer
 record's other values. This is intentional collection accounting, not an implicit
-binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/SERIALIZATION_FORMATS.md).
+binary-blob representation. See the [binary limit definitions](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/SERIALIZATION_FORMATS.md).
 
 Typed `Loader::compile` validates borrowed payload and ownership limits, then
 asks the supplied NCB provider to check both binary layers before cloning the

@@ -1,6 +1,6 @@
 //! CPU PNG decoding and renderer upload share one bounded RGBA representation.
 use super::Diagnostic;
-use neocogi_com::{ComPtr, ComRef, INcStringAbi, NcCopyFromBufferOffset, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, INcStringAbi, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui_contracts::gfx::abi::MAX_ASSET_PIXELS_BYTES;
 use std::io::{self, Cursor};
@@ -148,7 +148,7 @@ impl IGfxDiagnostics for PngDecoderObject {
 #[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
-    use neocogi_com::{INcStringComPtrExt, NC_E_INVALID_ARG, com_object};
+    use neocogi_com_sdk::{ComStringExt, NC_E_INVALID_ARG, com_object};
     use neocogi_platform_contracts::render::abi::RENDER_E_BACKEND;
     use std::{cell::Cell, rc::Rc};
 
@@ -208,8 +208,8 @@ mod tests {
         size: Size,
     }
     impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Texture {
-        fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+        fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
     }
     impl ITexture for Texture {
@@ -230,8 +230,8 @@ mod tests {
         diagnostics: ComPtr<IGfxDiagnosticsAbi>,
     }
     impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Factory {
-        fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-            Err(neocogi_com::NC_E_NOINTERFACE)
+        fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE)
         }
     }
     impl ITextureFactory for Factory {
@@ -239,8 +239,8 @@ mod tests {
         fn create_texture_result(
             &self,
             size: Size,
-            pixels: neocogi_com::NcValueRef<'_, neocogi_platform_contracts::render::abi::InitialGpuData>,
-        ) -> Result<neocogi_com::ComBox<neocogi_platform_contracts::render::abi::ITextureCreationResultAbi>, NcStatus> {
+            pixels: neocogi_com_sdk::NcValueRef<'_, neocogi_platform_contracts::render::abi::InitialGpuData>,
+        ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::ITextureCreationResultAbi>, NcStatus> {
             let result = (|| -> Result<ComPtr<ITextureAbi>, NcStatus> {
                 self.calls.set(self.calls.get() + 1);
                 let pixels = neocogi_platform_contracts::render::source::read_initial(pixels, size.width as usize * size.height as usize * 4)?.unwrap();

@@ -54,7 +54,7 @@
 use super::app::{append, column, into_widget, label, row, slider, rgba, NumericTarget};
 use neocogi_ui_contracts::*;
 use neocogi_demo_assets::themes::Theme;
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 
 /// Palette and metric edits promoted into the application's single message inbox.
 pub(super) enum Message {
@@ -243,7 +243,7 @@ struct ColorRow {
 /// Complete authoring state for the demo; immutable revisions are published transactionally by Ui.
 pub(super) struct StyleEditor {
     /// Supplied services used by later theme selections.
-    runtime: neocogi_com::Runtime,
+    runtime: neocogi_com_sdk::RuntimeHandle,
     /// Original catalog makes all theme selections valid revisions of the same application assets.
     base: ComPtr<IAssetBundleAbi>,
     /// Asset-owned compiler remains independent of the currently selected UI tree.
@@ -266,7 +266,7 @@ pub(super) struct StyleEditor {
 impl StyleEditor {
     /// Builds color and metric controls inside one ordinary scrolling tree.
     pub(super) fn new(
-        runtime: neocogi_com::Runtime,
+        runtime: neocogi_com_sdk::RuntimeHandle,
         ui: &Ui,
         events_tx: &mut super::app::Inputs,
     ) -> Result<(Self, OwnedWidget<WindowScrollAreaAbi>), NcStatus> {

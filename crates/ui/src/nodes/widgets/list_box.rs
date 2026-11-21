@@ -64,7 +64,7 @@ impl ListBoxParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::ListBox, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::ListBox, ownership = exclusive)]
 /// Concrete retained list box and dynamically constructible COM object.
 pub struct ListBox {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -126,7 +126,7 @@ impl ListBox {
 }
 
 impl Widget for ListBox {
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         if ctx.action(input, self.keyboard_behavior()) != Some(KeyboardAction::Activate) {
             return Ok(crate::nodes::Change::NoChange);
         }
@@ -199,7 +199,7 @@ impl crate::nodes::widget_object::ImageState for ListBox {
 use crate::nodes::widget_object::{HostedWidget, ImageState, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, ITextureAbi, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{ListBoxAbi};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(ListBox);
 direct_leaf_layout_impl!(ListBox);
@@ -211,7 +211,7 @@ impl ListBox {
         resources: crate::nodes::widget_object::SharedAssets,
         label: NcCopyFromBufferOffset<'_, u8>,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<ListBoxAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<ListBoxAbi>, NcStatus> {
         let mut value = Self::build(host, label, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);

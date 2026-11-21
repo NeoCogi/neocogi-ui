@@ -2,9 +2,9 @@
 
 use neocogi_ui::gfx::testing::UiBatch;
 use super::*;
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 use crate::runtime::{color, SliceInsets, Vec2i};
-use neocogi_com::{com_object};
+use neocogi_com_sdk::{com_object};
 use neocogi_platform_contracts::render::abi::*;
 use neocogi_ui_contracts::gfx::abi::RenderVertex;
 use std::{cell::RefCell, rc::Rc};
@@ -31,8 +31,8 @@ struct Recorder {
     capture: Rc<RefCell<Capture>>,
 }
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Recorder {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl IRenderer for Recorder {
@@ -61,8 +61,8 @@ impl IRenderer for Recorder {
 /// Immutable texture capability used to verify resource ordering independently of a GPU device.
 struct Texture;
 impl neocogi_platform_contracts::render::abi::IRenderDriverBound for Texture {
-    fn driver_identity(&self) -> Result<neocogi_com::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com::NcStatus> {
-        Err(neocogi_com::NC_E_NOINTERFACE)
+    fn driver_identity(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_platform_contracts::render::abi::IRenderDriverIdentityAbi>, neocogi_com_sdk::NcStatus> {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE)
     }
 }
 impl ITexture for Texture {
@@ -211,7 +211,7 @@ fn external_texture_clipping_preserves_uv_mapping_and_stream_order() {
     let texture: ComPtr<ITextureAbi> = Texture::from_value(Texture).query().unwrap();
     neocogi_ui::gfx::testing::register_image(texture.as_com_ref(), Size { width: 1, height: 1 });
     let root = Rect { x: 10, y: 10, width: 20, height: 20 };
-    let (_client, block) = neocogi_ui::gfx::testing::client_block(RenderViewRoot { client: root, target: root });
+    let (_client, block) = neocogi_ui::gfx::testing::client_block(RenderViewRoot { local: root, target: root });
     let rect = Recti::new(0, 0, 100, 100);
     fixture
         .list

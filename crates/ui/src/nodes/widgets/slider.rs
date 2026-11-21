@@ -119,7 +119,7 @@ impl SliderParameters {
     }
 }
 
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Slider, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Slider, ownership = exclusive)]
 /// Concrete retained slider and dynamically constructible COM object.
 pub struct Slider {
     /// Non-semantic COM lifecycle and host-backed phase resources.
@@ -185,7 +185,7 @@ impl Slider {
     }
 
     /// Updates slider value from shift-click text entry, scroll, or pointer drag.
-    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         let base = ctx.local_rect();
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let last = self.value;
@@ -368,7 +368,7 @@ impl Widget for Slider {
         FrameRole::Control(ControlRole::SliderTrack)
     }
 
-    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         self.update_widget(ctx, input)
     }
 
@@ -1047,7 +1047,7 @@ mod tests {
 use crate::nodes::widget_object::{HostedWidget, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role, set_direct_named_font};
 use neocogi_ui::abi::core::{GeometryChange, IWidgetHostAbi, FontRole};
 use neocogi_ui::abi::nodes::{SliderAbi, SliderOptions};
-use neocogi_com::*;
+use neocogi_com_sdk::*;
 
 direct_widget_phase_impl!(Slider);
 direct_leaf_layout_impl!(Slider);
@@ -1059,7 +1059,7 @@ impl Slider {
         resources: crate::nodes::widget_object::SharedAssets,
         options: SliderOptions,
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-    ) -> Result<neocogi_com::ComBox<SliderAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<SliderAbi>, NcStatus> {
         let mut value = Self::build(host, options, Some(&resources))?;
         // Fix the sole destination before publishing the completed widget.
         value.runtime.state = value.runtime.state.with_events(queue);

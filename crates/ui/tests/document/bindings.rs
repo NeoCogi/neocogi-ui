@@ -58,7 +58,7 @@ fn empty_public_contract_generates_a_valid_module() {
 /// Generated custom fields and catalog event metadata use the actual COM interface.
 #[test]
 fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
-    use neocogi_com::{NcStatus, NC_E_INVALID_ARG};
+    use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG};
     use neocogi_ui::{IWidgetAbi, Ui, OwnedWidget};
     use neocogi_ui::document::{Child, CustomWidgetFactory, CustomWidgetRegistry, Edge, Node, Track, WidgetSpec};
     use std::rc::Rc;
@@ -78,7 +78,7 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
             )
         }
         /// Binding generation never constructs a live widget.
-        fn create(&self, _: &Ui, _: &[u8], _: Option<neocogi_com::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
+        fn create(&self, _: &Ui, _: &[u8], _: Option<neocogi_com_sdk::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
             Err(NC_E_INVALID_ARG)
         }
     }
@@ -133,7 +133,7 @@ fn custom_widget_contract_generates_checked_field_and_direct_event_binding() {
 /// Registry registration rejects an advertised getter missing from its value graph.
 #[test]
 fn custom_factory_cannot_omit_its_event_getter_value_graph() {
-    use neocogi_com::{NcStatus, NC_E_INVALID_ARG, idl_metadata::InterfaceMetadata};
+    use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, idl_metadata::InterfaceMetadata};
     use neocogi_ui::{IWidgetAbi, Ui, OwnedWidget};
     use neocogi_ui::document::{CustomWidgetFactory, CustomWidgetRegistry};
     use std::rc::Rc;
@@ -141,11 +141,11 @@ fn custom_factory_cannot_omit_its_event_getter_value_graph() {
     /// Fabricated metadata omits reachable value definitions for the declared event getters.
     static HIDDEN_EVENT: InterfaceMetadata = InterfaceMetadata {
         rust_abi: "neocogi_ui_samples::abi::ICounterChangedEventAbi",
-        methods: &[neocogi_com::idl_metadata::MethodMetadata {
+        methods: &[neocogi_com_sdk::idl_metadata::MethodMetadata {
             name: "value",
-            receiver: neocogi_com::NcAbiReceiver::Shared,
+            receiver: neocogi_com_sdk::NcAbiReceiver::Shared,
             parameters: &[],
-            returns: neocogi_com::idl_metadata::MethodType::Value(neocogi_com::idl_metadata::ValueType::Named("example.Missing")),
+            returns: neocogi_com_sdk::idl_metadata::MethodType::Value(neocogi_com_sdk::idl_metadata::ValueType::Named("example.Missing")),
         }],
         values: &[],
         ..neocogi_ui_samples::abi::ICounterChangedEventAbi::IDL_INTERFACE
@@ -163,7 +163,7 @@ fn custom_factory_cannot_omit_its_event_getter_value_graph() {
             neocogi_ui::document::design::DesignWidgetManifest::from_source("hidden.counter", vec![], &HIDDEN)
         }
         /// Registration rejects this provider before construction is possible.
-        fn create(&self, _: &Ui, _: &[u8], _: Option<neocogi_com::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
+        fn create(&self, _: &Ui, _: &[u8], _: Option<neocogi_com_sdk::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
             Err(NC_E_INVALID_ARG)
         }
     }
@@ -238,9 +238,9 @@ fn form_fields_allow_rust_aliases_and_independent_event_revisions() {
             &self,
             _: &neocogi_ui::Ui,
             _: &[u8],
-            _: Option<neocogi_com::ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
-        ) -> Result<neocogi_ui::OwnedWidget<neocogi_ui::IWidgetAbi>, neocogi_com::NcStatus> {
-            Err(neocogi_com::NC_E_INVALID_ARG)
+            _: Option<neocogi_com_sdk::ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
+        ) -> Result<neocogi_ui::OwnedWidget<neocogi_ui::IWidgetAbi>, neocogi_com_sdk::NcStatus> {
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
         }
     }
     let mut metadata = DesignWidgetManifest::from_source("alias.button", vec![], &neocogi_ui::ButtonAbi::EVENT_SOURCE).unwrap();

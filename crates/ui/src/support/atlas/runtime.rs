@@ -8,7 +8,7 @@
 //! Runtime lookup indices over canonical NCIDL-backed asset tables.
 
 use super::*;
-use neocogi_com::{NcStatus, NC_E_OUT_OF_MEMORY};
+use neocogi_com_sdk::{NcStatus, NC_E_OUT_OF_MEMORY};
 use neocogi_ui::abi::core::{AssetRange, Rect as AssetRect};
 
 /// Clamps one mathematically accumulated text coordinate into the renderer rectangle domain.

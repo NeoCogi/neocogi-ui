@@ -118,7 +118,7 @@ fn disconnected_list_item_receiver_does_not_change_the_label() {
     let mut widget = row.as_interface().query::<IWidgetAbi>().unwrap();
     drop(messages);
     for input in activations() {
-        assert_eq!(activate(&driver, &mut widget, input), Err(neocogi_com::NC_E_CLOSED));
+        assert_eq!(activate(&driver, &mut widget, input), Err(neocogi_com_sdk::NC_E_CLOSED));
         assert_eq!(row.text().unwrap(), "retained");
         assert!(row.as_interface().is_alive());
     }

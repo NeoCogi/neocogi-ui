@@ -1,6 +1,6 @@
 //! Retained behavior is exercised through public clients and the production compositor.
 
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 use neocogi_ui::*;
 use crate::runtime::test_support::headless::Headless;
 use std::{cell::RefCell, rc::Rc};
@@ -41,7 +41,7 @@ struct Probe<const KEYBOARD: u16> {
 impl<const KEYBOARD: u16> LeafContent for Probe<KEYBOARD> {
     const KEYBOARD: u16 = KEYBOARD;
     /// Measures actual application data through the same callback as an independent component.
-    fn measure(&self, _: LayoutLimits, _: neocogi_com::ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+    fn measure(&self, _: LayoutLimits, _: neocogi_com_sdk::ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
         let mut observations = self.observations.borrow_mut();
         observations.measures += 1;
         Ok(observations.preferred)
@@ -118,7 +118,7 @@ fn pointer(ui: &Ui, position: Point, pressed: bool) {
 }
 
 /// Uses public window creation and presentation settings, preserving all normal mount validation.
-fn window<I: neocogi_com::ComInterface>(ui: &Ui, name: &str, rect: Rect, widget: OwnedWidget<I>) -> ComPtr<IWindowAbi> {
+fn window<I: neocogi_com_sdk::ComInterface>(ui: &Ui, name: &str, rect: Rect, widget: OwnedWidget<I>) -> ComPtr<IWindowAbi> {
     let window = ui.window(name, rect, widget).unwrap();
     window.set_options(PLAIN).unwrap();
     window
@@ -153,7 +153,7 @@ fn invalid_update_dimensions_preserve_pending_input() {
     key(&fixture.ui, KeyCode::Tab, 0);
     fixture.ui.input(UiInput::Text, "kept").unwrap();
     for size in [Size { width: 0, height: 20 }, Size { width: 20, height: -1 }] {
-        assert_eq!(fixture.ui.update(size), Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(fixture.ui.update(size), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
     }
     assert_eq!(editor.text().unwrap(), "");
     fixture.frame(VIEW).unwrap();
@@ -291,7 +291,7 @@ fn raising_reorders_only_inside_a_fixed_layer() {
     fixture.frame(VIEW).unwrap();
     assert!(high.borrow().updates.last().unwrap().0.active);
     assert!(!low.borrow().updates.last().unwrap().0.active);
-    assert_eq!(low_window.set_layer(16), Err(neocogi_com::NC_E_INVALID_ARG));
+    assert_eq!(low_window.set_layer(16), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
 }
 
 /// Disabled structural descendants paint as disabled, while the parent's dialog remains interactive.

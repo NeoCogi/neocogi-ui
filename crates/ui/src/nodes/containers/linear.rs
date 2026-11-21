@@ -159,12 +159,12 @@ pub(crate) struct LinearItemSpec {
 /// consumes only an exact placement allocation and does not manufacture desired size during
 /// measurement. Content and Fixed overflow remain visible, and every geometry accumulation uses
 /// saturating arithmetic.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::Linear, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::Linear, ownership = exclusive)]
 pub struct Linear {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
     /// Sole writer for children mounted through this container's COM contract.
-    pub(crate) editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    pub(crate) editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// One relationship specification per owned child, in the same order.
     specs: Vec<LinearItemSpec>,
     /// Main axis and placement order.
@@ -179,7 +179,7 @@ impl Linear {
     /// Combines validated layout policy with its runtime and authoritative COM child writer.
     pub(crate) fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         direction: LinearDirection,
         cross_size: LinearCrossSize,
     ) -> Self {
@@ -266,7 +266,7 @@ impl super::ContainerAlgorithm for Linear {
         let len = edit.resulting_len(self.specs.len())?;
         self.specs
             .try_reserve(len.saturating_sub(self.specs.len()))
-            .map_err(|_| neocogi_com::NC_E_OUT_OF_MEMORY)?;
+            .map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
         Ok(edit)
     }
 
@@ -280,7 +280,7 @@ impl super::ContainerAlgorithm for Linear {
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{ChildCrossSize, CrossSize, FlowDirection, LinearAbi, LinearEdge};
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 
 direct_widget_phase_impl!(Linear);
 direct_container_layout_impl!(Linear);
@@ -292,7 +292,7 @@ impl Linear {
         resources: crate::nodes::widget_object::SharedAssets,
         direction: FlowDirection,
         cross: CrossSize,
-    ) -> Result<neocogi_com::ComBox<LinearAbi>, NcStatus> {
+    ) -> Result<neocogi_com_sdk::ComBox<LinearAbi>, NcStatus> {
         let value = Self::build(host, direction, cross, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("Linear declares its callable class contract"))
     }
@@ -359,7 +359,7 @@ fn local_direction(direction: FlowDirection) -> Result<LinearDirection, NcStatus
         FlowDirection::RightToLeft => Ok(LinearDirection::RightToLeft),
         FlowDirection::TopToBottom => Ok(LinearDirection::TopToBottom),
         FlowDirection::BottomToTop => Ok(LinearDirection::BottomToTop),
-        _ => Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     }
 }
 
@@ -379,7 +379,7 @@ fn local_cross(cross: CrossSize) -> Result<LinearCrossSize, NcStatus> {
         CrossSize::Content => Ok(LinearCrossSize::Content),
         CrossSize::Stretch => Ok(LinearCrossSize::Stretch),
         CrossSize::Fixed { extent } if extent >= 0 => Ok(LinearCrossSize::Fixed(extent)),
-        _ => Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     }
 }
 
@@ -398,7 +398,7 @@ fn local_linear_edge(edge: LinearEdge) -> Result<LinearItemSpec, NcStatus> {
     let fixed_cross = match edge.cross {
         ChildCrossSize::Stretch => None,
         ChildCrossSize::Fixed { extent } if extent >= 0 => Some(extent),
-        _ => return Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     };
     Ok(LinearItemSpec { main, fixed_cross })
 }
@@ -669,7 +669,7 @@ impl ContainerWidget for Linear {
 }
 
 impl Widget for Linear {
-    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, _input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, _input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         // Linear owns no event-driven semantic state, so runtime update traversal only visits its
         // descendants after this intentionally empty surface callback.
 

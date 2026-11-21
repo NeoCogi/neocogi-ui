@@ -77,7 +77,7 @@ fn concrete_messages_cross_com_and_acquire_consumer_ownership() {
         project.path().join("Cargo.toml"),
         format!(
             "[package]\nname='message-proof'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\n{0}neocogi-ui-contracts={{path={1:?}}}\n",
-            com_dependencies::dependency("neocogi-com", &["std", "macros"]),
+            com_dependencies::dependency("neocogi-com-sdk", &["std", "macros"]),
             root.join("crates/ui-contracts"),
         ),
     )
@@ -177,8 +177,8 @@ fn nested_records_and_aggregate_sequences_resolve_uniformly() {
     assert!(graph.values().definitions["example.values.Inner"].copied);
     assert!(!graph.values().definitions["example.values.Outer"].copied);
     let source = generate_rust(&graph, "example.values").unwrap();
-    assert!(source.contains("unsafe impl ::neocogi_com::ComValue for Outer"));
-    assert!(!source.contains("::neocogi_com::com_value("));
+    assert!(source.contains("unsafe impl ::neocogi_com_sdk::ComValue for Outer"));
+    assert!(!source.contains("::neocogi_com_sdk::com_value("));
 }
 
 /// Inline option recursion is just as infinite as an ordinary recursive field.

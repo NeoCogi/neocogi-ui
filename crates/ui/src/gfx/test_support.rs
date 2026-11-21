@@ -1,5 +1,5 @@
 //! Small immutable resources exercise production consumers without font rasterization or files.
-use neocogi_com::ComPtr;
+use neocogi_com_sdk::ComPtr;
 use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui_contracts::gfx::{AssetData, AssetTables};
 

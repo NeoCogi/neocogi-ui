@@ -131,7 +131,7 @@ impl TrackResolver {
     ) -> Result<Self, NcStatus> {
         let mut total_flex = WideScalar::ZERO;
         let mut reserved = WideScalar::ZERO;
-        let gaps = i64::try_from(count.saturating_sub(1)).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let gaps = i64::try_from(count.saturating_sub(1)).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         let total_gap = wide_integer(gap.max(0))
             .checked_mul(WideScalar::try_from_int(gaps).map_err(neocogi_ui::geometry::status)?)
             .map_err(neocogi_ui::geometry::status)?;
@@ -163,7 +163,7 @@ impl TrackResolver {
             .checked_add(total_gap)
             .and_then(|v| v.checked_add(flexible))
             .map_err(neocogi_ui::geometry::status)?;
-        let extent = i32::try_from(extent.to_bits() / 4096).map_err(|_| neocogi_com::NC_E_OUT_OF_RANGE)?;
+        let extent = i32::try_from(extent.to_bits() / 4096).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         Ok(Self {
             available,
             flexible_space: (flexible.to_bits() / 4096) as i32,
@@ -187,7 +187,7 @@ impl TrackResolver {
                 }
                 let cumulative = self.cumulative_flex.checked_add(weight).map_err(neocogi_ui::geometry::status)?;
                 if cumulative > self.total_flex {
-                    return Err(neocogi_com::NC_E_INVALID_ARG);
+                    return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
                 }
                 // Exact cumulative ceiling is a pixel-allocation policy. Multiplying raw fixed
                 // weights by i32 pixels in i128 avoids quantizing the ratio before its final ceil.
@@ -234,7 +234,7 @@ fn track_at(tracks: &[TrackSize], index: usize) -> TrackSize {
 }
 
 use neocogi_ui::abi::core::{AxisLimit, LimitKind, LayoutLimits};
-use neocogi_com::NcStatus;
+use neocogi_com_sdk::NcStatus;
 
 /// Converts one checked contract axis without treating finite zero as unbounded.
 pub fn available(axis: AxisLimit) -> Result<AvailableSpace, NcStatus> {
@@ -242,7 +242,7 @@ pub fn available(axis: AxisLimit) -> Result<AvailableSpace, NcStatus> {
     Ok(match axis.kind {
         LimitKind::Finite => AvailableSpace::Bounded(axis.extent),
         LimitKind::Unbounded => AvailableSpace::Unbounded,
-        _ => return Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     })
 }
 
@@ -349,7 +349,7 @@ mod track_resolution_tests {
             &[TrackSize::Content, TrackSize::Flex(0.0), TrackSize::Flex(f32::NAN)],
             &mut content,
         );
-        assert_eq!(result, Err(neocogi_com::NC_E_INVALID_ARG));
+        assert_eq!(result, Err(neocogi_com_sdk::NC_E_INVALID_ARG));
         assert_eq!(content, [10, 20, 30]);
     }
 
@@ -402,11 +402,11 @@ mod track_resolution_tests {
             4
         );
         assert_eq!(halves, [3, 1]);
-        assert_eq!(flex_weight(1e30), Err(neocogi_com::NC_E_OUT_OF_RANGE));
-        assert_eq!(flex_weight(f32::MIN_POSITIVE), Err(neocogi_com::NC_E_OUT_OF_RANGE));
+        assert_eq!(flex_weight(1e30), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+        assert_eq!(flex_weight(f32::MIN_POSITIVE), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
         assert!(matches!(
             TrackResolver::new(AvailableSpace::Unbounded, 0, 2, [(TrackSize::Fixed(i32::MAX), 0); 2]),
-            Err(neocogi_com::NC_E_OUT_OF_RANGE)
+            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         ));
     }
 }

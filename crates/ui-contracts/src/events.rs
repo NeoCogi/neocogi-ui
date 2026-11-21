@@ -23,8 +23,8 @@ pub use neocogi_ui_contracts::abi::core::{
 };
 /// Complete generated companion surface for providers using the UI event import path.
 pub use neocogi_ui_contracts::abi::core::{
-    IEventVTable, IEventVtblFor, IEventClient, IErrorEventVTable, IErrorEventVtblFor, IErrorEventClient, IEventReceiverVTable, IEventReceiverVtblFor,
-    IEventReceiverClient,
+    IEventVTable, IEventVtblFor, IEventWrapper, IErrorEventVTable, IErrorEventVtblFor, IErrorEventWrapper, IEventReceiverVTable, IEventReceiverVtblFor,
+    IEventReceiverWrapper,
 };
 /// Built-in immutable snapshot constructors return the sole COM event owner.
 pub use neocogi_ui_contracts::abi::core::events::*;

@@ -363,14 +363,14 @@ impl ScrollModel {
 }
 
 /// Concrete three-child scroll composite; its model owns data but no widget or tree backpointer.
-#[neocogi_com::com_object(neocogi_ui::abi::nodes::ScrollArea, ownership = exclusive)]
+#[neocogi_com_sdk::com_object(neocogi_ui::abi::nodes::ScrollArea, ownership = exclusive)]
 pub struct ScrollArea {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
     /// Exactly three owned structural children: surface and both scrollbar objects.
-    editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Private writer for the surface's single replaceable application child.
-    content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    content: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Same scrolling values used by the actual bars, transform surface and optional text editor.
     model: Rc<ScrollModel>,
 }
@@ -378,8 +378,8 @@ impl ScrollArea {
     /// Combines the fixed structural tree and shared scroll model with one concrete runtime.
     fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
-        content: neocogi_com::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        content: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         model: Rc<ScrollModel>,
     ) -> Self {
         Self { runtime, editor, content, model }
@@ -414,7 +414,7 @@ impl Widget for ScrollArea {
     }
 
     /// Reports scrolling because child placement reads the scrollbar-owned offsets.
-    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com::NcStatus> {
+    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<crate::nodes::Change, neocogi_com_sdk::NcStatus> {
         Ok(self.update_scroll(input))
     }
 
@@ -431,12 +431,12 @@ impl ScrollComposition for ScrollArea {
 }
 
 /// The transform boundary between the viewport and its ordinary content node.
-#[neocogi_com::com_object(interfaces(neocogi_ui::abi::core::IWidget, neocogi_ui::abi::core::IContainerLayout), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::core::IWidget, neocogi_ui::abi::core::IContainerLayout), ownership = exclusive)]
 struct ScrollSurface {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
     /// Sole writer for the one application content child mounted through COM.
-    editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+    editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
     /// Shares actual axis requests without a reference to the owning parent widget.
     model: Rc<ScrollModel>,
 }
@@ -445,7 +445,7 @@ impl ScrollSurface {
     /// Combines one fixed content writer with the shared scroll scalar model.
     fn from_runtime(
         runtime: crate::nodes::widget_object::WidgetRuntime,
-        editor: neocogi_com::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
+        editor: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IChildrenEditorAbi>,
         model: Rc<ScrollModel>,
     ) -> Self {
         Self { runtime, editor, model }
@@ -717,7 +717,7 @@ impl crate::nodes::widget_object::HostedWidget for ScrollSurface {
 use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl};
 use neocogi_ui::abi::core::{IChildrenEditorAbi, IWidgetAbi, IWidgetHostAbi};
 use neocogi_ui::abi::nodes::ScrollAreaAbi;
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 
 direct_widget_phase_impl!(ScrollSurface);
 direct_container_layout_impl!(ScrollSurface);
@@ -730,9 +730,9 @@ direct_scrolling_impl!(ScrollArea);
 /// This value is consumed into one final object; it never becomes a second widget or live owner.
 pub(crate) struct ScrollParts {
     /// Fixed surface and actual scrollbar topology.
-    pub(crate) editor: neocogi_com::ComBox<IChildrenEditorAbi>,
+    pub(crate) editor: neocogi_com_sdk::ComBox<IChildrenEditorAbi>,
     /// Private insertion authority for the surface's single content child.
-    pub(crate) content: neocogi_com::WeakComBox<IChildrenEditorAbi>,
+    pub(crate) content: neocogi_com_sdk::WeakComBox<IChildrenEditorAbi>,
     /// Scalar model supplied to editable content before attachment.
     pub(crate) model: Rc<ScrollModel>,
 }
@@ -741,10 +741,10 @@ impl ScrollParts {
     /// Prepares the shared engine and every structural child before consuming application content.
     pub(crate) fn build(
         host: ComPtr<IWidgetHostAbi>,
-        content: neocogi_com::ComBox<IWidgetAbi>,
+        content: neocogi_com_sdk::ComBox<IWidgetAbi>,
         enabled: bool,
         resources: Option<&crate::nodes::widget_object::SharedAssets>,
-    ) -> Result<(WidgetRuntime, Self), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<(WidgetRuntime, Self), (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         // Build every fallible structural component before taking application content.
         let prepared = (|| {
             let parts = ScrollParts::prepare(host.clone(), enabled, resources)?;
@@ -781,7 +781,7 @@ impl ScrollParts {
         let surface_runtime = WidgetRuntime::for_resources(host.clone(), crate::nodes::WidgetOption::NO_INTERACT, resources)?;
         let content_view = content.downgrade();
         let surface = ScrollSurface::from_runtime(surface_runtime, content, model.clone());
-        let surface: neocogi_com::ComBox<IWidgetAbi> = ScrollSurface::into_box(surface)
+        let surface: neocogi_com_sdk::ComBox<IWidgetAbi> = ScrollSurface::into_box(surface)
             .query()
             .expect("ScrollSurface declares its widget and container-layout capabilities");
         let editor = host.create_children()?;
@@ -801,9 +801,9 @@ impl ScrollArea {
     pub(crate) fn create_com(
         host: ComPtr<IWidgetHostAbi>,
         resources: crate::nodes::widget_object::SharedAssets,
-        content: neocogi_com::ComBox<IWidgetAbi>,
+        content: neocogi_com_sdk::ComBox<IWidgetAbi>,
         enabled: bool,
-    ) -> Result<neocogi_com::ComBox<ScrollAreaAbi>, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<neocogi_com_sdk::ComBox<ScrollAreaAbi>, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         let value = Self::build(host, content, enabled, Some(&resources))?;
         Ok(Self::into_box(value).query().expect("ScrollArea declares its callable class contract"))
     }
@@ -811,10 +811,10 @@ impl ScrollArea {
     /// Builds the fixed scroll composition with either direct or runtime-shared resources.
     fn build(
         host: ComPtr<IWidgetHostAbi>,
-        content: neocogi_com::ComBox<IWidgetAbi>,
+        content: neocogi_com_sdk::ComBox<IWidgetAbi>,
         enabled: bool,
         resources: Option<&crate::nodes::widget_object::SharedAssets>,
-    ) -> Result<Self, (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    ) -> Result<Self, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         let (runtime, parts) = ScrollParts::build(host, content, enabled, resources)?;
         Ok(Self::from_runtime(runtime, parts.editor, parts.content, parts.model))
     }
@@ -822,13 +822,13 @@ impl ScrollArea {
 
 impl neocogi_ui::abi::nodes::ScrollArea for ScrollArea {
     /// Reads the actual content identity through the fixed one-child surface writer.
-    fn content(&self) -> Result<neocogi_com::WeakComBox<IWidgetAbi>, NcStatus> {
+    fn content(&self) -> Result<neocogi_com_sdk::WeakComBox<IWidgetAbi>, NcStatus> {
         self.runtime().state.readable()?;
         self.content.view()?.child(0)
     }
 
     /// Replaces only application content while preserving every fixed structural role.
-    fn replace_content(&mut self, content: neocogi_com::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com::ComBox<IWidgetAbi>)> {
+    fn replace_content(&mut self, content: neocogi_com_sdk::ComBox<IWidgetAbi>) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
         if let Err(status) = self.runtime().state.writable() {
             return Err((status, content));
         }
@@ -888,8 +888,8 @@ mod resolution_tests {
         })
         .unwrap();
         assert_eq!(chosen, BarPresence::Vertical);
-        let error = resolve_bars(BarPresence::None, |_| Err(neocogi_com::NC_E_OUT_OF_RANGE));
-        assert_eq!(error.err(), Some(neocogi_com::NC_E_OUT_OF_RANGE));
+        let error = resolve_bars(BarPresence::None, |_| Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+        assert_eq!(error.err(), Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
     }
 
     /// A window scroll area reserves exactly one scrollbar-sized grow-box corner.

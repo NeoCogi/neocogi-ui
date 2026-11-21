@@ -303,7 +303,7 @@ fn packaged_full_host_retries_render_backpressure() {
                 } else if self.fatal {
                     NC_E_INVALID_ARG
                 } else {
-                    neocogi_com::NC_OK
+                    neocogi_com_sdk::NC_OK
                 };
                 self.observed.send(status).expect("test owns the receiver through teardown");
                 if status.is_err() { Err(status) } else { Ok(()) }
@@ -508,7 +508,7 @@ fn construction_rejection_checks(ui: &Ui) -> Result<(), NcStatus> {
     // disposes of the fresh candidate without attempting a reverse projection.
     let candidate = label(ui, "expired parent")?;
     let candidate_view = candidate.handle();
-    assert_eq!(append(&mut observed_parent, candidate, LayoutTrack::Content), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(append(&mut observed_parent, candidate, LayoutTrack::Content), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert!(!candidate_view.as_interface().is_alive());
     Ok(())
 }
@@ -814,7 +814,7 @@ fn packaged_full_application_themes_images_actions_and_close() {
     let (host, app) = pollster::block_on(exercise()).unwrap();
     let retained = app.state().combo.clone();
     drop(host);
-    assert_eq!(retained.selection(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(retained.selection(), Err(neocogi_com_sdk::NC_E_DROPPED));
     drop(app);
 }
 
@@ -911,7 +911,7 @@ mod browser {
     /// replace initialization, a runtime, a provider, or an application implementation.
     #[wasm_bindgen]
     pub fn report_failed_startup() -> bool {
-        neocogi_demo_host::report_exit(Err(HostError::Status(neocogi_com::NC_E_NOT_FOUND))) == std::process::ExitCode::FAILURE
+        neocogi_demo_host::report_exit(Err(HostError::Status(neocogi_com_sdk::NC_E_NOT_FOUND))) == std::process::ExitCode::FAILURE
     }
     /// The HTML harness also checks that both platform-owned canvases and input textareas disappeared.
     #[wasm_bindgen]

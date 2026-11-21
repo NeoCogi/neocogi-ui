@@ -1,5 +1,5 @@
 //! Loads a UI document without linking its concrete widgets into application code.
-use neocogi_com::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus};
 use neocogi_ui::document::EventBindings;
 use neocogi_demo_host::{AppState, Host, HostError};
 use neocogi_ui_contracts::*;
@@ -91,7 +91,7 @@ impl AppState for State {
     }
 }
 /// Uses the same host and loader in shared, monolithic, and browser assemblies.
-fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
+fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostError> {
     // Asset loading activates a registered GFX provider before Host::new runs.
     neocogi_demo_host::initialize(runtime)?;
     let host = Host::new(
@@ -150,8 +150,8 @@ fn run(runtime: neocogi_com::Runtime) -> Result<(), HostError> {
     host.run(state, receiver)
 }
 /// Preserves operational diagnostics under the min-size profile.
-#[neocogi_com::com_main]
-fn main(runtime: neocogi_com::Runtime) -> std::process::ExitCode {
+#[neocogi_com_sdk::com_main]
+fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
     neocogi_demo_host::report_exit(run(runtime))
 }
 
@@ -161,9 +161,8 @@ mod tests {
     use neocogi_ui::document::WidgetSpec;
 
     /// Uses actual production UI/GFX factories with tiny canonical test assets, without a native window.
-    fn application(path: std::path::PathBuf) -> (State, neocogi_com::Runtime, Ui) {
-        // SAFETY: the test executable owns its process-lived immutable host service graph.
-        let registry = unsafe { neocogi_com::Runtime::__from_host_api(neocogi_com_host::initialize_process()) }.unwrap();
+    fn application(path: std::path::PathBuf) -> (State, neocogi_com_sdk::RuntimeHandle, Ui) {
+        let registry = neocogi_com_host::initialize_runtime();
         // SAFETY: The headless test application owns its static serialization provider.
         unsafe { registry.register_plugin_descriptor(neocogi_com_serialization::plugin_descriptor()).unwrap() };
         let gfx = neocogi_ui::support::test_support::gfx_factory(registry);

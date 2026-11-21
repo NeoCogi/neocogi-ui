@@ -113,7 +113,7 @@ pub trait Widget {
     /// recover it even when this call returns an error. Stop emitting after the first failure;
     /// the context has no separate error accumulator or completion operation.
     /// The default is suitable for widgets with no update behavior.
-    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, _input: Option<&UiInputEvent>) -> Result<Change, neocogi_com::NcStatus> {
+    fn update(&mut self, _ctx: &mut WidgetUpdateCtx<'_>, _input: Option<&UiInputEvent>) -> Result<Change, neocogi_com_sdk::NcStatus> {
         // Static widgets retain valid measurement until an independently tracked input changes.
         Ok(Change::NoChange)
     }

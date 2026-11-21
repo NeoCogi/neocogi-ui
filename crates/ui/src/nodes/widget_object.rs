@@ -5,7 +5,7 @@
 use crate::nodes::boundary::text;
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::ContentIcon;
-use neocogi_com::{ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_BUSY, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_BUSY, NC_E_INVALID_ARG};
 use std::{cell::RefCell, rc::Rc};
 use neocogi_ui::com::widget::WidgetState;
 use crate::nodes::WidgetOption;
@@ -104,7 +104,7 @@ impl WidgetRuntime {
         self.state.writable()?;
         let name = text(input)?;
         let assets = self.resources()?;
-        let font = assets.borrow().original().font_id(name).ok_or(neocogi_com::NC_E_NOT_FOUND)?;
+        let font = assets.borrow().original().font_id(name).ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)?;
         Ok(crate::nodes::FontRef::Named(font))
     }
 
@@ -113,7 +113,7 @@ impl WidgetRuntime {
         self.state.writable()?;
         let name = text(input)?;
         let assets = self.resources()?;
-        let icon = assets.borrow().original().icon_id(name).ok_or(neocogi_com::NC_E_NOT_FOUND)?;
+        let icon = assets.borrow().original().icon_id(name).ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)?;
         Ok(crate::nodes::IconRef::Named(icon))
     }
 }
@@ -177,7 +177,7 @@ pub(crate) fn local_wrap(wrap: TextWrapping) -> Result<crate::nodes::TextWrap, N
         TextWrapping::None => Ok(crate::nodes::TextWrap::None),
         TextWrapping::Word => Ok(crate::nodes::TextWrap::Word),
         TextWrapping::WordOrCharacter => Ok(crate::nodes::TextWrap::WordOrCharacter),
-        _ => Err(neocogi_com::NC_E_INVALID_ARG),
+        _ => Err(neocogi_com_sdk::NC_E_INVALID_ARG),
     }
 }
 
@@ -190,18 +190,18 @@ macro_rules! direct_widget_phase_impl {
     ($name:ty) => {
         impl neocogi_ui::abi::core::IWidget for $name {
             /// Returns the runtime authority without retaining a tree or parent.
-            fn host(&self) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::IWidgetHostAbi>, neocogi_com::NcStatus> {
+            fn host(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::IWidgetHostAbi>, neocogi_com_sdk::NcStatus> {
                 let runtime = <$name as crate::nodes::widget_object::HostedWidget>::runtime(self);
                 runtime.state.host().try_add_ref()
             }
 
             /// Claims this concrete allocation's only attachment after host validation.
-            fn mount(&mut self) -> Result<(), neocogi_com::NcStatus> {
+            fn mount(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self).state.mount()
             }
 
             /// Copies routing and frame policy from the concrete widget and its common options.
-            fn properties(&self) -> Result<neocogi_ui::abi::core::WidgetProperties, neocogi_com::NcStatus> {
+            fn properties(&self) -> Result<neocogi_ui::abi::core::WidgetProperties, neocogi_com_sdk::NcStatus> {
                 let runtime = <$name as crate::nodes::widget_object::HostedWidget>::runtime(self);
                 let options = runtime.state.requested_flags()?;
                 Ok(neocogi_ui::abi::core::WidgetProperties {
@@ -218,27 +218,27 @@ macro_rules! direct_widget_phase_impl {
             }
 
             /// Reads the constructor/setter state, excluding algorithm-derived policy bits.
-            fn requested_flags(&self) -> Result<neocogi_ui::abi::core::WidgetOptions, neocogi_com::NcStatus> {
+            fn requested_flags(&self) -> Result<neocogi_ui::abi::core::WidgetOptions, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self)
                     .state
                     .requested_flags()
             }
             /// Replaces requested flags using the concrete widget's one common state.
-            fn replace_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com::NcStatus> {
+            fn replace_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
                     .state
                     .replace_flags(flags)
             }
 
             /// Sets selected requested bits without overwriting unrelated application settings.
-            fn set_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com::NcStatus> {
+            fn set_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
                     .state
                     .set_flags(flags)
             }
 
             /// Clears selected requested bits without persisting behavior-derived options.
-            fn clear_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com::NcStatus> {
+            fn clear_flags(&mut self, flags: neocogi_ui::abi::core::WidgetOptions) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
                     .state
                     .clear_flags(flags)
@@ -249,8 +249,8 @@ macro_rules! direct_widget_phase_impl {
                 &mut self,
                 state: neocogi_ui::abi::core::WidgetUpdate,
                 event: neocogi_ui::abi::core::WidgetEvent,
-                text: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-            ) -> Result<neocogi_ui::abi::core::GeometryChange, neocogi_com::NcStatus> {
+                text: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+            ) -> Result<neocogi_ui::abi::core::GeometryChange, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 state.validate()?;
                 let input = crate::nodes::input_contract::local_event(event, text)?;
@@ -269,8 +269,8 @@ macro_rules! direct_widget_phase_impl {
                     state.focused,
                     state.clicked,
                     state.active,
-                    crate::nodes::MouseButton::from_bits(u32::from(state.mouse_buttons)).ok_or(neocogi_com::NC_E_INVALID_ARG)?,
-                    crate::nodes::Modifiers::from_bits(state.modifiers).ok_or(neocogi_com::NC_E_INVALID_ARG)?,
+                    crate::nodes::MouseButton::from_bits(u32::from(state.mouse_buttons)).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?,
+                    crate::nodes::Modifiers::from_bits(state.modifiers).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?,
                 );
                 // Providers record committed geometry before fallible event work.
                 // Errors propagate directly; the update context owns no shadow status.
@@ -282,7 +282,7 @@ macro_rules! direct_widget_phase_impl {
             }
 
             /// Drains sticky common and explicitly shared semantic geometry changes together.
-            fn take_change(&mut self) -> Result<neocogi_ui::abi::core::GeometryChange, neocogi_com::NcStatus> {
+            fn take_change(&mut self) -> Result<neocogi_ui::abi::core::GeometryChange, neocogi_com_sdk::NcStatus> {
                 let shared = crate::nodes::Widget::take_shared_change(self);
                 let common = <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
                     .state
@@ -300,8 +300,8 @@ macro_rules! direct_widget_phase_impl {
                 &mut self,
                 scope: neocogi_ui::abi::core::PaintScope,
                 state: neocogi_ui::abi::core::WidgetPaint,
-                painter: neocogi_com::ComRef<'_, neocogi_ui::abi::core::IPainterAbi>,
-            ) -> Result<(), neocogi_com::NcStatus> {
+                painter: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IPainterAbi>,
+            ) -> Result<(), neocogi_com_sdk::NcStatus> {
                 state.validate()?;
                 // Reading options performs the one lifecycle check required by
                 // the complete paint invocation. Repeating it before the same
@@ -343,8 +343,8 @@ macro_rules! direct_leaf_layout_impl {
             fn measure(
                 &mut self,
                 bounds: neocogi_ui::abi::core::LayoutLimits,
-                _metrics: neocogi_com::ComRef<'_, neocogi_ui::abi::core::ITextMetricsAbi>,
-            ) -> Result<neocogi_ui::abi::core::Size, neocogi_com::NcStatus> {
+                _metrics: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::ITextMetricsAbi>,
+            ) -> Result<neocogi_ui::abi::core::Size, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 let constraints = crate::nodes::Constraints::new(
                     crate::nodes::widget_object::available(bounds.width)?,
@@ -369,7 +369,7 @@ macro_rules! direct_container_layout_impl {
     ($name:ty) => {
         impl neocogi_ui::abi::core::IContainerLayout for $name {
             /// Returns the read-only view paired with this concrete container's private writer.
-            fn children(&self) -> Result<neocogi_com::ComPtr<neocogi_ui::abi::core::IChildrenAbi>, neocogi_com::NcStatus> {
+            fn children(&self) -> Result<neocogi_com_sdk::ComPtr<neocogi_ui::abi::core::IChildrenAbi>, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 self.editor.view()
             }
@@ -379,8 +379,8 @@ macro_rules! direct_container_layout_impl {
                 &mut self,
                 scope: neocogi_ui::abi::core::LayoutScope,
                 bounds: neocogi_ui::abi::core::LayoutLimits,
-                service: neocogi_com::ComRef<'_, neocogi_ui::abi::core::ILayoutServiceAbi>,
-            ) -> Result<neocogi_ui::abi::core::Size, neocogi_com::NcStatus> {
+                service: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::ILayoutServiceAbi>,
+            ) -> Result<neocogi_ui::abi::core::Size, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 let constraints = crate::nodes::layout_client::constraints(bounds)?;
                 let layout = crate::nodes::layout_client::ScopedLayout::new(scope, service)?;
@@ -399,11 +399,11 @@ macro_rules! direct_container_layout_impl {
                 &mut self,
                 scope: neocogi_ui::abi::core::LayoutScope,
                 rect: neocogi_ui::abi::core::Rect,
-                service: neocogi_com::ComRef<'_, neocogi_ui::abi::core::ILayoutServiceAbi>,
-            ) -> Result<neocogi_ui::abi::core::ContainerGeometry, neocogi_com::NcStatus> {
+                service: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::ILayoutServiceAbi>,
+            ) -> Result<neocogi_ui::abi::core::ContainerGeometry, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 if rect.width < 0 || rect.height < 0 {
-                    return Err(neocogi_com::NC_E_INVALID_ARG);
+                    return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
                 }
                 let layout = crate::nodes::layout_client::ScopedLayout::new(scope, service)?;
                 let assets = <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self).resources()?;
@@ -422,8 +422,8 @@ macro_rules! direct_container_layout_impl {
             fn accepts_event(
                 &self,
                 event: neocogi_ui::abi::core::WidgetEvent,
-                text: neocogi_com::NcCopyFromBufferOffset<'_, u8>,
-            ) -> Result<bool, neocogi_com::NcStatus> {
+                text: neocogi_com_sdk::NcCopyFromBufferOffset<'_, u8>,
+            ) -> Result<bool, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 let event = crate::nodes::input_contract::local_event(event, text)?;
                 Ok(event.is_some_and(|event| crate::nodes::ContainerWidget::accepts_event(self, &event)))
@@ -453,13 +453,13 @@ macro_rules! direct_scrolling_impl {
     ($name:ty) => {
         impl neocogi_ui::abi::core::IScrolling for $name {
             /// Reads one coherent snapshot from the scalar model shared with both scrollbar children.
-            fn info(&self) -> Result<neocogi_ui::abi::core::ScrollInfo, neocogi_com::NcStatus> {
+            fn info(&self) -> Result<neocogi_ui::abi::core::ScrollInfo, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
                 Ok(self.model.com_info())
             }
 
             /// Records a sticky nonnegative request for the next concrete placement.
-            fn set_offset(&mut self, offset: neocogi_ui::abi::core::Point) -> Result<(), neocogi_com::NcStatus> {
+            fn set_offset(&mut self, offset: neocogi_ui::abi::core::Point) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 self.model.set_offset(crate::nodes::Vec2i::new(offset.x, offset.y));
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
@@ -469,7 +469,7 @@ macro_rules! direct_scrolling_impl {
             }
 
             /// Changes wheel and scrollbar participation through the shared scalar model.
-            fn set_enabled(&mut self, enabled: bool) -> Result<(), neocogi_com::NcStatus> {
+            fn set_enabled(&mut self, enabled: bool) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 self.model.set_enabled(enabled);
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
@@ -479,7 +479,7 @@ macro_rules! direct_scrolling_impl {
             }
 
             /// Preserves an end request until placement installs the freshly measured range.
-            fn scroll_to_end(&mut self) -> Result<(), neocogi_com::NcStatus> {
+            fn scroll_to_end(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 self.model.scroll_to_end();
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
@@ -489,10 +489,10 @@ macro_rules! direct_scrolling_impl {
             }
 
             /// Validates one content-local rectangle before changing either requested axis.
-            fn reveal(&mut self, rect: neocogi_ui::abi::core::Rect) -> Result<(), neocogi_com::NcStatus> {
+            fn reveal(&mut self, rect: neocogi_ui::abi::core::Rect) -> Result<(), neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.writable()?;
                 if rect.x < 0 || rect.y < 0 || rect.width < 0 || rect.height < 0 {
-                    return Err(neocogi_com::NC_E_INVALID_ARG);
+                    return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
                 }
                 self.model.reveal(crate::nodes::boundary::local_rect(rect));
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self)
@@ -540,7 +540,7 @@ pub(crate) struct CompositeEvents {
 }
 impl CompositeEvents {
     /// Prepares a private channel only when the public composite is observed.
-    pub(crate) fn new(observed: bool) -> (Self, Option<neocogi_com::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) {
+    pub(crate) fn new(observed: bool) -> (Self, Option<neocogi_com_sdk::ComPtr<neocogi_ui::events::IEventReceiverAbi>>) {
         let (queue, messages) = if observed {
             let (queue, messages) = neocogi_ui::events::channel();
             (Some(queue), Some(messages))
@@ -553,7 +553,7 @@ impl CompositeEvents {
     /// Transfers at most one captured snapshot under the composite's owner scope.
     /// The queue is private to this composition; public lifetime belongs to its owner.
     /// Rejected delivery leaves the semantic transition committed, as direct posts do.
-    pub(crate) fn dispatch_next(&mut self, state: &mut neocogi_ui::com::widget::WidgetState) -> Result<bool, neocogi_com::NcStatus> {
+    pub(crate) fn dispatch_next(&mut self, state: &mut neocogi_ui::com::widget::WidgetState) -> Result<bool, neocogi_com_sdk::NcStatus> {
         state.writable()?;
         let Some(message) = self.messages.as_ref().and_then(|messages| messages.try_recv().ok()) else {
             return Ok(false);

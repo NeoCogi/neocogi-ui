@@ -17,7 +17,7 @@ default = []
 
 [dependencies]
 neocogi-ui-samples = { workspace = true }
-neocogi-com = { workspace = true, default-features = false, features = ["macros", "std"] }
+neocogi-com-sdk = { workspace = true, default-features = false, features = ["macros", "std"] }
 neocogi-ui-contracts = { workspace = true }
 neocogi-ui.workspace = true
 

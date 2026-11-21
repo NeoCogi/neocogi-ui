@@ -1,6 +1,6 @@
 //! Standard picker acceptance exercises public methods, routed input, and exact native filesystem values.
 use super::*;
-use neocogi_com::NcValueRef;
+use neocogi_com_sdk::NcValueRef;
 use neocogi_ui::events::EventOrigin;
 use neocogi_ui::support::test_support::events::TestApp;
 
@@ -9,7 +9,7 @@ mod allocations;
 fn completion(event: &ComBox<neocogi_ui::events::IEventAbi>) -> Result<Option<PathBuf>, NcStatus> {
     match event.query_weak::<IFileAcceptedEventAbi>() {
         Ok(event) => neocogi_ui::path::decode(event.path()?.as_com_ref()).map(Some),
-        Err(neocogi_com::NC_E_NOINTERFACE) => {
+        Err(neocogi_com_sdk::NC_E_NOINTERFACE) => {
             event.query_weak::<IFileCancelledEventAbi>()?;
             Ok(None)
         }
@@ -383,7 +383,7 @@ fn failed_open_and_overlapping_requests_preserve_previous_state_and_expose_nativ
     assert!(fixture.handle.diagnostic().unwrap().is_empty());
     assert_eq!(fixture.widget.with(|dialog| dialog.model.directory.clone()).unwrap(), directory.path());
     fixture.handle.close().unwrap();
-    assert_eq!(fixture.handle.active(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(fixture.handle.active(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// A dangling entry fails the complete candidate instead of publishing a partial directory.
@@ -563,7 +563,7 @@ fn lifecycle_cancellation_is_once_per_request_and_stale_hide_does_not_cancel_reo
     fixture.owner.close().unwrap();
     app.update(&fixture.ui, SIZE).unwrap();
     assert_eq!(app.state().len(), 2);
-    assert_eq!(fixture.handle.active(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(fixture.handle.active(), Err(neocogi_com_sdk::NC_E_DROPPED));
     app.update(&fixture.ui, SIZE).unwrap();
     assert_eq!(app.state().len(), 2);
 }
@@ -581,7 +581,7 @@ fn runtime_release_destroys_active_picker_without_posting_from_an_expired_origin
     drop(fixture);
     assert_eq!(host.check_open(), Err(UI_E_CLOSED));
     assert!(outcomes.is_empty());
-    assert_eq!(handle.active(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(handle.active(), Err(neocogi_com_sdk::NC_E_DROPPED));
     for message in events.try_iter() {
         outcomes.push(message);
     }
@@ -702,7 +702,7 @@ fn completion_mapping_reentry_uses_the_widget_com_gate() {
     let directory = tempfile::tempdir().unwrap();
     let (events_tx, events) = std::sync::mpsc::channel();
     let queue = neocogi_ui::test_event_queue!(neocogi_ui::IFileDialogAbi, Option<PathBuf>, events_tx, |_queue, origin, message| {
-        assert_eq!(origin.active(), Err(neocogi_com::NC_E_BUSY));
+        assert_eq!(origin.active(), Err(neocogi_com_sdk::NC_E_BUSY));
         completion(message)?
     })
     .unwrap();
@@ -739,7 +739,7 @@ fn mounted_dialog_outlives_client_handles_and_retires_with_its_view() {
 /// cannot become commands merely because a client still retains their COM value.
 #[test]
 fn shared_child_queue_discards_events_from_replaced_directory_rows() {
-    use neocogi_com::NcValueRef;
+    use neocogi_com_sdk::NcValueRef;
     let mut fixture = Fixture::new();
     let directory = tempfile::tempdir().unwrap();
     let replacement = tempfile::tempdir().unwrap();
@@ -791,8 +791,8 @@ impl neocogi_ui::events::IEventReceiver for RefusingCompletion {
     fn post(
         &mut self,
         _origin: NcValueRef<'_, EventOrigin>,
-        event: neocogi_com::ComBox<neocogi_ui::events::IEventAbi>,
-    ) -> Result<(), (NcStatus, neocogi_com::ComBox<neocogi_ui::events::IEventAbi>)> {
+        event: neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::events::IEventAbi>)> {
         Err((NC_E_INVALID_ARG, event))
     }
 }
@@ -1024,7 +1024,7 @@ fn close_removes_dialog_even_when_cancellation_queue_refuses_delivery() {
     assert_eq!(fixture.handle.close(), Err(NC_E_INVALID_ARG));
     assert!(!fixture.handle.as_interface().is_alive());
     assert_eq!(window.snapshot(), Err(UI_E_CLOSED));
-    assert_eq!(fixture.handle.active(), Err(neocogi_com::NC_E_DROPPED));
+    assert_eq!(fixture.handle.active(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// A pre-commit removal refusal is retryable and does not duplicate cancellation.
@@ -1126,11 +1126,11 @@ impl INativePath for TitlePathCanary {
         Err(self.called())
     }
     /// Never fabricates native bytes for this ordering probe.
-    fn unix_bytes(&self, _: neocogi_com::NcOutputWriter<'_, u8>) -> Result<(), NcStatus> {
+    fn unix_bytes(&self, _: neocogi_com_sdk::NcOutputWriter<'_, u8>) -> Result<(), NcStatus> {
         Err(self.called())
     }
     /// Never fabricates native units for this ordering probe.
-    fn windows_units(&self, _: neocogi_com::NcOutputWriter<'_, u16>) -> Result<(), NcStatus> {
+    fn windows_units(&self, _: neocogi_com_sdk::NcOutputWriter<'_, u16>) -> Result<(), NcStatus> {
         Err(self.called())
     }
     /// Display is also foreign work and must not run during title rejection.
@@ -1165,9 +1165,9 @@ fn rejected_titles_preserve_modal_rows_selection_and_both_queues_before_path_cal
     let mut interface = fixture.handle.as_interface().clone();
     let exact = "é".repeat(neocogi_ui::MAX_WINDOW_TITLE_BYTES / 2);
     let cases = [
-        (0, vec![b'x'; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com::NC_E_OUT_OF_RANGE),
-        (0, format!("{exact}x").into_bytes(), neocogi_com::NC_E_OUT_OF_RANGE),
-        (0, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com::NC_E_OUT_OF_RANGE),
+        (0, vec![b'x'; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com_sdk::NC_E_OUT_OF_RANGE),
+        (0, format!("{exact}x").into_bytes(), neocogi_com_sdk::NC_E_OUT_OF_RANGE),
+        (0, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com_sdk::NC_E_OUT_OF_RANGE),
         (1, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], NC_E_INVALID_ARG),
         (0, vec![255], NC_E_INVALID_ARG),
         (1, b"valid".to_vec(), NC_E_INVALID_ARG),

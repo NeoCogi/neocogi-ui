@@ -3,7 +3,7 @@ use crate::document::{
     CustomWidgetFactory, CustomWidgetRegistry,
     design::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_BYTES},
 };
-use neocogi_com::{NcValueRef, ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{NcValueRef, ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui::{IWidgetAbi, Ui};
 use neocogi_ui::abi::document::IDesignWidgetCatalogAbi;
 use std::rc::Rc;
@@ -28,13 +28,13 @@ impl CustomWidgetFactory for CatalogWidgetFactory {
     }
 
     /// Absence of the optional editor is distinct from failure to open a supported editor.
-    fn create_editor(&self, ui: &Ui, settings: &[u8]) -> Result<Option<neocogi_com::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
+    fn create_editor(&self, ui: &Ui, settings: &[u8]) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
         match self
             .catalog
             .create_editor(self.index, ui.widgets().as_com_ref(), NcCopyFromBufferOffset::new(0, settings))
         {
             Ok(editor) => Ok(Some(editor)),
-            Err(neocogi_com::NC_E_NOINTERFACE) => Ok(None),
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE) => Ok(None),
             Err(status) => Err(status),
         }
     }
@@ -77,7 +77,7 @@ impl CustomWidgetRegistry {
         }
         let mut candidate = self.clone();
         for index in 0..count {
-            let mut bytes = neocogi_com::NcOutputBuffer::<u8>::new();
+            let mut bytes = neocogi_com_sdk::NcOutputBuffer::<u8>::new();
             let required = catalog
                 .describe(index, bytes.output(0, 0))
                 .map_err(|status| format!("Widget catalog description length failed: {status}"))? as usize;
@@ -104,8 +104,8 @@ impl CustomWidgetRegistry {
 
 /// Copies a validated draft without allocating from an unchecked provider length.
 /// No UI input is dispatched between these calls; a changed size is a protocol error.
-pub fn editor_settings(editor: &neocogi_com::WeakComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>) -> Result<Vec<u8>, String> {
-    let mut bytes = neocogi_com::NcOutputBuffer::<u8>::new();
+pub fn editor_settings(editor: &neocogi_com_sdk::WeakComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>) -> Result<Vec<u8>, String> {
+    let mut bytes = neocogi_com_sdk::NcOutputBuffer::<u8>::new();
     let required = editor
         .settings(bytes.output(0, 0))
         .map_err(|status| format!("Invalid settings draft: {status}"))? as usize;
@@ -123,9 +123,9 @@ pub fn editor_settings(editor: &neocogi_com::WeakComBox<neocogi_ui::abi::documen
 
 #[cfg(all(test, feature = "test-support"))]
 mod tests {
-    use neocogi_com::NcOutputWriter;
+    use neocogi_com_sdk::NcOutputWriter;
     use super::*;
-    use neocogi_com::{ComBox, NC_E_OUT_OF_MEMORY};
+    use neocogi_com_sdk::{ComBox, NC_E_OUT_OF_MEMORY};
     use neocogi_ui::abi::document::{IDesignSettingsEditor, IDesignSettingsEditorAbi};
 
     /// Deliberately varied provider responses exercise real generated COM output calls.
@@ -139,7 +139,7 @@ mod tests {
         /// A provider failure must remain a failure, never editor absence.
         Failure,
     }
-    #[neocogi_com::com_object(interfaces(neocogi_ui::abi::document::IDesignSettingsEditor), ownership = exclusive)]
+    #[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::document::IDesignSettingsEditor), ownership = exclusive)]
     /// This controller fixture needs no UI tree to exercise bounded snapshot acquisition.
     struct Editor {
         /// Selected protocol behavior; the object never changes it between calls.
@@ -148,7 +148,7 @@ mod tests {
     impl IDesignSettingsEditor for Editor {
         /// Snapshot tests never mount controls.
         fn take_view(&mut self) -> Result<ComBox<IWidgetAbi>, NcStatus> {
-            Err(neocogi_com::NC_E_NOT_FOUND)
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
         /// Keeps responses deterministic without a call counter or interior mutability.
         fn settings(&self, mut output: NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
