@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the real DOM listener tests, serve their wasm bindings, and assert the browser result.
+# Exercise a library fixture or the actual staged web application in Chromium.
 set -euo pipefail
 workspace_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$workspace_root"
@@ -7,13 +7,12 @@ suite="${1:-input}"
 case "$suite" in
   input) package="neocogi-ui-platform-tests"; fixture="tests/platform/browser-input.html" ;;
   full) package="neocogi-demo-full"; fixture="examples/full/tests/browser-full.html" ;;
-  *) echo "usage: $0 [input|full]" >&2; exit 2 ;;
+  site)
+    if [[ $# != 2 ]]; then echo "usage: $0 site <staged-site>" >&2; exit 2; fi
+    staged_site="$(cd -- "$2" && pwd)"
+    ;;
+  *) echo "usage: $0 [input|full|site <staged-site>]" >&2; exit 2 ;;
 esac
-# Keep this small path policy in agreement with web-demo.sh; subprocess tests
-# exercise both scripts together, including roots and executable paths with spaces.
-target_dir="${CARGO_TARGET_DIR:-$workspace_root/target}"
-if [[ "$target_dir" != /* ]]; then target_dir="$workspace_root/$target_dir"; fi
-site_dir="$target_dir/browser-$suite-tests"
 # Build diagnostics and the readiness signal belong to this invocation, even when
 # another suite uses the same target directory or port.
 session_dir="$(mktemp -d)"
@@ -34,11 +33,6 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 port="${NEOCOGI_BROWSER_TEST_PORT:-8118}"
-wasm_bindgen="${NEOCOGI_WASM_BINDGEN:-$target_dir/web-tools/bin/wasm-bindgen}"
-if [[ ! -x "$wasm_bindgen" ]]; then
-  echo "Matching wasm-bindgen CLI not found at $wasm_bindgen. Run ./scripts/web-demo.sh build first to install it." >&2
-  exit 1
-fi
 browser="${CHROME_BIN:-}"
 if [[ -z "$browser" ]]; then
   for candidate in google-chrome chromium chromium-browser; do
@@ -47,22 +41,42 @@ if [[ -z "$browser" ]]; then
 fi
 if [[ -z "$browser" ]]; then echo "Set CHROME_BIN to a Chromium-compatible browser." >&2; exit 1; fi
 
-# Keep artifact selection machine-readable while rendering compiler errors to stderr;
-# the temporary JSON stream is removed on exit, including failed compilations.
-cargo test -p "$package" --lib --no-run --no-default-features --features webgl \
-  --target wasm32-unknown-unknown --message-format=json-render-diagnostics > "$build_log"
-artifact="$(python3 - "$build_log" <<'PY'
-import json, sys
-for line in open(sys.argv[1]):
-    message = json.loads(line)
-    if message.get('reason') == 'compiler-artifact' and message.get('executable'):
-        print(message['executable'])
-PY
-)"
-mkdir -p "$site_dir"
-"$wasm_bindgen" --target web --out-dir "$site_dir" --out-name input-test "$artifact"
-cp "$fixture" "$site_dir/index.html"
-python3 - "$site_dir" "$port" "$ready_file" > "$site_dir/server.log" 2>&1 <<'PY' &
+if [[ "$suite" == site ]]; then
+  # A caller can stage under any name, including the old report basename.
+  # A private sibling keeps diagnostics out of the tested subtree.
+  report_dir="$(mktemp -d -- "$(dirname -- "$staged_site")/browser-site-tests.XXXXXX")"
+  site_dir="$session_dir/site"
+  mkdir -p -- "$site_dir"
+  # Serve the published subtree unchanged. Faults remove assets only from private copies.
+  ln -s -- "$staged_site" "$site_dir/app"
+  for fault in missing-js missing-wasm; do
+    mkdir -- "$site_dir/$fault"
+    cp -R -- "$staged_site/." "$site_dir/$fault/"
+  done
+  rm -- "$site_dir/missing-js/neocogi-demo-full.js" "$site_dir/missing-wasm/neocogi-demo-full_bg.wasm"
+  cp -- examples/full/tests/browser-site.html "$site_dir/index.html"
+else
+  resolution="$(python3 scripts/browser_cargo.py resolve "$package")"
+  {
+    IFS= read -r target_dir
+    IFS= read -r package_id
+    IFS= read -r wasm_bindgen
+  } <<< "$resolution"
+  if [[ ! -x "$wasm_bindgen" ]]; then
+    echo "Matching wasm-bindgen CLI not found at $wasm_bindgen. Run ./scripts/web-demo.sh build first to install it." >&2
+    exit 1
+  fi
+  site_dir="$target_dir/browser-$suite-tests"
+  report_dir="$site_dir"
+  # Keep artifact selection machine-readable while rendering errors to stderr.
+  cargo test --locked -p "$package" --lib --no-run --no-default-features --features webgl \
+    --target wasm32-unknown-unknown --message-format=json-render-diagnostics > "$build_log"
+  artifact="$(python3 scripts/browser_cargo.py artifact "$build_log" "$package_id" lib)"
+  mkdir -p -- "$site_dir"
+  "$wasm_bindgen" --target web --out-dir "$site_dir" --out-name input-test "$artifact"
+  cp -- "$fixture" "$site_dir/index.html"
+fi
+python3 - "$site_dir" "$port" "$ready_file" > "$report_dir/server.log" 2>&1 <<'PY' &
 import http.server
 from pathlib import Path
 import sys
@@ -127,17 +141,17 @@ for ((attempt = 0; attempt < 100; attempt++)); do
 done
 if [[ ! -f "$ready_file" ]] || ! kill -0 "$server_pid" 2>/dev/null; then
   echo "Browser $suite server did not become ready on 127.0.0.1:$port." >&2
-  cat "$site_dir/server.log" >&2
+  cat "$report_dir/server.log" >&2
   exit 1
 fi
 # This isolated fixture serves only repository tests. Disabling the browser sandbox supports
 # container CI runners; the browser process exits after dumping the completed DOM. Piping stdout
 # also supports Snap Chromium, whose launcher does not preserve a regular-file output descriptor.
 "$browser" --headless --no-sandbox --enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --timeout=35000 \
-  --force-device-scale-factor="${NEOCOGI_BROWSER_SCALE:-1}" --dump-dom "http://127.0.0.1:$port" | cat > "$site_dir/result.html"
+  --force-device-scale-factor="${NEOCOGI_BROWSER_SCALE:-1}" --dump-dom "http://127.0.0.1:$port" | cat > "$report_dir/result.html"
 # Like the package builder, the browser runner depends only on standard shell text utilities.
-if ! grep -Fq '<pre id="result">PASS</pre>' "$site_dir/result.html"; then
-  cat "$site_dir/result.html" >&2
+if ! grep -Fq '<pre id="result">PASS</pre>' "$report_dir/result.html"; then
+  cat "$report_dir/result.html" >&2
   exit 1
 fi
-echo "Browser $suite regression passed."
+echo "Browser $suite regression passed. Reports: $report_dir"

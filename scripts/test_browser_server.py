@@ -24,11 +24,21 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 CANARY = r'''
-import json, os, signal, sys, threading, time, urllib.request
+import json, os, signal, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 name = Path(sys.argv[0]).name
 if name == 'cargo':
-    print(json.dumps({'reason': 'compiler-artifact', 'executable': 'fixture.wasm'}))
+    packages = ['neocogi-demo-full', 'neocogi-ui-platform-tests']
+    if sys.argv[1] == 'metadata':
+        print(json.dumps({'target_directory': str(Path.cwd() / os.environ['CARGO_TARGET_DIR']),
+                          'workspace_members': packages,
+                          'packages': [{'name': package, 'id': package} for package in packages]}))
+    else:
+        package = sys.argv[sys.argv.index('-p') + 1]
+        path = str(Path.cwd() / 'fixture.wasm')
+        print(json.dumps({'reason': 'compiler-artifact', 'package_id': package,
+                          'target': {'kind': ['lib']}, 'profile': {'test': True},
+                          'filenames': [path], 'executable': path}))
 elif name == 'wasm-bindgen':
     Path(sys.argv[sys.argv.index('--out-dir') + 1]).mkdir(parents=True, exist_ok=True)
 elif name == 'probe-browser':
@@ -36,6 +46,20 @@ elif name == 'probe-browser':
     base = sys.argv[-1]
     page = urllib.request.urlopen(base, timeout=5).read().decode()
     assert 'src="/__neocogi_wait"' in page, 'missing async load barrier'
+    if os.environ.get('STAGED_SITE_TEST'):
+        for directory in ('app', 'missing-js', 'missing-wasm'):
+            original = urllib.request.urlopen(f'{base}/{directory}/index.html', timeout=5).read()
+            assert original == b'unchanged production index'
+        for directory, name in (('app', 'neocogi-demo-full.js'), ('app', 'neocogi-demo-full_bg.wasm'),
+                                ('missing-js', 'neocogi-demo-full_bg.wasm'), ('missing-wasm', 'neocogi-demo-full.js')):
+            assert urllib.request.urlopen(f'{base}/{directory}/{name}', timeout=5).read() == b'original asset'
+        for directory, name in (('missing-js', 'neocogi-demo-full.js'), ('missing-wasm', 'neocogi-demo-full_bg.wasm')):
+            try:
+                urllib.request.urlopen(f'{base}/{directory}/{name}', timeout=5)
+            except urllib.error.HTTPError as error:
+                assert error.code == 404, error
+            else:
+                raise AssertionError(f'{name} was served in {directory}')
     mode = os.environ.get('BROWSER_COMPLETION', 'delayed')
     def complete():
         request = urllib.request.Request(base + '/__neocogi_done', method='POST')
@@ -86,9 +110,11 @@ class BrowserServerTests(unittest.TestCase):
         self.base = Path(self.temporary.name)
         self.workspace = self.base / 'workspace with spaces'
         (self.workspace / 'scripts').mkdir(parents=True)
-        shutil.copyfile(ROOT / 'scripts/test-browser-input.sh', self.workspace / 'scripts/test-browser-input.sh')
+        for script in ('test-browser-input.sh', 'browser_cargo.py'):
+            shutil.copyfile(ROOT / 'scripts' / script, self.workspace / 'scripts' / script)
         for suite, file in [('input', 'tests/platform/browser-input.html'),
-                            ('full', 'examples/full/tests/browser-full.html')]:
+                            ('full', 'examples/full/tests/browser-full.html'),
+                            ('site', 'examples/full/tests/browser-site.html')]:
             fixture = self.workspace / file
             fixture.parent.mkdir(parents=True, exist_ok=True)
             fixture.write_text(f'<p>SELECTED {suite}</p><pre id="result">PASS</pre>')
@@ -110,12 +136,13 @@ class BrowserServerTests(unittest.TestCase):
         )
         self.environment.pop('BROWSER_SERVER_FAULT', None)
         self.environment.pop('BROWSER_COMPLETION', None)
+        self.environment.pop('STAGED_SITE_TEST', None)
 
-    def run_suite(self, suite: str, port: int) -> subprocess.CompletedProcess[str]:
+    def run_suite(self, suite: str, port: int, *options: str) -> subprocess.CompletedProcess[str]:
         """Run the production script from outside its checkout, with a hard limit."""
         self.environment['NEOCOGI_BROWSER_TEST_PORT'] = str(port)
         return subprocess.run(
-            ['bash', str(self.workspace / 'scripts/test-browser-input.sh'), suite],
+            ['bash', str(self.workspace / 'scripts/test-browser-input.sh'), suite, *options],
             cwd=self.base, env=self.environment, text=True, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, timeout=40,
         )
@@ -146,6 +173,21 @@ class BrowserServerTests(unittest.TestCase):
                 signals.append(json.loads(self.server_call.read_text())['ready'])
                 self.assert_cleaned()
         self.assertEqual(len(set(signals)), 2, 'each invocation needs a private signal')
+
+    def test_staged_smoke_serves_production_bytes_and_faults_only_private_copies(self):
+        site = self.base / 'browser-site-tests'
+        site.mkdir()
+        contents = {'index.html': b'unchanged production index', 'neocogi-demo-full.js': b'original asset',
+                    'neocogi-demo-full_bg.wasm': b'original asset'}
+        for name, payload in contents.items():
+            (site / name).write_bytes(payload)
+        self.environment['STAGED_SITE_TEST'] = '1'
+        result = self.run_suite('site', self.free_port(), str(site))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual({path.name: path.read_bytes() for path in site.iterdir()}, contents)
+        report, = self.base.glob('browser-site-tests.*/result.html')
+        self.assertIn('SELECTED site', report.read_text())
+        self.assert_cleaned()
 
     def test_existing_pass_server_never_launches_browser_or_qualifies(self) -> None:
         old_site = self.base / 'unrelated site'

@@ -22,34 +22,60 @@ args = sys.argv[1:]
 with open(os.environ['WEB_PATH_TRACE'], 'a') as output:
     output.write(json.dumps({'command': name, 'executable': str(Path(sys.argv[0]).resolve()), 'args': args}) + '\n')
 root = Path.cwd()
-target = Path(os.environ.get('CARGO_TARGET_DIR', str(root / 'target')))
+target = Path(os.environ.get('CARGO_TARGET_DIR') or os.environ.get('CARGO_BUILD_TARGET_DIR') or root / 'target')
 if not target.is_absolute(): target = root / target
+packages = ['neocogi-demo-full', 'neocogi-ui-platform-tests']
+def emit(package, target_name, kind, executable, test):
+    print(json.dumps({'reason': 'compiler-artifact', 'package_id': package,
+                      'target': {'name': target_name, 'kind': [kind], 'test': True},
+                      'profile': {'test': test}, 'filenames': [str(executable)], 'executable': str(executable)}))
 if name == 'rustup':
     print('wasm32-unknown-unknown')
 elif name == 'cargo':
-    if args[0] == 'install':
+    if args[0] == 'metadata':
+        print(json.dumps({'target_directory': str(target), 'workspace_members': packages,
+                          'packages': [{'name': package, 'id': package} for package in packages]}))
+    elif args[0] == 'install':
         tool = Path(args[args.index('--root') + 1]) / 'bin/wasm-bindgen'
         tool.parent.mkdir(parents=True, exist_ok=True)
         tool.write_bytes(Path(__file__).read_bytes())
         tool.chmod(0o755)
         tool.with_suffix('.version').write_text('0.2.127')
     elif args[0] == 'build':
-        artifact = target / 'wasm32-unknown-unknown' / os.environ.get('NEOCOGI_WEB_PROFILE', 'release') / 'neocogi-demo-full.wasm'
+        assert '--locked' in args
+        if os.getenv('WEB_STALE_LOCK'):
+            raise SystemExit('Cargo.lock needs to be updated')
+        profile = 'release' if '--release' in args else 'debug'
+        artifact = target / 'wasm32-unknown-unknown' / profile / 'neocogi-demo-full.wasm'
         artifact.parent.mkdir(parents=True, exist_ok=True)
-        artifact.write_bytes(b'fixture')
+        export = Path(args[args.index('--artifact-dir') + 1])
+        export.mkdir()
+        (export / artifact.name).write_bytes(b'published artifact')
+        # Model another build replacing the canonical cache after the export.
+        artifact.write_bytes(b'changed cached artifact')
+        emit(packages[1], artifact.stem, 'bin', artifact, False)
+        emit(packages[0], artifact.stem, 'bin', artifact, True)
+        emit(packages[0], 'another-binary', 'bin', artifact, False)
+        emit(packages[0], artifact.stem, 'bin', artifact, False)
     elif args[0] == 'test':
+        assert '--locked' in args
+        package = args[args.index('-p') + 1]
         artifact = target / 'fixture.wasm'
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_bytes(b'fixture')
-        print(json.dumps({'reason': 'compiler-artifact', 'executable': str(artifact)}))
+        emit(package, package.replace('-', '_'), 'lib', artifact, True)
     else: raise SystemExit('unexpected Cargo operation')
 elif name == 'wasm-bindgen':
     if args == ['--version']:
         print('wasm-bindgen ' + Path(__file__).with_suffix('.version').read_text())
     else:
+        if os.getenv('WEB_BINDGEN_FAIL'):
+            raise SystemExit('wasm-bindgen failed')
         destination = Path(args[args.index('--out-dir') + 1])
         destination.mkdir(parents=True, exist_ok=True)
-        (destination / 'fixture.js').write_text('')
+        out_name = args[args.index('--out-name') + 1]
+        (destination / f'{out_name}.js').write_text('')
+        (destination / f'{out_name}_bg.wasm').write_bytes(Path(args[-1]).read_bytes())
 elif name == 'python3':
     if len(args) == 4 and args[0] == '-':
         # This matrix qualifies paths only; lifecycle tests run the real server.
@@ -72,7 +98,7 @@ class BrowserPathTests(unittest.TestCase):
         self.base = Path(self.temporary.name)
         self.workspace = self.base / 'workspace with spaces'
         (self.workspace / 'scripts').mkdir(parents=True)
-        for script in ['web-demo.sh', 'test-browser-input.sh']:
+        for script in ['web-demo.sh', 'test-browser-input.sh', 'browser_cargo.py']:
             shutil.copyfile(ROOT / 'scripts' / script, self.workspace / 'scripts' / script)
         for file in ['examples/full/web/index.html', 'examples/full/tests/browser-full.html', 'tests/platform/browser-input.html']:
             path = self.workspace / file
@@ -82,7 +108,8 @@ class BrowserPathTests(unittest.TestCase):
         self.bin.mkdir()
         self.trace = self.base / 'calls.jsonl'
         self.environment = os.environ.copy()
-        for key in ['CARGO_TARGET_DIR', 'NEOCOGI_WASM_BINDGEN', 'NEOCOGI_WEB_PROFILE']:
+        for key in ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR', 'NEOCOGI_WASM_BINDGEN', 'NEOCOGI_WEB_PROFILE', 'GITHUB_OUTPUT',
+                    'WEB_STALE_LOCK', 'WEB_BINDGEN_FAIL']:
             self.environment.pop(key, None)
         self.environment.update(PATH=str(self.bin) + os.pathsep + self.environment['PATH'], WEB_PATH_TRACE=str(self.trace), CHROME_BIN=str(self.bin / 'probe-browser'))
         self.stub = f'#!{sys.executable}\n' + STUB
@@ -99,9 +126,9 @@ class BrowserPathTests(unittest.TestCase):
         path.with_suffix('.version').write_text(version)
         return path
 
-    def run_script(self, name: str, argument: str) -> subprocess.CompletedProcess[str]:
+    def run_script(self, name: str, *arguments: str) -> subprocess.CompletedProcess[str]:
         """Execute from outside the checkout, retaining normal quoting and shell traps."""
-        return subprocess.run(['bash', str(self.workspace / 'scripts' / name), argument], cwd=self.base, env=self.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
+        return subprocess.run(['bash', str(self.workspace / 'scripts' / name), *arguments], cwd=self.base, env=self.environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15)
 
     def calls(self) -> list[dict]:
         return [json.loads(line) for line in self.trace.read_text().splitlines()] if self.trace.exists() else []
@@ -118,14 +145,16 @@ class BrowserPathTests(unittest.TestCase):
         self.assertEqual([args[args.index('-p') + 1] for args in tests[-2:]], ['neocogi-ui-platform-tests', 'neocogi-demo-full'])
 
     def test_default_absolute_relative_and_space_roots_agree_without_install(self) -> None:
-        for value in [None, 'relative cache', str(self.base / 'absolute cache')]:
-            with self.subTest(target=value):
+        for variable, value in [(None, None), ('CARGO_TARGET_DIR', 'relative cache'),
+                                ('CARGO_TARGET_DIR', str(self.base / 'absolute cache')), ('CARGO_BUILD_TARGET_DIR', 'configured cache')]:
+            with self.subTest(target=value, source=variable):
                 self.trace.unlink(missing_ok=True)
+                self.environment.pop('CARGO_TARGET_DIR', None)
+                self.environment.pop('CARGO_BUILD_TARGET_DIR', None)
                 if value is None:
-                    self.environment.pop('CARGO_TARGET_DIR', None)
                     target = self.workspace / 'target'
                 else:
-                    self.environment['CARGO_TARGET_DIR'] = value
+                    self.environment[variable] = value
                     target = Path(value) if Path(value).is_absolute() else self.workspace / value
                     self.tool(self.workspace / 'target/web-tools/bin/wasm-bindgen', '0.2.126')
                 selected = self.tool(target / 'web-tools/bin/wasm-bindgen')
@@ -158,7 +187,7 @@ class BrowserPathTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(str(selected), result.stdout)
                 self.assertIn('0.2.127', result.stdout)
-                self.assertFalse(any(call['command'] == 'cargo' for call in self.calls()))
+                self.assertEqual([call['args'][0] for call in self.calls() if call['command'] == 'cargo'], ['metadata'])
 
     def test_missing_selected_tool_does_not_use_an_existing_default(self) -> None:
         self.environment['CARGO_TARGET_DIR'] = 'missing cache'
@@ -166,7 +195,7 @@ class BrowserPathTests(unittest.TestCase):
         result = self.run_script('test-browser-input.sh', 'input')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(str(self.workspace / 'missing cache/web-tools/bin/wasm-bindgen'), result.stdout)
-        self.assertFalse(any(call['command'] == 'cargo' for call in self.calls()))
+        self.assertEqual([call['args'][0] for call in self.calls() if call['command'] == 'cargo'], ['metadata'])
 
     def test_default_install_uses_the_selected_root_and_is_reused(self) -> None:
         self.environment['CARGO_TARGET_DIR'] = 'fresh cache'
@@ -182,6 +211,40 @@ class BrowserPathTests(unittest.TestCase):
         self.assertEqual(len(installs), 1)
         args = installs[0]['args']
         self.assertEqual(args[args.index('--root') + 1], str(target / 'web-tools'))
+
+    def test_private_export_and_workflow_output_ignore_warm_cache(self) -> None:
+        self.environment['CARGO_BUILD_TARGET_DIR'] = 'configured root with spaces'
+        output = self.base / 'github-output'
+        self.environment['GITHUB_OUTPUT'] = str(output)
+        stale = self.workspace / 'target/wasm32-unknown-unknown/release/neocogi-demo-full.wasm'
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b'unrelated default cache')
+        site = self.workspace / 'configured root with spaces/web-demo'
+        for profile in ('release', 'debug'):
+            with self.subTest(profile=profile):
+                self.environment['NEOCOGI_WEB_PROFILE'] = profile
+                result = self.run_script('web-demo.sh', 'build')
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual((site / 'neocogi-demo-full_bg.wasm').read_bytes(), b'published artifact')
+                self.assertEqual(output.read_text().splitlines()[-1], f'site_dir={site}')
+                self.assertEqual(stale.read_bytes(), b'unrelated default cache')
+                self.assertFalse(list(site.parent.glob('.web-demo-staging.*')))
+
+    def test_failed_build_or_bind_keeps_the_previous_site(self) -> None:
+        previous = self.workspace / 'target/web-demo'
+        previous.mkdir(parents=True)
+        (previous / 'index.html').write_text('previous site')
+        lockfile = self.workspace / 'Cargo.lock'
+        lockfile.write_text('stale lock')
+        for fault in ('WEB_STALE_LOCK', 'WEB_BINDGEN_FAIL'):
+            with self.subTest(fault=fault):
+                self.environment[fault] = '1'
+                result = self.run_script('web-demo.sh', 'build')
+                self.environment.pop(fault)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual((previous / 'index.html').read_text(), 'previous site')
+                self.assertEqual(lockfile.read_text(), 'stale lock')
+                self.assertFalse(list(previous.parent.glob('.web-demo-staging.*')))
 
 
 if __name__ == '__main__':

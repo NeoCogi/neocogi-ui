@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Staged WebGL application</title>
+<pre id="result">RUNNING</pre>
+<script type="module">
+const result = document.getElementById("result");
+const deadline = performance.now() + 25_000;
+
+// The iframe sees the same relative imports as a Pages subdirectory. Keeping
+// the test in its own document leaves the actual production index unchanged.
+async function observe(path, expectedFailure) {
+  const frame = document.createElement("iframe");
+  frame.title = path;
+  frame.width = "800";
+  frame.height = "600";
+  frame.src = `${path}/?frames=12`;
+  document.body.append(frame);
+  let started = false;
+  try {
+    while (performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const page = frame.contentDocument;
+      const status = page?.getElementById("status");
+      const detail = status?.textContent ?? "";
+      const canvas = page?.querySelector("canvas");
+      if (detail.startsWith("Demo failed:")) {
+        if (expectedFailure && !canvas) return;
+        throw new Error(`${path}: ${detail}`);
+      }
+      if (canvas && !status) {
+        if (expectedFailure) throw new Error(`${path}: started with a missing asset`);
+        if (canvas.getContext("webgl2")) started = true;
+      }
+      if (started && !canvas && !status) return;
+    }
+    throw new Error(`${path}: ${started ? "finite run did not release its canvas" : "startup did not reach the expected result"}`);
+  } finally {
+    frame.remove();
+  }
+}
+
+try {
+  await observe("app", false);
+  await observe("missing-js", true);
+  await observe("missing-wasm", true);
+  result.textContent = "PASS";
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+}
+</script>

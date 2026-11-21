@@ -2,15 +2,18 @@
 
 The browser demo compiles `neocogi-demo-full` directly for Rust's
 `wasm32-unknown-unknown` target. `neocogi-platform` owns DOM input, canvas sizing and WebGL2, while the concrete demo
-host owns `requestAnimationFrame`. UI, platform and PNG descriptors register in one static neocogi-com
-runtime in the same wasm module. SDL remains a native-only dependency.
+host owns `requestAnimationFrame`. Serialization, UI and Platform descriptors register in one static
+neocogi-com runtime in the same Wasm module. The UI GFX service supplies PNG decoding.
+SDL remains a native-only dependency.
 The demo's `webgl` feature explicitly selects `embed-assets`; fonts, themes, photo
 and mesh are included in the wasm deployment. Native demos default to adjacent files.
 
 ## Prerequisites
 
-Install the current stable Rust toolchain. The build script installs the Rust WebAssembly target
-and a matching `wasm-bindgen` CLI under `target/web-tools` when needed. No non-Rust SDK is required.
+Install Rust through rustup. The development workspace selects the nightly pinned in
+`rust-toolchain.toml`, including the Rust WebAssembly target. The build script ensures
+that target is installed and installs a matching `wasm-bindgen` CLI under the effective Cargo target
+directory's `web-tools` when needed. Standalone SDK consumers outside this workspace can use stable Rust.
 
 ## Build and run locally
 
@@ -32,7 +35,7 @@ For a build without the server, run:
 ./scripts/web-demo.sh build
 ```
 
-The output directory is `target/web-demo`. Serve that directory over HTTP rather than opening
+The default output directory is `target/web-demo`. Serve that directory over HTTP rather than opening
 `index.html` directly, because browsers load the generated WebAssembly file with `fetch`.
 
 The package contains:
@@ -48,12 +51,15 @@ Its sole scheduling adapter uses `requestAnimationFrame`. The full demo reserves
 The browser build has no virtual filesystem: the file-dialog entry is disabled, while all bundled
 themes and demonstration assets are embedded and remain available.
 
-`CARGO_TARGET_DIR` selects the shared artifact, browser-test site and installed tool
-root for both scripts. Relative roots resolve from the workspace; spaces are
-supported. `NEOCOGI_WASM_BINDGEN` takes precedence and selects an already installed
+Both scripts ask Cargo for its effective target directory. Cargo's environment and
+configuration overrides select the build, site and installed tool root. Relative
+`CARGO_TARGET_DIR` paths resolve from the workspace and can contain spaces.
+`NEOCOGI_WASM_BINDGEN` takes precedence and selects an already installed
 matching CLI (relative paths also resolve from the workspace). The builder reports
 an invalid explicit path/version without installing a different default executable.
 Automatic installation applies to the derived default tool path.
+`web-demo.sh` builds from the committed lockfile, binds the Wasm file exported
+for that invocation, and publishes the assembled site after binding succeeds.
 `NEOCOGI_WEB_PROFILE=debug` enables a faster development build.
 The `frames` query parameter, such as `?frames=8`, renders a finite number of frames and then
 releases the session and host. Normal stop and asynchronous frame errors both break the RAF
@@ -98,6 +104,11 @@ graph. Native test targets enable Platform's recorder and backend helpers.
 
 After the web build installs the matching bindings tool, run
 `./scripts/test-browser-input.sh input` and `./scripts/test-browser-input.sh full`.
+You can smoke-test the completed site with `./scripts/test-browser-input.sh site target/web-demo`,
+or give the path printed by the builder when a custom target directory is configured.
+This serves the staged index, JS and Wasm, checks WebGL startup and finite-frame
+teardown, and verifies visible startup failures when JS or Wasm is missing from
+private copies. The positive and negative checks leave the staged site unchanged.
 The full suite renders every compiled theme, exercises
 the photograph and typed application actions, and checks both successful and failed animation-loop
 teardown, including final application-state and canvas/textarea release.
@@ -113,7 +124,8 @@ The script builds the wasm library test export, starts a temporary localhost ser
 result in headless Chromium. Set `CHROME_BIN` to a compatible executable or
 `NEOCOGI_BROWSER_TEST_PORT` to change the default port 8118. Generated bindings and result HTML
 remain under the selected target root's `browser-input-tests` and `browser-full-tests`
-directories (default `target`). Before launching Chromium, the runner waits up to ten
+directories (default `target`). The staged-site smoke writes its diagnostics
+to a uniquely named `browser-site-tests.*` directory beside the staged site. Before launching Chromium, the runner waits up to ten
 seconds for its own HTTP child to publish a private signal after binding the port.
 An occupied port, early child exit or startup timeout fails with the server log;
 another listener's response cannot qualify the suite. Exit and handled termination
@@ -134,12 +146,12 @@ still needs interactive platform testing.
 The fast producer/consumer path and install-policy matrix runs with
 `python3 -m unittest discover -s scripts -p test_web_paths.py`. It uses actual
 script copies and subprocess canaries, so it does not replace the real wasm/browser
-suites. The browser CI job runs both real suites under a custom target root with
-spaces, while the Pages job retains its deployment artifact path.
+suites. The browser CI job runs both real library suites under a custom target
+root with spaces. The Pages smoke and upload share the site path produced by its build step.
 
 `python3 -m unittest discover -s scripts -p test_browser_server.py` exercises the
 runner with real loopback servers, a fetching browser canary, and stubbed
-build tools. It checks both selected suites, an unrelated PASS listener, early
+build tools. It checks both library suites and staged-site asset isolation, an unrelated PASS listener, early
 exit, failed readiness publication, bounded timeout, termination and cleanup after
 a failing browser result. It also checks completion before/after the image request
 and the bounded failure of an unfinished fixture. It needs loopback access and
@@ -148,8 +160,9 @@ rendering or DOM tests.
 
 ## GitHub Pages
 
-The `WebGL demo` workflow builds the site and runs DOM input regressions on pull requests, pushes
-to `master`, and manual dispatch. Pull-request jobs have read-only repository permissions and never
+The `WebGL demo` workflow builds the site, runs DOM input regressions and smokes the
+staged application on pull requests, pushes to `master`, and manual dispatch.
+Pull-request jobs have read-only repository permissions and never
 configure or deploy Pages. Before the first deployment, a repository administrator
 must select **Settings > Pages > Build and deployment > Source > GitHub Actions**.
 The workflow's `GITHUB_TOKEN` can configure and deploy an existing site; it cannot
@@ -160,5 +173,5 @@ A successful deployment publishes the demo at:
 
 <https://neocogi.github.io/neocogi-ui/>
 
-The workflow deploys only generated files from `target/web-demo`; generated bindings and binaries do
-not need to be committed.
+The workflow deploys the same staged directory it smoke-tested. Generated bindings
+and binaries do not need to be committed.
