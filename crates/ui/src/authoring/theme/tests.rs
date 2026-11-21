@@ -1389,31 +1389,111 @@ fn complete_visual_fields_round_trip_and_override_only_the_selected_state() {
     assert!(document.appearances.control[&ControlRole::Button].enabled.hovered.is_none());
 }
 
-/// An invalid editable draft returns a field diagnostic rather than publishing a broken visual.
+/// Invalid editable geometry remains parseable and fails before any provider or source work.
 #[test]
-fn negative_state_insets_are_rejected_before_publication() {
-    let document = ThemeDocument::from_bytes(&crate::test_formats(),
-        Path::new("theme.json"),
-        br#"{"schema_version":3,"name":"Invalid geometry","appearances":{"surface":{"$map":[["panel",{"normal":{"$some":{"insets":{"$some":{"left":-1,"top":0,"right":0,"bottom":0}}}}}]]}}}"#,
-    )
-    .unwrap();
-    assert!(matches!(
-        ThemeRecipe::compile(&document.skin, &document.appearances, &BTreeMap::new()),
-        Err(ThemeLoadError::InvalidInsets { field: "state.insets", .. })
-    ));
+fn invalid_geometry_wins_before_missing_assets_across_theme_compilers() {
+    use std::{cell::Cell, rc::Rc};
+
+    /// Loader records an attempted build even when the caller would have masked its failure.
+    #[neocogi_com_sdk::com_object(neocogi_ui_contracts::gfx::abi::AssetLoader)]
+    struct CountingLoader(Rc<Cell<usize>>);
+    impl AssetLoader for CountingLoader {
+        fn create_builder(
+            &self,
+            _: Size,
+            _: ComRef<'_, neocogi_platform_contracts::render::platform::INativePathAbi>,
+        ) -> Result<ComPtr<IAssetBuilderAbi>, NcStatus> {
+            self.0.set(self.0.get() + 1);
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
+        }
+        fn derive_builder(&self, _: Size, _: ComRef<'_, IAssetBundleAbi>, _: AssetDeriveOptions) -> Result<ComPtr<IAssetBuilderAbi>, NcStatus> {
+            self.0.set(self.0.get() + 1);
+            Err(neocogi_com_sdk::NC_E_INVALID_ARG)
+        }
+    }
+    impl IGfxDiagnostics for CountingLoader {
+        fn diagnostic(&self) -> Result<ComPtr<neocogi_com_sdk::INcStringAbi>, NcStatus> {
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
+        }
+    }
+
+    /// Counts every attempt to open the deliberately missing image.
+    #[derive(Default)]
+    struct MissingAssets(usize);
+    impl AssetSource for MissingAssets {
+        fn read(&mut self, _: &Path) -> io::Result<Vec<u8>> {
+            self.0 += 1;
+            Err(io::ErrorKind::NotFound.into())
+        }
+    }
+
+    let mut document = ThemeDocument::new("Invalid theme");
+    let normal = VisualOverrideDocument {
+        insets: Some(Insets { left: -1, ..Insets::ZERO }),
+        patch: Some(PatchDocument::Image {
+            path: "missing.png".into(),
+            source_insets: None,
+            tint: None,
+        }),
+        ..Default::default()
+    };
+    document.appearances_mut().surface.insert(
+        SurfaceRole::Panel,
+        SurfaceAppearanceDocument {
+            normal: Some(normal),
+            ..Default::default()
+        },
+    );
+    let formats = crate::test_formats();
+    let path = Path::new("theme.json");
+    let bytes = document.to_bytes(&formats).unwrap();
+    let document = ThemeDocument::from_bytes(&formats, path, &bytes).unwrap();
+
+    let data = test_atlas();
+    let base = data.clone().into_bundle().unwrap();
+    let builder_calls = Rc::new(Cell::new(0));
+    let loader: ComPtr<AssetLoaderAbi> = CountingLoader::from_value(CountingLoader(builder_calls.clone())).query().unwrap();
+    // The static test implementation is the same publisher the COM ThemeLoader receives.
+    let publisher: ComPtr<AssetPublisherAbi> = AssetPublisherObject::from_value(Default::default()).query().unwrap();
+    let mut live = ThemeCompiler::new(base.clone(), loader.clone(), publisher.clone());
+    let mut source = MissingAssets::default();
+    let live_error = live.compile(&document, path, &mut source).unwrap_err();
+    assert!(matches!(&live_error, ThemeLoadError::InvalidInsets { field: "state.insets", .. }));
+    assert_eq!(source.0, 0);
+
+    // Offline base publication would fail before any reads unless preflight happened first.
+    let mut bad_base = data;
+    bad_base.pixels.to_mut().clear();
+    let offline = load_bytes(&formats, path, &bytes, &bad_base, &mut source).err().unwrap();
+    assert_eq!(offline.to_string(), live_error.to_string());
+    assert_eq!(source.0, 0);
+
+    #[cfg(feature = "theme-json")]
+    {
+        use neocogi_ui_contracts::appearance::skin::{ISkinDiagnosticsAbi, ThemeLoaderAbi};
+        use neocogi_ui::NativePath;
+
+        let directory = tempfile::tempdir().unwrap();
+        let theme_path = directory.path().join(path);
+        std::fs::write(&theme_path, &bytes).unwrap();
+        let service = crate::skin::ThemeLoaderObject::new(&formats, loader.as_com_ref(), publisher.as_com_ref()).unwrap();
+        let service: ComPtr<ThemeLoaderAbi> = crate::skin::ThemeLoaderObject::from_value(service).query().unwrap();
+        let path = NativePath::new(&theme_path);
+        assert_eq!(
+            service.load_theme(path.as_interface(), base.as_com_ref()).unwrap_err(),
+            neocogi_com_sdk::NC_E_INVALID_ARG
+        );
+        let diagnostic = service.query::<ISkinDiagnosticsAbi>().unwrap().diagnostic().unwrap().to_string().unwrap();
+        assert_eq!(diagnostic, live_error.to_string());
+    }
+    assert_eq!(builder_calls.get(), 0);
 }
 
 /// Authored oversized image slices survive compilation for the receiving GFX diagnostic.
 #[test]
 fn image_patch_compilation_preserves_oversized_slices_and_rejects_negative_components() {
     let path = PathBuf::from("panel.png");
-    let images = BTreeMap::from([(
-        path.clone(),
-        AssetImagePlacement {
-            index: 1,
-            size: Size { width: 4, height: 4 },
-        },
-    )]);
+    let images = BTreeMap::from([(path.clone(), 1)]);
     let oversized = Insets::uniform(i32::MAX);
     let patch = PatchDocument::Image {
         path: path.clone(),
@@ -1421,22 +1501,21 @@ fn image_patch_compilation_preserves_oversized_slices_and_rejects_negative_compo
         tint: None,
     };
     assert_eq!(
-        patch.compile(&images, "panel", Insets::ZERO).unwrap(),
+        patch.compile(&images, Insets::ZERO),
         AssetPatch::Image {
             icon: 1,
             source: oversized,
             tint: 0xffffffff
         }
     );
-    // Omitted source slices use the same oversized destination recipe, without normalizing away
-    // the request and its diagnostic before GFX receives it.
+    // An omitted source inset inherits the validated destination request without shrinking it.
     let inherited = PatchDocument::Image {
         path: path.clone(),
         source_insets: None,
         tint: None,
     };
     assert_eq!(
-        inherited.compile(&images, "panel", oversized).unwrap(),
+        inherited.compile(&images, oversized),
         AssetPatch::Image {
             icon: 1,
             source: oversized,
@@ -1449,16 +1528,45 @@ fn image_patch_compilation_preserves_oversized_slices_and_rejects_negative_compo
         Insets { right: -1, ..Insets::ZERO },
         Insets { bottom: -1, ..Insets::ZERO },
     ] {
-        let patch = PatchDocument::Image {
-            path: path.clone(),
-            source_insets: Some(source),
-            tint: None,
+        let visual = VisualOverrideDocument {
+            patch: Some(PatchDocument::Image {
+                path: path.clone(),
+                source_insets: Some(source),
+                tint: None,
+            }),
+            ..Default::default()
         };
         assert!(matches!(
-            patch.compile(&images, "panel", Insets::ZERO),
+            validate_visual_geometry("panel", None, [(SurfaceState::Normal, Some(&visual))]),
             Err(ThemeLoadError::InvalidInsets { field: "source_insets", .. })
         ));
     }
+}
+
+/// Verifies the document and patch syntax examples against the published COM JSON provider.
+#[test]
+fn theme_guide_examples_parse_in_schema_three() {
+    let guide = include_str!("../../../docs/runtime/THEMES.md");
+    let mut json = guide
+        .split(
+            "```json
+",
+        )
+        .skip(1)
+        .map(|block| {
+            block
+                .split_once(
+                    "
+```",
+                )
+                .unwrap()
+                .0
+        });
+    let formats = crate::test_formats();
+    let theme = ThemeDocument::from_bytes(&formats, Path::new("theme.json"), json.next().unwrap().as_bytes()).unwrap();
+    assert_eq!(theme.schema_version, 3);
+    let patch: VisualOverrideDocument = crate::json::from_str(&formats, json.next().unwrap()).unwrap();
+    assert!(matches!(patch.patch, Some(PatchDocument::Image { path, .. }) if path == Path::new("button-normal.png")));
 }
 
 /// Live appearance edits reuse resources; repeated rebuilds keep the stable application catalog.

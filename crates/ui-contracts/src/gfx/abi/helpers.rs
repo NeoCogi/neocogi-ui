@@ -135,8 +135,6 @@ impl AssetInfo {
             .filter(|&count| count <= MAX_ASSETS)
             .ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
         if self.schema != ASSET_SCHEMA_VERSION
-            || self.size.width <= 0
-            || self.size.height <= 0
             || self.fonts == 0
             || self.icons == 0
             || self.glyphs > MAX_ASSET_GLYPHS
@@ -145,14 +143,7 @@ impl AssetInfo {
         {
             return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        let bytes = (self.size.width as usize)
-            .checked_mul(self.size.height as usize)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?;
-        if bytes > MAX_ASSET_PIXELS_BYTES {
-            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
-        }
-        Ok(bytes)
+        neocogi_platform_contracts::render::abi::rgba_bytes(self.size)
     }
 }
 

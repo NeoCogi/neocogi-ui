@@ -137,10 +137,14 @@ local `Rc` operations, including for the retained COM identity, so acquiring the
 basis invokes no foreign lifetime method. It retains no obsolete bundle/image
 and copies no metadata tables. The cache borrow ends before `catalog`, `image`,
 bulk getters or graphics-host preparation run. Core installation uses the same owned
-basis. The core cache holds an immutable revision through a local `Rc`; host
-getters clone that local owner before foreign `AddRef`, and identical-bundle
-installation uses it after releasing the cache borrow. The slot and
-the selected immutable value have separate lifetimes, without duplicating tables.
+basis. A merge of the original and candidate name order establishes continuity
+while assigning stable IDs to the candidate's atlas slots. The initial import
+establishes the original catalog. The core cache holds an immutable revision through
+a local `Rc`; host getters clone it before foreign `AddRef`. The runtime prepares
+both local projections before installing through GFX. After GFX succeeds, it
+publishes the window manager and shared resource projections and invalidates the
+current update before releasing the retired provider. Reinstalling the exact active
+bundle leaves the current update usable.
 
 During lazy node refresh, a provider getter may reenter a different widget sharing
 the cache. That sibling may finish and publish immediately. The outer import

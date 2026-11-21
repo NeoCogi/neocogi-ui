@@ -129,6 +129,41 @@ fn derived_identity_is_preserved_but_unrelated_and_incomplete_catalogs_are_rejec
     ));
 }
 
+/// A revision preserves names when their source slots move and gives newly introduced names their own IDs.
+#[test]
+fn derived_catalog_remap_preserves_font_and_icon_ids_across_reordered_slots() {
+    use crate::runtime::test_support::test_asset_data_with_font_sizes;
+
+    let base = test_asset_data_with_font_sizes(&[("body", 10), ("application", 15)]).into_bundle().unwrap();
+    let original = ImportedAssets::read(base.as_com_ref(), None).unwrap();
+    let mut reordered = test_asset_data_with_font_sizes(&[("application", 17), ("body", 12), ("theme_title", 19)]);
+    let mut names = reordered.tables.names.to_vec();
+    let mut icons = reordered.tables.icons.to_vec();
+    names.truncate(icons[0].name.first as usize);
+    icons.reverse();
+    for icon in &mut icons {
+        let original_name = reordered.tables.name(icon.name).unwrap();
+        icon.name.first = names.len() as u32;
+        names.extend_from_slice(original_name.as_bytes());
+    }
+    reordered.tables.icons = icons.into();
+    reordered.tables.names = names.into();
+    let candidate = reordered.into_revision(base.as_com_ref()).unwrap();
+    let revision = ImportedAssets::read(candidate.as_com_ref(), Some(&original.catalog())).unwrap();
+
+    let before = original.bundle().atlas();
+    let after = revision.bundle().atlas();
+    let app = before.font_id("application").unwrap();
+    let white = before.white_icon();
+    assert_eq!(after.font_id("application"), Some(app));
+    assert_eq!(after.white_icon(), white);
+    assert_ne!(before.font_index(app), after.font_index(app));
+    assert_ne!(before.icon_index(white), after.icon_index(white));
+    assert_eq!(after.get_font_size(app), 17);
+    assert!(after.font_id("theme_title").is_some());
+    assert!(revision.original().font_id("theme_title").is_none());
+}
+
 /// Malformed Unicode, partitions, pixels, dimensions and tagged geometry fail before native construction.
 #[test]
 fn malformed_portable_metadata_never_reaches_a_live_skin() {

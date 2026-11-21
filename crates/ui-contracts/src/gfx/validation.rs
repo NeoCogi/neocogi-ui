@@ -129,31 +129,8 @@ impl AssetTables {
         if next_name as usize != self.names.len() {
             return Err(NC_E_INVALID_ARG);
         }
-        validate_metrics(self.metrics)?;
-        let chrome = self.chrome;
-        if !matches!(chrome.title_alignment, TitleAlignment::Leading | TitleAlignment::Centered)
-            || [chrome.close_side, chrome.minimize_side, chrome.maximize_side]
-                .iter()
-                .any(|side| !matches!(*side, CaptionSide::Leading | CaptionSide::Trailing))
-            || !matches!(chrome.placement, CaptionPlacement::OuterEqual | CaptionPlacement::TitleCentered)
-            || !matches!(
-                chrome.bank_order,
-                CaptionBankOrder::MaximizeThenMinimize | CaptionBankOrder::MinimizeThenMaximize
-            )
-            || chrome.show_without_activation > 1
-            || chrome.has_backdrop > 1
-            || [
-                chrome.edge_spacing,
-                chrome.minimum_extent,
-                chrome.inner_spacing,
-                chrome.minimized_content_height,
-                chrome.backdrop_padding,
-            ]
-            .iter()
-            .any(|n| *n < 0)
-        {
-            return Err(NC_E_INVALID_ARG);
-        }
+        self.metrics.validate()?;
+        self.chrome.validate()?;
         let surfaces = self.surfaces.iter().flat_map(|values| [&values.normal, &values.disabled]);
         let controls = self.controls.iter().flat_map(|values| {
             [
@@ -277,41 +254,70 @@ fn has_adjacent_duplicates<T: PartialEq>(values: &[T]) -> bool {
     values.windows(2).any(|pair| pair[0] == pair[1])
 }
 
-/// Rejects negative scalar layout values before a producer creates a derived style.
-pub fn validate_metrics(metrics: AssetMetrics) -> Result<(), NcStatus> {
-    validate_insets(metrics.window_content_insets)?;
-    validate_insets(metrics.window_border)?;
-    validate_insets(metrics.combo_padding)?;
-    validate_insets(metrics.combo_row_padding)?;
-    if [
-        metrics.default_cell_width,
-        metrics.padding,
-        metrics.spacing,
-        metrics.indent,
-        metrics.title_height,
-        metrics.scrollbar_size,
-        metrics.thumb_size,
-        metrics.combo_indicator_width,
-        metrics.resize_grip_frame_overlap,
-    ]
-    .iter()
-    .any(|n| *n < 0)
-    {
-        return Err(NC_E_INVALID_ARG);
+impl AssetMetrics {
+    /// Validates portable metric enums, nonnegative geometry and resize-grip frame overlap.
+    pub fn validate(self) -> Result<(), NcStatus> {
+        validate_insets(self.window_content_insets)?;
+        validate_insets(self.window_border)?;
+        validate_insets(self.combo_padding)?;
+        validate_insets(self.combo_row_padding)?;
+        if [
+            self.default_cell_width,
+            self.padding,
+            self.spacing,
+            self.indent,
+            self.title_height,
+            self.scrollbar_size,
+            self.thumb_size,
+            self.combo_indicator_width,
+            self.resize_grip_frame_overlap,
+        ]
+        .iter()
+        .any(|n| *n < 0)
+        {
+            return Err(NC_E_INVALID_ARG);
+        }
+        if !matches!(
+            self.scrollbar_mode,
+            ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional | ScrollbarMode::TrailingButtonsProportional
+        ) {
+            return Err(NC_E_INVALID_ARG);
+        }
+        if !matches!(self.window_scroll_layout, WindowScrollLayout::Independent | WindowScrollLayout::Integrated) {
+            return Err(NC_E_INVALID_ARG);
+        }
+        if self.resize_grip_frame_overlap > self.window_border.right || self.resize_grip_frame_overlap > self.window_border.bottom {
+            return Err(NC_E_INVALID_ARG);
+        }
+        Ok(())
     }
-    if !matches!(
-        metrics.scrollbar_mode,
-        ScrollbarMode::Plain | ScrollbarMode::EndButtonsFixed | ScrollbarMode::EndButtonsProportional | ScrollbarMode::TrailingButtonsProportional
-    ) {
-        return Err(NC_E_INVALID_ARG);
+}
+
+impl AssetChrome {
+    /// Validates portable caption layout enums, flags and nonnegative lengths.
+    pub fn validate(self) -> Result<(), NcStatus> {
+        if !matches!(self.title_alignment, TitleAlignment::Leading | TitleAlignment::Centered)
+            || [self.close_side, self.minimize_side, self.maximize_side]
+                .iter()
+                .any(|side| !matches!(*side, CaptionSide::Leading | CaptionSide::Trailing))
+            || !matches!(self.placement, CaptionPlacement::OuterEqual | CaptionPlacement::TitleCentered)
+            || !matches!(self.bank_order, CaptionBankOrder::MaximizeThenMinimize | CaptionBankOrder::MinimizeThenMaximize)
+            || self.show_without_activation > 1
+            || self.has_backdrop > 1
+            || [
+                self.edge_spacing,
+                self.minimum_extent,
+                self.inner_spacing,
+                self.minimized_content_height,
+                self.backdrop_padding,
+            ]
+            .iter()
+            .any(|n| *n < 0)
+        {
+            return Err(NC_E_INVALID_ARG);
+        }
+        Ok(())
     }
-    if !matches!(metrics.window_scroll_layout, WindowScrollLayout::Independent | WindowScrollLayout::Integrated) {
-        return Err(NC_E_INVALID_ARG);
-    }
-    if metrics.resize_grip_frame_overlap > metrics.window_border.right || metrics.resize_grip_frame_overlap > metrics.window_border.bottom {
-        return Err(NC_E_INVALID_ARG);
-    }
-    Ok(())
 }
 
 /// Applies the same nonnegative slicing domain to layout and image-source insets.

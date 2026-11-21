@@ -226,22 +226,15 @@ hold the control can prevent exact equality. `title_centered` retains the classi
 `edge_spacing` title pixels above and below each caption, with caption banks flush to the title
 side. The bundled classic themes select `title_centered` to preserve their source artwork.
 
-Each theme is one self-contained document. The authoring library reads schema versions 1 and 2
-and writes version 2. Neither version has parent links, overlays, or merge rules;
-an `extends` field is rejected like any other unknown field. Optional values select the
-built-in flat or atlas-derived fallback described above rather than consulting another document.
+The authoring library reads and writes COM JSON schema 3. Each theme is one
+self-contained document. An `extends` field is rejected. Optional fields select
+built-in fallbacks or resources from the supplied base bundle.
 
-Version 2 adds optional `insets` and `center_visible` to each exact state visual,
-alongside `content_color` and `patch`. State insets override role-wide insets;
-an omitted state value retains the role geometry. Image `source_insets` remain
-independent and, when absent, use the resolved destination insets. This does
-not change existing version-1 theme output.
-
-A `{"type": "flat", "cells": [...]}` patch represents nine independent RGBA
-arrays in row-major order: top-left, top, top-right, left, center, right,
-bottom-left, bottom, bottom-right. Existing `solid`, `framed`, and `image`
-patches retain their meaning. `center_visible: false` suppresses the rendered
-center without discarding its authored color or image pixels.
+Each state can override `insets`, `center_visible`, `content_color`, and `patch`.
+Omitted state insets use the role geometry. An image without `source_insets`
+uses its resolved destination insets. The `Flat` patch case takes nine color
+records in row-major order from top-left to bottom-right. Setting
+`center_visible` to false hides the center and retains its color or image pixels.
 
 `neocogi_ui::authoring::theme::ThemeDocument` provides typed mutable document
 fields, `from_bytes`, `to_bytes`, and compilation through supplied GFX services.
@@ -251,8 +244,11 @@ installing or saving them. Serialization itself performs no resource I/O.
 
 The loader rejects unknown document fields, unknown skin/palette fields, unknown appearance
 categories or role keys, unknown state fields, unsupported schema versions, and invalid names
-before constructing an atlas. Family and role keys deserialize directly into concrete enums; no
-string-keyed appearance map exists between syntax parsing and the typed family documents.
+before constructing an atlas. Family and role keys deserialize directly into concrete enums.
+Compilation checks authored insets, metrics, caption geometry, and font and atlas dimensions
+before opening referenced assets or starting an atlas build. Inset diagnostics identify the
+authored field and values. Oversized nonnegative image insets remain valid and are drawn
+with the GFX proportional shrink diagnostic.
 
 ## Loading and selecting
 

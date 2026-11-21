@@ -170,8 +170,6 @@ pub enum ThemeLoadError {
         field: &'static str,
         /// Complete rejected inset value.
         insets: SliceInsets,
-        /// Optional image dimensions providing context for a negative source slice diagnostic.
-        image_size: Option<(i32, i32)>,
     },
     /// One resolved font or image resource could not be read from the selected source.
     ResourceRead {
@@ -206,17 +204,11 @@ impl fmt::Display for ThemeLoadError {
             Self::DefinitionWrite(source) => write!(formatter, "failed to serialize theme: {source}"),
             Self::InvalidValue { location, message } => write!(formatter, "invalid {location}: {message}"),
             Self::EmptyName => formatter.write_str("theme name must not be empty"),
-            Self::InvalidInsets { appearance, field, insets, image_size } => {
-                write!(
-                    formatter,
-                    "invalid {field} for appearance `{appearance}`: left={}, top={}, right={}, bottom={}",
-                    insets.left, insets.top, insets.right, insets.bottom
-                )?;
-                if let Some((width, height)) = image_size {
-                    write!(formatter, " for image {width}x{height}")?;
-                }
-                Ok(())
-            }
+            Self::InvalidInsets { appearance, field, insets } => write!(
+                formatter,
+                "invalid {field} for appearance `{appearance}`: left={}, top={}, right={}, bottom={}",
+                insets.left, insets.top, insets.right, insets.bottom
+            ),
             Self::ResourceRead { path, source } => write!(formatter, "failed to read theme resource {}: {source}", path.display()),
             Self::GfxBuild { operation, asset, status, diagnostic } => {
                 write!(formatter, "GFX {operation}")?;
@@ -245,6 +237,9 @@ impl Error for ThemeLoadError {
         }
     }
 }
+
+/// Owned authoring snapshot whose intrinsic values passed preflight before asset work.
+struct CheckedTheme(ThemeDocument);
 
 /// One parsed theme converted into the only executable construction plan.
 ///
@@ -317,8 +312,8 @@ enum ImagePurpose {
 struct BuiltResources {
     /// Immutable resource revision constructed and validated by the selected GFX plugin.
     bundle: ComPtr<IAssetBundleAbi>,
-    /// Fully resolved image paths mapped to bundle-local slots and decoded dimensions.
-    images: BTreeMap<PathBuf, AssetImagePlacement>,
+    /// Fully resolved image paths mapped to bundle-local slots.
+    images: BTreeMap<PathBuf, u32>,
 }
 
 /// One completely published theme before an entrypoint chooses its return representation.
@@ -609,10 +604,9 @@ impl ThemeDocument {
         source: &mut impl AssetSource,
     ) -> Result<ComPtr<IAssetBundleAbi>, ThemeLoadError> {
         // Only this disposable execution snapshot contains anchored paths.
-        self.validate_header()?;
         let mut resolved = self.clone();
         resolved.resolve_paths(path.parent().unwrap_or_else(|| Path::new(".")));
-        let (_, bundle) = execute_definition(resolved, base, loader, publisher, source)?.into_parts();
+        let (_, bundle) = execute_definition(resolved.preflight()?, base, loader, publisher, source)?.into_parts();
         Ok(bundle)
     }
 
@@ -711,35 +705,11 @@ impl ThemeDocument {
         Ok(definition)
     }
 
-    /// Consumes validated syntax into the sole typed construction recipe.
-    fn into_recipe(self, base: ComRef<'_, IAssetBundleAbi>) -> Result<ThemeRecipe, ThemeLoadError> {
-        let Self {
-            schema_version: _,
-            name,
-            fonts,
-            icons,
-            skin,
-            appearances,
-        } = self;
-        let image_paths = appearances.image_paths();
-        let resources = ResourceRecipe::resolve(base, fonts.map(Arc::unwrap_or_clone), icons.map(Arc::unwrap_or_clone), image_paths)?;
-        let skin = Arc::unwrap_or_clone(skin);
-        let appearances = Arc::unwrap_or_clone(appearances);
-        Ok(ThemeRecipe { name, resources, skin, appearances })
-    }
-}
-
-impl ThemeRecipe {
-    /// Resolves flat fallbacks and binds image patches to placements assigned by GFX.
-    fn compile(
-        skin: &ThemeSkinDocument,
-        appearances: &AppearanceCatalogDocument,
-        images: &BTreeMap<PathBuf, AssetImagePlacement>,
-    ) -> Result<CompiledTheme, ThemeLoadError> {
-        let metrics = skin.metrics;
-        let chrome = skin.window_chrome.compile();
-        let frame_insets = skin.fallback_frame_insets;
-        validate_non_negative("generic_frame", "skin.fallback_frame_insets", frame_insets)?;
+    /// Checks all authored geometry before resolving atlas resources or preparing a provider.
+    fn preflight(self) -> Result<CheckedTheme, ThemeLoadError> {
+        self.validate_header()?;
+        let metrics = self.skin.metrics;
+        validate_non_negative("generic_frame", "skin.fallback_frame_insets", self.skin.fallback_frame_insets)?;
         validate_non_negative("window_content", "skin.metrics.window_content_insets", metrics.window_content_insets)?;
         validate_non_negative("window_frame", "skin.metrics.window_border", metrics.window_border)?;
         validate_non_negative("combo", "skin.metrics.combo_padding", metrics.combo_padding)?;
@@ -759,26 +729,76 @@ impl ThemeRecipe {
                 message: "must be between zero and both right and bottom window border widths".to_owned(),
             });
         }
+        metrics.validate().map_err(|_| ThemeLoadError::InvalidValue {
+            location: "skin.metrics",
+            message: "layout dimensions must be nonnegative".to_owned(),
+        })?;
+        self.skin.window_chrome.compile().validate().map_err(|_| ThemeLoadError::InvalidValue {
+            location: "skin.window_chrome",
+            message: "caption dimensions and backdrop padding must be nonnegative".to_owned(),
+        })?;
+        if let Some(fonts) = &self.fonts {
+            fonts.validate_geometry()?;
+        }
+        for (role, document) in &self.appearances.surface {
+            validate_visual_geometry(&format!("surface.{role:?}"), document.insets, document.states())?;
+        }
+        for (role, document) in &self.appearances.control {
+            validate_visual_geometry(&format!("control.{role:?}"), document.insets, document.states())?;
+        }
+        for (role, document) in &self.appearances.menu {
+            validate_visual_geometry(&format!("menu.{role:?}"), document.insets, document.states())?;
+        }
+        for (role, document) in &self.appearances.chrome {
+            validate_visual_geometry(&format!("chrome.{role:?}"), document.insets, document.states())?;
+        }
+        Ok(CheckedTheme(self))
+    }
+}
+
+impl CheckedTheme {
+    /// Consumes validated syntax into the sole typed construction recipe.
+    fn into_recipe(self, base: ComRef<'_, IAssetBundleAbi>) -> Result<ThemeRecipe, ThemeLoadError> {
+        let ThemeDocument {
+            schema_version: _,
+            name,
+            fonts,
+            icons,
+            skin,
+            appearances,
+        } = self.0;
+        let image_paths = appearances.image_paths();
+        let resources = ResourceRecipe::resolve(base, fonts.map(Arc::unwrap_or_clone), icons.map(Arc::unwrap_or_clone), image_paths)?;
+        let skin = Arc::unwrap_or_clone(skin);
+        let appearances = Arc::unwrap_or_clone(appearances);
+        Ok(ThemeRecipe { name, resources, skin, appearances })
+    }
+}
+
+impl ThemeRecipe {
+    /// Resolves flat fallbacks and binds image patches to placements assigned by GFX.
+    fn compile(skin: &ThemeSkinDocument, appearances: &AppearanceCatalogDocument, images: &BTreeMap<PathBuf, u32>) -> CompiledTheme {
+        let metrics = skin.metrics;
+        let chrome = skin.window_chrome.compile();
+        let frame_insets = skin.fallback_frame_insets;
         let mut appearance = AppearanceTables::flat(frame_insets, &skin.palette);
         for (role, document) in &appearances.surface {
             // Shared role/state enums determine the wire-table order. Every authored override
             // replaces one concrete record without an intermediate runtime object.
-            let name = format!("surface.{role:?}");
-            let destination_insets = destination_insets(&name, document.insets, appearance.surfaces[role.raw() as usize].normal.insets)?;
+            let role_index = role.raw() as usize;
+            let destination_insets = document.insets.unwrap_or(appearance.surfaces[role_index].normal.insets);
             for (state, authored) in document.states() {
-                let role_index = role.raw() as usize;
                 let fallback = surface_visual(&appearance.surfaces[role_index], state);
-                let visual = compile_visual(images, &name, destination_insets, authored, fallback)?;
+                let visual = compile_visual(images, destination_insets, authored, fallback);
                 *surface_visual_mut(&mut appearance.surfaces[role_index], state) = visual;
             }
         }
         for (role, document) in &appearances.control {
-            let name = format!("control.{role:?}");
-            let destination_insets = destination_insets(&name, document.insets, appearance.controls[role.raw() as usize].enabled.normal.insets)?;
+            let role_index = role.raw() as usize;
+            let destination_insets = document.insets.unwrap_or(appearance.controls[role_index].enabled.normal.insets);
             for (state, authored) in document.states() {
-                let role_index = role.raw() as usize;
                 let fallback = control_visual(&appearance.controls[role_index], state);
-                let visual = compile_visual(images, &name, destination_insets, authored, fallback)?;
+                let visual = compile_visual(images, destination_insets, authored, fallback);
                 *control_visual_mut(&mut appearance.controls[role_index], state) = visual;
             }
         }
@@ -792,27 +812,25 @@ impl ThemeRecipe {
             appearance.controls[ControlRole::ComboIndicator.raw() as usize] = appearance.controls[ControlRole::Button.raw() as usize];
         }
         for (role, document) in &appearances.menu {
-            let name = format!("menu.{role:?}");
-            let destination_insets = destination_insets(&name, document.insets, appearance.menus[role.raw() as usize].normal.insets)?;
+            let role_index = role.raw() as usize;
+            let destination_insets = document.insets.unwrap_or(appearance.menus[role_index].normal.insets);
             for (state, authored) in document.states() {
-                let role_index = role.raw() as usize;
                 let fallback = menu_visual(&appearance.menus[role_index], state);
-                let visual = compile_visual(images, &name, destination_insets, authored, fallback)?;
+                let visual = compile_visual(images, destination_insets, authored, fallback);
                 *menu_visual_mut(&mut appearance.menus[role_index], state) = visual;
             }
         }
         for (role, document) in &appearances.chrome {
-            let name = format!("chrome.{role:?}");
-            let destination_insets = destination_insets(&name, document.insets, appearance.window_chrome[role.raw() as usize].base.insets)?;
+            let role_index = role.raw() as usize;
+            let destination_insets = document.insets.unwrap_or(appearance.window_chrome[role_index].base.insets);
             for (state, authored) in document.states() {
-                let role_index = role.raw() as usize;
                 let fallback = chrome_visual(&appearance.window_chrome[role_index], state);
-                let visual = compile_visual(images, &name, destination_insets, authored, fallback)?;
+                let visual = compile_visual(images, destination_insets, authored, fallback);
                 *chrome_visual_mut(&mut appearance.window_chrome[role_index], state) = visual;
             }
         }
 
-        Ok(CompiledTheme { metrics, chrome, appearance })
+        CompiledTheme { metrics, chrome, appearance }
     }
 
     /// Executes resources and appearance publication through one supplied GFX service pair.
@@ -827,7 +845,7 @@ impl ThemeRecipe {
         // contain the exact bundle-local slots returned by this construction transaction.
         let Self { name, resources, skin, appearances } = self;
         let resources = resources.execute(base, loader, source)?;
-        let compiled = Self::compile(&skin, &appearances, &resources.images)?;
+        let compiled = Self::compile(&skin, &appearances, &resources.images);
         let bundle = compiled.publish(publisher, resources.bundle.as_com_ref())?;
         Ok(PublishedTheme { name, bundle })
     }
@@ -941,7 +959,7 @@ impl DerivedResourceRecipe {
             match image.purpose {
                 ImagePurpose::Semantic(_) => {}
                 ImagePurpose::Appearance => {
-                    let previous = placements.insert(image.path, placement);
+                    let previous = placements.insert(image.path, placement.index);
                     debug_assert!(previous.is_none(), "appearance paths were deduplicated while resolving the recipe");
                 }
             }
@@ -984,6 +1002,7 @@ pub fn load_bytes(
 /// Executes one validated definition through statically linked instances of the GFX services.
 #[cfg(feature = "builder")]
 fn load_offline(definition: ThemeDocument, base: &AssetData, source: &mut impl AssetSource) -> Result<LoadedTheme, ThemeLoadError> {
+    let definition = definition.preflight()?;
     // Publishing a temporary base gives the shared executor the identical capability shape used
     // at runtime. Reading the result back is confined to offline export, where complete pixels are
     // the requested output rather than duplicated live runtime state.
@@ -1016,13 +1035,13 @@ pub fn load_with_gfx(
     publisher: ComRef<'_, AssetPublisherAbi>,
 ) -> Result<ComPtr<IAssetBundleAbi>, ThemeLoadError> {
     let definition = ThemeDocument::read(formats, path)?;
-    let (_, bundle) = execute_definition(definition, base, loader, publisher, &mut FileAssets)?.into_parts();
+    let (_, bundle) = execute_definition(definition.preflight()?, base, loader, publisher, &mut FileAssets)?.into_parts();
     Ok(bundle)
 }
 
 /// Converts one validated definition to a recipe and runs the sole construction executor.
 fn execute_definition(
-    definition: ThemeDocument,
+    definition: CheckedTheme,
     base: ComRef<'_, IAssetBundleAbi>,
     loader: ComRef<'_, AssetLoaderAbi>,
     publisher: ComRef<'_, AssetPublisherAbi>,
@@ -1143,23 +1162,13 @@ fn chrome_visual_mut(values: &mut AssetChromeVisuals, state: ChromeState) -> &mu
     }
 }
 
-/// Selects and validates the destination geometry shared by every state of one role.
-fn destination_insets(name: &str, authored: Option<SliceInsets>, fallback: SliceInsets) -> Result<SliceInsets, ThemeLoadError> {
-    // A role-wide value prevents interaction transitions from changing layout. Omitting it retains
-    // the base state's concrete fallback geometry rather than copying another authored state.
-    let insets = authored.unwrap_or(fallback);
-    validate_non_negative(name, "insets", insets)?;
-    Ok(insets)
-}
-
 /// Compiles one optional authored override over its exact family/state fallback visual.
 fn compile_visual(
-    images: &BTreeMap<PathBuf, AssetImagePlacement>,
-    name: &str,
+    images: &BTreeMap<PathBuf, u32>,
     destination_insets: SliceInsets,
     authored: Option<&VisualOverrideDocument>,
     mut visual: AssetVisual,
-) -> Result<AssetVisual, ThemeLoadError> {
+) -> AssetVisual {
     // Even an omitted state receives the role-wide destination geometry while retaining its own
     // fallback cells. Authored fields then replace only the explicitly selected visual channels.
     visual.insets = destination_insets;
@@ -1167,7 +1176,6 @@ fn compile_visual(
         // State-specific geometry takes precedence over the role, independently
         // from image source slices and content color.
         if let Some(insets) = authored.insets {
-            validate_non_negative(name, "state.insets", insets)?;
             visual.insets = insets;
         }
         if let Some(visible) = authored.center_visible {
@@ -1178,10 +1186,10 @@ fn compile_visual(
             visual.content_color = rgba(content_color);
         }
         if let Some(patch) = &authored.patch {
-            visual.patch = patch.compile(images, name, visual.insets)?;
+            visual.patch = patch.compile(images, visual.insets);
         }
     }
-    Ok(visual)
+    visual
 }
 
 /// Adds the image path from one present image-backed visual to a deduplicated atlas work set.
@@ -1217,6 +1225,33 @@ pub struct FontCatalogDocument {
 }
 
 impl FontCatalogDocument {
+    /// Checks authored extents and raster sizes without opening any font file.
+    fn validate_geometry(&self) -> Result<(), ThemeLoadError> {
+        let size = Size {
+            width: self.texture_width,
+            height: self.texture_height,
+        };
+        neocogi_platform_contracts::render::abi::rgba_bytes(size).map_err(|_| ThemeLoadError::InvalidValue {
+            location: "fonts",
+            message: format!("atlas dimensions {} × {} must be positive and fit the RGBA byte limit", size.width, size.height),
+        })?;
+        for (role, font) in [
+            (FontRole::Body, &self.body),
+            (FontRole::Small, &self.small),
+            (FontRole::Title, &self.title),
+            (FontRole::Heading, &self.heading),
+            (FontRole::Mono, &self.mono),
+        ] {
+            if !(1..=i32::MAX as u32).contains(&font.size) {
+                return Err(ThemeLoadError::InvalidValue {
+                    location: "fonts",
+                    message: format!("{role:?} raster size {} must be in 1..={}", font.size, i32::MAX),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Consumes all semantic recipes in stable NCIDL role and atlas insertion order.
     fn into_entries(self) -> [(FontRole, FontDocument); FontRole::COUNT] {
         // The explicit table keeps COM JSON keys, public FontRole values, and atlas names aligned
@@ -1761,23 +1796,18 @@ impl PatchDocument {
         }
     }
 
-    /// Compiles this closed source choice into one runtime patch owned by `atlas`.
-    fn compile(
-        &self,
-        images: &BTreeMap<PathBuf, AssetImagePlacement>,
-        appearance: &str,
-        destination_insets: SliceInsets,
-    ) -> Result<AssetPatch, ThemeLoadError> {
+    /// Resolves a validated patch using the slot assigned by the atlas builder.
+    fn compile(&self, images: &BTreeMap<PathBuf, u32>, destination_insets: SliceInsets) -> AssetPatch {
         // Exhaustive matching keeps solid construction independent of atlas resources and confines
         // source slicing, tinting, and capability lookup to the image alternative.
         match self {
-            Self::Solid { color } => Ok(flat_patch(*color, *color)),
-            Self::Framed { border, center } => Ok(flat_patch(*border, *center)),
+            Self::Solid { color } => flat_patch(*color, *color),
+            Self::Framed { border, center } => flat_patch(*border, *center),
             Self::Flat { cells } => {
                 // Keep the same transparent-cell canonicalization as solid/framed patches.
                 let [top_left, top, top_right, left, center, right, bottom_left, bottom, bottom_right] =
                     cells.map(|color| if color.a == 0 { 0 } else { rgba(color) });
-                Ok(AssetPatch::Flat {
+                AssetPatch::Flat {
                     top_left,
                     top,
                     top_right,
@@ -1787,18 +1817,17 @@ impl PatchDocument {
                     bottom_left,
                     bottom,
                     bottom_right,
-                })
+                }
             }
             Self::Image { path, source_insets, tint } => {
                 let source_insets = source_insets.unwrap_or(destination_insets);
-                let placement = *images.get(path).expect("every declared theme image must have one baked atlas capability");
-                validate_source_insets(appearance, source_insets, placement.size.width, placement.size.height)?;
+                let icon = *images.get(path).expect("the resource recipe assigns every declared image a slot");
                 let tint = tint.unwrap_or(Color { r: 255, g: 255, b: 255, a: 255 });
-                Ok(AssetPatch::Image {
-                    icon: placement.index,
+                AssetPatch::Image {
+                    icon,
                     source: source_insets,
                     tint: rgba(tint),
-                })
+                }
             }
         }
     }
@@ -1821,24 +1850,27 @@ fn validate_non_negative(appearance: &str, field: &'static str, insets: SliceIns
             appearance: appearance.to_owned(),
             field,
             insets,
-            image_size: None,
         });
     }
     Ok(())
 }
 
-/// Rejects negative source slices while preserving oversized requests for GFX diagnostics.
-fn validate_source_insets(appearance: &str, insets: SliceInsets, width: i32, height: i32) -> Result<(), ThemeLoadError> {
-    // GFX alone owns proportional source partitioning and the pink overlay. Keep the original
-    // nonnegative request in compiled artwork so every producer/consumer follows that same rule.
-    let invalid = insets.left < 0 || insets.top < 0 || insets.right < 0 || insets.bottom < 0;
-    if invalid {
-        return Err(ThemeLoadError::InvalidInsets {
-            appearance: appearance.to_owned(),
-            field: "source_insets",
-            insets,
-            image_size: Some((width, height)),
-        });
+/// Checks every authored inset for one role without resolving a source image placement.
+fn validate_visual_geometry<'a, State, const N: usize>(
+    appearance: &str,
+    insets: Option<SliceInsets>,
+    states: [(State, Option<&'a VisualOverrideDocument>); N],
+) -> Result<(), ThemeLoadError> {
+    if let Some(insets) = insets {
+        validate_non_negative(appearance, "insets", insets)?;
+    }
+    for visual in states.into_iter().filter_map(|(_, visual)| visual) {
+        if let Some(insets) = visual.insets {
+            validate_non_negative(appearance, "state.insets", insets)?;
+        }
+        if let Some(PatchDocument::Image { source_insets: Some(insets), .. }) = &visual.patch {
+            validate_non_negative(appearance, "source_insets", *insets)?;
+        }
     }
     Ok(())
 }

@@ -28,21 +28,20 @@ impl ThemeCompiler {
 
     /// Compiles the latest document without rereading or repacking unchanged resources.
     pub fn compile(&mut self, document: &ThemeDocument, path: &Path, source: &mut impl AssetSource) -> Result<ComPtr<IAssetBundleAbi>, ThemeLoadError> {
-        document.validate_header()?;
         let mut resolved = document.clone();
         resolved.resolve_paths(path.parent().unwrap_or_else(|| Path::new(".")));
-        let recipe = resolved.into_recipe(self.base.as_com_ref())?;
+        let recipe = resolved.preflight()?.into_recipe(self.base.as_com_ref())?;
         match &self.resources {
             Some((previous, resources)) if previous == &recipe.resources => {
                 // Slices, tint, geometry, and colors use the same packed placements.
                 // Publication remains the sole validation and immutable bundle boundary.
-                ThemeRecipe::compile(&recipe.skin, &recipe.appearances, &resources.images)?.publish(self.publisher.as_com_ref(), resources.bundle.as_com_ref())
+                ThemeRecipe::compile(&recipe.skin, &recipe.appearances, &resources.images).publish(self.publisher.as_com_ref(), resources.bundle.as_com_ref())
             }
             _ => {
                 // A failed build or appearance publication leaves the previous cache
                 // intact. The host separately retains its last installed preview.
                 let resources = recipe.resources.clone().execute(self.base.as_com_ref(), self.loader.as_com_ref(), source)?;
-                let bundle = ThemeRecipe::compile(&recipe.skin, &recipe.appearances, &resources.images)?
+                let bundle = ThemeRecipe::compile(&recipe.skin, &recipe.appearances, &resources.images)
                     .publish(self.publisher.as_com_ref(), resources.bundle.as_com_ref())?;
                 self.resources = Some((recipe.resources, resources));
                 Ok(bundle)

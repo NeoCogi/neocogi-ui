@@ -4,7 +4,7 @@
 //! The runtime checks foreign widget failures between these phases before submitting any frame.
 
 use crate::runtime::{
-    Dimensioni, Recti, ResourceCatalog, SkinBundle,
+    Dimensioni, Recti, SkinBundle,
     choice_menu::{ChoiceMenuManager, IChoiceMenuStateAbi},
     window_manager::{PopupHandle, WindowManager},
 };
@@ -17,8 +17,6 @@ use neocogi_platform_contracts::render::abi::{IRendererAbi, IRenderHostAbi, IRen
 /// the compositor, complete surface forest, queued raw input and private menu controllers
 /// without executing ordinary window-removal operations or posting lifecycle facts.
 pub(crate) struct RuntimeContext {
-    /// Immutable application identities against which derived revisions are authenticated.
-    resource_catalog: ResourceCatalog,
     /// Private GFX executor created for this runtime; never exposed or shared with another UI.
     /// Only this context changes its resources and frame state through exclusive calls.
     compositor: ComPtr<GfxCompositorAbi>,
@@ -53,7 +51,6 @@ impl RuntimeContext {
     /// Callers must move an independent session here, never clone another runtime's executor.
     pub(crate) fn new(compositor: ComPtr<GfxCompositorAbi>, bundle: SkinBundle) -> Self {
         Self {
-            resource_catalog: ResourceCatalog::new(bundle.atlas().clone()),
             compositor,
             render_host: None,
             window_manager: WindowManager::new(bundle),
@@ -74,13 +71,6 @@ impl RuntimeContext {
     /// Returns the focused editor's committed drawable rectangle, when one exists.
     pub(crate) fn text_input_area(&self) -> Option<Recti> {
         self.window_manager.text_input_area()
-    }
-
-    /// Validates and publishes UI-local resource identities after GFX accepted the same revision.
-    pub(crate) fn set_skin_bundle(&mut self, bundle: &SkinBundle) -> Result<(), crate::runtime::SkinInstallError> {
-        self.resource_catalog.validate_bundle(bundle)?;
-        self.window_manager.set_skin_bundle(bundle.clone());
-        Ok(())
     }
 
     /// Records the last committed UI state without acquiring a compositor or renderer frame.

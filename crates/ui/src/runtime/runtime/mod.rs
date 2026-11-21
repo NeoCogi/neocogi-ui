@@ -301,16 +301,15 @@ impl UiRuntime for Runtime {
             let basis = previous.catalog();
             drop(previous);
             // Keep only an owned immutable catalog basis across provider callbacks.
-            let next = crate::runtime::assets::ImportedAssets::read(source, Some(&basis))?;
-            context.install_compositor_assets(source)?;
-            // ImportedAssets has already proved every original identity survives. The COM backend's
-            // atlas replacement is a local assignment; this commit performs no further foreign calls.
-            context.set_skin_bundle(next.bundle()).map_err(|_| NC_E_INVALID_ARG)?;
-            // RefCell::replace returns the old locally owned revision after ending its
-            // mutable borrow. Foreign destruction therefore cannot run inside that borrow.
-            let retired = storage.factory.resources.replace(Rc::new(next));
-            drop(retired);
+            let next = Rc::new(crate::runtime::assets::ImportedAssets::read(source, Some(&basis))?);
+            let bundle = next.bundle().clone();
+            context.install_compositor_assets(next.source())?;
+            // Both local projections are prepared and publish without foreign calls. Provider
+            // destruction can reenter after the complete revision and update requirement are visible.
+            context.window_manager.set_skin_bundle(bundle);
+            let retired = storage.factory.resources.replace(next);
             storage.pending.set(true);
+            drop(retired);
             Ok(())
         })();
         Ok(operation_result(result))

@@ -109,10 +109,9 @@ The optional `theme-json` feature adds a strict authoring format documented in
 [JSON themes](THEMES.md). Loading has three boundaries:
 
 1. Decode one strict, self-contained document and resolve its asset paths relative to that file.
-2. Deserialize family-local appearance keys directly into concrete role enums and reject unknown
-   keys or invalid schema data before atlas work.
-3. Build one immutable `AssetData` value, compile flat fallbacks and authored state images into its
-   generated tables, then publish one validated bundle.
+2. Check intrinsic recipe geometry before base reads, atlas work, or opening referenced files.
+3. Resolve image slots, compile authored states and flat fallbacks, then publish the bundle
+   through GFX's independent asset validation.
 
 The runtime never retains the source document, palette, or string appearance keys. Those are
 compiler inputs only.

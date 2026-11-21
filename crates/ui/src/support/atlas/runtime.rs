@@ -74,32 +74,29 @@ impl AtlasHandle {
     /// `previous` is the original catalog snapshot for a derived revision. Matching names inherit
     /// its opaque process identities, while revision-private resources receive new identities.
     pub(crate) fn from_validated_tables(tables: AssetTables, previous: Option<&Self>) -> Result<Self, NcStatus> {
-        let mut font_ids = Vec::new();
-        font_ids.try_reserve_exact(tables.fonts.len()).map_err(|_| NC_E_OUT_OF_MEMORY)?;
-        for font in tables.fonts.iter() {
-            let name = tables.name(font.name).expect("validated font range must name UTF-8 text");
-            font_ids.push(previous.and_then(|atlas| atlas.font_id(name)).unwrap_or_else(FontId::allocate));
-        }
-
-        let mut icon_ids = Vec::new();
-        icon_ids.try_reserve_exact(tables.icons.len()).map_err(|_| NC_E_OUT_OF_MEMORY)?;
-        for icon in tables.icons.iter() {
-            let name = tables.name(icon.name).expect("validated icon range must name UTF-8 text");
-            icon_ids.push(previous.and_then(|atlas| atlas.icon_id(name)).unwrap_or_else(IconId::allocate));
-        }
-
+        let font_name = |slot: usize| tables.name(tables.fonts[slot].name).expect("validated font name");
+        let icon_name = |slot: usize| tables.name(tables.icons[slot].name).expect("validated icon name");
         let mut font_name_order = index_slots(tables.fonts.len())?;
-        font_name_order.sort_unstable_by(|left, right| {
-            let left = tables.name(tables.fonts[*left].name).expect("validated font name");
-            let right = tables.name(tables.fonts[*right].name).expect("validated font name");
-            left.cmp(right)
-        });
         let mut icon_name_order = index_slots(tables.icons.len())?;
-        icon_name_order.sort_unstable_by(|left, right| {
-            let left = tables.name(tables.icons[*left].name).expect("validated icon name");
-            let right = tables.name(tables.icons[*right].name).expect("validated icon name");
-            left.cmp(right)
+        font_name_order.sort_unstable_by(|&left, &right| font_name(left).cmp(font_name(right)));
+        icon_name_order.sort_unstable_by(|&left, &right| icon_name(left).cmp(icon_name(right)));
+
+        let original_fonts = previous.into_iter().flat_map(|atlas| {
+            atlas
+                .0
+                .font_name_order
+                .iter()
+                .map(|&slot| (atlas.name(atlas.0.tables.fonts[slot].name), atlas.0.font_ids[slot]))
         });
+        let original_icons = previous.into_iter().flat_map(|atlas| {
+            atlas
+                .0
+                .icon_name_order
+                .iter()
+                .map(|&slot| (atlas.name(atlas.0.tables.icons[slot].name), atlas.0.icon_ids[slot]))
+        });
+        let font_ids = remap_ids(&font_name_order, font_name, original_fonts, FontId::allocate)?;
+        let icon_ids = remap_ids(&icon_name_order, icon_name, original_icons, IconId::allocate)?;
 
         let glyph_ascii = neocogi_ui::assets::AsciiGlyphIndex::build(&tables)?;
         let mut glyph_order = index_slots(tables.glyphs.len())?;
@@ -501,6 +498,45 @@ impl AtlasHandle {
     }
 }
 
+/// Merges two unique name-ordered indexes while retaining candidate slot order for drawing.
+fn remap_ids<'a, Id: Copy>(
+    candidate_order: &[usize],
+    candidate_name: impl Fn(usize) -> &'a str,
+    original: impl Iterator<Item = (&'a str, Id)>,
+    mut allocate: impl FnMut() -> Id,
+) -> Result<Vec<Id>, NcStatus> {
+    use std::cmp::Ordering;
+
+    let mut ids = Vec::new();
+    ids.try_reserve_exact(candidate_order.len()).map_err(|_| NC_E_OUT_OF_MEMORY)?;
+    let mut original = original.peekable();
+    let Some(&(_, placeholder)) = original.peek() else {
+        // The first import has no continuity check and can fill slots directly.
+        ids.resize_with(candidate_order.len(), allocate);
+        return Ok(ids);
+    };
+    // The validated slot order is a permutation. All temporary entries are replaced before publication.
+    ids.resize(candidate_order.len(), placeholder);
+    for &slot in candidate_order {
+        let id = match original.peek() {
+            Some(&(name, id)) => match candidate_name(slot).cmp(name) {
+                Ordering::Less => allocate(),
+                Ordering::Equal => {
+                    let _ = original.next();
+                    id
+                }
+                Ordering::Greater => return Err(neocogi_com_sdk::NC_E_INVALID_ARG),
+            },
+            None => allocate(),
+        };
+        ids[slot] = id;
+    }
+    if original.next().is_some() {
+        return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
+    }
+    Ok(ids)
+}
+
 /// Converts one validated generated range to a native slice range.
 fn table_range(range: AssetRange) -> std::ops::Range<usize> {
     let first = range.first as usize;
@@ -561,6 +597,28 @@ mod tests {
         assert!(first_clone.contains_icon(first_icon));
         assert!(!second.contains_font(first_font));
         assert!(!second.contains_icon(first_icon));
+    }
+
+    /// A near-limit remap compares each candidate name once, even in reverse slot order.
+    #[test]
+    fn catalog_remap_visits_each_name_once() {
+        let count = neocogi_ui::abi::core::MAX_ASSETS as usize - 1;
+        let names = (0..count).rev().map(|number| format!("icon{number:05}")).collect::<Vec<_>>();
+        let order = (0..count).rev().collect::<Vec<_>>();
+        let original = order.iter().map(|&slot| (names[slot].as_str(), slot));
+        let comparisons = std::cell::Cell::new(0);
+        let ids = remap_ids(
+            &order,
+            |slot| {
+                comparisons.set(comparisons.get() + 1);
+                names[slot].as_str()
+            },
+            original,
+            || panic!("all original names are present"),
+        )
+        .unwrap();
+        assert_eq!(ids, (0..count).collect::<Vec<_>>());
+        assert_eq!(comparisons.get(), count);
     }
 
     /// Exact ASCII and Unicode metrics stay distinct from fallback across immutable revision import.

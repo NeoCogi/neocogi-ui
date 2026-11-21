@@ -136,7 +136,6 @@ pub use theme::{
     FontRef, FontRole, FrameRole, IconRef, IconRole, MenuRole, MenuState, PointerState, ResourceCatalog, Skin, SkinBundle, SurfaceRole, SurfaceState,
     TitleAlignment, Visual, color,
 };
-pub(crate) use theme::SkinInstallError;
 pub(crate) use ui_node::{
     AvailableSpace, Change, ChildParticipation, Children, Constraints, KeyboardBehavior, Node, UiInputEvent, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx,
 };

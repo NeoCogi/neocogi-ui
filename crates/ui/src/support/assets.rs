@@ -2,10 +2,10 @@
 //!
 //! Public values here are implementation-library helpers, never application ABI payloads.
 //! Each importing binary creates local resource IDs in an authenticated catalog namespace.
-use crate::support::{AtlasHandle, ResourceCatalog, Skin, SkinBundle};
+use crate::support::{AtlasHandle, Skin, SkinBundle};
 use neocogi_ui::abi::core::*;
 use neocogi_ui::assets::AssetTables;
-use neocogi_com_sdk::{ComPtr, ComRef, IUnknown, NcStatus, NC_E_INVALID_ARG};
+use neocogi_com_sdk::{ComPtr, ComRef, IUnknown, NcStatus};
 use std::rc::Rc;
 
 /// Immutable original application namespace, independently owned during imports.
@@ -46,7 +46,7 @@ impl ImportedAssets {
         let tables = AssetTables::read(source)?;
         // The canonical validator has already established every resource, geometry, and appearance
         // invariant. UI import retains that exact value and derives only local identities and
-        // sorted lookup slots; it does not translate records into a parallel atlas or skin model.
+        // sorted lookup slots. The same ordered merge proves every original resource survives.
         let atlas = AtlasHandle::from_validated_tables(tables, previous.map(|previous| &previous.original))?;
         let skin = Skin::from_atlas(atlas.clone());
         let bundle = SkinBundle::from_skin(skin);
@@ -54,8 +54,6 @@ impl ImportedAssets {
             identity: Rc::new(identity),
             original: atlas,
         });
-        let original = &catalog.original;
-        ResourceCatalog::new(original.clone()).validate_bundle(&bundle).map_err(|_| NC_E_INVALID_ARG)?;
         Ok(Self {
             source: source.try_add_ref()?,
             catalog,

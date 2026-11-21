@@ -19,7 +19,7 @@ pub struct AssetLoaderObject {
 impl AssetLoader for AssetLoaderObject {
     /// Checks dimensions before decoding the supplied path or reading the white tile.
     fn create_builder(&self, size: Size, white: ComRef<'_, INativePathAbi>) -> Result<ComPtr<IAssetBuilderAbi>, NcStatus> {
-        dimensions(size)?;
+        neocogi_platform_contracts::render::abi::rgba_bytes(size)?;
         let white_icon = crate::gfx::path::decode(white)?;
         let builder = Builder::from_config(&Config {
             texture_width: size.width as usize,
@@ -33,7 +33,7 @@ impl AssetLoader for AssetLoaderObject {
     }
     /// Copies validated records before packing; the draft retains the original catalog for publication.
     fn derive_builder(&self, size: Size, base: ComRef<'_, IAssetBundleAbi>, options: AssetDeriveOptions) -> Result<ComPtr<IAssetBuilderAbi>, NcStatus> {
-        dimensions(size)?;
+        neocogi_platform_contracts::render::abi::rgba_bytes(size)?;
         let data = AssetData::read(base)?;
         let semantic_fonts = FontRole::ALL.map(|role| role.canonical_name().expect("declared font roles have canonical names"));
         let semantic_icons = IconRole::ALL.map(|role| role.canonical_name().expect("declared icon roles have canonical names"));
@@ -199,20 +199,6 @@ impl IGfxDiagnostics for BuildSession {
     fn diagnostic(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
         Ok(self.diagnostic.snapshot())
     }
-}
-
-/// Applies the shared decoded-pixel limit before filesystem or allocation work begins.
-fn dimensions(size: Size) -> Result<(), NcStatus> {
-    AssetInfo {
-        schema: ASSET_SCHEMA_VERSION,
-        size,
-        fonts: 1,
-        icons: 1,
-        glyphs: 0,
-        names: 0,
-    }
-    .rgba_bytes()
-    .map(|_| ())
 }
 
 /// Accepts only complete, nonempty UTF-8 names within the shared metadata bound.
