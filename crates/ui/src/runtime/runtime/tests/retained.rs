@@ -6,6 +6,7 @@ use crate::runtime::test_support::headless::Headless;
 use std::{cell::RefCell, rc::Rc};
 
 mod persistence;
+mod reload_slots;
 mod split_view;
 mod text_layout;
 

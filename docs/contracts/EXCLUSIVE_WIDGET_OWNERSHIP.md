@@ -226,8 +226,11 @@ A compiled document retains its unmounted root owner until `take_root()` or a
 consuming mount moves it into the tree. Its `root()` and node lookups are weak
 observers. Dropping recipe metadata after mounting cannot destroy the tree, and
 retaining that metadata cannot preserve a removed tree. `ReloadSlot::take_widget`
-similarly transfers its stable container once. A failed candidate is destroyed
-even when field validation captured weak handles.
+similarly transfers its stable container once through the common widget
+interface. The slot's private concrete value owns the child editor and the
+helper uses the same exclusive gate as COM calls during replacement. Its
+layout view exposes only read access to the child. A failed candidate is
+destroyed even when field validation captured weak handles.
 
 ## Verification boundaries
 

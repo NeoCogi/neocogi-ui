@@ -178,8 +178,9 @@ source-based commands, replacement and stale-event rejection. Run it with
 
 ## Reload, ownership, and authored state
 
-`ReloadSlot::take_widget()` transfers its stable container to the tree once; the
-slot then observes it weakly. `reload(document, resources, make_events, check_fields)`
+`ReloadSlot::take_widget()` transfers its stable container to the tree once
+through the common widget interface. The helper then observes it weakly and
+has exclusive authority over the container's single child edge. `reload(document, resources, make_events, check_fields)`
 prepares receivers, validates contracts, constructs a candidate and checks concrete
 fields before replacement. Failed preparation preserves the published component
 and destroys the candidate, including when validation captured weak handles.
@@ -194,8 +195,10 @@ not be compared or mixed. No library-static counter supplies process-wide identi
 Every attempt gets a copied `Generation` containing `(slot_id, attempt)`, including
 failed attempts. Slot IDs are never recycled; attempts advance before receiver
 creation. Exhaustion returns an error without wrapping or changing the active form.
-The token owns no widgets and adds no allocation/reference counting. `accepts`
-compares the complete pair; `DocumentEvent::event_for` also validates the weak origin.
+The token owns no widgets and adds no allocation or reference counting. `accepts`
+checks the complete pair, open runtime and live slot and child owners.
+`DocumentEvent::event_for` also validates the weak origin. The last authored
+recipe remains available for saving after the slot is retired.
 Allocator mutation uses `&mut self`. Concurrent slot creation must serialize access
 to the same allocator. Copied tokens need no synchronization beyond the channel's
 ordinary transport.

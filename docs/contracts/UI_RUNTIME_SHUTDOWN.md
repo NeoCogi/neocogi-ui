@@ -10,7 +10,7 @@ The process itself may continue, including with other UI contexts.
 | --- | --- |
 | `IWindow::close()` while the runtime is live | Remove the selected window family and its widget owners. Publish `IWindowDestroyedEvent` for removed windows. Complete destruction even if posting fails, then report the delivery error. |
 | `IPopup::close()` while the runtime is live | Remove the selected popup subtree; ordinary active-popup dismissal can publish `IPopupDismissedEvent`. Retain normal delivery error handling. |
-| `Ui::close()` | Preflight the complete tree, then consume the runtime context through ordinary Drop. No `Destroyed`, dismissal or synthetic cancellation is emitted by runtime teardown. |
+| `Ui::close()` | Preflight the complete mounted tree and issued child collections, then consume the runtime context through ordinary Drop. No `Destroyed`, dismissal or synthetic cancellation is emitted by runtime teardown. |
 | Final runtime owner Drop | Release the owned context through the same ordinary field destruction, without lifecycle notifications. If explicit shutdown already consumed it, nothing is destroyed twice. |
 
 `IWidget` still has no close operation. Its single `ComBox` owner and normal
@@ -24,9 +24,12 @@ report `NC_E_DROPPED`. The precise status and concurrent ownership rules remain 
 
 The runtime is thread-local. Before changing terminal state, `close()` acquires
 the existing exclusive context transaction and checks every mounted widget tree
-for active calls. A busy transaction or widget rejects the operation before
-teardown. The transaction restores the live context on failure; no lifecycle
-notification or partial destruction is produced by that rejection.
+for active calls. It also uses the runtime's existing weak view registry to detect
+checked-out child collections, including containers that have not been mounted.
+Logically closed collections are skipped. Their former editor can no longer
+publish children. A busy context, widget or child transaction rejects shutdown
+before teardown. The transaction restores the live context on failure and leaves
+lifecycle notifications pending with their ordinary owners.
 
 After preflight, shutdown:
 
@@ -50,7 +53,7 @@ this contract does not turn arbitrary user destructor code into fallible cleanup
 flowchart TD
     A[Application calls Ui.close] --> C{Already closed?}
     C -->|yes| OK[Return success]
-    C -->|no| P{Context and widget trees idle?}
+    C -->|no| P{Context, mounted trees and child transactions idle?}
     P -->|no| B[Return Busy; preserve context]
     P -->|yes| S[Publish runtime closed state]
     S --> D[Drop owned context and widget trees]
@@ -120,7 +123,11 @@ widgets. They cover independent roots, child windows, hidden dialogs, nested
 widgets and an active popup; both accepting and rejecting lifecycle receivers;
 queued private-payload destruction; retained weak/strong observations; repeated
 close; final runtime Drop; busy rejection and successful retry; immediate private
-compositor release; and shutdown from root application dispatch.
+compositor release; and shutdown from root application dispatch. The
+[reload tests](../../crates/ui/src/runtime/runtime/tests/retained/reload_slots.rs)
+also verify that a retiring child cannot close the runtime during a detached
+slot replacement. The new generation remains accepted until a later ordinary
+shutdown reaches an idle boundary.
 
 The individual-window regression still rejects `Destroyed`, observes the exact
 error after destruction, and verifies an unrelated surviving window remains

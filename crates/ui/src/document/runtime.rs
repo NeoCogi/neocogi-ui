@@ -110,6 +110,8 @@ impl Document {
 pub struct Loader {
     /// Immutable construction capabilities; receivers belong to individual load attempts.
     services: Services,
+    /// External image resources used by this loader's construction attempts.
+    resources: Resources,
 }
 impl Loader {
     /// Binds construction services; application receivers are supplied separately to each construction attempt.
@@ -133,16 +135,9 @@ impl Loader {
         custom: crate::document::CustomWidgetRegistry,
         grid_limits: neocogi_ui::GridLimits,
     ) -> Result<Self, NcStatus> {
-        grid_limits.validate()?;
         Ok(Self {
-            services: Services {
-                formats: formats.clone(),
-                ui,
-                parent,
-                resources,
-                custom,
-                grid_limits,
-            },
+            services: Services::new(formats, ui, parent, custom, grid_limits)?,
+            resources,
         })
     }
     /// Validates typed source and constructs directly, without a binary persistence round trip.
@@ -152,8 +147,7 @@ impl Loader {
     /// Checks binary saveability and custom payload budgets before cloning the
     /// recipe. Receiver validation then precedes construction of any widget.
     pub fn compile_with_events(&self, document: &Document, events: EventBindings) -> Result<Component, String> {
-        self.services.custom.validate_document(&self.services.formats, document)?;
-        self.services.construct(document.clone(), events).map_err(|error| error.to_string())
+        self.services.compile_with_events(document, &self.resources, events)
     }
     /// Decodes external or embedded binary data before using the same typed construction routine.
     pub fn load(&self, bytes: &[u8]) -> Result<Component, NcStatus> {
@@ -166,7 +160,7 @@ impl Loader {
             .custom
             .validate_document(&self.services.formats, &document)
             .map_err(|_| NC_E_INVALID_ARG)?;
-        self.services.construct(document, events)
+        self.services.construct(document, &self.resources, events)
     }
 }
 
@@ -327,31 +321,52 @@ impl IPersistable for Loaded {
     }
 }
 
-/// One concrete construction context serves in-memory editing and persisted binary loading.
-struct Services {
+/// Stable construction authority shared by both public loading entry points and reload.
+pub(super) struct Services {
     /// Explicit factories supplied at loader construction.
     formats: Formats,
     /// Runtime-bound widget construction authority.
     ui: Ui,
     /// Window owner for combo popups, absent for detached standalone forms.
     parent: Option<ComPtr<IWindowAbi>>,
-    /// Supplied logical image map.
-    resources: Resources,
     /// Trusted custom widget construction authority, separate from serialized document data.
     custom: crate::document::CustomWidgetRegistry,
     /// Immutable host policy shared by every built-in Grid in each candidate.
     grid_limits: neocogi_ui::GridLimits,
 }
 impl Services {
+    /// Validates and retains the capabilities shared by every construction attempt.
+    pub(super) fn new(
+        formats: &Formats,
+        ui: Ui,
+        parent: Option<ComPtr<IWindowAbi>>,
+        custom: CustomWidgetRegistry,
+        grid_limits: neocogi_ui::GridLimits,
+    ) -> Result<Self, NcStatus> {
+        grid_limits.validate()?;
+        Ok(Self { formats: formats.clone(), ui, parent, custom, grid_limits })
+    }
+
+    /// Returns the bound runtime capability that will own every retained child.
+    pub(super) fn widget_host(&self) -> Result<ComPtr<neocogi_ui::IWidgetHostAbi>, NcStatus> {
+        self.ui.widgets().host()
+    }
+
+    /// Checks typed saveability before copying and borrows the attempt's image map.
+    pub(super) fn compile_with_events(&self, document: &Document, resources: &Resources, events: EventBindings) -> Result<Component, String> {
+        self.custom.validate_document(&self.formats, document)?;
+        self.construct(document.clone(), resources, events).map_err(|error| error.to_string())
+    }
+
     /// Builds the checked widget tree with one cleanup guard until ownership transfers.
-    fn construct(&self, document: Document, events: EventBindings) -> Result<Component, NcStatus> {
+    fn construct(&self, document: Document, resources: &Resources, events: EventBindings) -> Result<Component, NcStatus> {
         events.validate(&document, &self.custom)?;
         let mut construction = Construction {
             ui: &self.ui,
             grid_limits: self.grid_limits,
             custom: &self.custom,
             parent: self.parent.as_ref(),
-            resources: &self.resources,
+            resources,
             nodes: BTreeMap::new(),
             events,
         };

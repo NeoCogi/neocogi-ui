@@ -132,6 +132,17 @@ impl NodeFactory {
         }))
     }
 
+    /// Preflights issued collections even before a container is mounted. The
+    /// weak registry suffices to detect a child transaction without calling a
+    /// widget or lending runtime ownership across the shutdown boundary.
+    pub(crate) fn ensure_child_transactions_idle(&self) -> Result<(), NcStatus> {
+        let registered = self.children.try_borrow().map_err(|_| UI_E_BUSY)?;
+        for children in registered.values().filter_map(std::rc::Weak::upgrade) {
+            children.ensure_transaction_idle()?;
+        }
+        Ok(())
+    }
+
     /// Rejects reentrant topology changes while another attachment is validating foreign policy.
     pub(super) fn check_edit(&self) -> Result<(), NcStatus> {
         if self.attaching.get() { Err(UI_E_BUSY) } else { Ok(()) }

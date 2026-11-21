@@ -2,7 +2,7 @@
 use neocogi_ui::abi::core::*;
 use neocogi_com_sdk::{ComPtr, IUnknown, NcStatus, com_object};
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, Ref, RefCell},
     rc::Rc,
 };
 use super::node_factory::NodeFactory;
@@ -38,16 +38,28 @@ impl ChildStore {
         self.take().unwrap().iter().map(|node| node.state.layout.allocation).collect()
     }
 
+    /// Borrows stored nodes without entering a widget. A checked-out collection
+    /// is busy; a logically closed collection cannot publish any later work.
+    fn idle_nodes(&self) -> Result<Option<Ref<'_, Children>>, NcStatus> {
+        if self.closed.get() {
+            return Ok(None);
+        }
+        let storage = self.nodes.try_borrow().map_err(|_| UI_E_BUSY)?;
+        Ref::filter_map(storage, Option::as_ref).map(Some).map_err(|_| UI_E_BUSY)
+    }
+
+    /// A detached collection still needs to finish an in-flight topology edit.
+    pub(super) fn ensure_transaction_idle(&self) -> Result<(), NcStatus> {
+        self.idle_nodes().map(|_| ())
+    }
+
     /// Checks the actual owned descendants without entering any COM method.
     /// A checked-out traversal is busy: it must return ownership before removal.
     pub(super) fn ensure_idle(&self) -> Result<(), NcStatus> {
-        if self.closed.get() {
-            return Ok(());
-        }
-        let storage = self.nodes.try_borrow().map_err(|_| UI_E_BUSY)?;
-        let nodes = storage.as_ref().ok_or(UI_E_BUSY)?;
-        for node in nodes.iter() {
-            node.data.ensure_idle()?;
+        if let Some(nodes) = self.idle_nodes()? {
+            for node in nodes.iter() {
+                node.data.ensure_idle()?;
+            }
         }
         Ok(())
     }

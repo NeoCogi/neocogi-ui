@@ -20,6 +20,7 @@ mod runtime;
 mod rust_bindings;
 pub use runtime::{Component, DOCUMENT_TYPE, Loader, Resources};
 mod reload;
+mod slot_root;
 pub use reload::{Generation, ReloadIds, ReloadSlot, Reloaded};
 
 // This unit-test executable owns one runtime; normal library builds never embed it.

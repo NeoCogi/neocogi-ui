@@ -386,6 +386,7 @@ impl UiRuntime for Runtime {
         }
         let context = storage.context()?;
         context.window_manager.ensure_widgets_idle()?;
+        storage.factory.ensure_child_transactions_idle()?;
         // All fallible validation precedes the terminal commit. Mark services closed before
         // foreign destructors can reenter, then consume the context instead of replaying
         // ordinary window/popup removal (which would post lifecycle notifications).

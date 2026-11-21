@@ -1,6 +1,6 @@
 //! Single-slot publication keeps failed candidates from replacing a live UI.
-use crate::document::{Component, Document, Loader, Resources};
-use neocogi_com_sdk::{ComPtr, NcStatus};
+use crate::document::{Component, Document, Resources, runtime::Services, slot_root::SlotRoot};
+use neocogi_com_sdk::{ComPtr, NcStatus, WeakLocalBox};
 use neocogi_ui::*;
 
 /// Application-owned slot-ID allocator for one message-dispatch domain.
@@ -60,27 +60,33 @@ pub struct Reloaded {
     pub generation: Generation,
 }
 
-/// Owns one ordinary container slot and the component currently mounted inside it.
+/// The accepted recipe remains available after retirement, but only a live
+/// root and slot can make its generation current for application work.
+struct Published {
+    /// The last successfully accepted attempt.
+    generation: Generation,
+    /// Cached observation avoids asking the component COM object during a liveness check.
+    root: Widget<IWidgetAbi>,
+    /// Typed node lookups and authored persistence, without mounted tree ownership.
+    component: Component,
+}
+
+/// Manages a retained container with one privately replaceable child.
 pub struct ReloadSlot {
-    /// Explicit serialization factories shared by every candidate and loaded recipe.
-    formats: neocogi_ui_contracts::serialization::Formats,
-    /// Existing runtime owns rendering and input; reload owns no extra event loop.
-    ui: Ui,
-    /// Stable host window required by controls with child popups.
-    parent: ComPtr<IWindowAbi>,
-    /// One child is replaced atomically through the existing container operation.
-    slot: LinearWidget,
-    /// Until mounted, this is the slot's only owner; taking it is explicit.
-    slot_owner: Option<OwnedWidget<LinearAbi>>,
-    /// Explicit empty/loaded state, with no independent loaded flag.
-    active: Option<(Generation, Component)>,
-    /// Slot identity and last reserved attempt, including rejected attempts.
-    /// Starts at private attempt zero; active changes only after publication succeeds.
+    /// Stable host context shared with the ordinary document loader.
+    services: Services,
+    /// Checks runtime lifetime even while the unmounted slot still has an owner.
+    host: ComPtr<IWidgetHostAbi>,
+    /// Application-visible observation carries no topology methods.
+    slot: Widget<IWidgetAbi>,
+    /// Local typed access uses the same exclusive gate as the mounted COM value.
+    slot_control: WeakLocalBox<SlotRoot>,
+    /// The helper owns the slot only before transferring it to the application.
+    slot_owner: Option<OwnedWidget<IWidgetAbi>>,
+    /// Empty until the first successful replacement; retirement does not erase the recipe.
+    active: Option<Published>,
+    /// Starts at private attempt zero. Rejections consume an attempt without publishing it.
     last_attempt: Generation,
-    /// Trusted custom widget factories shared across candidate attempts.
-    custom: crate::document::CustomWidgetRegistry,
-    /// Host-selected Grid ceilings remain the same across every reload attempt.
-    grid_limits: GridLimits,
 }
 impl ReloadSlot {
     /// Creates an empty unmounted slot; each candidate is bound before publication.
@@ -108,44 +114,52 @@ impl ReloadSlot {
         custom: crate::document::CustomWidgetRegistry,
         grid_limits: GridLimits,
     ) -> Result<Self, NcStatus> {
-        grid_limits.validate()?;
+        let services = Services::new(formats, ui, Some(parent), custom, grid_limits)?;
         let last_attempt = ids.reserve_slot()?;
-        let slot = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch)?;
+        let host = services.widget_host()?;
+        let local = SlotRoot::into_local_box(SlotRoot::new(host.clone())?);
+        let slot_control = local.downgrade();
+        let owner = local.into_interface::<IWidgetAbi>().map_err(|(status, _)| status)?;
+        let owner = OwnedWidget::from_interface(owner);
         Ok(Self {
-            formats: formats.clone(),
-            ui,
-            parent,
-            slot: slot.handle(),
-            slot_owner: Some(slot),
+            services,
+            host,
+            slot: owner.handle(),
+            slot_control,
+            slot_owner: Some(owner),
             active: None,
             last_attempt,
-            custom,
-            grid_limits,
         })
     }
     /// Transfers the slot into the application's owning layout exactly once.
-    pub fn take_widget(&mut self) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
+    /// The returned owner can be mounted like any widget; its child edge stays private.
+    pub fn take_widget(&mut self) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
         self.slot_owner.take().ok_or(neocogi_com_sdk::NC_E_CLOSED)
     }
-    /// Returns the stable slot root, whose identity does not change during reload.
-    pub fn widget(&self) -> &LinearWidget {
+    /// Observes the stable slot widget and its common options without editing its child edge.
+    pub fn widget(&self) -> &Widget<IWidgetAbi> {
         &self.slot
     }
-    /// Borrows the current component for typed widget lookup or authored saving.
+    /// Borrows the last published component for typed lookup or authored saving.
+    /// A retired component still supplies its recipe; access to its widgets is weak.
     pub fn component(&self) -> Option<&Component> {
-        self.active.as_ref().map(|(_, component)| component)
+        self.active.as_ref().map(|active| &active.component)
     }
-    /// Borrows the current component for explicit authored-metadata publication.
-    /// This changes no slot/attempt identity and cannot replace the mounted subtree.
-    pub fn component_mut(&mut self) -> Option<&mut Component> {
-        self.active.as_mut().map(|(_, component)| component)
+    /// Publishes name and output aliases for the current component without replacing it.
+    /// An empty slot returns `NC_E_NOT_FOUND`.
+    pub fn replace_metadata(&mut self, document: &Document) -> Result<(), NcStatus> {
+        self.active.as_mut().ok_or(neocogi_com_sdk::NC_E_NOT_FOUND)?.component.replace_metadata(document)
     }
-    /// Checks both slot identity and published attempt before applying message effects.
-    /// The sender and this slot must share one ReloadIds domain. Rejected attempts,
-    /// previous forms and other slots in that domain cannot match the active pair.
-    /// Call DocumentEvent::event_for to check the current widget's weak origin as well.
+    /// Checks the published attempt, runtime and retained widget owners before applying work.
+    /// The sender and slot share one ReloadIds domain. Call DocumentEvent::event_for
+    /// to authenticate the exact widget origin after admission.
     pub fn accepts(&self, generation: Generation) -> bool {
-        self.active.as_ref().is_some_and(|(active, _)| *active == generation)
+        self.active.as_ref().is_some_and(|active| {
+            active.generation == generation
+                && self.host.check_open().is_ok()
+                && self.slot.as_interface().is_alive()
+                && active.root.as_interface().is_alive()
+        })
     }
     /// Builds and binds a candidate, then publishes it only if every preparation step succeeds.
     /// Reserve the attempt before preparing receivers; the second callback resolves
@@ -159,25 +173,21 @@ impl ReloadSlot {
         bind: impl FnOnce(&Component, Generation) -> Result<(), NcStatus>,
     ) -> Result<Reloaded, String> {
         let generation = self.last_attempt.reserve_next().map_err(|error| error.to_string())?;
-        let loader = Loader::new_with_custom(
-            &self.formats,
-            self.ui.clone(),
-            Some(self.parent.clone()),
-            resources,
-            self.custom.clone(),
-            self.grid_limits,
-        )
-        .map_err(|error| error.to_string())?;
         let receivers = events(generation).map_err(|error| error.to_string())?;
-        let mut candidate = loader.compile_with_events(document, receivers)?;
+        let mut candidate = self.services.compile_with_events(document, &resources, receivers)?;
         bind(&candidate, generation).map_err(|error| error.to_string())?;
-        let edge = LinearEdge::new(LayoutTrack::Flex { weight: 1.0 });
-        match self.active {
-            None => self.slot.insert(0, &mut candidate, edge),
-            Some(_) => self.slot.replace(0, &mut candidate, edge),
-        }
-        .map_err(|(status, _candidate)| status.to_string())?;
-        self.active = Some((generation, candidate));
+        let root = candidate.root().map_err(|error| error.to_string())?;
+        // Widgets have retained their selected resources. Retire the caller's map
+        // before publication because releasing unused COM resources can call the host.
+        drop(resources);
+
+        // The runtime consults this allocation's gate before tearing down the
+        // slot or an ancestor. Keep it held through foreign mount and old-tree Drop.
+        self.slot_control
+            .with_mut(|slot| (&mut candidate).with_mount(|child| slot.publish(child)).map_err(|(status, _)| status))
+            .and_then(core::convert::identity)
+            .map_err(|error| error.to_string())?;
+        self.active = Some(Published { generation, root, component: candidate });
         Ok(Reloaded { generation })
     }
 }

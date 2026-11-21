@@ -16,7 +16,9 @@ There are no per-widget mapping callbacks or receiver allocations.
 
 Application startup owns `ReloadIds` alongside the channel and passes it to the
 slot constructor. Additional or recreated slots sharing this message flow must
-reuse that allocator. Reload tokens contain `(slot_id, attempt)`; this example's
+reuse that allocator. The application mounts the slot through its common widget
+owner, and the slot's private editor controls the one form child. Reload tokens
+contain `(slot_id, attempt)`. This example's
 Save handler continues to authenticate the widget origin directly. See the
 [reload identity contract](../../docs/contracts/RELOAD_GENERATION_IDENTITY.md).
 

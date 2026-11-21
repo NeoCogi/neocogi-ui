@@ -1,8 +1,13 @@
 # Reload slot and attempt identity
 
 A `ReloadSlot` manages a container whose child is one replaceable widget tree
-constructed from a UI document. The container remains while successful reloads
-replace its child. A construction attempt needs an identity before event receivers
+constructed from a UI document. The slot widget owns its runtime child editor
+and exposes the editor's read-only child view through the ordinary layout
+interface. `take_widget()` transfers the common widget owner for normal
+mounting. The application can remove the whole slot through its parent.
+Reload holds the slot's exclusive call gate when replacing the child, so
+candidate attachment or a retired widget's destructor cannot remove the slot
+or its ancestors reentrantly. A construction attempt needs an identity before event receivers
 are created: messages may already be queued when the application accepts or
 rejects that attempt.
 
@@ -32,10 +37,14 @@ No binary-size reduction is claimed from this representation change.
 | Create slot B; its first load succeeds | `(42, 1)` |
 | Destroy A, then create slot C | C's first attempt is `(43, 1)` |
 
-`accepts` compares the whole pair with the currently published attempt. It returns
-false before the first successful publication. A failed reload consumes an attempt
-but leaves the previous active token and component unchanged. A successful reload
-rejects earlier tokens; another slot never accepts them within the same domain.
+`accepts` checks the whole pair against the last published attempt, checks that
+the runtime is open, and observes liveness of the slot and published root. It
+rejects before the first publication, after ordinary parent removal or window
+close, and after runtime shutdown even if an unmounted slot still has an owner.
+A failed reload consumes an attempt without replacing the published component.
+A successful reload rejects earlier tokens. Another slot never accepts them
+within the same domain. Authored saving can still use the last published
+component after its widget owners have gone away.
 
 ## The application owns the ID domain
 
@@ -90,6 +99,11 @@ Each reload reserves its next attempt before either the receiver callback or
 widget construction. Receiver, construction, field-binding and publication failures
 never make that token active or return its number for reuse. The active component
 changes only after successful insertion/replacement through the owning container.
+The attempt releases its resource map before this commit, after constructed
+widgets retain their selected resources. If that release closes the runtime,
+the publication is rejected. A published component is borrowed for lookup and
+saving. Use `ReloadSlot::replace_metadata` for authored aliases and name edits
+while preserving the published root and generation.
 
 Both counters use checked increments. Their maximum value is usable once; subsequent
 reservations return `NC_E_OUT_OF_RANGE` (as the reload API's string error for attempt
@@ -116,7 +130,7 @@ Both checks matter: a current token cannot authenticate a foreign widget, and an
 old attempt cannot target a replacement with the same authored key.
 
 Application messages may intentionally retain only a generation and an owned
-payload, such as an asynchronous result. Pair comparison protects those messages
+payload, such as an asynchronous result. The generation, runtime and retained owner checks protect those messages
 without a widget-origin check. Dropping widgets still destroys them immediately
 under the exclusive-ownership contract; it does not remove facts already copied
 into the application queue. The application may deliberately consume historical
@@ -142,6 +156,10 @@ The regression suite covers:
   of both counters without wrapping or invalidating existing slot counters.
 - Common document receivers shared by two live forms, retaining independent origin checks.
 - Designer preview-surface replacement using its retained application allocator.
+- Private child authority across interface queries, ordinary parent removal and
+  close with a retained helper, and shutdown of a loaded detached slot.
+- Reentrant close during mount and destruction, with rejected replacement
+  preserving the published child and a successful retry retiring it.
 
 Generated fixtures are regenerated, compiled and compared with current generator
 output. Runtime/document suites, offscreen designer execution and native/WebGL
