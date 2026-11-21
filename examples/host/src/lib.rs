@@ -21,7 +21,7 @@ pub enum HostError {
     Io(std::io::Error),
     /// A checked interface rejected the requested operation.
     Status(NcStatus),
-    /// One frame operation failed with its original checked-interface status.
+    /// A setup or frame operation failed with its original checked-interface status.
     Operation {
         /// Static host phase identifies the rejecting boundary without retaining application state.
         operation: &'static str,
@@ -180,8 +180,7 @@ impl Host {
 
     /// Loads/registers trusted assemblies once and creates one complete demo host from immutable assets.
     pub fn new(runtime: neocogi_com_sdk::RuntimeHandle, title: &str, size: Size, assets: ComPtr<IAssetBundleAbi>) -> Result<Self, HostError> {
-        initialize(runtime)?;
-        let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name(renderer_plugin_name()))?;
+        let platform = acquire_platform(runtime)?;
         let window = platform.create_window(NcCopyFromBufferOffset::new(0, title.as_bytes()), size)?;
         let renderer = window.query()?;
         let gfx = neocogi_ui_contracts::services::gfx(runtime)?;
@@ -522,6 +521,29 @@ pub fn initialize(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostErr
         .as_ref()
         .map(|_| ())
         .map_err(|error| HostError::Message(error.clone()))
+}
+
+/// Initializes the selected demo composition and acquires its typed Platform service.
+/// The native dynamic diagnostic applies once the adjacent libraries have loaded.
+pub fn acquire_platform(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<ComPtr<PlatformAbi>, HostError> {
+    initialize(runtime)?;
+    let name = renderer_plugin_name();
+    runtime
+        .acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name(name))
+        .map_err(|status| {
+            let mut detail = format!("expected plugin {name}");
+            if cfg!(all(not(target_arch = "wasm32"), feature = "dynamic")) && status == neocogi_com_sdk::NC_E_NOT_FOUND {
+                detail.push_str(
+                    ". The staged providers may belong to another build. Rerun Cargo with this application's \
+                     renderer and features, or use a separate --target-dir or exact native package.",
+                );
+            }
+            HostError::Operation {
+                operation: "acquire Platform service",
+                status,
+                detail: Some(detail),
+            }
+        })
 }
 
 /// Loads the exact native artifacts Cargo built for this composition.

@@ -78,8 +78,7 @@ fn main(runtime: neocogi_com_sdk::RuntimeHandle) -> std::process::ExitCode {
 /// Keeps ordinary startup errors intact until the shared Display reporting boundary.
 fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn Error>> {
     let options = Options::read()?;
-    neocogi_demo_host::initialize(runtime)?;
-    let platform = runtime.acquire_plugin_root::<PlatformAbi>(neocogi_com_sdk::guid_from_qualified_name(renderer_plugin_name()))?;
+    let platform = neocogi_demo_host::acquire_platform(runtime)?;
     let assets = neocogi_demo_assets::load_bundle(runtime)?;
     let native = platform.create_window(NcCopyFromBufferOffset::new(0, b"NeoCogi UI"), Size { width: 640, height: 400 })?;
     let renderer: ComPtr<IRendererAbi> = native.query()?;
@@ -203,17 +202,6 @@ fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn Error>> {
     }
     ui.close()?;
     Ok(())
-}
-
-/// Returns the qualified identity selected for this smoke executable's renderer assembly.
-fn renderer_plugin_name() -> &'static str {
-    if cfg!(feature = "vulkan") {
-        "neocogi.platform.vulkan"
-    } else if cfg!(feature = "wgpu") {
-        "neocogi.platform.wgpu"
-    } else {
-        "neocogi.platform.glow"
-    }
 }
 
 /// Injects a complete logical press/release pair without pretending it came from an OS event.

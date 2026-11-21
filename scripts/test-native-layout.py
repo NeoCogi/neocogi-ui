@@ -15,21 +15,26 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARIES = ("libnc_ui.so", "libnc_platform.so", "libneocogi_com_serialization_dylib.so")
+FULL = ("neocogi-demo-full", "neocogi-demo-full")
+SIMPLE = ("neocogi-demo-basic", "neocogi-demo-simple")
 
 
-def build(profile, renderer="vulkan"):
-    """Use Cargo's real compiler outputs; never calculate dependency paths."""
-    result = subprocess.run(
-        ["cargo", "build", "-p", "neocogi-demo-full", "--profile", profile,
-         "--no-default-features", "--features", f"dynamic,{renderer}",
-         "--message-format=json-render-diagnostics"], cwd=ROOT,
-        capture_output=True, text=True, check=False,
-    )
+def build(profile, application=FULL, renderer="glow", target_dir=None):
+    """Build one selection into Cargo's ordinary profile and read its reported artifacts."""
+    package, binary = application
+    command = ["cargo", "build", "--locked", "-p", package, "--bin", binary, "--profile", profile,
+               "--no-default-features", "--features", f"dynamic,{renderer}",
+               "--message-format=json-render-diagnostics"]
+    if target_dir is not None:
+        command.extend(["--target-dir", str(target_dir)])
+    environment = os.environ.copy()
+    environment.pop("NEOCOGI_NATIVE_OUTPUT_DIR", None)
+    result = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
     artifacts = [message for message in messages if message.get("reason") == "compiler-artifact"]
     executable = next(Path(a["executable"]) for a in artifacts if a.get("executable")
-                      and a["target"]["name"] == "neocogi-demo-full")
+                      and a["target"]["name"] == binary)
     return executable, artifacts
 
 
@@ -38,15 +43,60 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def cache_checks(profile, executable):
-    """Restore a cached backend and deleted outputs without cleaning Cargo."""
+def selected_libraries(executable, artifacts):
+    """Check the deployed bytes against the exact Cargo artifact for each provider."""
+    outputs = [Path(filename) for artifact in artifacts if artifact["target"]["kind"] == ["cdylib"]
+               for filename in artifact["filenames"]]
+    selected = {}
+    for name in LIBRARIES:
+        sources = [path for path in outputs if path.name == name]
+        assert len(sources) == 1, f"expected one Cargo artifact for {name}, found {sources}"
+        selected[name] = digest(sources[0])
+        assert digest(executable.parent / "lib" / name) == selected[name], f"staged bytes differ from {sources[0]}"
+    return selected
+
+
+def run_direct(executable, directory):
+    """Run the reported executable outside its application directory for two frames."""
+    environment = {key: value for key, value in os.environ.items()
+                   if key not in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH")}
+    environment["NEOCOGI_DEMO_FRAMES"] = "2"
+    return subprocess.run([executable], cwd=directory, env=environment, capture_output=True, text=True, timeout=45)
+
+
+def expect_startup(executable, directory):
+    """Require direct startup and successful presentation."""
+    result = run_direct(executable, directory)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def cache_checks(profile, executable, artifacts, desktop):
+    """Switch named applications in one profile and restore a cached selection."""
     root = executable.parent
-    renderer = root / "lib/libnc_platform.so"
-    expected = digest(renderer)
-    build(profile, "glow")
-    assert digest(renderer) != expected, "renderer switch did not update the deployed DLL"
-    build(profile)
-    assert digest(renderer) == expected, "cached Vulkan build retained the Glow DLL"
+    full_bytes = digest(executable)
+    glow = selected_libraries(executable, artifacts)
+    if desktop is not None:
+        expect_startup(executable, desktop)
+
+    simple, artifacts = build(profile, SIMPLE, "vulkan")
+    assert simple != executable and simple.parent == root
+    assert digest(executable) == full_bytes, "sibling build changed the earlier executable"
+    vulkan = selected_libraries(simple, artifacts)
+    assert vulkan["libnc_platform.so"] != glow["libnc_platform.so"], "renderer switch retained the Glow provider"
+    assert vulkan["libnc_ui.so"] != glow["libnc_ui.so"], "basic build retained the full UI provider"
+    if desktop is not None:
+        mixed = run_direct(executable, desktop)
+        assert mixed.returncode != 0, "full Glow demo ran against the Vulkan provider"
+        for diagnostic in ("neocogi.platform.glow", "NC_E_NOT_FOUND(-7)", "Rerun Cargo", "--target-dir"):
+            assert diagnostic in mixed.stderr, mixed.stdout + mixed.stderr
+        print("Unchanged full executable reported its mismatched Vulkan provider")
+
+    restored, artifacts = build(profile)
+    assert restored == executable
+    assert selected_libraries(restored, artifacts) == glow, "cached full build retained the simple provider selection"
+    if desktop is not None:
+        expect_startup(restored, desktop)
+
     library = root / "lib/libnc_ui.so"
     asset = root / "assets/WHITE.png"
     originals = {path: digest(path) for path in (library, asset)}
@@ -61,6 +111,20 @@ def cache_checks(profile, executable):
     build(profile)
     _, artifacts = build(profile)
     assert all(a["fresh"] for a in artifacts), "unchanged layout unnecessarily rebuilt Cargo units"
+    print("Cached full selection and deleted library/resource were restored")
+
+
+def isolated_checks(profile, full, full_artifacts, directory):
+    """Build the simple demo in a second target directory, then launch both directly."""
+    # Reuse the restored first target. Put the other Cargo cache on the same disk.
+    with tempfile.TemporaryDirectory(prefix="neocogi-isolated-target-", dir=full.parent.parent) as target_dir:
+        simple, artifacts = build(profile, SIMPLE, "vulkan", target_dir)
+        assert simple.parent != full.parent
+        selected_libraries(simple, artifacts)
+        selected_libraries(full, full_artifacts)
+        expect_startup(full, directory)
+        expect_startup(simple, directory)
+        print("Full Glow and simple Vulkan ran directly from separate Cargo target directories")
 
 
 def inspect(executable):
@@ -87,40 +151,29 @@ def inspect(executable):
         print(f"{binary.name}: {binary.stat().st_size} bytes, private-path scan passed")
 
 
-def relocate(executable):
+def relocate(executable, parent):
     """Rename the copied layout; prove required files have no build-tree fallback."""
-    with tempfile.TemporaryDirectory(prefix="neocogi relocated ") as directory:
-        parent = Path(directory)
-        before, after = parent / "before", parent / "renamed app"
-        before.mkdir()
-        shutil.copy2(executable, before / executable.name)
-        (before / "lib").mkdir()
-        for name in LIBRARIES:
-            shutil.copy2(executable.parent / "lib" / name, before / "lib" / name)
-        for name in ("assets", "themes"):
-            shutil.copytree(executable.parent / name, before / name)
-        before.rename(after)
-        environment = {key: value for key, value in os.environ.items()
-                       if key not in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH")}
-        environment["NEOCOGI_DEMO_FRAMES"] = "2"
-
-        def run():
-            """Execute outside the app directory with a finite frame count."""
-            return subprocess.run([after / executable.name], cwd=parent, env=environment,
-                                  capture_output=True, text=True, timeout=45)
-
-        result = run()
-        assert result.returncode == 0, result.stdout + result.stderr
-        for relative in ("lib/libnc_ui.so", "lib/libnc_platform.so", "lib/libneocogi_com_serialization_dylib.so", "assets/NORMAL.ttf"):
-            required = after / relative
-            saved = required.with_name(required.name + ".hidden")
-            required.rename(saved)
-            try:
-                result = run()
-                assert result.returncode != 0, f"missing {relative} silently used a build-machine fallback"
-            finally:
-                saved.rename(required)
-        print("Renamed full app ran for two frames; missing DLL/font failed without fallback")
+    before, after = parent / "before", parent / "renamed app"
+    before.mkdir()
+    shutil.copy2(executable, before / executable.name)
+    (before / "lib").mkdir()
+    for name in LIBRARIES:
+        shutil.copy2(executable.parent / "lib" / name, before / "lib" / name)
+    for name in ("assets", "themes"):
+        shutil.copytree(executable.parent / name, before / name)
+    before.rename(after)
+    relocated = after / executable.name
+    expect_startup(relocated, parent)
+    for relative in ("lib/libnc_ui.so", "lib/libnc_platform.so", "lib/libneocogi_com_serialization_dylib.so", "assets/NORMAL.ttf"):
+        required = after / relative
+        saved = required.with_name(required.name + ".hidden")
+        required.rename(saved)
+        try:
+            result = run_direct(relocated, parent)
+            assert result.returncode != 0, f"missing {relative} silently used a build-machine fallback"
+        finally:
+            saved.rename(required)
+    print("Renamed full app ran for two frames; missing DLL/font failed without fallback")
 
 
 def main():
@@ -130,12 +183,16 @@ def main():
     parser.add_argument("--cache", action="store_true")
     parser.add_argument("--run", action="store_true")
     options = parser.parse_args()
-    executable, _ = build(options.profile)
-    if options.cache:
-        cache_checks(options.profile, executable)
-    inspect(executable)
-    if options.run:
-        relocate(executable)
+    with tempfile.TemporaryDirectory(prefix="neocogi native run ") as directory:
+        desktop = Path(directory) if options.run else None
+        executable, artifacts = build(options.profile, renderer="glow" if options.cache else "vulkan")
+        if options.cache:
+            cache_checks(options.profile, executable, artifacts, desktop)
+        inspect(executable)
+        if desktop is not None:
+            if options.cache:
+                isolated_checks(options.profile, executable, artifacts, desktop)
+            relocate(executable, desktop)
 
 
 if __name__ == "__main__":

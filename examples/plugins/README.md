@@ -36,5 +36,8 @@ Absolute Cargo paths are compiler inputs only. Runtime code holds filenames and
 uses the executable's adjacent `lib/`. `register(runtime)` returns executable-location I/O
 errors; mandatory plugin loading retains the runtime's fatal validation policy.
 Staging tracks both input and copied files, so deleting a DLL or switching to a
-cached renderer restores the selected bytes. Unused old files can remain in a
-shared profile; only the compiled selection is registered.
+cached renderer restores the selected bytes on a matching Cargo build. The shared
+profile holds one staged composition, including provider feature choices. Unused
+files and earlier executables can remain. Registration opens the compiled list of
+filenames using the bytes currently staged there. Use a separate `--target-dir`
+per composition or the exact packager to keep independent outputs runnable.

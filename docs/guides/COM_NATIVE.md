@@ -189,8 +189,28 @@ target/<profile>/
   themes/                    # file-backed themes, unless embedded
 ```
 
-This profile directory is an additive development cache. Create a fresh exact
-distribution with the repository's packager:
+The final profile output directory is a shared development cache for one selected
+native composition at a time. Its staged inputs reflect both the renderer and
+provider features. For example, the full demo enables Skin in the same UI library
+filename that the basic demo uses. Compatible executables can share staged inputs.
+A different build can replace those files while earlier executables remain in the
+directory. To run an earlier selection again, rerun its ordinary `cargo run` or
+`cargo build` with the matching package, binary, renderer, features and profile.
+If native dynamic startup loads a valid Platform library with the wrong renderer,
+the host reports the expected Platform plugin, the acquisition status and how to
+restore the selection.
+
+For independently runnable builds, use different `--target-dir` values for each
+composition.
+
+```sh
+cargo build --target-dir target/full-glow -p neocogi-demo-full --no-default-features --features dynamic,glow
+cargo build --target-dir target/simple-vulkan -p neocogi-demo-basic --bin neocogi-demo-simple --no-default-features --features dynamic,vulkan
+./target/full-glow/debug/neocogi-demo-full
+./target/simple-vulkan/debug/neocogi-demo-simple
+```
+
+Use the repository's packager for a fresh exact distribution.
 
 ```sh
 python3 scripts/package-native.py --package neocogi-demo-full --bin neocogi-demo-full --profile min-size --no-default-features --features dynamic,vulkan --output /tmp/neocogi-app
@@ -200,6 +220,9 @@ The destination must not exist. Cargo exports the selected executable into priva
 scratch while holding its build lock; the production compiler hooks and build scripts stage selected DLLs
 and recipe resources there. The packager checks exact file membership, private
 paths and native loader metadata, then publishes the complete directory by rename.
+The same invocation can update Cargo's normal profile executable while staging its
+provider and resource files in private scratch. A later matching ordinary build or
+run restores the adjacent inputs for direct development use.
 After Cargo exits, it removes only Platform's reserved root `.neocogi-layout.json`
 ownership receipt and `.neocogi-layout.lock` from that private candidate. They are
 build coordination state, not application inputs. Shared build outputs retain them;
@@ -223,8 +246,9 @@ contents retain their timestamps; changed libraries are replaced atomically,
 without truncating a mapped Unix library. An in-use Windows DLL can reject
 replacement: stop the application before rebuilding. Removed optional providers
 or resources may leave unused files in a shared profile directory; registration
-loads only the compiled selection. The packager instead starts with empty private
-storage and admits only the file set reported by that Cargo invocation. Basic demos
+loads the names recorded at compile time using the bytes currently at those paths.
+The packager starts with empty private storage and admits only the file set
+reported by that Cargo invocation. Basic demos
 include recipe fonts/icons; full demos additionally include photo/mesh and the
 selected authored themes' JSON-relative resource closure. Smoke includes external
 themes without full-only photo/mesh. Embedded compositions stage no resource files.
@@ -242,7 +266,9 @@ The pinned Cargo version marks each profile output directory with `.cargo-lock`.
 Staging locates that marker among ancestors of the consuming package's `OUT_DIR`;
 it never reconstructs hashes or infers a second graph. With a separate Cargo
 build directory, set the absolute build-only `NEOCOGI_NATIVE_OUTPUT_DIR` to the
-actual executable directory. Unsupported layouts fail compilation explicitly.
+actual executable directory. This setting relocates staged providers and resources.
+Cargo continues to write its executable to its ordinary output directory. Unsupported
+layouts fail compilation explicitly.
 This private integration is tied to the pinned Cargo layout. Distribution
 installation, signing and platform SDL/Vulkan deployment remain separate tasks.
 
@@ -303,8 +329,8 @@ generated workspace or dependency resolver.
 
 The host implementation Rust target is `neocogi_com_host`. Native provider names
 are `nc_ui`, `nc_platform` and `neocogi_com_serialization_dylib`, plus `nc_ui_extension` when that independent example
-is selected. Only the selected binary and deployment copies are staged in the
-`target/<profile>` directory when no explicit target is selected. Dependency DLLs
+is selected. Cargo emits the selected executable into `target/<profile>` when no
+explicit target is selected, and staging writes the deployment copies there. Dependency DLLs
 remain in Cargo's artifact directories as compiler inputs, with deployment copies
 in `lib/`. Registration joins those filenames to the executable directory.
 Do not reconstruct hashes or cache paths across builds.
@@ -367,10 +393,12 @@ The build itself copies its selected files. `python3 scripts/test_package_native
 --production /tmp/neocogi-packaging-tests` checks fresh composition membership and
 barrier-controlled concurrent capture/publication with actual applications and
 production compiler hooks and resource build scripts. Use a new test output directory for each run.
-`scripts/test-native-layout.py --cache
---run` checks actual Linux binaries, cached backend switches, deleted outputs and
-a renamed full application directory. Removing its published `libnc_platform.so`,
-UI/Platform DLLs or font must fail without a build-tree fallback.
+`scripts/test-native-layout.py --cache --run` checks actual Linux binaries after
+alternating full/Glow and simple/Vulkan builds. It verifies the mismatched provider
+diagnostic, restoration of the matching inputs, and direct startup from distinct
+target directories. It also checks deleted-output restoration and startup from a
+renamed full application directory. Removing a required DLL or font from that
+directory must fail without a build-tree fallback.
 The plugin regression also relocates its
 test host and calls a separately built DLL without loader environment overrides.
 Cargo nests unit-test executables in compiler directories. The acceptance scripts
