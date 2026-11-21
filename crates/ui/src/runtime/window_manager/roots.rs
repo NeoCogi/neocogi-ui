@@ -342,7 +342,14 @@ impl Surface {
 
     /// Measures popup content at its permitted width, then fits and commits one outer allocation.
     /// Automatic sizing is resolved here and cannot re-expand the fitted height in layout.
-    fn fit_popup(&mut self, request: PopupPlacement, clip: Recti, style: &Skin, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
+    fn fit_popup(
+        &mut self,
+        request: PopupPlacement,
+        allow_overlap: bool,
+        clip: Recti,
+        style: &Skin,
+        atlas: &crate::runtime::AtlasHandle,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         let requested = request.preferred_rect();
         // A zero-sized previous request must not erase frame/padding before
         // measuring wrapping content at the width it will actually receive.
@@ -400,7 +407,29 @@ impl Surface {
                 desired.width = menu.width_for_height(desired.height.saturating_sub(chrome.height)).saturating_add(chrome.width);
             }
         }
-        self.rect = interaction::fit_popup_rect(request, clip, desired, gap, minimum).0;
+        let side = interaction::fit_popup_rect(request, clip, desired, gap, minimum).0;
+        self.rect = if allow_overlap
+            && let PopupPlacement::Anchored { anchor, .. } = request
+            && let Some(menu) = self.body.menu()
+        {
+            let usable = |rect: Recti| {
+                menu.has_body_at_size(Dimensioni::new(
+                    rect.width.saturating_sub(chrome.width),
+                    rect.height.saturating_sub(chrome.height),
+                ))
+            };
+            if usable(side) {
+                side
+            } else {
+                // Keep the selected branch on its parent's row and clamp the complete
+                // child into the permitted region. The existing cascade order puts it on top.
+                let origin = Recti::new(anchor.x.saturating_add(anchor.width), side.y, 0, 0);
+                let overlapping = interaction::fit_popup_rect(PopupPlacement::At(origin), clip, desired, gap, minimum).0;
+                if usable(overlapping) { overlapping } else { side }
+            }
+        } else {
+            side
+        };
         Ok(())
     }
 
@@ -463,30 +492,38 @@ impl SurfaceBody {
     }
 
     /// Reports an active capture or a removed target's still-unconsumed gesture tail.
-    fn owns_pointer_gesture(&self) -> bool {
+    fn pointer_gesture_buttons(&self) -> MouseButton {
         match self {
-            Self::Widgets { runtime, .. } => runtime.owns_pointer_gesture(),
-            Self::Menu(menu) => menu.has_capture(),
+            Self::Widgets { runtime, .. } => runtime.pointer_gesture_buttons(),
+            Self::Menu(menu) => menu.pointer_gesture_buttons(),
         }
     }
 
     /// Clears pointer state while preserving application keyboard focus where applicable.
-    fn clear_pointer_targets(&mut self) {
+    fn clear_pointer_targets(&mut self) -> MouseButton {
         match self {
             Self::Widgets { runtime, .. } => {
                 // Manager-owned overlays may preempt an application gesture while preserving the
                 // independent keyboard-focus identity retained by the application runtime.
-                runtime.clear_pointer_targets();
+                runtime.clear_pointer_targets()
             }
             Self::Menu(menu) => menu.clear_pointer_targets(),
         }
     }
 
     /// Clears every transient input identity through the concrete body variant.
-    fn clear_transient_targets(&mut self) {
+    fn clear_transient_targets(&mut self) -> MouseButton {
         match self {
             Self::Widgets { runtime, .. } => runtime.clear_transient_targets(),
             Self::Menu(menu) => menu.clear_pointer_targets(),
+        }
+    }
+
+    /// Resolves newly invalidated widget capture before the manager chooses a recipient.
+    fn take_revoked_pointer_buttons(&mut self) -> MouseButton {
+        match self {
+            Self::Widgets { root, runtime, .. } => runtime.take_revoked_pointer_buttons(root),
+            Self::Menu(_) => MouseButton::NONE,
         }
     }
 
@@ -763,59 +800,61 @@ impl SurfaceNode {
         }
     }
 
-    /// Reports whether chrome, menus or application content still own the pointer gesture.
-    fn owns_pointer_gesture(&self) -> bool {
-        self.root().is_some_and(|root| root.interaction != RootInteraction::None)
-            || self.root().and_then(|root| root.menu_bar.as_deref()).is_some_and(MenuSurface::has_capture)
-            || self.surface.body.owns_pointer_gesture()
+    /// Reports the exact gesture buttons retained by chrome, menus or widget content.
+    fn pointer_gesture_buttons(&self) -> MouseButton {
+        let mut buttons = self.surface.body.pointer_gesture_buttons();
+        if let Some(root) = self.root() {
+            if root.interaction != RootInteraction::None {
+                buttons |= MouseButton::LEFT;
+            }
+            if let Some(menu) = &root.menu_bar {
+                buttons |= menu.pointer_gesture_buttons();
+            }
+        }
+        buttons
     }
 
-    /// Clears every transient input identity retained by this surface.
-    fn clear_transient_targets(&mut self) {
-        // Only roots have manager chrome, while both roles own a concrete widget runtime.
-        if let Some(root) = self.root_mut() {
-            root.interaction = RootInteraction::None;
-            root.hovered_chrome = None;
-        }
-        if let Some(root) = self.root_mut()
-            && let Some(menu) = root.menu_bar.as_deref_mut()
-        {
-            menu.clear_pointer_targets();
-        }
-        self.surface.body.clear_transient_targets();
+    /// Hands off any revoked buttons while clearing every transient input identity.
+    fn clear_transient_targets(&mut self) -> MouseButton {
+        self.clear_overlay_pointer_targets() | self.surface.body.clear_transient_targets()
     }
 
     /// Clears chrome and body pointer targets without erasing retained keyboard focus.
-    fn clear_pointer_targets(&mut self) {
+    fn clear_pointer_targets(&mut self) -> MouseButton {
+        self.clear_overlay_pointer_targets() | self.surface.body.clear_pointer_targets()
+    }
+
+    /// Ends chrome and menu-bar pointer ownership on a root and returns its tail.
+    fn clear_overlay_pointer_targets(&mut self) -> MouseButton {
+        let mut buttons = MouseButton::NONE;
         if let Some(root) = self.root_mut() {
-            root.interaction = RootInteraction::None;
+            if std::mem::replace(&mut root.interaction, RootInteraction::None) != RootInteraction::None {
+                buttons |= MouseButton::LEFT;
+            }
             root.hovered_chrome = None;
+            if let Some(menu) = &mut root.menu_bar {
+                buttons |= menu.clear_pointer_targets();
+            }
         }
-        if let Some(root) = self.root_mut()
-            && let Some(menu) = root.menu_bar.as_deref_mut()
-        {
-            menu.clear_pointer_targets();
-        }
-        self.surface.body.clear_pointer_targets();
+        buttons
     }
 
     /// Shows or hides a root without dropping its application state.
-    fn set_root_visible(&mut self, visible: bool) -> Result<(), neocogi_com_sdk::NcStatus> {
+    fn set_root_visible(&mut self, visible: bool) -> (MouseButton, Result<(), neocogi_com_sdk::NcStatus>) {
         let root = self.root_mut().expect("visibility is defined only for root nodes");
         let hidden = root.visible && !visible;
         root.visible = visible;
-        if !visible {
-            self.clear_transient_targets();
-        }
+        let revoked = if visible { MouseButton::NONE } else { self.clear_transient_targets() };
         // Commit visibility before even the mapper can observe the captured transition.
-        match hidden {
-            true => self.emit_window_event(neocogi_ui::abi::core::events::window_hidden()?),
+        let result = match hidden {
+            true => neocogi_ui::abi::core::events::window_hidden().and_then(|event| self.emit_window_event(event)),
             false => Ok(()),
-        }
+        };
+        (revoked, result)
     }
 
     /// Replaces root chrome options and revokes a gesture disabled by the new policy.
-    fn set_root_options(&mut self, options: WindowOption) {
+    fn set_root_options(&mut self, options: WindowOption) -> MouseButton {
         self.surface.options = options;
         let (interaction, restore_rect, unminimized_height, remains_maximized, remains_minimized) = {
             let root = self.root_mut().expect("chrome options are defined only for roots");
@@ -863,9 +902,11 @@ impl SurfaceNode {
         if disabled {
             // Whole-window disabling suspends focus for later reactivation while revoking every
             // pointer-derived gesture immediately, matching modal exclusion semantics.
-            self.clear_pointer_targets();
+            self.clear_pointer_targets()
         } else if revokes_interaction {
-            self.clear_transient_targets();
+            self.clear_transient_targets()
+        } else {
+            MouseButton::NONE
         }
     }
 
@@ -902,7 +943,6 @@ impl SurfaceNode {
     /// Dismisses an active popup and emits exactly one policy event.
     fn dismiss_popup(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
         // The caller walks the active leaf upward, so descendants are always notified first.
-        self.surface.body.clear_transient_targets();
         if let Some(PopupState::Application { events, .. }) = self.popup_mut() {
             // Menu popups have no unobservable lifecycle port; their visibility is wholly internal.
             events.post(neocogi_ui::abi::core::events::popup_dismissed()?)?;

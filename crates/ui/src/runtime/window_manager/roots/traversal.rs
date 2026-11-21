@@ -115,10 +115,13 @@ impl WindowManager {
     pub(super) fn layout(&mut self, viewport: Recti, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.sync_menu_presentation();
         let style = self.bundle.skin().clone();
+        let modal = self.surfaces.active_modal_root();
         for index in 0..self.surfaces.nodes.len() {
             let key = self.surfaces.nodes[index].key;
             if !self.surfaces.is_displayed(key) {
-                self.surfaces.nodes[index].clear_transient_targets();
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_transient_targets();
+            } else if !self.surface_is_eligible(key, modal) || !self.surface_accepts_input(key) {
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
             }
         }
 
@@ -128,7 +131,7 @@ impl WindowManager {
             let key = self.surfaces.visible_order[index];
             let clip = self.resolved_surface_clip(key, viewport);
             if let SurfaceKey::Popup(popup) = key {
-                let Some(request) = self.resolved_popup_placement(key) else {
+                let Some((request, allow_overlap)) = self.resolved_popup_placement(key) else {
                     let keep = self.surfaces.popup_depth(popup).expect("visible popup has an active depth");
                     self.truncate_active_popup_path(keep);
                     self.sync_menu_presentation();
@@ -137,16 +140,18 @@ impl WindowManager {
                 self.surfaces
                     .surface_mut(key)
                     .expect("visible popup remains retained")
-                    .fit_popup(request, clip, &style, atlas)?;
+                    .fit_popup(request, allow_overlap, clip, &style, atlas)?;
             }
             let node = self.surfaces.node_mut(key).expect("visible surface must remain retained");
-            let had_capture = node.owns_pointer_gesture();
-            node.layout(&style, atlas, clip)?;
-            let revoked_capture = had_capture && !node.owns_pointer_gesture();
+            let previous_buttons = node.pointer_gesture_buttons();
+            let result = node.layout(&style, atlas, clip);
+            // Layout can first revoke a menu track and then fail another part of the
+            // surface allocation. Capture ownership must follow that first transition.
+            self.revoked_pointer_buttons |= previous_buttons - node.pointer_gesture_buttons();
+            result?;
             if node.take_popup_focus_request() {
                 let _ = node.surface.body.advance_focus(false);
             }
-            self.discard_pointer_capture_tail |= revoked_capture;
             index += 1;
         }
         Ok(())
@@ -178,7 +183,7 @@ impl WindowManager {
             self.finish_keyboard_menu(true);
             self.pending_menu_alt = false;
             self.window_cycle_key_down = false;
-            self.discard_pointer_capture_tail = false;
+            self.revoked_pointer_buttons = MouseButton::NONE;
             for node in &mut self.surfaces.nodes {
                 node.clear_transient_targets();
             }
@@ -206,15 +211,22 @@ impl WindowManager {
                 (popup, menu, window)
             }
         };
-        let discard_pointer = self.discard_revoked_capture_event(event);
+        let captured = matches!(event, UiInputEvent::MouseUp { .. } | UiInputEvent::MouseDrag { .. })
+            .then(|| self.captured_input_surface())
+            .flatten();
+        if let Some(surface) = captured.and_then(|key| self.surfaces.surface_mut(key))
+        {
+            // The former target might have been removed inside a still-live surface.
+            self.revoked_pointer_buttons |= surface.body.take_revoked_pointer_buttons();
+        }
+        let filtered = self.filter_revoked_pointer_event(event);
+        let discard_pointer = filtered.is_none();
+        let event = filtered.as_deref().unwrap_or(event);
         let menu_press = matches!(event, UiInputEvent::MouseDown { button, .. } if button.intersects(MouseButton::LEFT));
         let previous_top = menu_press.then(|| self.surfaces.active_top_popup()).flatten();
         if matches!(event, UiInputEvent::MouseDown { .. }) {
             // Dismiss before target resolution so the same outside press reaches the revealed surface.
             self.dismiss_outside_popup(input.mouse_pos);
-            // Any capture revoked by outside dismissal belonged to an older gesture. This fresh
-            // press is intentionally routed to the revealed surface and owns its own later tail.
-            self.discard_pointer_capture_tail = false;
         }
 
         // Select and activate the topmost eligible pointer surface from the newly visible order.
@@ -255,12 +267,24 @@ impl WindowManager {
             // A fresh gesture preempts every competing pointer capture but never any scope's
             // remembered keyboard focus. The selected focusable body target may replace its own
             // focus during routing below.
-            self.clear_other_pointer_captures(surface);
+            self.revoke_pointer_captures();
+        }
+        if let UiInputEvent::MouseDown { button, .. } = event {
+            // Dismissal and preemption above have transferred old ownership. The fresh
+            // press rearms only its own buttons, even while other revoked bits remain down.
+            self.revoked_pointer_buttons.remove(*button);
         }
 
-        let drag = (!discard_pointer).then(|| self.drag_input_surface()).flatten();
+        let continued_buttons = match event {
+            UiInputEvent::MouseUp { button, .. } => *button,
+            UiInputEvent::MouseDrag { buttons, .. } => *buttons,
+            _ => MouseButton::NONE,
+        };
+        let captured = captured.filter(|key| {
+            self.surfaces.node(*key).is_some_and(|node| node.pointer_gesture_buttons().intersects(continued_buttons))
+        });
         let pointer = match event {
-            UiInputEvent::MouseDrag { .. } => drag,
+            UiInputEvent::MouseDrag { .. } if !discard_pointer => captured.or_else(|| self.front_input_surface()),
             _ => interactive_hover,
         };
         let keyboard = self.keyboard_input_surface();
@@ -299,9 +323,6 @@ impl WindowManager {
         // target. Menu policy is staged until its concrete surface borrow has been released.
         let mut staged_menu_action = None;
         if event.is_pointer() && !discard_pointer {
-            let captured = matches!(event, UiInputEvent::MouseDrag { .. } | UiInputEvent::MouseUp { .. })
-                .then(|| self.captured_input_surface())
-                .flatten();
             let mut handled = false;
             if let Some(surface) = captured {
                 if self.menu_surface(surface).is_some_and(MenuSurface::has_capture) {
@@ -392,12 +413,12 @@ impl WindowManager {
             let key = self.surfaces.nodes[index].key;
             let visible = self.surfaces.is_displayed(key);
             if !visible {
-                self.surfaces.nodes[index].clear_transient_targets();
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_transient_targets();
             } else if !self.surface_is_eligible(key, modal) || !self.surface_accepts_input(key) {
                 // A modal scope suspends underlying keyboard focus rather than destroying it. A
                 // disabled surface follows the same retained-focus policy. Pointer state cannot
                 // survive either exclusion and is revoked independently.
-                self.surfaces.nodes[index].clear_pointer_targets();
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
             }
         }
         self.update_eligible_widget_trees(atlas, input)?;
@@ -760,13 +781,9 @@ impl WindowManager {
     pub(super) fn captured_input_surface(&self) -> Option<SurfaceKey> {
         let modal = self.surfaces.active_modal_root();
         self.surfaces.visible_order.iter().rev().copied().find(|key| {
-            self.surface_is_eligible(*key, modal) && self.surface_accepts_input(*key) && self.surfaces.node(*key).is_some_and(SurfaceNode::owns_pointer_gesture)
+            self.surface_is_eligible(*key, modal) && self.surface_accepts_input(*key)
+                && self.surfaces.node(*key).is_some_and(|node| !node.pointer_gesture_buttons().is_empty())
         })
-    }
-
-    /// Returns the surface receiving pointer-drag continuation.
-    pub(super) fn drag_input_surface(&self) -> Option<SurfaceKey> {
-        self.captured_input_surface().or_else(|| self.front_input_surface())
     }
 
     /// Returns the sole surface receiving keyboard and text input.

@@ -645,6 +645,37 @@ impl MenuSurface {
         self.geometry.size
     }
 
+    /// Computes one local body and scrollbar gutter for both cascade fitting and layout.
+    fn body_for_size(&self, size: Dimensioni) -> (Recti, i32) {
+        let insets = self.geometry.insets;
+        let body_height = size.height.saturating_sub(insets.vertical_extent()).max(0);
+        let overflow = self.content_height() > i64::from(body_height);
+        let gutter = if self.popup && overflow && body_height > 0 {
+            self.geometry
+                .scrollbar_width
+                .min(size.width.saturating_sub(insets.horizontal_extent()).saturating_sub(1).max(0))
+        } else {
+            0
+        };
+        let body = if self.popup {
+            Recti::new(
+                insets.left,
+                insets.top,
+                size.width.saturating_sub(insets.horizontal_extent()).saturating_sub(gutter).max(0),
+                body_height,
+            )
+        } else {
+            Recti::new(0, 0, size.width.max(0), size.height.max(0))
+        };
+        (body, gutter)
+    }
+
+    /// A candidate allocation is usable when the same projection as layout admits a body.
+    pub(crate) fn has_body_at_size(&self, size: Dimensioni) -> bool {
+        let (body, _) = self.body_for_size(size);
+        body.width > 0 && body.height > 0
+    }
+
     /// Commits one screen-space allocation without changing intrinsic slot rectangles.
     pub(crate) fn layout(&mut self, rect: Recti, viewport: Recti) {
         // Slots remain local so the same cached values feed painting and relational anchors. The bar
@@ -655,26 +686,8 @@ impl MenuSurface {
         self.clip = viewport;
         let preserve_candidate = self.candidate_visible();
         let previous_height = self.viewport.height;
-        let insets = self.geometry.insets;
-        let body_height = rect.height.saturating_sub(insets.vertical_extent()).max(0);
-        let overflow = self.content_height() > i64::from(body_height);
-        let gutter = if self.popup && overflow && body_height > 0 {
-            self.geometry
-                .scrollbar_width
-                .min(rect.width.saturating_sub(insets.horizontal_extent()).saturating_sub(1).max(0))
-        } else {
-            0
-        };
-        self.viewport = if self.popup {
-            Recti::new(
-                insets.left,
-                insets.top,
-                rect.width.saturating_sub(insets.horizontal_extent()).saturating_sub(gutter).max(0),
-                body_height,
-            )
-        } else {
-            Recti::new(0, 0, rect.width.max(0), rect.height.max(0))
-        };
+        let (body, gutter) = self.body_for_size(Dimensioni::new(rect.width, rect.height));
+        self.viewport = body;
         if self.popup {
             for slot in &mut self.geometry.slots {
                 slot.width = self.viewport.width;
@@ -687,8 +700,8 @@ impl MenuSurface {
         self.scrollbar = (gutter > 0).then(|| {
             ScrollbarGeometry::new(
                 ScrollbarAxis::Vertical,
-                Recti::new(self.viewport.x.saturating_add(self.viewport.width), self.viewport.y, gutter, body_height),
-                body_height,
+                Recti::new(body.x.saturating_add(body.width), body.y, gutter, body.height),
+                body.height,
                 self.content_height(),
                 self.offset_y,
                 self.geometry.scroll_style,
@@ -873,7 +886,7 @@ impl MenuSurface {
 
     /// A finite empty body can retain navigation/dismissal intent but cannot activate an item.
     pub(crate) fn accepts_activation(&self) -> bool {
-        self.viewport.width > 0 && self.viewport.height > 0 && self.rect.positive_intersection(self.clip).is_some()
+        self.viewport.translated(Vec2i::new(self.rect.x, self.rect.y)).positive_intersection(self.clip).is_some()
     }
 
     /// Clears only pointer hover while retaining any active press capture.
@@ -884,11 +897,18 @@ impl MenuSurface {
     }
 
     /// Clears hover and capture without changing the forest-derived open highlight.
-    pub(crate) fn clear_pointer_targets(&mut self) {
+    pub(crate) fn clear_pointer_targets(&mut self) -> MouseButton {
         // Open state is synchronized separately from active forest edges and must survive ordinary
         // hover loss until the manager commits a different popup path.
+        let buttons = self.pointer_gesture_buttons();
         self.clear_pointer_hover();
         self.capture = MenuCapture::None;
+        buttons
+    }
+
+    /// Compact menu gestures own only the primary button.
+    pub(crate) fn pointer_gesture_buttons(&self) -> MouseButton {
+        if self.has_capture() { MouseButton::LEFT } else { MouseButton::NONE }
     }
 
     /// Clears this surface's keyboard selection without changing pointer or open-path state.

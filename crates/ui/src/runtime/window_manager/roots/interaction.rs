@@ -1,22 +1,21 @@
 //! Cross-surface focus, popup/menu selection, capture and ordered input policy.
 use super::*;
+use std::borrow::Cow;
 
 impl WindowManager {
-    /// Returns whether one pointer event belongs to a capture revoked with a dismissed popup.
-    pub(super) fn discard_revoked_capture_event(&mut self, event: &UiInputEvent) -> bool {
-        // A fresh press always starts a new gesture and cancels any stale suppression. Drag remains
-        // swallowed while armed; the terminal release is swallowed once and clears the boundary.
+    /// Routes only surviving bits of a continuation. Each revoked bit ends on its own release.
+    pub(super) fn filter_revoked_pointer_event<'a>(&mut self, event: &'a UiInputEvent) -> Option<Cow<'a, UiInputEvent>> {
         match event {
-            UiInputEvent::MouseDown { .. } => {
-                self.discard_pointer_capture_tail = false;
-                false
+            UiInputEvent::MouseDrag { pos, delta, buttons } if buttons.intersects(self.revoked_pointer_buttons) => {
+                let buttons = *buttons - self.revoked_pointer_buttons;
+                (!buttons.is_empty()).then_some(Cow::Owned(UiInputEvent::MouseDrag { pos: *pos, delta: *delta, buttons }))
             }
-            UiInputEvent::MouseDrag { .. } => self.discard_pointer_capture_tail,
-            UiInputEvent::MouseUp { .. } if self.discard_pointer_capture_tail => {
-                self.discard_pointer_capture_tail = false;
-                true
+            UiInputEvent::MouseUp { pos, button } if button.intersects(self.revoked_pointer_buttons) => {
+                let surviving = *button - self.revoked_pointer_buttons;
+                self.revoked_pointer_buttons.remove(*button);
+                (!surviving.is_empty()).then_some(Cow::Owned(UiInputEvent::MouseUp { pos: *pos, button: surviving }))
             }
-            _ => false,
+            _ => Some(Cow::Borrowed(event)),
         }
     }
 
@@ -145,18 +144,18 @@ impl WindowManager {
     }
 
     /// Resolves the original application request or the currently visible parent-row relation.
-    pub(super) fn resolved_popup_placement(&self, key: SurfaceKey) -> Option<PopupPlacement> {
+    pub(super) fn resolved_popup_placement(&self, key: SurfaceKey) -> Option<(PopupPlacement, bool)> {
         let SurfaceKey::Popup(popup) = key else { return None };
         let definition = self.surfaces.popup_node(popup)?;
         match definition.popup()? {
-            PopupState::Application { placement, .. } => Some(*placement),
+            PopupState::Application { placement, .. } => Some((*placement, false)),
             PopupState::Menu { trigger_slot } => {
                 let parent = definition.parent?;
                 let menu = self.menu_surface(parent)?;
                 let trigger = menu.slot_rect(*trigger_slot)?;
                 let below = matches!(parent, SurfaceKey::Root(_));
                 let outer = menu.outer_rect();
-                Some(PopupPlacement::Anchored {
+                let placement = PopupPlacement::Anchored {
                     anchor: if below {
                         trigger
                     } else {
@@ -168,22 +167,20 @@ impl WindowManager {
                         neocogi_ui::abi::core::PopupSide::Right
                     },
                     preferred: Dimensioni::default(),
-                })
+                };
+                // A horizontal cascade belongs to the forest. Explicit application popup
+                // requests and menu-bar Below/Above placement keep their existing fit policy.
+                Some((placement, !below))
             }
         }
     }
 
     /// Revokes competing pointer gestures without clearing any scope's remembered keyboard focus.
-    pub(super) fn clear_other_pointer_captures(&mut self, keep: SurfaceKey) {
+    pub(super) fn revoke_pointer_captures(&mut self) {
+        // A fresh press selects one concrete recipient after this handoff. A root's chrome,
+        // menu bar and widget body share one forest key, so none can retain old ownership.
         for node in &mut self.surfaces.nodes {
-            if node.key != keep {
-                node.clear_pointer_targets();
-            }
-        }
-        // A root menu bar and its application body share one forest key, so revoke same-root widget
-        // capture explicitly while leaving its focus identity intact.
-        if let Some(node) = self.surfaces.node_mut(keep) {
-            node.surface.body.clear_pointer_targets();
+            self.revoked_pointer_buttons |= node.clear_pointer_targets();
         }
     }
 
@@ -594,9 +591,7 @@ impl WindowManager {
             }
             MenuAction::SubmitAndClose(result) => {
                 self.posted(result);
-                // The surface already queued the typed event. Arm tail suppression before removing
-                // its popup so the physical release cannot fall through to newly exposed content.
-                self.discard_pointer_capture_tail = true;
+                // Dismissal transfers any existing pointer capture before clearing the popup.
                 self.finish_keyboard_menu(true);
             }
         }

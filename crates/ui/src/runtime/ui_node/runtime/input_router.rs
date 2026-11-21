@@ -48,10 +48,10 @@ pub(super) struct InputRouter {
     focus: Option<RuntimeNodeId>,
     /// Deepest topmost node under the pointer for the current committed geometry.
     hover: Option<RuntimeNodeId>,
-    /// Node that owns drag continuation and the matching pointer release.
-    capture: Option<RuntimeNodeId>,
-    /// Whether drag/release events from a revoked capture must be swallowed.
-    discard_invalidated_capture_events: bool,
+    /// Current owner and buttons admitted by its press.
+    capture: Option<PointerCapture>,
+    /// Buttons awaiting one-way handoff after invalidation inside this tree.
+    revoked: MouseButton,
     /// Whether this root is eligible for pointer routing during the current raw event.
     pointer_input_enabled: bool,
     /// Whether the current raw event is a pointer event and therefore refreshes hover.
@@ -71,7 +71,7 @@ impl Default for InputRouter {
             focus: None,
             hover: None,
             capture: None,
-            discard_invalidated_capture_events: false,
+            revoked: MouseButton::NONE,
             pointer_input_enabled: false,
             pointer_event_active: false,
             clicked: None,
@@ -79,6 +79,15 @@ impl Default for InputRouter {
             tab_stops: Vec::new(),
         }
     }
+}
+
+/// Live capture of one pointer gesture within the retained tree.
+#[derive(Clone, Copy)]
+struct PointerCapture {
+    /// The node selected by the accepted press.
+    target: RuntimeNodeId,
+    /// Buttons still owned by this gesture.
+    buttons: MouseButton,
 }
 
 /// Router-internal result of delivering one input event to an already-selected node.
@@ -128,37 +137,33 @@ impl InputRouter {
     }
 
     /// Clears every transient target while preserving no reference to a retained node.
-    pub(super) fn clear_transient_targets(&mut self) {
+    pub(super) fn clear_transient_targets(&mut self) -> MouseButton {
         // Widgets reconcile their private interaction modes from the next neutral update
         // snapshot. Clearing router identities therefore needs no out-of-band widget callback.
         self.focus = None;
-        self.hover = None;
-        self.routed_event = None;
-        self.clicked = None;
-        // The surface manager owns any discarded tail after cancellation or visibility changes.
-        // A fully reset tree must not regain gesture ownership when that surface becomes visible.
-        self.capture = None;
-        self.discard_invalidated_capture_events = false;
+        self.clear_pointer_targets()
     }
 
     /// Clears pointer-derived targets while retaining this tree's keyboard focus identity.
-    pub(super) fn clear_pointer_targets(&mut self) {
+    pub(super) fn clear_pointer_targets(&mut self) -> MouseButton {
         // Modal exclusion and a competing surface gesture revoke capture and stale hover without
         // erasing the control that should regain keyboard ownership when its scope is active again.
         self.hover = None;
         self.routed_event = None;
         self.clicked = None;
-        // Explicit cross-surface preemption finishes this tree's old gesture. Only topology
-        // invalidation inside a still-active tree retains a tail for this router to consume.
-        self.capture = None;
-        self.discard_invalidated_capture_events = false;
+        self.invalidate_pointer_capture();
+        std::mem::replace(&mut self.revoked, MouseButton::NONE)
     }
 
-    /// Keeps the owning surface selected until a removed target's gesture tail is consumed.
-    pub(super) const fn owns_pointer_gesture(&self) -> bool {
-        // Layout may remove the captured node before the next drag/release. The manager must
-        // still call this router so it can swallow that continuation instead of retargeting it.
-        self.capture.is_some() || self.discard_invalidated_capture_events
+    /// Reports live capture and any receipt still awaiting transfer to the surface manager.
+    pub(super) fn pointer_gesture_buttons(&self) -> MouseButton {
+        self.capture.map_or(self.revoked, |capture| capture.buttons | self.revoked)
+    }
+
+    /// Resolves topology changes before the manager filters and routes a continuation.
+    pub(super) fn take_revoked_pointer_buttons(&mut self, roots: &mut [Node], root_transform: Transform) -> MouseButton {
+        self.sanitize_transient_targets(roots, root_transform);
+        std::mem::replace(&mut self.revoked, MouseButton::NONE)
     }
 
     /// Returns whether the cross-root policy admits pointer routing for the current event.
@@ -217,7 +222,8 @@ impl InputRouter {
         // Active derives from router-owned capture rather than a widget-local drag flag. This lets
         // capture invalidation reconcile every widget through the ordinary update traversal.
         let focused = self.focus == Some(id);
-        let active = self.capture == Some(id) && input.mouse_buttons.intersects(MouseButton::LEFT);
+        let active = self.capture.is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
+            && input.mouse_buttons.intersects(MouseButton::LEFT);
         let clicked = self.clicked == Some(id);
         (hovered, focused, clicked, active)
     }
@@ -251,7 +257,7 @@ impl InputRouter {
         event: &UiInputEvent,
     ) -> RouteResult {
         let id = state.id();
-        let captured = self.capture == Some(id);
+        let captured = self.capture.is_some_and(|capture| capture.target == id);
         // Target selection may reach a geometrically matching node whose dynamic options or
         // surface policy declines this event. Such a node remains available for ancestor-only
         // bubbling.
@@ -318,7 +324,7 @@ impl InputRouter {
             self.routed_event = None;
         }
 
-        let capture_valid = self.capture.is_none_or(|id| contains_active_node_in(roots, id, root_transform));
+        let capture_valid = self.capture.is_none_or(|capture| contains_active_node_in(roots, capture.target, root_transform));
         if !capture_valid {
             self.invalidate_pointer_capture();
         }
@@ -337,20 +343,9 @@ impl InputRouter {
     pub(super) fn invalidate_pointer_capture(&mut self) {
         // A subsequent drag/release belongs to the revoked gesture and must not fall through to a
         // replacement target. Widgets reconcile private modes from a later neutral update.
-        if self.capture.take().is_some() {
-            self.discard_invalidated_capture_events = true;
+        if let Some(capture) = self.capture.take() {
+            self.revoked |= capture.buttons;
         }
-    }
-
-    /// Acquires capture for one routed owner in the current event transaction.
-    fn acquire_pointer_capture(&mut self, owner: RuntimeNodeId) {
-        // Replacing an earlier owner is an atomic runtime identity transition. The previous widget
-        // observes `active() == false` during the already-scheduled full-tree update.
-        if self.capture == Some(owner) {
-            return;
-        }
-        self.capture = Some(owner);
-        self.discard_invalidated_capture_events = false;
     }
 
     /// Routes one keyboard/text event to the focused node.
@@ -404,24 +399,7 @@ impl InputRouter {
         mouse_buttons: MouseButton,
         event: &UiInputEvent,
     ) -> Option<bool> {
-        self.sanitize_transient_targets(roots, root_transform);
-
-        if self.capture.is_none() && self.discard_invalidated_capture_events {
-            match event {
-                UiInputEvent::MouseDrag { .. } => return Some(false),
-                UiInputEvent::MouseUp { .. } => {
-                    self.discard_invalidated_capture_events = false;
-                    return Some(false);
-                }
-                UiInputEvent::MouseDown { .. } => {
-                    self.discard_invalidated_capture_events = false;
-                }
-                UiInputEvent::MouseMove { .. } | UiInputEvent::Scroll { .. } => {}
-                _ => unreachable!("only pointer events are routed through pointer capture"),
-            }
-        }
-
-        let capture = self.capture?;
+        let capture = self.capture?.target;
         // Direct delivery will recompute hover from the captured node's clipped allocation.
         self.hover = None;
         let result = self.route_input_event_to_target(roots, capture, root_transform, style, event);
@@ -431,16 +409,24 @@ impl InputRouter {
 
     /// Applies runtime pointer-capture ownership from one routed event result.
     pub(super) fn update_pointer_capture(&mut self, owner: RuntimeNodeId, result: RouteResult, event: &UiInputEvent, mouse_buttons: MouseButton) {
-        if event.is_pointer_release() && mouse_buttons.is_empty() {
-            // Normal release is not an invalidation: its event was delivered to the old owner, and
-            // the following update exposes the non-pressed state without swallowing a future gesture.
-            self.capture = None;
-        } else if result == RouteResult::Captured {
-            self.acquire_pointer_capture(owner);
-        } else if self.capture == Some(owner) && mouse_buttons.is_empty() {
-            // Defensive cleanup covers a consumed event that leaves no held buttons even when it
-            // is not represented by the ordinary release branch above.
-            self.capture = None;
+        if let UiInputEvent::MouseDown { button, .. } = event
+            && result == RouteResult::Captured
+            && !button.is_empty()
+        {
+            if let Some(capture) = self.capture.as_mut().filter(|capture| capture.target == owner) {
+                capture.buttons |= *button;
+            } else {
+                self.invalidate_pointer_capture();
+                self.capture = Some(PointerCapture { target: owner, buttons: *button });
+            }
+        }
+        if let Some(capture) = self.capture.as_mut() {
+            // A routed release already reached its owner. Retire those bits
+            // without recording a revoked tail, independently of other held buttons.
+            capture.buttons &= mouse_buttons;
+            if capture.buttons.is_empty() {
+                self.capture = None;
+            }
         }
     }
 
@@ -592,7 +578,7 @@ impl InputRouter {
             .positive_intersection(content_rect)
             .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
         let local_event = super::widget_context::localize_event(screen_origin, event.clone());
-        let captured = self.capture == Some(node.id());
+        let captured = self.capture.is_some_and(|capture| capture.target == node.id());
 
         if captured && let Some(pos) = event.position() {
             // Capture changes delivery only. Hover still follows the same allocation predicate as

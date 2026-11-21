@@ -126,15 +126,15 @@ impl UiRuntime {
     }
 
     /// Clears focus, hover, capture, and queued input while preserving retained node state.
-    pub(crate) fn clear_transient_targets(&mut self) {
-        self.input_router.clear_transient_targets();
+    pub(crate) fn clear_transient_targets(&mut self) -> MouseButton {
+        self.input_router.clear_transient_targets()
     }
 
     /// Revokes every pointer-derived target while preserving persistent keyboard focus.
-    pub(crate) fn clear_pointer_targets(&mut self) {
+    pub(crate) fn clear_pointer_targets(&mut self) -> MouseButton {
         // Manager-owned overlays and modal exclusion may preempt a gesture without erasing the
         // application's independent keyboard target for this retained scope.
-        self.input_router.clear_pointer_targets();
+        self.input_router.clear_pointer_targets()
     }
 
     /// Measures one persistent root node for auto-size without introducing a parallel projection.
@@ -191,8 +191,13 @@ impl UiRuntime {
     }
 
     /// Reports a live capture or a revoked capture whose remaining gesture must be consumed.
-    pub(crate) fn owns_pointer_gesture(&self) -> bool {
-        self.input_router.owns_pointer_gesture()
+    pub(crate) fn pointer_gesture_buttons(&self) -> MouseButton {
+        self.input_router.pointer_gesture_buttons()
+    }
+
+    /// Hands the manager locally invalidated buttons before routing the next continuation.
+    pub(crate) fn take_revoked_pointer_buttons(&mut self, root: &mut Node) -> MouseButton {
+        self.input_router.take_revoked_pointer_buttons(std::slice::from_mut(root), self.root_transform)
     }
 
     /// Routes drag/release continuation to the current capture owner, when one remains valid.

@@ -111,7 +111,7 @@ impl UiInputEvent {
         matches!(self, Self::Key { .. } | Self::Text { .. })
     }
 
-    /// Returns whether this event ends an active pointer capture when no buttons remain held.
+    /// Returns whether this event carries a physical button release.
     pub fn is_pointer_release(&self) -> bool {
         matches!(self, Self::MouseUp { .. })
     }

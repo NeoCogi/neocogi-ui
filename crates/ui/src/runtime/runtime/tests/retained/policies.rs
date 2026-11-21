@@ -201,6 +201,64 @@ fn outside_popup_press_dismisses_then_routes_once_and_popup_reuses_its_content()
     assert!(popup_observed.borrow().closed);
 }
 
+/// Disabling an application popup hands its exact button ownership to the manager
+/// before clearing the target or dismissing the popup branch.
+#[test]
+fn disabling_popup_suppresses_only_the_owned_release_bits() {
+    let mut fixture = Headless::standard();
+    let (leaf, observed) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let owner = window(&fixture.ui, "owner", Rect { x: 10, y: 10, width: 250, height: 180 }, leaf);
+    let (popup_leaf, popup_observed) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let mut popup = fixture.ui.popup(owner.as_com_ref(), "popup", popup_leaf).unwrap();
+    popup.set_options(PLAIN).unwrap();
+    popup.show_at(Rect { x: 100, y: 60, width: 100, height: 80 }).unwrap();
+    fixture.frame(VIEW).unwrap();
+    fixture.ui.input(UiInput::Down { position: Point { x: 130, y: 80 }, buttons: 5 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(popup_observed.borrow().updates.iter().any(|(_, event)| matches!(event, WidgetEvent::Down { buttons: 5, .. })));
+    popup.set_options(PLAIN | WindowOptions::DISABLED).unwrap();
+    assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+
+    let background = Point { x: 30, y: 30 };
+    fixture.ui.input(UiInput::Up { position: background, buttons: 3 }, "").unwrap();
+    fixture.ui.input(UiInput::Up { position: background, buttons: 4 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    let releases: Vec<_> = observed.borrow().updates.iter().filter_map(|(_, event)| match event {
+        WidgetEvent::Up { buttons, .. } => Some(*buttons),
+        _ => None,
+    }).collect();
+    assert_eq!(releases, [2]);
+
+    fixture.ui.input(UiInput::Cancel, "").unwrap();
+    fixture.ui.input(UiInput::Down { position: background, buttons: 1 }, "").unwrap();
+    fixture.ui.input(UiInput::Up { position: background, buttons: 1 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(observed.borrow().updates.iter().any(|(_, event)| matches!(event, WidgetEvent::Up { buttons: 1, .. })));
+}
+
+/// A fresh body gesture preempts chrome in the same forest node as well as
+/// captures in other surfaces. Its release can arrive beyond the window bounds.
+#[test]
+fn body_press_preempts_chrome_in_the_same_window() {
+    let mut fixture = Headless::standard();
+    let (leaf, observed) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let _owner = fixture.ui.window("chrome", Rect { x: 30, y: 30, width: 180, height: 120 }, leaf).unwrap();
+    fixture.frame(VIEW).unwrap();
+    fixture.ui.input(UiInput::Down { position: Point { x: 70, y: 40 }, buttons: 1 }, "").unwrap();
+    fixture.ui.input(UiInput::Down { position: Point { x: 70, y: 80 }, buttons: 2 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(observed.borrow().updates.iter().any(|(_, event)| matches!(event, WidgetEvent::Down { buttons: 2, .. })));
+    let outside = Point { x: 245, y: 175 };
+    fixture.ui.input(UiInput::Up { position: outside, buttons: 2 }, "").unwrap();
+    fixture.ui.input(UiInput::Up { position: outside, buttons: 1 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    let releases: Vec<_> = observed.borrow().updates.iter().filter_map(|(_, event)| match event {
+        WidgetEvent::Up { buttons, .. } => Some(*buttons),
+        _ => None,
+    }).collect();
+    assert_eq!(releases, [2]);
+}
+
 /// Showing another popup dismisses the previous branch atomically, and hiding the owner dismisses both.
 #[test]
 fn one_popup_branch_is_active_per_runtime_and_owner_visibility_controls_it() {

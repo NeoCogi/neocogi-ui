@@ -156,6 +156,12 @@ update and initial pending-work dispatch have no input scope. One consumed scope
 charges one unit of the shared dispatch budget when an application is present,
 including inputs that post no messages.
 
+Revoking pointer capture transfers the owner's still-held button mask to the surface
+manager. A continuation drops those bits and routes any remaining bits in one event.
+Each matching release retires its bit. A new press rearms its own bits after outside
+dismissal and preemption, and Cancel clears every revoked bit. The input boundary
+continues to report the full normalized raw input consumed by the runtime.
+
 Applications that defer decoding can enqueue these markers in the same owned
 FIFO as semantic events. Each decoded command then carries its own input identity,
 instead of consulting native polling state that may already describe a later

@@ -346,11 +346,11 @@ impl WindowManager {
             .popup_node_mut(id)
             .and_then(|node| node.surface.body.menu_mut())
             .ok_or(SurfaceMutationError::UnknownPopup)?;
-        let revoked_capture = surface.has_capture();
+        let revoked_capture = surface.pointer_gesture_buttons();
         if !surface.replace_choices(rows, committed) {
             return Err(SurfaceMutationError::UnknownPopup);
         }
-        self.discard_pointer_capture_tail |= revoked_capture;
+        self.revoked_pointer_buttons |= revoked_capture;
         self.remove_popup_descendants(id);
         for (trigger_slot, entries) in children {
             self.register_choice_menu_popup(SurfaceKey::Popup(id), trigger_slot, entries, committed);
@@ -574,7 +574,8 @@ impl WindowManager {
         // intentionally no longer discoverable through the ordinary active-menu query.
         let active_menu_root = self.active_menu_root();
         let active_popup_owner = self.active_popup_owner();
-        self.root_node_mut(root)?.set_root_options(options);
+        let revoked = self.root_node_mut(root)?.set_root_options(options);
+        self.revoked_pointer_buttons |= revoked;
         self.surfaces.rebuild_visible_order();
 
         // A disabled structural root disables every child window in that family. Revoke their
@@ -583,7 +584,7 @@ impl WindowManager {
         for index in 0..self.surfaces.nodes.len() {
             let key = self.surfaces.nodes[index].key;
             if !self.surface_accepts_input(key) {
-                self.surfaces.nodes[index].clear_pointer_targets();
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
             }
         }
         // Transient branches cannot remain open above an owner that no longer accepts input.
@@ -608,7 +609,7 @@ impl WindowManager {
             // flags. Disabling additionally clears any local widget capture immediately.
             node.surface.options = options | WindowOption::NO_TITLE | WindowOption::NO_RESIZE;
             if disabled {
-                node.clear_transient_targets();
+                self.revoked_pointer_buttons |= node.clear_transient_targets();
             }
         }
         if disabled && self.surfaces.popup_is_active(popup) {
@@ -681,7 +682,7 @@ impl WindowManager {
                     self.dismiss_active_popups();
                 }
             }
-            let result = self.root_node_mut(root)?.set_root_visible(true);
+            let (_, result) = self.root_node_mut(root)?.set_root_visible(true);
             self.posted(result);
             self.surfaces.move_root_to_front(root);
             if mode == RootMode::Modal {
@@ -698,17 +699,20 @@ impl WindowManager {
             if self.active_popup_owner().is_some_and(|owner| affected.contains(&owner)) {
                 self.dismiss_active_popups();
             }
-            let result = self.root_node_mut(root)?.set_root_visible(false);
+            let (revoked, result) = self.root_node_mut(root)?.set_root_visible(false);
+            self.revoked_pointer_buttons |= revoked;
             self.posted(result);
             for affected_root in affected.iter().copied().filter(|affected| *affected != root) {
                 let node = self.root_node_mut(affected_root).expect("collected root must remain retained");
                 if node.root().is_some_and(|state| state.mode == RootMode::Modal) {
-                    let result = node.set_root_visible(false);
+                    let (revoked, result) = node.set_root_visible(false);
+                    self.revoked_pointer_buttons |= revoked;
                     self.posted(result);
                 } else {
                     // Hidden structural descendants are absent from traversal, so revoke their
                     // transient identities without overwriting the visibility they should recover.
-                    node.clear_transient_targets();
+                    let revoked = node.clear_transient_targets();
+                    self.revoked_pointer_buttons |= revoked;
                 }
             }
             if self
@@ -884,7 +888,9 @@ impl WindowManager {
             // Commit the final fact before removing the record. Consumer queues own it
             // independently, so components can settle requests after native teardown.
             let node = self.root_node_mut(id)?;
+            let revoked = node.clear_transient_targets();
             let result = neocogi_ui::abi::core::events::window_destroyed().and_then(|event| node.emit_window_event(event));
+            self.revoked_pointer_buttons |= revoked;
             self.posted(result);
         }
         self.surfaces.remove_roots(&removed);
@@ -994,7 +1000,6 @@ impl WindowManager {
             }
             _ => None,
         };
-        let mut revoked_capture = false;
         let mut retained_leaf = Some(current);
         while self.surfaces.popup_depth(current).is_some_and(|depth| depth >= keep) {
             let parent = match self.surfaces.popup_node(current).and_then(|node| node.parent) {
@@ -1004,14 +1009,13 @@ impl WindowManager {
             let popup = self.surfaces.popup_node_mut(current).expect("active popup must remain retained");
             // Once the popup leaves the active ancestry only the manager can consume the remainder
             // of an application capture gesture, so remember capture before clearing the runtime.
-            revoked_capture |= popup.surface.body.owns_pointer_gesture();
+            self.revoked_pointer_buttons |= popup.clear_transient_targets();
             let result = popup.dismiss_popup();
             self.posted(result);
             retained_leaf = parent;
             let Some(parent) = parent else { break };
             current = parent;
         }
-        self.discard_pointer_capture_tail |= revoked_capture;
         self.surfaces.set_active_popup(retained_leaf);
         if let Some(owner) = restore_owner {
             // Visibility has been committed. Derive focus from the surviving path, skipping

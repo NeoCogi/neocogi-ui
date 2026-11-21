@@ -455,6 +455,98 @@ fn invalidated_scrollbar_capture_consumes_the_release_tail() {
     }
 }
 
+/// An unrelated release and a mixed release carry only their surviving button bits
+/// into the underlying COM widget after a choice popup revokes left capture.
+#[test]
+fn revoked_choice_scrollbar_filters_each_changed_button() {
+    for mixed in [false, true] {
+        let fixture = PopupFixture::new(10);
+        let mut button = button(&fixture.runtime);
+        button.replace_flags(WidgetOptions::NONE).unwrap();
+        let probe = Rc::new(WidgetProbe::default());
+        let leaf = RetainingWidget::into_box(RetainingWidget {
+            button,
+            runtime: fixture.runtime.clone(),
+            probe: probe.clone(),
+        });
+        let owner = fixture
+            .ui
+            .window("underlying", RECT, neocogi_ui::OwnedWidget::from_interface(leaf.query::<IWidgetAbi>().unwrap()))
+            .unwrap();
+        let mut menu = fixture.choices(&owner, 64);
+        menu.show_at(Rect { x: 100, y: 100, width: 120, height: 24 }).unwrap();
+        fixture.ui.update(SIZE).unwrap();
+        let popup = fixture.popups()[0];
+        let thumb = Point { x: popup.x + popup.width - 4, y: popup.y + 3 };
+        fixture.ui.input(UiInput::Down { position: thumb, buttons: 2 }, "").unwrap();
+        fixture.ui.input(UiInput::Down { position: thumb, buttons: 1 }, "").unwrap();
+        fixture.ui.update(SIZE).unwrap();
+        menu.set_max_visible_items(1).unwrap();
+        fixture.ui.update(SIZE).unwrap();
+        let background = Point { x: 40, y: 80 };
+        probe.events.borrow_mut().clear();
+        if mixed {
+            fixture.ui.input(UiInput::Up { position: background, buttons: 3 }, "").unwrap();
+        } else {
+            fixture.ui.input(UiInput::Up { position: background, buttons: 2 }, "").unwrap();
+            fixture.ui.input(UiInput::Up { position: background, buttons: 1 }, "").unwrap();
+        }
+        fixture.ui.update(SIZE).unwrap();
+        let buttons: Vec<_> = probe.events.borrow().iter().filter_map(|event| match event {
+            WidgetEvent::Up { buttons, .. } => Some(*buttons),
+            _ => None,
+        }).collect();
+        assert_eq!(buttons, [2]);
+    }
+}
+
+/// A manager-owned cascade can overlap its parent when it fills the drawable.
+#[test]
+fn full_width_choice_parent_keeps_the_child_reachable() {
+    let fixture = PopupFixture::new(10);
+    let owner = fixture.owner();
+    let label = MenuTextRange { first: 0, count: 1 };
+    let entries = [
+        ChoiceMenuEntry::Submenu { label, children: 2 },
+        ChoiceMenuEntry::Choice { id: 100, label },
+        ChoiceMenuEntry::Choice { id: 101, label },
+    ];
+    let mut menu = fixture.runtime.query::<IChoiceMenusAbi>().unwrap().create_choice_menu(
+        owner.as_com_ref(),
+        NcCopyFromBufferOffset::new(0, b"a"),
+        NcCopyFromBufferOffset::new(0, &entries),
+        ChoiceSelection::Selected(100),
+        neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+    ).unwrap();
+    let size = Size { width: 180, height: 200 };
+    for width in [120, 180] {
+        menu.set_selection(ChoiceSelection::Selected(100)).unwrap();
+        menu.show_at(Rect { x: 0, y: 60, width, height: 24 }).unwrap();
+        fixture.ui.update(size).unwrap();
+        let popups = fixture.popups();
+        assert_eq!(popups.len(), 2);
+        let child = popups[1];
+        assert!(child.width > 2 && child.x >= 0 && child.x + child.width <= size.width);
+        assert_eq!(child.x < popups[0].x + popups[0].width, width == 180);
+        key(&fixture.ui, KeyCode::End);
+        key(&fixture.ui, KeyCode::Enter);
+        fixture.ui.update(size).unwrap();
+        assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(101));
+        menu.hide().unwrap();
+        fixture.ui.update(size).unwrap();
+    }
+
+    menu.set_selection(ChoiceSelection::Selected(100)).unwrap();
+    menu.show_at(Rect { x: 0, y: 60, width: 180, height: 24 }).unwrap();
+    fixture.ui.update(size).unwrap();
+    let child = fixture.popups()[1];
+    let position = Point { x: child.x + 3, y: child.y + 14 };
+    fixture.ui.input(UiInput::Down { position, buttons: 1 }, "").unwrap();
+    fixture.ui.input(UiInput::Up { position, buttons: 1 }, "").unwrap();
+    fixture.ui.update(size).unwrap();
+    assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(101));
+}
+
 /// A choice panel owns its complete background, including intentionally transparent pixels.
 #[test]
 fn choice_popup_never_receives_an_underlying_command_menu_fill() {

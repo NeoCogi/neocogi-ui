@@ -74,7 +74,9 @@ submenu rows retain their ordinary intrinsic menu width.
 
 Menu topology and placement remain manager-private. Every menu popup is a concrete forest node with
 one parent edge. A bar-owned top-level popup adds a trigger-slot index and anchors below its heading;
-a submenu adds an index and anchors at the right edge of its parent row. A standalone popup instead
+a submenu adds an index and prefers the right edge of its parent row. The cascade flips when
+needed and overlaps inside the permitted clip if neither side has room for a visible body.
+The active child is drawn and hit-tested above the parent. A standalone popup instead
 uses the exact screen anchor retained by its public `IPopup`, while its descendants use the
 same relational submenu edges as bar-owned menus. The manager resolves relational placement from
 current surface geometry, so open menus follow their window and parent rows without retained anchor
@@ -106,6 +108,10 @@ hot-tracks the hierarchy: another heading immediately replaces the top-level pop
 opens or replaces its child, and an ordinary sibling row closes an unrelated child branch. Moving
 over application widgets or outside the menu entries leaves the current path open until an outside
 press, explicit cancellation, or item submission ends the menu scope.
+
+Menu presses and scrollbar drags capture the primary button. Closing a captured menu or
+changing its scrollbar geometry retires that button's remaining gesture. Releases and drags
+carrying other buttons still follow ordinary pointer routing.
 
 The same surfaces provide Windows-style keyboard navigation without a parallel menu model:
 

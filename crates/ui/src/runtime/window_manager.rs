@@ -60,7 +60,7 @@ use bitflags::bitflags;
 use crate::runtime::input::Input;
 use crate::runtime::menu::MenuBar;
 use crate::runtime::render::DisplayList;
-use crate::runtime::{Dimensioni, Node, Recti, Skin, SkinBundle, UiRuntime};
+use crate::runtime::{Dimensioni, MouseButton, Node, Recti, Skin, SkinBundle, UiRuntime};
 use roots::{SurfaceForest, SurfaceKey};
 mod root_chrome;
 mod roots;
@@ -230,11 +230,8 @@ pub(crate) struct WindowManager {
     /// the parent-first visible traversal used by layout and retained updates. Paint and pointer
     /// selection recursively project the same parent edges in opposite directions around overlays.
     surfaces: SurfaceForest,
-    /// Whether drag/release events from a capture revoked with a dismissed popup must be swallowed.
-    ///
-    /// Popup-local routers cannot consume this tail after their surface leaves the active path, so
-    /// the cross-surface manager retains the gesture boundary until release.
-    discard_pointer_capture_tail: bool,
+    /// Revoked button tails cross surface boundaries and end on matching Up or Cancel.
+    revoked_pointer_buttons: MouseButton,
     /// Sole retained surface selected for keyboard and text input.
     ///
     /// A concrete root or popup identity is stored directly instead of projecting every transient
@@ -287,7 +284,7 @@ impl WindowManager {
             display_list: DisplayList::new(),
             bundle,
             surfaces: SurfaceForest::new(),
-            discard_pointer_capture_tail: false,
+            revoked_pointer_buttons: MouseButton::NONE,
             active_surface: None,
             pending_menu_alt: false,
             window_cycle_key_down: false,
