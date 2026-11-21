@@ -273,7 +273,8 @@ interface Combo: IWidget + ILeafLayout + IWidgetDispatcher {
     fn set_max_visible_items(&mut self, count: u32) -> Result<()>;
     /// Returns the committed stable leaf identity, preserving `None` independently of every ID.
     fn selection(&self) -> Result<ChoiceSelection>;
-    /// Returns the exact rendered header text: the selected label or the configured placeholder.
+    /// Returns the exact selected label, or the configured placeholder for an absent selection.
+    /// Observation failures propagate. Header painting separately uses the placeholder on failure.
     fn display_text(&self) -> Result<ComPtr<INcString>>;
     /// Returns the number of selectable leaves retained across the complete hierarchy.
     fn choice_count(&self) -> Result<u64>;

@@ -35,6 +35,7 @@
 //! that public typed boundary through an exclusive receiver rather than shared interior mutability.
 
 use crate::nodes::ControlRole;
+use std::borrow::Cow;
 
 use super::*;
 
@@ -104,14 +105,17 @@ impl Combo {
         }
     }
 
-    /// Copies the rendered header text for the infallible private paint algorithm.
-    fn display_text(&self) -> String {
-        // The public COM observation below preserves errors. Painting cannot return a status, and
-        // the private state object remains alive and valid for the header's complete lifetime.
-        match self.menu.selection() {
-            Ok(ChoiceSelection::Selected(_)) => self.menu.selected_label().and_then(|text| text.to_string()).unwrap_or_default(),
-            Ok(ChoiceSelection::None) | Err(_) => self.placeholder.clone(),
+    /// Resolves the authoritative header label and retains failures for public observation.
+    fn resolve_label(&self) -> Result<Cow<'_, str>, NcStatus> {
+        match self.menu.selection()? {
+            ChoiceSelection::Selected(_) => Ok(Cow::Owned(self.menu.selected_label()?.to_string()?)),
+            ChoiceSelection::None => Ok(Cow::Borrowed(&self.placeholder)),
         }
+    }
+
+    /// Keeps paint usable when the provider cannot supply the header label.
+    fn paint_label(&self) -> Cow<'_, str> {
+        self.resolve_label().unwrap_or_else(|_| Cow::Borrowed(&self.placeholder))
     }
 
     /// Reconstructs the header border box used as the popup's exact outer-width anchor.
@@ -202,7 +206,7 @@ impl Combo {
         let mut text_rect = header;
         text_rect.width = (text_rect.width - indicator_width).max(0);
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
-        let display_text = self.display_text();
+        let display_text = self.paint_label();
         let color = ctx.control_content_color(ControlRole::Combo);
         ctx.draw_padded_text_with_font(font, &display_text, text_rect, color, ctx.options(), ctx.skin().metrics().combo_padding);
 
@@ -316,10 +320,10 @@ impl neocogi_ui::abi::nodes::Combo for Combo {
         self.menu.selection()
     }
 
-    /// Copies the selected label or fallback without exposing the plugin's string allocation.
+    /// Copies a resolved label and preserves the status of any failed provider observation.
     fn display_text(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
         self.runtime().state.readable()?;
-        Ok(NcString::from_utf8_str(&self.display_text()))
+        Ok(NcString::from_utf8_str(&self.resolve_label()?))
     }
 
     /// Returns the exact number of labels in the authoritative sequence.
@@ -397,7 +401,7 @@ impl neocogi_ui::abi::core::IWidgetDispatcher for Combo {
 }
 
 #[cfg(all(test, feature = "test-support"))]
-mod limit_provider_tests {
+mod provider_tests {
     use super::*;
     use crate::nodes::test_support::algorithm::Algorithm;
     use neocogi_ui::abi::core::{IChoiceMenu, IChoiceMenuVtblFor};
@@ -416,7 +420,7 @@ mod limit_provider_tests {
     #[test]
     fn header_measurement_uses_independent_padding_and_indicator_width() {
         let combo = Algorithm::new(WidgetOption::NONE, |runtime| {
-            let menu = FailingChoice::from_value(FailingChoice { read_error: None }).query::<IChoiceMenuAbi>().unwrap();
+            let menu = FailingChoice::from_value(FailingChoice::default()).query::<IChoiceMenuAbi>().unwrap();
             Combo::from_runtime(
                 runtime,
                 ComboParameters::new(),
@@ -441,6 +445,20 @@ mod limit_provider_tests {
     struct FailingChoice {
         /// Fixed failure injection needs no shared mutation or test-only production path.
         read_error: Option<NcStatus>,
+        /// Result observed when resolving the header's committed identity.
+        selection: Result<ChoiceSelection, NcStatus>,
+        /// Independently controlled label result, consulted only for a selected leaf.
+        label: Result<&'static str, NcStatus>,
+    }
+    impl Default for FailingChoice {
+        /// Starts with an empty menu and reports a missing selected label if asked.
+        fn default() -> Self {
+            Self {
+                read_error: None,
+                selection: Ok(ChoiceSelection::None),
+                label: Err(neocogi_com_sdk::NC_E_NOT_FOUND),
+            }
+        }
     }
     impl IChoiceMenu for FailingChoice {
         /// Either returns its installed policy or an explicit observation failure.
@@ -451,13 +469,13 @@ mod limit_provider_tests {
         fn set_max_visible_items(&mut self, _: u32) -> Result<(), NcStatus> {
             Err(neocogi_com_sdk::NC_E_NOT_FOUND)
         }
-        /// This fixture has no selected leaf.
+        /// Exposes absence, a committed leaf, or the exact provider failure.
         fn selection(&self) -> Result<ChoiceSelection, NcStatus> {
-            Ok(ChoiceSelection::None)
+            self.selection
         }
-        /// Explicit absence has an independently owned empty label.
+        /// Returns the fixture's independent label or its configured failure.
         fn selected_label(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
-            Ok(NcString::from_utf8_str(""))
+            self.label.map(NcString::from_utf8_str)
         }
         /// Configuration failure is independent of its empty choice hierarchy.
         fn choice_count(&self) -> Result<u64, NcStatus> {
@@ -498,7 +516,9 @@ mod limit_provider_tests {
     fn visible_limit_preserves_alternate_provider_errors() {
         for read_error in [Some(neocogi_com_sdk::NC_E_INVALID_ARG), None] {
             let mut combo = Algorithm::new(WidgetOption::NONE, |runtime| {
-                let menu = FailingChoice::from_value(FailingChoice { read_error }).query::<IChoiceMenuAbi>().unwrap();
+                let menu = FailingChoice::from_value(FailingChoice { read_error, ..Default::default() })
+                    .query::<IChoiceMenuAbi>()
+                    .unwrap();
                 Combo::from_runtime(
                     runtime,
                     ComboParameters::new(),
@@ -516,6 +536,38 @@ mod limit_provider_tests {
                 assert_eq!(combo.set_max_visible_items(5), Err(neocogi_com_sdk::NC_E_NOT_FOUND));
                 assert_eq!(combo.max_visible_items(), Ok(10));
             }
+        }
+    }
+
+    /// Generated public calls retain errors while the same provider's paint result stays usable.
+    #[test]
+    fn display_text_preserves_provider_errors_and_exact_labels() {
+        use neocogi_com_sdk::{NC_E_BUSY, NC_E_NOT_FOUND};
+
+        const PLACEHOLDER: &str = "Choose a label";
+        let selected = Ok(ChoiceSelection::Selected(7));
+        for (selection, label, public, painted) in [
+            (Ok(ChoiceSelection::None), Err(NC_E_NOT_FOUND), Ok(PLACEHOLDER), PLACEHOLDER),
+            (selected, Ok("αβ"), Ok("αβ"), "αβ"),
+            (selected, Ok(""), Ok(""), ""),
+            (Err(NC_E_BUSY), Ok("ignored"), Err(NC_E_BUSY), PLACEHOLDER),
+            (selected, Err(NC_E_NOT_FOUND), Err(NC_E_NOT_FOUND), PLACEHOLDER),
+        ] {
+            let combo = Algorithm::new(WidgetOption::NONE, |runtime| {
+                let menu = FailingChoice::from_value(FailingChoice { selection, label, ..Default::default() })
+                    .query::<IChoiceMenuAbi>()
+                    .unwrap();
+                Combo::from_runtime(
+                    runtime,
+                    ComboParameters::new(),
+                    menu,
+                    PLACEHOLDER.into(),
+                    crate::nodes::widget_object::CompositeEvents::new(false).0,
+                )
+            });
+            assert_eq!(combo.paint_label(), painted);
+            let combo = combo.map(|value| Combo::into_box(value).query::<ComboAbi>().unwrap());
+            assert_eq!(combo.display_text().and_then(|text| text.to_string()), public.map(str::to_owned));
         }
     }
 }
