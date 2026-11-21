@@ -5,8 +5,10 @@
 #![deny(missing_docs)]
 use neocogi_ui_contracts::*;
 use neocogi_ui_contracts::events::ApplyOutcome;
-use neocogi_com_sdk::{com_object, ComPtr, NcCopyFromBufferOffset, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus};
 use std::fmt;
+
+mod input;
 
 /// Owns browser animation callbacks and releases their platform session on stop or failure.
 #[cfg(target_arch = "wasm32")]
@@ -165,9 +167,9 @@ pub struct Host {
     pub surface: ComPtr<IRenderSurfaceAbi>,
     /// OS/canvas polling and native composition share the renderer's COM identity.
     pub window: ComPtr<IPlatformWindowAbi>,
-    /// Pending native observations owned independently of any mutable application borrow.
-    observations: std::sync::mpsc::Receiver<InputObservation>,
-    /// Platform calls only this typed channel bridge; application callbacks run after polling.
+    /// Local intake epoch, shared because the Platform sink takes `&self`.
+    observations: std::rc::Rc<std::cell::RefCell<input::Observations>>,
+    /// Platform polls into the bounded bridge before any application callback runs.
     input: ComPtr<IInputSinkAbi>,
 }
 impl Host {
@@ -196,8 +198,8 @@ impl Host {
         let node_provider = neocogi_ui_contracts::services::nodes(runtime)?;
         let factory = node_provider.bind(ui_runtime.as_com_ref())?;
         let ui = Ui::from_interfaces(ui_runtime, factory)?;
-        let (send, observations) = std::sync::mpsc::channel();
-        let input = PollInput::from_value(PollInput { send }).query()?;
+        let observations = std::rc::Rc::new(std::cell::RefCell::new(input::Observations::default()));
+        let input = input::sink(observations.clone())?;
         Ok(Self {
             runtime,
             ui,
@@ -288,31 +290,6 @@ impl Drop for Host {
     }
 }
 
-/// Owned native input fact copied before the borrowed platform callback returns.
-struct InputObservation {
-    /// Complete logical input in its original ordering.
-    event: UiInput,
-    /// Complete UTF-8 commit, empty for nontext observations.
-    text: String,
-}
-
-#[com_object(interfaces(IInputSink))]
-/// A concrete sender bridges foreign polling without Cell/RefCell or borrowed application state.
-struct PollInput {
-    /// The host exclusively owns the receiver and drains after each platform call.
-    send: std::sync::mpsc::Sender<InputObservation>,
-}
-impl IInputSink for PollInput {
-    /// Validates UTF-8 and offset before retaining an owned copy of the native input.
-    fn input(&self, event: UiInput, text: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
-        if text.offset() != 0 {
-            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
-        }
-        let text = std::str::from_utf8(text.as_slice()).map_err(|_| neocogi_com_sdk::NC_E_INVALID_ARG)?.to_owned();
-        self.send.send(InputObservation { event, text }).map_err(|_| UI_E_CLOSED)
-    }
-}
-
 /// Adapts the host's frame-capable application to synchronous message-processing behavior.
 struct Application<State: AppState> {
     /// Ordinary authoritative application fields, owned by the persistent dispatcher.
@@ -378,7 +355,9 @@ impl<State: AppState> Driver<State> {
     /// Deliver queued observations outside platform calls, only between prepared frames.
     fn deliver_inputs(&self) -> Result<(), HostError> {
         let host = &self.host;
-        for observation in host.observations.try_iter() {
+        loop {
+            let observation = host.observations.try_borrow_mut().map_err(|_| UI_E_BUSY)?.pop();
+            let Some(observation) = observation else { return Ok(()) };
             self.state
                 .try_borrow_mut()?
                 .processor
@@ -389,7 +368,6 @@ impl<State: AppState> Driver<State> {
                 .input(observation.event, &observation.text)
                 .map_err(|status| host.frame_error("UI input intake", status))?;
         }
-        Ok(())
     }
 
     /// Polls native events, then either prepares one layout or retries its pending presentation.
@@ -407,24 +385,14 @@ impl<State: AppState> Driver<State> {
                 self.phase = FramePhase::Preparing;
             }
             if size.width <= 0 || size.height <= 0 {
-                if !self.suspended {
-                    self.suspended = true;
-                    // End host gestures and reset UI held state once. Events
-                    // received while minimized have no drawable target and are
-                    // discarded instead of accumulating behind a skipped update.
-                    self.state
-                        .try_borrow_mut()?
-                        .processor
-                        .state
-                        .input(UiInput::Cancel, "")
-                        .map_err(|status| host.frame_error("application input cancellation", status))?;
-                    host.ui
-                        .input(UiInput::Cancel, "")
-                        .map_err(|status| host.frame_error("UI input cancellation", status))?;
-                }
-                for _ in host.observations.try_iter() {}
+                // Share the cancellation slot with overflow even when the terminal
+                // observation was already forwarded into an update that has yet to run.
+                host.observations.try_borrow_mut().map_err(|_| UI_E_BUSY)?.suspend(!self.suspended);
+                self.suspended = true;
+                self.deliver_inputs()?;
             } else {
                 self.suspended = false;
+                host.observations.try_borrow_mut().map_err(|_| UI_E_BUSY)?.complete_poll();
                 if matches!(self.phase, FramePhase::Preparing) {
                     self.deliver_inputs()?;
                 }
@@ -479,6 +447,7 @@ impl<State: AppState> Driver<State> {
         host.ui
             .update_with_events(size, self.owner.as_com_ref())
             .map_err(|status| host.frame_error("event and layout update", status))?;
+        host.observations.try_borrow_mut().map_err(|_| UI_E_BUSY)?.updated();
         self.state
             .try_borrow_mut()?
             .processor

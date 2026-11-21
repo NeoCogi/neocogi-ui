@@ -121,9 +121,15 @@ requirements of those providers.
 The demo host treats `RENDER_E_BUSY` during rendering as GPU backpressure. It keeps
 the prepared layout and retries rendering after native yielding or the next browser
 animation callback, without repeating application/update hooks or consuming the
-successful-frame limit. Raw input queues until the next preparation; close requests
-and drawable-size changes remain serviced while waiting. Resize or a vetoed close
-invalidates the prepared layout so the next update uses current geometry/state.
+successful-frame limit. The host accounts for its buffered observations and those
+already forwarded against the same 4,096-transition and 4 MiB limits for each UI
+update. Overflow keeps the accepted prefix and ends it with one ordered Cancel.
+Application observation and UI intake receive this same sequence. Close and resize
+stay live while overflow drops later native input. Suspension discards unsent
+observations and shares the cancellation slot, including when a tail Cancel was
+already forwarded. A successful UI update replenishes the budget. Resize or a
+vetoed close invalidates the prepared layout so the next update uses current
+geometry/state.
 Other rendering failures preserve their original operation/status and stop the loop.
 
 Host services and loaded provider code remain process/Wasm-instance-lived, so

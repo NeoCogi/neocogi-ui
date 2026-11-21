@@ -2,11 +2,7 @@
 use std::collections::VecDeque;
 use crate::runtime::{UiInputEvent, Vec2i};
 pub use neocogi_ui::support::input::*;
-
-/// Maximum raw transitions retained between UI updates.
-const MAX_PENDING_EVENTS: usize = 4096;
-/// Maximum committed UTF-8 bytes retained between UI updates.
-pub(crate) const MAX_PENDING_TEXT_BYTES: usize = 4 * 1024 * 1024;
+use neocogi_ui::abi::core::{MAX_PENDING_INPUT_EVENTS, MAX_PENDING_INPUT_TEXT_BYTES};
 
 /// Host transitions retained in call order until the next UI update.
 enum RawInputEvent {
@@ -92,12 +88,12 @@ impl Input {
             RawInputEvent::Text { text } => text.len(),
             _ => 0,
         };
-        if self.pending.len() >= MAX_PENDING_EVENTS || self.pending_text_bytes.saturating_add(text_bytes) > MAX_PENDING_TEXT_BYTES {
+        if self.pending.len() >= MAX_PENDING_INPUT_EVENTS || self.pending_text_bytes.saturating_add(text_bytes) > MAX_PENDING_INPUT_TEXT_BYTES {
             self.pending.clear();
             self.pending_text_bytes = 0;
             self.pending.push_back(RawInputEvent::Cancel);
         }
-        if text_bytes <= MAX_PENDING_TEXT_BYTES {
+        if text_bytes <= MAX_PENDING_INPUT_TEXT_BYTES {
             self.pending_text_bytes += text_bytes;
             self.pending.push_back(event);
         }
@@ -261,17 +257,17 @@ mod tests {
     fn pending_input_overflow_cancels_old_gestures_and_keeps_recent_events() {
         let mut input = Input::default();
         input.mousedown(1, 2, MouseButton::LEFT);
-        for _ in 0..MAX_PENDING_EVENTS {
+        for _ in 0..MAX_PENDING_INPUT_EVENTS {
             input.mousemove(3, 4);
         }
-        assert!(input.pending.len() <= MAX_PENDING_EVENTS);
+        assert!(input.pending.len() <= MAX_PENDING_INPUT_EVENTS);
         assert!(matches!(input.pop_event(), Some(UiInputEvent::Cancel)));
         assert!(matches!(input.pop_event(), Some(UiInputEvent::MouseMove { .. })));
 
         let mut input = Input::default();
-        input.text(&"x".repeat(MAX_PENDING_TEXT_BYTES / 2));
-        input.text(&"y".repeat(MAX_PENDING_TEXT_BYTES / 2 + 1));
-        assert!(input.pending_text_bytes <= MAX_PENDING_TEXT_BYTES);
+        input.text(&"x".repeat(MAX_PENDING_INPUT_TEXT_BYTES / 2));
+        input.text(&"y".repeat(MAX_PENDING_INPUT_TEXT_BYTES / 2 + 1));
+        assert!(input.pending_text_bytes <= MAX_PENDING_INPUT_TEXT_BYTES);
         assert!(matches!(input.pop_event(), Some(UiInputEvent::Cancel)));
         assert!(matches!(input.pop_event(), Some(UiInputEvent::Text { text }) if text.starts_with('y')));
         assert_eq!(input.pending_text_bytes, 0);

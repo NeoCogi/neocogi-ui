@@ -100,6 +100,12 @@ pub const UI_E_IO: NcStatus = NcStatus::from_code(-1008);
 /// The valid paint scope has no visible client area for a GPU view.
 pub const UI_E_EMPTY_PAINT_SCOPE: NcStatus = NcStatus::from_code(-1009);
 
+/// Maximum number of raw input transitions retained for one UI update.
+pub const MAX_PENDING_INPUT_EVENTS: usize = 4096;
+
+/// Maximum total UTF-8 text retained for one UI update, also the limit for one commit.
+pub const MAX_PENDING_INPUT_TEXT_BYTES: usize = 4 * 1024 * 1024;
+
 impl AxisLimit {
     /// Rejects malformed tags, negative bounds, and meaningless unbounded extents.
     pub fn validate(self) -> Result<(), NcStatus> {

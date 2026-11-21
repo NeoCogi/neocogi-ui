@@ -281,6 +281,8 @@ fn packaged_full_host_retries_render_backpressure() {
         struct Probe {
             /// The finite prefix forces retries regardless of actual GPU scheduling.
             attempts: u32,
+            /// Number of prepared GPU retries before submission can succeed.
+            busy_attempts: u32,
             /// The terminal case proves non-Busy errors still leave the native loop.
             fatal: bool,
             /// Observations cross only the test-owned channel, not mutable application borrows.
@@ -298,7 +300,7 @@ fn packaged_full_host_retries_render_backpressure() {
             /// Publish only statuses through the actual UI paint boundary, without GPU substitution.
             fn paint(&mut self, _: WidgetPaint, _: &mut Painter<'_>) -> Result<(), NcStatus> {
                 self.attempts += 1;
-                let status = if self.attempts <= 2 {
+                let status = if self.attempts <= self.busy_attempts {
                     neocogi_platform_contracts::render::abi::RENDER_E_BUSY
                 } else if self.fatal {
                     NC_E_INVALID_ARG
@@ -315,6 +317,10 @@ fn packaged_full_host_retries_render_backpressure() {
             state: State,
             /// A retry must not prepare or dispatch another application frame.
             observed: std::sync::mpsc::Sender<()>,
+            /// Ordered host and UI observations during the controlled overflow case.
+            input_trace: std::sync::mpsc::Sender<&'static str>,
+            /// Only the fake Platform route issues a vetoed close in this test.
+            scripted: bool,
         }
         impl AppState for Prepared {
             type Message = neocogi_ui_contracts::events::EventMessage;
@@ -322,27 +328,118 @@ fn packaged_full_host_retries_render_backpressure() {
             fn update(&mut self, message: Self::Message) -> Result<(), NcStatus> {
                 self.state.update(message)
             }
+            /// Records the bounded sequence that reaches the ordinary host observer.
+            fn input(&mut self, event: UiInput, text: &str) -> Result<(), NcStatus> {
+                if self.scripted {
+                    let fact = match event {
+                        UiInput::Text if text.len() == 1024 * 1024 => "host text",
+                        UiInput::Cancel => "host cancel",
+                        _ => "unexpected input",
+                    };
+                    self.input_trace.send(fact).unwrap();
+                }
+                Ok(())
+            }
+            /// Checks the separately observed normalized sequence after real UI intake.
+            fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
+                if self.scripted
+                    && let InputBoundary::Begin { event } = boundary
+                {
+                    let fact = match event {
+                        WidgetEvent::Text => "UI text",
+                        WidgetEvent::Cancel => "UI cancel",
+                        _ => "unexpected UI input",
+                    };
+                    self.input_trace.send(fact).unwrap();
+                }
+                Ok(())
+            }
+            /// Vetoes the synthetic native close so its backlog is prepared immediately.
+            fn close_requested(&mut self) -> Result<bool, NcStatus> {
+                if self.scripted {
+                    self.input_trace.send("veto").unwrap();
+                }
+                Ok(!self.scripted)
+            }
             /// Each completed preparation is independently observed by the owning test.
             fn frame(&mut self, host: &Host, size: Size, seconds: f64) -> Result<bool, NcStatus> {
                 self.observed.send(()).expect("test owns the receiver through teardown");
+                if self.scripted {
+                    self.input_trace.send("prepare").unwrap();
+                }
                 self.state.frame(host, size, seconds)
             }
         }
-        let fatal = match mode.to_str().unwrap() {
-            "recover" => false,
-            "fatal" => true,
+        use neocogi_platform_contracts::render::platform::{IPlatformWindow, IPlatformWindowAbi, IPlatformWindowVtblFor, ITextClipboardAbi, PollStatus};
+        use neocogi_platform_contracts::render::abi::IRenderHostAbi;
+
+        #[neocogi_com_sdk::com_object(interfaces(IPlatformWindow))]
+        /// Controls poll ordering while keeping the production native drawable and renderer.
+        struct ScriptedWindow {
+            /// Native size, clipboard, graphics and text input still belong to this window.
+            native: ComPtr<IPlatformWindowAbi>,
+            /// Each poll removes one transition or reports Idle for the current retry.
+            polls: std::cell::Cell<u32>,
+            /// One borrowed commit, copied only if the real sink admits it.
+            commit: Vec<u8>,
+        }
+        impl IPlatformWindow for ScriptedWindow {
+            fn graphics_host(&self) -> Result<ComPtr<IRenderHostAbi>, NcStatus> {
+                self.native.graphics_host()
+            }
+            fn clipboard(&self) -> Result<ComPtr<ITextClipboardAbi>, NcStatus> {
+                self.native.clipboard()
+            }
+            fn size(&self) -> Result<Size, NcStatus> {
+                self.native.size()
+            }
+            fn poll(&self, destination: ComRef<'_, IInputSinkAbi>) -> Result<PollStatus, NcStatus> {
+                let poll = self.polls.get();
+                self.polls.set(poll + 1);
+                match poll {
+                    1 | 3 | 5 | 7 => {
+                        destination.input(UiInput::Text, NcCopyFromBufferOffset::new(0, &self.commit))?;
+                        Ok(PollStatus::Event)
+                    }
+                    9 => {
+                        destination.input(UiInput::Text, NcCopyFromBufferOffset::new(0, b"overflow"))?;
+                        Ok(PollStatus::Event)
+                    }
+                    10 => Ok(PollStatus::Close),
+                    _ => Ok(PollStatus::Idle),
+                }
+            }
+            fn text_input(&self, area: TextInputArea) -> Result<(), NcStatus> {
+                self.native.text_input(area)
+            }
+        }
+
+        let (fatal, scripted) = match mode.to_str().unwrap() {
+            "recover" => (false, false),
+            "fatal" => (true, false),
+            "overflow" => (false, true),
             _ => panic!("unknown backpressure case"),
         };
-        let (host, state, events) = create(crate::host_runtime()).unwrap();
+        let busy_attempts = if scripted { 5 } else { 2 };
+        let (mut host, state, events) = create(crate::host_runtime()).unwrap();
+        if scripted {
+            host.window = ScriptedWindow::from_value(ScriptedWindow {
+                native: host.window.clone(),
+                polls: std::cell::Cell::new(0),
+                commit: vec![b'x'; 1024 * 1024],
+            }).query().unwrap();
+        }
         let (paint_send, paints) = std::sync::mpsc::channel();
-        let probe = viewport(&host.ui, Probe { attempts: 0, fatal, observed: paint_send }).unwrap();
+        let probe = viewport(&host.ui, Probe { attempts: 0, busy_attempts, fatal, observed: paint_send }).unwrap();
         let window = host.ui.window("Backpressure", rect(100, 100, 200, 80), probe).unwrap();
         window.raise().unwrap();
         let (prepare_send, preparations) = std::sync::mpsc::channel();
-        let result = host.run(Prepared { state, observed: prepare_send }, events);
+        let (input_trace, inputs) = std::sync::mpsc::channel();
+        let result = host.run(Prepared { state, observed: prepare_send, input_trace, scripted }, events);
         let observed: Vec<_> = paints.try_iter().collect();
-        assert!(observed.len() >= 3, "paint attempts ended before recovery: {result:?}");
-        assert_eq!(&observed[..2], &[neocogi_platform_contracts::render::abi::RENDER_E_BUSY; 2]);
+        let busy_attempts = busy_attempts as usize;
+        assert!(observed.len() > busy_attempts, "paint attempts ended before recovery: {result:?}");
+        assert!(observed[..busy_attempts].iter().all(|status| *status == neocogi_platform_contracts::render::abi::RENDER_E_BUSY));
         if fatal {
             let error = result.expect_err("a terminal paint error must stop after the retries");
             assert!(
@@ -358,6 +455,13 @@ fn packaged_full_host_retries_render_backpressure() {
             );
             assert_eq!(observed[2..], [NC_E_INVALID_ARG]);
             assert_eq!(preparations.try_iter().count(), 1);
+        } else if scripted {
+            result.unwrap();
+            assert_eq!(preparations.try_iter().count(), 3, "veto invalidates the old preparation");
+            assert_eq!(inputs.try_iter().collect::<Vec<_>>(), [
+                "prepare", "veto", "host text", "host text", "host text", "host text", "host cancel",
+                "prepare", "UI text", "UI text", "UI text", "UI text", "UI cancel", "prepare",
+            ]);
         } else {
             result.unwrap();
             assert!(observed[2..].iter().all(|status| status.is_ok()));
@@ -368,7 +472,7 @@ fn packaged_full_host_retries_render_backpressure() {
         return;
     }
     // Each case owns its frame-limit environment and SDL runtime in a fresh process.
-    for mode in ["recover", "fatal"] {
+    for mode in ["recover", "fatal", "overflow"] {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",

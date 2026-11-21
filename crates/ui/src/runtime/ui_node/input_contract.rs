@@ -15,7 +15,7 @@ pub(crate) fn enqueue(
     if !matches!(event, UiInput::Text) && !text.is_empty() {
         return Err(NC_E_INVALID_ARG);
     }
-    if text.len() > crate::runtime::input::MAX_PENDING_TEXT_BYTES {
+    if text.len() > MAX_PENDING_INPUT_TEXT_BYTES {
         return Err(NC_E_INVALID_ARG);
     }
     match event {
