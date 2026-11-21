@@ -211,7 +211,7 @@ impl DisplayList {
             return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         for vertex in vertices {
-            if !vertex.u.is_finite() || !vertex.v.is_finite() {
+            if !vertex.has_normalized_uv() {
                 return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
             }
             translated_position(Vec2f::new(vertex.x, vertex.y), origin)?;

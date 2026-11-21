@@ -81,7 +81,7 @@ interface GfxCompositor: IGfxDiagnostics {
     fn begin(&mut self, size: Size, clear: u32) -> Result<()>;
     /// Appends complete solid triangles with one authoritative drawable clip.
     fn solid_triangles(&mut self, clip: Rect, vertices: &[SolidVertex]) -> Result<()>;
-    /// Appends complete atlas triangles whose UV coordinates are already normalized.
+    /// Appends complete atlas triangles whose UV coordinates each lie in the closed interval [0, 1].
     fn atlas_triangles(&mut self, clip: Rect, vertices: &[RenderVertex]) -> Result<()>;
     /// Expands one typed patch atomically. Oversized nonnegative image source slices shrink
     /// and receive a pink 0.5-opacity overlay; destination-only shrinking remains untinted.

@@ -150,6 +150,8 @@ struct Observation {
     vertices: Cell<u32>,
     /// Last batch count copied from the compositor-owned stream.
     batches: Cell<u32>,
+    /// Colors observed in the sealed frame's UI vertices.
+    colors: RefCell<Vec<u32>>,
     /// Borrowed image identity observed only while the test retains its owning bundle.
     pixels: RefCell<Vec<u8>>,
     /// Recorded atlas shape is checked independently of the exposed UI asset metadata.
@@ -178,6 +180,7 @@ impl IRenderer for CaptureRenderer {
         let result = (|| -> Result<(), NcStatus> {
             let (vertices, batches) = neocogi_ui::gfx::testing::read(info, stream)?;
             self.observation.vertices.set(vertices.len() as u32);
+            self.observation.colors.replace(vertices.iter().map(|vertex| vertex.rgba).collect());
             self.observation.batches.set(batches.len() as u32);
             self.observation.calls.set(self.observation.calls.get() + 1);
             let blocks = neocogi_ui::gfx::testing::blocks(info, stream)?;
@@ -481,4 +484,84 @@ fn operation_errors_survive_renderers_later_failures_and_successful_retry() {
     assert_eq!(errors[0].message, "original GPU submission failed: é");
     assert_eq!(errors[1].status, NC_E_OUT_OF_MEMORY);
     assert_eq!(errors[1].message, "a later resource retirement failed");
+}
+
+/// Verifies the real painter rejects invalid atlas coordinates before a fallback is drawn.
+#[test]
+fn widget_recovers_from_invalid_atlas_uv_in_the_same_frame() {
+    use neocogi_ui::{GeometryChange, ITextMetricsAbi, LayoutLimits, LeafContent, Painter, RenderVertex, WidgetEvent, WidgetOptions, WidgetPaint, WidgetUpdate};
+
+    struct Content;
+    impl LeafContent for Content {
+        fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 30, height: 20 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
+            let points = [
+                RenderVertex {
+                    x: 2.0,
+                    y: 2.0,
+                    u: 0.0,
+                    v: 0.0,
+                    rgba: 0xff776655,
+                },
+                RenderVertex {
+                    x: 8.0,
+                    y: 2.0,
+                    u: 1.0,
+                    v: 0.0,
+                    rgba: 0xff776655,
+                },
+                RenderVertex {
+                    x: 2.0,
+                    y: 8.0,
+                    u: 0.0,
+                    v: 1.0,
+                    rgba: 0xff776655,
+                },
+            ];
+            painter.triangles(&points)?;
+            let rejected = points.map(|vertex| RenderVertex { rgba: 0xff7f5f27, ..vertex });
+            for invalid in [
+                RenderVertex { u: 1.01, ..rejected[2] },
+                RenderVertex { v: -0.01, ..rejected[2] },
+                RenderVertex { u: f32::NAN, ..rejected[2] },
+                RenderVertex { v: f32::INFINITY, ..rejected[2] },
+            ] {
+                // Even the complete valid prefix of the rejected batch must stay unpublished.
+                let batch = [rejected[0], rejected[1], rejected[2], rejected[0], rejected[1], invalid];
+                assert_eq!(painter.triangles(&batch), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
+            }
+            painter.fill(Rect { x: 10, y: 2, width: 4, height: 4 }, 0xff5483a2)
+        }
+    }
+
+    let assets = neocogi_ui::support::test_support::test_asset_data_with_font_sizes(&[("body", 12)])
+        .into_bundle()
+        .unwrap();
+    let gfx = neocogi_ui::support::test_support::gfx_factory(host_runtime());
+    let mut runtime = neocogi_ui::runtime::create_runtime_from_assets(assets.as_com_ref(), gfx.as_com_ref()).unwrap();
+    runtime
+        .set_render_host(
+            neocogi_ui::gfx::testing::host().as_com_ref(),
+            neocogi_ui::gfx::testing::framebuffer().as_com_ref(),
+        )
+        .unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime).unwrap();
+    let root = ui.widgets().leaf(Content, WidgetOptions::NONE).unwrap();
+    let _window = ui.window("Atlas coordinates", Rect { x: 4, y: 4, width: 160, height: 100 }, root).unwrap();
+    ui.update(SIZE).unwrap();
+    let observation = Rc::new(Observation::default());
+    let renderer: ComPtr<IRendererAbi> = CaptureRenderer::from_value(CaptureRenderer { observation: observation.clone() })
+        .query()
+        .unwrap();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    assert_eq!(observation.calls.get(), 1);
+    let colors = observation.colors.borrow();
+    assert_eq!(colors.iter().filter(|&&color| color == 0xff776655).count(), 3);
+    assert!(!colors.contains(&0xff7f5f27));
+    assert_eq!(colors.iter().filter(|&&color| color == 0xff5483a2).count(), 6);
 }

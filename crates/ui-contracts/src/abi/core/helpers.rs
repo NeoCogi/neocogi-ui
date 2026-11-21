@@ -97,6 +97,9 @@ pub const UI_E_EVENT_LIMIT: NcStatus = NcStatus::from_code(-1007);
 /// A native file/directory operation failed; the component's diagnostic preserves the concrete OS error.
 pub const UI_E_IO: NcStatus = NcStatus::from_code(-1008);
 
+/// The valid paint scope has no visible client area for a GPU view.
+pub const UI_E_EMPTY_PAINT_SCOPE: NcStatus = NcStatus::from_code(-1009);
+
 impl AxisLimit {
     /// Rejects malformed tags, negative bounds, and meaningless unbounded extents.
     pub fn validate(self) -> Result<(), NcStatus> {

@@ -85,6 +85,93 @@ fn committed_views_keep_their_original_position_and_visible_client_root() {
     frame.finish().unwrap();
 }
 
+/// A nested scope fixes both coordinate mappings. Reset can only restore this subroot.
+#[test]
+fn narrowed_gpu_scope_uses_only_its_intersection_and_empty_leaves_no_slot() {
+    let device = neocogi_platform::gpu::testing::device(
+        neocogi_platform::render::compiler::CompilerObject::from_value(
+            neocogi_platform::render::compiler::CompilerObject::new(neocogi_platform_contracts::render::shader::ShaderTarget::Wgsl).unwrap(),
+        )
+        .query()
+        .unwrap(),
+    );
+    let domain = device
+        .create_group(
+            RenderGroupLimits::default(),
+            device.surface_target(RenderSurfaceKind::Framebuffer).unwrap(),
+            RenderGroupPermissions::default(),
+        )
+        .unwrap();
+    let resources = domain.resources().unwrap();
+    let frames = std::rc::Rc::new(gpu::Frames::default());
+    frames.install(device.broker());
+    let frame = frames.begin().unwrap();
+    let local = recorder(frames, 1);
+    let mut interface: ComPtr<IPainterAbi> = local.query().unwrap();
+    let wide = PaintScope {
+        invocation: 1,
+        clip: Rect {
+            x: -100,
+            y: -100,
+            width: i32::MAX,
+            height: i32::MAX,
+        },
+    };
+    // The wide translated far edge exceeds i32, but the intersection is small and positive.
+    let mut broad = interface.begin_render_view(wide, resources.as_com_ref()).unwrap();
+    assert_eq!(broad.info().unwrap().root, Rect { x: 50, y: 20, width: 30, height: 40 });
+    broad.cancel().unwrap();
+    let painter = neocogi_ui::Painter::from_call(interface.as_com_ref(), wide);
+    let outer = painter.clipped(Rect { x: 53, y: 22, width: 10, height: 10 }).unwrap();
+    let narrowed = Rect { x: 55, y: 25, width: 5, height: 5 };
+    let mut inner = outer.clipped(narrowed).unwrap();
+    let mut view = inner.begin_render_view(resources.as_com_ref()).unwrap().unwrap();
+    let info = view.info().unwrap();
+    assert_eq!(info.root, narrowed);
+    assert_eq!(info.viewport, Rect { x: 0, y: 0, width: 5, height: 5 });
+    assert_eq!(info.clip, info.viewport);
+    view.push_view(Rect { x: 1, y: 1, width: 3, height: 3 }).unwrap();
+    view.push_clip(Rect { x: 0, y: 0, width: 2, height: 2 }).unwrap();
+    view.clear_color(0xff112233).unwrap();
+    view.reset().unwrap();
+    assert_eq!(view.info().unwrap().viewport, info.viewport);
+    view.clear_color(0xff445566).unwrap();
+    view.finish().unwrap();
+
+    // A valid empty scope still harvests and expires a preceding finished view.
+    let mut empty = outer.clipped(Rect { x: 10, y: 10, width: 1, height: 1 }).unwrap();
+    assert!(empty.begin_render_view(resources.as_com_ref()).unwrap().is_none());
+    assert_eq!(view.clear_color(0), Err(RENDER_E_EXPIRED));
+    let raw_empty = PaintScope { invocation: 1, clip: Rect::default() };
+    assert_eq!(
+        interface.begin_render_view(raw_empty, resources.as_com_ref()).err(),
+        Some(UI_E_EMPTY_PAINT_SCOPE)
+    );
+    let context = local.try_borrow_mut().unwrap().finish(1).unwrap();
+    assert_eq!(
+        context.display_list.ops.len(),
+        2,
+        "only the cancelled broad and finished narrow views reserved slots"
+    );
+    let crate::runtime::render::display_list::DrawKind::GpuView { block: Some(owner) } = &context.display_list.ops[1].kind else {
+        panic!("the narrowed view must remain in painter order");
+    };
+    let block = device.block_snapshot(owner.as_com_ref()).unwrap();
+    let target = Rect { x: 155, y: 225, width: 5, height: 5 };
+    assert_eq!(block.root().target, target);
+    assert!(matches!(block.commands()[0], Command::ClearDepth { clip, .. } if clip == target));
+    let clips = block
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            Command::ClearColor { clip, .. } => Some(*clip),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(clips, [Rect { x: 156, y: 226, width: 2, height: 2 }, target]);
+    frame.finish().unwrap();
+}
+
 /// Unfinished work cannot disappear after a failed new begin; payload retires and error stays sticky.
 #[test]
 fn unhandled_view_failure_rejects_the_whole_invocation_even_if_the_widget_retries() {
@@ -110,7 +197,8 @@ fn unhandled_view_failure_rejects_the_whole_invocation_even_if_the_widget_retrie
     let mut painter: ComPtr<IPainterAbi> = local.query().unwrap();
     let mut escaped = painter.begin_render_view(scope(1), resources.as_com_ref()).unwrap();
     escaped.clear_color(0xff556677).unwrap();
-    assert_eq!(painter.begin_render_view(scope(1), resources.as_com_ref()).err(), Some(RENDER_E_STATE));
+    let empty = PaintScope { invocation: 1, clip: Rect::default() };
+    assert_eq!(painter.begin_render_view(empty, resources.as_com_ref()).err(), Some(RENDER_E_STATE));
     assert_eq!(painter.begin_render_view(scope(1), resources.as_com_ref()).err(), Some(RENDER_E_STATE));
     assert_eq!(local.try_borrow_mut().unwrap().harvest(), Err(RENDER_E_STATE));
     assert_eq!(escaped.clear_color(0), Err(RENDER_E_EXPIRED));

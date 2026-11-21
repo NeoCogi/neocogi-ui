@@ -502,7 +502,13 @@ fn compositor_clips_triangles_without_changing_visible_attributes() {
     ];
     compositor.atlas_triangles(clip, NcCopyFromBufferOffset::new(0, &crossing)).unwrap();
     // Visibility never bypasses ABI validation, even for otherwise invisible input.
-    for invalid in [RenderVertex { x: f32::NAN, ..inside[0] }, RenderVertex { x: -20., u: 2., ..inside[0] }] {
+    for invalid in [
+        RenderVertex { x: f32::NAN, ..inside[0] },
+        RenderVertex { x: -20., u: 2., ..inside[0] },
+        RenderVertex { v: -0.01, ..inside[0] },
+        RenderVertex { u: f32::NAN, ..inside[0] },
+        RenderVertex { v: f32::INFINITY, ..inside[0] },
+    ] {
         assert_eq!(
             compositor.atlas_triangles(clip, NcCopyFromBufferOffset::new(0, &[invalid; 3])),
             Err(NC_E_INVALID_ARG)

@@ -38,6 +38,11 @@ impl RenderVertex {
         Vec2f::new(self.u, self.v)
     }
 
+    /// Reports whether both atlas sampling coordinates are finite and normalized.
+    pub fn has_normalized_uv(self) -> bool {
+        (0.0..=1.0).contains(&self.u) && (0.0..=1.0).contains(&self.v)
+    }
+
     /// Decodes the packed UI color into channel storage.
     pub fn color(&self) -> Color4b {
         Color4b::from_array(self.rgba.to_le_bytes())

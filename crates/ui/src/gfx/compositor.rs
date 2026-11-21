@@ -621,11 +621,10 @@ impl GfxCompositor for GfxCompositorObject {
         self.charge(core::mem::size_of_val(vertices.as_slice()), vertices.len())?;
         if vertices.offset() != 0
             || !vertices.len().is_multiple_of(3)
-            || vertices.as_slice().iter().any(|vertex| {
-                ![vertex.x, vertex.y, vertex.u, vertex.v].iter().all(|value| value.is_finite())
-                    || !(0.0..=1.0).contains(&vertex.u)
-                    || !(0.0..=1.0).contains(&vertex.v)
-            })
+            || vertices
+                .as_slice()
+                .iter()
+                .any(|vertex| !vertex.x.is_finite() || !vertex.y.is_finite() || !vertex.has_normalized_uv())
         {
             return Err(NC_E_INVALID_ARG);
         }

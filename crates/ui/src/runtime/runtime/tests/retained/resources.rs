@@ -129,7 +129,7 @@ impl LeafContent for GpuPaint {
     }
     /// Return Ok deliberately: host harvesting must reject unfinished/rejected work independently.
     fn paint(&mut self, _: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
-        let mut view = painter.begin_render_view(self.resources.as_com_ref())?;
+        let mut view = painter.begin_render_view(self.resources.as_com_ref())?.expect("positive GPU fixture clip");
         view.clear_color(0xff112233)?;
         match self.exit.get() {
             GpuPaintExit::RejectedCancel | GpuPaintExit::RejectedDrop => {

@@ -71,12 +71,13 @@ impl IWidget for SceneView {
         let mut painter = Painter::from_call(painter, scope);
         painter.fill(state.rect, 0xff201810)?;
         painter.texture(state.rect, 0xffffffff, self.texture.as_com_ref())?;
-        let mut commands = painter.begin_render_view(self.resources.as_com_ref())?;
-        commands.bind_pipeline(self.pipeline.as_com_ref())?;
-        commands.bind_vertex_buffer(0, self.vertices.as_com_ref(), 0)?;
-        commands.bind_index_buffer(self.indices.as_com_ref(), GpuIndexFormat::U16, 0)?;
-        commands.draw_indexed(3, 1, 0)?;
-        commands.finish()?;
+        if let Some(mut commands) = painter.begin_render_view(self.resources.as_com_ref())? {
+            commands.bind_pipeline(self.pipeline.as_com_ref())?;
+            commands.bind_vertex_buffer(0, self.vertices.as_com_ref(), 0)?;
+            commands.bind_index_buffer(self.indices.as_com_ref(), GpuIndexFormat::U16, 0)?;
+            commands.draw_indexed(3, 1, 0)?;
+            commands.finish()?;
+        }
         painter.fill(Rect { x: 4, y: 4, width: 12, height: 12 }, 0xff00ffff)
     }
 }

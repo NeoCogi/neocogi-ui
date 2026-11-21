@@ -539,12 +539,17 @@ impl<'a> Painter<'a> {
             scope: PaintScope { invocation: self.scope.invocation, clip },
         })
     }
-    /// Begins generic graphics recording in this widget's committed visible client rectangle.
+    /// Begins generic graphics recording in the intersection of this scope and the committed client clip.
+    /// Returns `None` when the intersection is empty.
     pub fn begin_render_view(
         &mut self,
         resources: ComRef<'_, neocogi_platform_contracts::render::abi::IRenderResourcesAbi>,
-    ) -> Result<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>, NcStatus> {
-        self.interface.begin_render_view(self.scope, resources)
+    ) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_platform_contracts::render::abi::IRenderViewAbi>>, NcStatus> {
+        match self.interface.begin_render_view(self.scope, resources) {
+            Ok(view) => Ok(Some(view)),
+            Err(UI_E_EMPTY_PAINT_SCOPE) => Ok(None),
+            Err(status) => Err(status),
+        }
     }
 
     /// Records bounded integer pixel coordinates through the shared fixed-point UI implementation.

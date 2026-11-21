@@ -248,11 +248,10 @@ impl LeafContent for Suzanne {
     }
 
     /// Captures this widget's own shader inputs using the renderer view's committed client.
-    fn paint(&mut self, state: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
-        if state.clip.width <= 0 || state.clip.height <= 0 {
+    fn paint(&mut self, _state: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
+        let Some(mut commands) = painter.begin_render_view(self.geometry.resources.as_com_ref())? else {
             return Ok(());
-        }
-        let mut commands = painter.begin_render_view(self.geometry.resources.as_com_ref())?;
+        };
         self.view.set_viewport(local_rect(commands.info()?.root));
         let uniforms = camera_values(&self.view.pvm(), &self.view.view_matrix());
         commands.bind_pipeline(self.geometry.pipeline.as_com_ref())?;

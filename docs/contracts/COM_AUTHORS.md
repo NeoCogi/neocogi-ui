@@ -1030,6 +1030,9 @@ final clipping, and atlas batching alongside text and icon expansion. It then pu
 `IRenderStream`. A retained stream/token expires
 on success and failure, including indexed block queries.
 
+UI atlas triangle recording requires each UV coordinate to be in `[0, 1]`. It reports
+`NC_E_INVALID_ARG` before adding any part of an invalid batch, so the widget can record
+a fallback in the same invocation. Direct GFX calls enforce the same sampling domain.
 GFX validates foreign geometry before classifying its visibility. Triangles fully
 inside the effective clip retain their vertices directly; triangles wholly outside
 one clip edge are discarded. Other triangles use attribute-preserving polygon
@@ -1126,15 +1129,21 @@ Public owner expiry alone never establishes that the driver has finished using
 an allocation. Maintenance may fence or flush work already issued, including on
 frame destruction; it adds neither a draw nor presentation.
 
-`Painter::begin_render_view(resources)` reserves an exact painter-order position and
-returns a temporary exclusive command view. Its copied client information comes from
-committed visible geometry. Bind pipelines, explicit byte streams, sampled textures
-and persistent uniform buffer ranges, then issue primitive draws and call `finish`. Explicit
-cancel of healthy recording contributes nothing. Client Drop preserves unfinished
-or rejected state; cancel cannot erase a rejection. Unfinished or rejected work
-fails the paint invocation; paint return permanently revokes retained facades.
-Nested viewports and clips remain
-inside the private root, and reset cannot recover broader target authority.
+`Painter::begin_render_view(resources)` uses the intersection of the painter's scope
+and the committed visible client. A nonempty intersection reserves an exact painter-order
+position and returns `Ok(Some(view))`. `RenderViewInfo.root` reports that intersection
+in widget-content coordinates. The initial viewport and clip start at zero in view-local
+coordinates and have the narrowed extent. Nested viewports and clips use the Platform's
+view-local rules. Reset restores the narrowed initial viewport and clip.
+The raw COM call reports `UI_E_EMPTY_PAINT_SCOPE` for a valid empty intersection.
+The Rust painter returns `Ok(None)` and reserves no position or session for that request.
+Starting another view or requesting an empty view first harvests any previous view.
+
+Bind pipelines, explicit byte streams, sampled textures and persistent uniform buffer
+ranges, then issue primitive draws and call `finish`. Explicit cancellation of healthy
+recording contributes nothing. Client Drop preserves unfinished or rejected state.
+Unfinished or rejected work fails the paint invocation, including after a later empty
+request. Paint return permanently revokes retained facades.
 
 Vertex/index buffers and uniforms use explicitly encoded bytes with declared layouts.
 The renderer defines no mesh vertex, material or camera model. Suzanne's matrices and

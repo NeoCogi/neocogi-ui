@@ -128,8 +128,11 @@ measurement. Resource capabilities belong to the device that created them.
 
 Custom graphics use `Painter::begin_render_view` with a restricted resource factory.
 The widget defines its own encoded streams, shader inputs and primitive draws;
-the runtime supplies its committed visible client root and ordered contribution.
-Finish seals the contribution, while paint return revokes escaped views. Native
+the runtime intersects the caller's paint scope with the committed visible client.
+The intersection fixes the view's immutable screen target, reported widget-content
+root, and zero-origin initial viewport. Empty intersections return `Ok(None)` without
+reserving a slot or session. Finish seals the contribution at its original painter
+position, while paint return revokes escaped views. Native
 contexts, command encoders and render passes remain inside the renderer plugin.
 See [GPU rendering](https://github.com/NeoCogi/neocogi-platform/blob/master/docs/contracts/GPU_RENDERING.md) for the complete
 ownership, validation, viewport and work-budget rules.

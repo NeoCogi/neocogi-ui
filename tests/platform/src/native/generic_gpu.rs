@@ -128,6 +128,93 @@ fn gfx_generic_blocks_preserve_window_order_and_immutable_surface_output() {
     assert!(!weak.is_alive(), "GFX/native image caches cannot retain their own assembly");
 }
 
+/// Reads back a mounted widget to prove a reset cannot clear outside its narrow paint scope.
+#[test]
+#[ignore = "requires SDL GL; run with SDL_VIDEODRIVER=offscreen"]
+fn narrowed_widget_gpu_view_preserves_pixels_outside_the_root() {
+    use neocogi_ui_contracts::{GeometryChange, ITextMetricsAbi, LayoutLimits, LeafContent, Painter, Ui, WidgetEvent, WidgetOptions, WidgetPaint, WidgetUpdate};
+    use std::cell::Cell;
+
+    /// One ordinary background draw and one optional client clear sharing the same surface.
+    struct Content {
+        resources: ComPtr<IRenderResourcesAbi>,
+        clear: Rc<Cell<bool>>,
+    }
+    impl LeafContent for Content {
+        fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 24, height: 16 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, state: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
+            painter.fill(state.rect, 0xff00ff00)?;
+            if self.clear.get() {
+                let mut narrowed = painter.clipped(Rect { x: 4, y: 4, width: 5, height: 5 })?;
+                let mut view = narrowed.begin_render_view(self.resources.as_com_ref())?.expect("positive fixture clip");
+                view.push_clip(Rect { x: 1, y: 1, width: 1, height: 1 })?;
+                view.reset()?;
+                view.clear_color(0xff0000ff)?;
+                view.finish()?;
+            }
+            Ok(())
+        }
+    }
+
+    let _session = native_session();
+    let runtime = crate::host_runtime();
+    // SAFETY: this statically linked descriptor and its implementation live for this process.
+    unsafe {
+        runtime.register_plugin_descriptor(neocogi_ui::plugin_descriptor()).unwrap();
+    }
+    let native = testing::window("Scoped GPU clear", SIZE).unwrap();
+    let window = native.window;
+    let renderer: ComPtr<IRendererAbi> = window.query().unwrap();
+    let host = window.query::<IPlatformWindowAbi>().unwrap().graphics_host().unwrap();
+    let surface = framebuffer(host.as_com_ref());
+    let group = window
+        .query::<IRenderResourceGroupFactoryAbi>()
+        .unwrap()
+        .create_group(RenderGroupLimits::default(), surface.as_com_ref(), RenderGroupPermissions::default())
+        .unwrap();
+    let assets = neocogi_demo_assets::load_bundle(runtime).unwrap();
+    let gfx = neocogi_ui_contracts::services::gfx(runtime).unwrap();
+    let factory = neocogi_ui_contracts::services::ui(runtime).unwrap();
+    let mut core = factory.create_runtime(assets.as_com_ref(), gfx.as_com_ref()).unwrap();
+    core.set_render_host(host.as_com_ref(), surface.as_com_ref()).unwrap();
+    let nodes = neocogi_ui_contracts::services::nodes(runtime).unwrap();
+    let widgets = nodes.bind(core.as_com_ref()).unwrap();
+    let ui = Ui::from_interfaces(core, widgets).unwrap();
+    let clear = Rc::new(Cell::new(false));
+    let root = ui
+        .widgets()
+        .leaf(
+            Content {
+                resources: group.resources().unwrap(),
+                clear: clear.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    let _window = ui.window("Clip", Rect { x: 0, y: 0, width: 64, height: 64 }, root).unwrap();
+    ui.update(SIZE).unwrap();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let before = native.probe.pixels().unwrap();
+    clear.set(true);
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let after = native.probe.pixels().unwrap();
+
+    assert_eq!(before.len(), 64 * 64 * 4);
+    assert_eq!(after.len(), before.len());
+    let changed: Vec<_> = before
+        .chunks_exact(4)
+        .zip(after.chunks_exact(4))
+        .filter(|(before, after)| before != after)
+        .collect();
+    assert_eq!(changed.len(), 25, "every pixel outside the 5 by 5 root must retain its prior color");
+    assert!(changed.iter().all(|(before, after)| *before == [0, 255, 0, 255] && *after == [255, 0, 0, 255]));
+}
+
 #[com_object(interfaces(IRenderStream))]
 /// Foreign callbacks close an already captured UI domain and attempt resource mutation.
 struct ClosingUiStream {

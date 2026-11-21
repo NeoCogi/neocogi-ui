@@ -56,6 +56,36 @@ struct PaintContext {
     gpu_error: Option<NcStatus>,
 }
 
+impl PaintContext {
+    /// Resolves a validated local clip inside the committed client and traversal clip.
+    fn effective_clip(&self, requested: Rect) -> Result<Option<crate::runtime::Recti>, NcStatus> {
+        let client = self.content_rect;
+        let clip = self.screen_clip;
+        // Virtual local coordinates and the content origin may each span i32. Intersect their
+        // translated edges before narrowing, so off-screen coordinates cannot saturate into view.
+        let x = i64::from(client.x) + i64::from(requested.x);
+        let y = i64::from(client.y) + i64::from(requested.y);
+        let left = x.max(i64::from(client.x)).max(i64::from(clip.x));
+        let top = y.max(i64::from(client.y)).max(i64::from(clip.y));
+        let right = (x + i64::from(requested.width))
+            .min(i64::from(client.x) + i64::from(client.width))
+            .min(i64::from(clip.x) + i64::from(clip.width));
+        let bottom = (y + i64::from(requested.height))
+            .min(i64::from(client.y) + i64::from(client.height))
+            .min(i64::from(clip.y) + i64::from(clip.height));
+        if left >= right || top >= bottom {
+            return Ok(None);
+        }
+        let pixel = |value| i32::try_from(value).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+        Ok(Some(crate::runtime::Recti::new(
+            pixel(left)?,
+            pixel(top)?,
+            pixel(right - left)?,
+            pixel(bottom - top)?,
+        )))
+    }
+}
+
 #[com_object(interfaces(IPainter))]
 /// One invocation's paint capability; its identity is never reused by another widget.
 struct Recorder {
@@ -128,11 +158,7 @@ impl Recorder {
     ) -> Result<T, NcStatus> {
         self.check(scope)?;
         let context = self.context.as_mut().ok_or(UI_E_BUSY)?;
-        let requested = local_rect(scope.clip).translated(crate::runtime::Vec2i::new(context.content_rect.x, context.content_rect.y));
-        let clip = context
-            .screen_clip
-            .positive_intersection(requested)
-            .unwrap_or_else(|| crate::runtime::Recti::new(requested.x, requested.y, 0, 0));
+        let clip = context.effective_clip(scope.clip)?.unwrap_or_default();
         let mut painter = crate::runtime::render::Painter::for_widget(&mut context.display_list, context.content_rect, clip);
         draw(&mut painter)
     }
@@ -170,12 +196,12 @@ fn local_surface_state(state: WidgetVisualState) -> Result<crate::runtime::Surfa
 }
 
 impl IPainter for Recorder {
-    /// The root comes from committed visible geometry rather than a supplied rectangle/token.
+    /// Roots a new graphics contribution in the effective clip after harvesting the previous view.
     fn begin_render_view(&mut self, scope: PaintScope, resources: ComRef<'_, IRenderResourcesAbi>) -> Result<ComBox<IRenderViewAbi>, NcStatus> {
         self.check(scope)?;
         self.harvest()?;
         let context = self.context.as_mut().ok_or(UI_E_BUSY)?;
-        let visible = context.screen_clip.positive_intersection(context.content_rect).ok_or(NC_E_INVALID_ARG)?;
+        let visible = context.effective_clip(scope.clip)?.ok_or(UI_E_EMPTY_PAINT_SCOPE)?;
         let local = visible.relative_to(crate::runtime::Vec2i::new(context.content_rect.x, context.content_rect.y));
         let root = RenderViewRoot {
             local: copied_rect(local),
@@ -275,16 +301,10 @@ impl IPainter for Recorder {
     /// Validates the whole batch before publishing any geometry to this scope.
     fn triangles(&mut self, scope: PaintScope, input: NcCopyFromBufferOffset<'_, RenderVertex>) -> Result<(), NcStatus> {
         self.reserve(scope, core::mem::size_of_val(input.as_slice()), input.len())?;
-        let vertices = input.as_slice();
-        if input.offset() != 0
-            || !vertices.len().is_multiple_of(3)
-            || vertices
-                .iter()
-                .any(|v| !v.x.is_finite() || !v.y.is_finite() || !v.u.is_finite() || !v.v.is_finite())
-        {
+        if input.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        self.with_painter(scope, |painter| painter.atlas_triangles(vertices))
+        self.with_painter(scope, |painter| painter.atlas_triangles(input.as_slice()))
     }
     /// Appends a checked fill without accessing the caller's stack.
     fn fill(&mut self, scope: PaintScope, rect: Rect, rgba: u32) -> Result<(), NcStatus> {
