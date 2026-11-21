@@ -12,7 +12,7 @@ include = ["Cargo.toml", "README.md", "LICENSE", "src/**", "schemas/**", "build.
 
 [features]
 default = []
-build-support = ["dep:neocogi-idl", "dep:tempfile", "neocogi-platform-contracts/build-support"]
+build-support = ["dep:neocogi-idl", "neocogi-platform-contracts/build-support"]
 compiled-assets = ["dep:miniz_oxide"]
 test-support = []
 runtime = ["neocogi-com-sdk/runtime"]
@@ -22,7 +22,6 @@ neocogi-platform-contracts.workspace = true
 neocogi-com-sdk = { workspace = true, features = ["macros", "std"] }
 rs-math3d.workspace = true
 neocogi-idl = { workspace = true, optional = true }
-tempfile = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }
 
 [build-dependencies]

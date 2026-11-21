@@ -15,12 +15,14 @@ registry/archive qualification use the committed registry checksums.
 
 ## Release boundary
 
-Contracts owns the 35 canonical production UI/GFX/Skin/library `.ncidl` sources,
+Contracts owns the 34 canonical public UI/GFX/Skin/library `.ncidl` sources,
 portable values, typed clients and optional `build-support` API. It materializes
 packaged sources under each consumer's `OUT_DIR`, composes the matching Platform
 source graph, and selects explicit imported/emitted namespaces. The static SDK
 owns concrete implementation modules, private runtime/test schemas and
-package-contained regression tests. The thin dylib exports the SDK's single
+package-contained regression tests. Its build script emits the private choice-menu
+protocol from its own runtime schema tree, importing the public contracts.
+The thin dylib exports the SDK's single
 `neocogi.ui` descriptor as `nc_ui`.
 
 Examples, the independent extension and its dylib, sample contracts, native
@@ -30,8 +32,11 @@ regressions; they are not a fourth production schema owner. Retired crate names,
 separate provider DLLs and plugin identities have no compatibility wrappers.
 See [features](../guides/FEATURES.md) for ownership and service selection.
 
-The archive gate rejects any release set other than the exact three packages,
-private-package dependencies and floating internal versions. Tests require no
+The archive gate rejects any release set other than the exact three packages
+and resolves dependency aliases to package names. A public peer must have its
+workspace path and exact version in checkout metadata and its exact default-registry
+version in the normalized archive. Private workspace dependencies are rejected.
+Tests require no
 restored manifests or unpublished test packages. Fonts, images, themes, shared
 test tooling and executed documentation examples derive into
 `tests/package-inputs` using `scripts/package_inputs.py`. That command also derives
@@ -57,8 +62,8 @@ including scripts and CI. `--offline` uses `cargo package` after dependencies ar
 cached; it cannot combine with `--publish-dry-run`, which needs registry access.
 No mode uploads packages. The output directory must not already exist.
 
-The gate creates real archives, checks safe regular members, exact schema
-ownership, normalized registry dependencies, README and license presence, and
+The gate creates real archives, checks safe regular members, exact schema paths
+and ownership, normalized registry dependencies, README and license presence, and
 extracts all three packages into a temporary workspace outside the checkout.
 Temporary source patches resolve same-version unpublished packages. Packaging
 uses checkout paths only for metadata resolution; subsequent compilation and
@@ -66,8 +71,9 @@ nested test consumers use exclusively extracted source.
 
 An independent acceptance application generates its own derived event contract,
 activates the one UI root, acquires all four typed services, derives appearance,
-processes button input, authenticates actual composed blocks and reads an owned
-event after widget removal. It runs against linked implementations and the real
+processes button input, chooses a nested popup item through the public choice-menu
+interfaces, authenticates actual composed blocks and reads an owned event after
+widget removal. It runs against linked implementations and the real
 archived UI shared library, checking the complete descriptor version. Clippy and
 all-feature unit, integration and documentation tests execute from extracted
 packages. Optional stable qualification runs the linked consumer without the

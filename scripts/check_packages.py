@@ -22,7 +22,10 @@ from package_inputs import reconcile
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 SCHEMA_OWNER = "neocogi-ui-contracts"
-PUBLIC_PACKAGES = {"neocogi-ui-contracts", "neocogi-ui", "neocogi-ui-dylib"}
+PUBLIC_PACKAGES = {SCHEMA_OWNER, "neocogi-ui", "neocogi-ui-dylib"}
+PRIVATE_CHOICE_SCHEMA = "neocogi/ui/runtime/internal/choice_menu.ncidl"
+PRIVATE_CHOICE_PARTS = PurePosixPath(PRIVATE_CHOICE_SCHEMA).parts
+PRIVATE_CHOICE_PATH = PurePosixPath("schemas/runtime") / PRIVATE_CHOICE_SCHEMA
 
 
 def run(arguments, *, cwd=ROOT, env=None, capture=False):
@@ -33,11 +36,27 @@ def run(arguments, *, cwd=ROOT, env=None, capture=False):
     subprocess.run(arguments, cwd=cwd, env=env, check=True)
 
 
-def release_packages(metadata):
+def workspace_packages(metadata):
+    """Index actual workspace members by package name, independent of dependency aliases."""
+    members = set(metadata["workspace_members"])
+    return {package["name"]: package for package in metadata["packages"] if package["id"] in members}
+
+
+def exact_peer(owner, name, requirement, workspace):
+    """Return the public peer's metadata or reject an internal dependency that cannot be released."""
+    peer = workspace.get(name)
+    if peer is not None:
+        if name not in PUBLIC_PACKAGES:
+            raise ValueError(f"release depends on private package: {owner} -> {name}")
+        if requirement != "=" + RELEASE:
+            raise ValueError(f"internal dependency is not exact: {owner} -> {name}")
+    return peer
+
+
+def release_packages(workspace):
     """Admit only the documented reusable package set and an exact registry dependency closure."""
-    members = {p["id"]: p for p in metadata["packages"] if p["id"] in metadata["workspace_members"]}
     selected = {}
-    for package in members.values():
+    for name, package in workspace.items():
         path = Path(package["manifest_path"]).relative_to(ROOT)
         public = path.parts[0] == "crates"
         if package["version"] != RELEASE:
@@ -45,27 +64,37 @@ def release_packages(metadata):
         if package["publish"] != (["crates-io"] if public else []):
             raise ValueError(f"unexpected publication policy: {package['name']}")
         if public:
-            selected[package["name"]] = package
+            selected[name] = package
     if set(selected) != PUBLIC_PACKAGES:
         raise ValueError("release must contain exactly contracts, static UI and UI dylib")
     for package in selected.values():
         for dependency in package["dependencies"]:
-            if not dependency.get("path"):
-                continue
-            if dependency["name"] not in selected:
-                raise ValueError(f"release depends on private package: {package['name']} -> {dependency['name']}")
-            expected = "=" + RELEASE
-            if dependency["req"] != expected:
-                raise ValueError(f"internal dependency is not exact: {package['name']} -> {dependency['name']}")
+            name = dependency["name"]
+            peer = exact_peer(package["name"], name, dependency["req"], workspace)
+            path = dependency.get("path")
+            if peer is None:
+                if path:
+                    raise ValueError(f"release depends on a nonmember path: {package['name']} -> {name}")
+            elif not path or Path(path).resolve() != Path(peer["manifest_path"]).resolve().parent:
+                raise ValueError(f"incorrect checkout path for internal dependency: {package['name']} -> {name}")
     return selected
 
 
-def archive_manifest(archive, package):
+def schema_inventory(package):
+    """Derive the expected packaged schema paths from the owning checkout package."""
+    root = Path(package["manifest_path"]).parent
+    return {path.relative_to(root).as_posix() for path in (root / "schemas").rglob("*.ncidl") if path.is_file()}
+
+
+def archive_manifest(archive, package, workspace):
     """Reject unsafe paths, missing inputs and nonregistry normalized dependencies before extraction."""
-    prefix = package["name"] + "-" + package["version"]
+    package_name = package["name"]
+    prefix = package_name + "-" + package["version"]
     with tarfile.open(archive) as bundle:
         members = bundle.getmembers()
         names = set()
+        schemas = set()
+        has_private_choice = False
         for member in members:
             path = PurePosixPath(member.name)
             if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != prefix:
@@ -73,6 +102,17 @@ def archive_manifest(archive, package):
             if not (member.isfile() or member.isdir()) or member.name in names:
                 raise ValueError(f"nonregular or repeated archive member: {member.name}")
             names.add(member.name)
+            relative = path.relative_to(prefix)
+            if relative.parts[-len(PRIVATE_CHOICE_PARTS):] == PRIVATE_CHOICE_PARTS:
+                if package_name != "neocogi-ui" or member.name != f"{prefix}/{PRIVATE_CHOICE_PATH}" or not member.isfile():
+                    raise ValueError(f"incorrect private choice-menu schema ownership: {package_name}/{relative}")
+                has_private_choice = True
+            if relative.parts[:2] == ("schemas", "neocogi") and package_name != SCHEMA_OWNER:
+                raise ValueError(f"incorrect public schema ownership: {package_name}/{relative}")
+            if member.isfile() and relative.parts[:1] == ("schemas",) and relative.suffix == ".ncidl":
+                schemas.add(relative.as_posix())
+        if package_name == "neocogi-ui" and not has_private_choice:
+            raise ValueError(f"missing private choice-menu schema: {package_name}/{PRIVATE_CHOICE_PATH}")
         for required in ["Cargo.toml", "README.md", "LICENSE"]:
             if f"{prefix}/{required}" not in names:
                 raise ValueError(f"missing archive input: {package['name']}/{required}")
@@ -82,15 +122,18 @@ def archive_manifest(archive, package):
             raise ValueError("archive identity differs from selected release")
         for table in [manifest, *manifest.get("target", {}).values()]:
             for group in ["dependencies", "build-dependencies", "dev-dependencies"]:
-                for name, dependency in table.get(group, {}).items():
-                    if any(key in dependency for key in ["git", "path", "workspace", "registry", "registry-index"]):
+                for alias, dependency in table.get(group, {}).items():
+                    if isinstance(dependency, str):
+                        dependency = {"version": dependency}
+                    name = dependency.get("package", alias)
+                    if any(key in dependency for key in ["git", "path", "workspace", "registry", "registry-index", "branch", "tag", "rev"]):
                         raise ValueError(f"nonregistry archive dependency: {package['name']} -> {name}")
+                    exact_peer(package["name"], name, dependency.get("version"), workspace)
                     if not dependency.get("version"):
                         raise ValueError(f"unversioned archive dependency: {name}")
-        shared = [name for name in names if name.startswith(prefix + "/schemas/neocogi/") and name.endswith(".ncidl")]
-        expected = 35 if package["name"] == SCHEMA_OWNER else 0
-        if len(shared) != expected:
-            raise ValueError(f"incorrect shared schema ownership: {package['name']}")
+        expected = schema_inventory(package)
+        if schemas != expected:
+            raise ValueError(f"incorrect schema inventory for {package['name']}: missing={sorted(expected - schemas)}, unexpected={sorted(schemas - expected)}")
         if any("/scripts/" in name or "/.agents/" in name or "/target/" in name for name in names):
             raise ValueError("repository-only files leaked into archive")
     return prefix
@@ -162,7 +205,8 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
     toolchain = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
     cargo = ["cargo", "+" + toolchain]
     metadata = json.loads(run([*cargo, "metadata", "--locked", "--format-version=1", *flags], capture=True))
-    packages = release_packages(metadata)
+    workspace = workspace_packages(metadata)
+    packages = release_packages(workspace)
     packaging_target = Path(metadata["target_directory"])
     with tempfile.TemporaryDirectory(prefix="neocogi-ui-release-") as temporary:
         outside = Path(temporary)
@@ -180,7 +224,7 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
         inventory = {}
         for name, package in sorted(packages.items()):
             archive = archive_directory / f"{name}-{RELEASE}.crate"
-            prefix = archive_manifest(archive, package)
+            prefix = archive_manifest(archive, package, workspace)
             relative = Path(package["manifest_path"]).parent.relative_to(ROOT)
             parent = outside / relative.parent
             parent.mkdir(parents=True, exist_ok=True)
@@ -198,7 +242,7 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
         environment = validation_environment(outside, packages, locations, toolchain, offline=offline)
         # These commands have no repository .cargo/config.toml, scripts, assets,
         # authored schemas or source paths outside the extracted release set.
-        artifacts = run([*cargo, "build", "--workspace", "--lib", "--bins", "--all-features", "--message-format=json", *flags], cwd=outside, env=environment, capture=True)
+        artifacts = run([*cargo, "build", "--workspace", "--lib", "--bins", "--all-features", "--message-format=json-render-diagnostics", *flags], cwd=outside, env=environment, capture=True)
         libraries = provider_libraries(artifacts)
         run([*cargo, "run", "-p", "neocogi-ui-package-consumer", *flags], cwd=outside, env=environment)
         required = ["neocogi-ui-dylib"]

@@ -1,6 +1,6 @@
 //! Run real archived providers and independently generated COM calls outside the checkout.
 extern crate self as neocogi_ui_package_consumer;
-use neocogi_com_sdk::{ComPtr, ComRef, NcStatus, com_object};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NcValueRef, com_object};
 use neocogi_ui_contracts::{abi::core::*, Ui};
 
 /// Independently generated event contracts and their ordinary public COM metadata.
@@ -55,6 +55,32 @@ fn register(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), NcStatus> {
     Ok(())
 }
 
+/// Opens and commits a nested popup through the archived provider's public COM interfaces.
+fn check_choice_menu(ui: &Ui, choices: &ComPtr<IChoiceMenusAbi>, owner: &ComPtr<IWindowAbi>, size: Size) -> Result<(), NcStatus> {
+    let entries = [
+        ChoiceMenuEntry::Submenu { label: MenuTextRange { first: 0, count: 6 }, children: 2 },
+        ChoiceMenuEntry::Choice { id: 100, label: MenuTextRange { first: 6, count: 3 } },
+        ChoiceMenuEntry::Choice { id: 101, label: MenuTextRange { first: 9, count: 3 } },
+    ];
+    let mut menu = choices.create_choice_menu(
+        owner.as_com_ref(),
+        NcCopyFromBufferOffset::new(0, b"branchonetwo"),
+        NcCopyFromBufferOffset::new(0, &entries),
+        ChoiceSelection::Selected(100),
+        NcValueRef::new(&EventBinding::Unobserved)?,
+    )?;
+    menu.set_max_visible_items(1)?;
+    menu.show_at(Rect { x: 25, y: 75, width: 120, height: 24 })?;
+    ui.update(size)?;
+    for key in [KeyCode::End, KeyCode::Enter] {
+        ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }), "")?;
+    }
+    ui.update(size)?;
+    assert_eq!(menu.selection()?, ChoiceSelection::Selected(101));
+    menu.close()?;
+    Ok(())
+}
+
 /// Acquire actual packaged factories, publish assets, create a button, render and inspect owned events.
 fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn std::error::Error>> {
     register(runtime)?;
@@ -83,6 +109,7 @@ fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn std::error
     )?;
     let nodes = neocogi_ui_contracts::services::nodes(runtime)?;
     let widgets = nodes.bind(core.as_com_ref())?;
+    let choices = core.query::<IChoiceMenusAbi>()?;
     let ui = Ui::from_interfaces(core, widgets)?;
     let (queue, messages) = neocogi_ui_contracts::events::channel();
     let button = ui.widgets().button_with_queue("Archived providers", Some(queue.as_com_ref()))?;
@@ -106,11 +133,12 @@ fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), Box<dyn std::error
     assert!(message.query::<IActivatedEventAbi>()?.is_some());
     let renderer: ComPtr<IRendererAbi> = Renderer::from_value(Renderer).query()?;
     ui.render(size, renderer.as_com_ref())?;
+    check_choice_menu(&ui, &choices, &window, size)?;
     window.close()?;
     assert!(!observed.is_alive());
     assert!(message.query::<IActivatedEventAbi>()?.is_some(), "owned facts outlive their removed widget");
     ui.close()?;
-    println!("PASS: independently generated COM event, archived provider activation, input, rendering and event lifetime");
+    println!("PASS: independently generated COM event, archived provider activation, input, rendering, popup and event lifetime");
     Ok(())
 }
 

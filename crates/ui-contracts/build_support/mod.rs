@@ -26,8 +26,6 @@ pub enum Module {
     UiNodes,
     /// Authored document lookup and custom component contracts.
     UiDocument,
-    /// Private choice-menu protocol emitted only into the retained runtime.
-    UiRuntimeInternal,
 }
 impl Module {
     /// Dotted authored namespace; independent of package download locations.
@@ -39,7 +37,6 @@ impl Module {
             Self::UiCore => "neocogi.ui.core",
             Self::UiNodes => "neocogi.ui.nodes",
             Self::UiDocument => "neocogi.ui.document",
-            Self::UiRuntimeInternal => "neocogi.ui.runtime.internal",
         }
     }
     /// Ordinary definition owner used for unselected reachable imports.
@@ -51,7 +48,6 @@ impl Module {
             Self::UiCore => "neocogi_ui_contracts::abi::core",
             Self::UiNodes => "neocogi_ui_contracts::abi::nodes",
             Self::UiDocument => "neocogi_ui_contracts::abi::document",
-            Self::UiRuntimeInternal => "neocogi_ui::runtime::choice_menu::bindings",
         }
     }
 }
@@ -122,10 +118,6 @@ const SOURCES: &[(&str, &[u8])] = &[
         "neocogi/ui/nodes/window_scroll_area.ncidl",
         include_bytes!("../schemas/neocogi/ui/nodes/window_scroll_area.ncidl"),
     ),
-    (
-        "neocogi/ui/runtime/internal/choice_menu.ncidl",
-        include_bytes!("../schemas/neocogi/ui/runtime/internal/choice_menu.ncidl"),
-    ),
 ];
 
 /// Supplies operation and path context before any binding generation takes place.
@@ -183,7 +175,6 @@ pub fn sources(local: &[Module]) -> Result<SharedSources, BuildError> {
         Module::UiCore,
         Module::UiNodes,
         Module::UiDocument,
-        Module::UiRuntimeInternal,
     ] {
         request = if local.contains(&module) {
             request.module(module.name(), module.rust_path())

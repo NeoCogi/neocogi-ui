@@ -1,8 +1,12 @@
 //! Emit implementation-private protocols and real ABI regression fixtures.
 /// Generate private protocols and independent test ABI from package-contained sources.
 fn main() {
-    use neocogi_ui_contracts::build::{Module, build, sources};
-    sources(&[Module::UiRuntimeInternal]).and_then(build).expect("generate private UI protocols");
+    use neocogi_ui_contracts::build::{build, sources};
+    let choice_menu = sources(&[])
+        .expect("canonical choice-menu imports")
+        .include_root("schemas/runtime")
+        .module("neocogi.ui.runtime.internal", "neocogi_ui::runtime::choice_menu::bindings");
+    build(choice_menu).expect("generate the SDK's private choice-menu protocol");
     build(neocogi_idl::cargo::SharedSources::new("schemas/runtime").module("nc.tests.composition_root", "neocogi_ui::runtime::test_composition"))
         .expect("composition fixture");
     for module in neocogi_idl::cargo::SharedSources::new("schemas/document")

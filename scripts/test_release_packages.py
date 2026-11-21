@@ -26,42 +26,56 @@ def metadata():
     return {"workspace_members": [p["id"] for p in public] + ["app"], "packages": public + [private]}
 
 
+def release(fixture):
+    """Select the release from the same indexed metadata used by qualification."""
+    return packages.release_packages(packages.workspace_packages(fixture))
+
+
 class ReleaseSelection(unittest.TestCase):
     """Registry policy must reject incomplete, mixed or accidentally expanded releases."""
     def test_private_examples_and_exact_release_are_enforced(self):
         current = metadata()
-        self.assertEqual(set(packages.release_packages(current)), packages.PUBLIC_PACKAGES)
+        self.assertEqual(set(release(current)), packages.PUBLIC_PACKAGES)
         for field, value in [("publish", ["crates-io"]), ("version", "0.0.0")]:
             changed = copy.deepcopy(current)
             changed["packages"][-1][field] = value
-            with self.subTest(field=field), self.assertRaises(ValueError): packages.release_packages(changed)
+            with self.subTest(field=field), self.assertRaises(ValueError): release(changed)
 
-    def test_private_and_floating_internal_dependencies_are_rejected(self):
-        for name, requirement in [("application", "=" + packages.RELEASE), (packages.SCHEMA_OWNER, packages.RELEASE)]:
+    def test_private_workspace_and_nonmember_checkout_dependencies_are_rejected(self):
+        for name, path, message in [("application", None, "private package"),
+                                    ("application", "/local", "private package"),
+                                    ("external", "/local", "nonmember path")]:
             current = metadata()
-            current["packages"][0]["dependencies"] = [{"name": name, "path": "/local", "kind": "dev", "req": requirement}]
-            with self.subTest(name=name), self.assertRaises(ValueError): packages.release_packages(current)
+            current["packages"][0]["dependencies"] = [{"name": name, "path": path, "kind": "dev", "req": "=" + packages.RELEASE}]
+            with self.subTest(name=name, path=path), self.assertRaisesRegex(ValueError, message):
+                release(current)
 
     def test_missing_or_additional_public_package_is_rejected(self):
         current = metadata()
         current["packages"].pop(1)
         with self.assertRaisesRegex(ValueError, "exactly"):
-            packages.release_packages(current)
+            release(current)
         current = metadata()
         extra = copy.deepcopy(current["packages"][0])
         extra.update(id="extra", name="extra")
         current["packages"].append(extra)
         current["workspace_members"].append("extra")
         with self.assertRaisesRegex(ValueError, "exactly"):
-            packages.release_packages(current)
+            release(current)
 
-    def test_internal_dev_dependencies_are_exact_and_self_contained(self):
+    def test_aliased_target_specific_dev_and_build_peers_require_the_actual_path_and_exact_version(self):
         current = metadata()
-        current["packages"][0]["dependencies"] = [{"name": "neocogi-ui", "path": "/local", "kind": "dev", "req": "=" + packages.RELEASE}]
-        self.assertEqual(set(packages.release_packages(current)), packages.PUBLIC_PACKAGES)
-        current["packages"][0]["dependencies"][0]["req"] = "*"
-        with self.assertRaisesRegex(ValueError, "exact"):
-            packages.release_packages(current)
+        path = str(packages.ROOT / "crates/ui")
+        for kind in (None, "dev", "build"):
+            correct = {"name": "neocogi-ui", "rename": "implementation", "path": path, "kind": kind,
+                       "target": "cfg(unix)", "req": "=" + packages.RELEASE}
+            current["packages"][0]["dependencies"] = [correct, {"name": "ordinary-external", "req": "^1.0"}]
+            self.assertEqual(set(release(current)), packages.PUBLIC_PACKAGES)
+            for field, value, message in [("path", None, "checkout path"), ("path", "/local", "checkout path"),
+                                          ("req", "^" + packages.RELEASE, "not exact")]:
+                current["packages"][0]["dependencies"][0] = dict(correct, **{field: value})
+                with self.subTest(kind=kind, field=field, value=value), self.assertRaisesRegex(ValueError, message):
+                    release(current)
 
     def test_publication_preflight_is_explicitly_nonuploading_and_selective(self):
         for preflight in [False, True]:
@@ -169,9 +183,10 @@ class ValidationIsolation(unittest.TestCase):
 
 class ArchiveAdmission(unittest.TestCase):
     """Malformed archives are rejected through valid tar storage before extraction."""
-    def inspect(self, *, dependency="", extra=None, schemas=35, omit_license=False):
+    def inspect(self, *, name=packages.SCHEMA_OWNER, dependency="", extra=None, schemas=None, omit_license=False):
         """Build bounded tar inputs with actual normalized manifest text and arbitrary member kinds."""
-        package = metadata()["packages"][0]
+        workspace = packages.workspace_packages(metadata())
+        package = workspace[name]
         prefix = package["name"] + "-" + packages.RELEASE
         manifest = '[package]\nname="' + package["name"] + '"\nversion="' + packages.RELEASE + '"\n' + dependency
         with tempfile.TemporaryDirectory() as temporary:
@@ -184,9 +199,10 @@ class ArchiveAdmission(unittest.TestCase):
                 add("Cargo.toml", manifest.encode())
                 add("README.md", b"readme")
                 if not omit_license: add("LICENSE", b"notices")
-                for index in range(schemas): add(f"schemas/neocogi/test/{index}.ncidl", b"declaration")
+                for schema in packages.schema_inventory(package) if schemas is None else schemas:
+                    add(schema, b"declaration")
                 if extra is not None: bundle.addfile(extra)
-            return packages.archive_manifest(archive, package)
+            return packages.archive_manifest(archive, package, workspace)
 
     def test_complete_owner_archive_is_accepted(self):
         self.assertEqual(self.inspect(), packages.SCHEMA_OWNER + "-" + packages.RELEASE)
@@ -203,7 +219,54 @@ class ArchiveAdmission(unittest.TestCase):
     def test_nonregistry_dependencies_and_incomplete_schema_inventory_fail(self):
         for source in ['path="../sibling",version="1"', 'git="https://example.invalid/repo",version="1"', 'workspace=true', 'features=[]']:
             with self.subTest(source=source), self.assertRaises(ValueError): self.inspect(dependency='[dependencies]\npeer={' + source + '}\n')
-        with self.assertRaisesRegex(ValueError, "schema ownership"): self.inspect(schemas=34)
+        with self.assertRaisesRegex(ValueError, "schema inventory"): self.inspect(schemas=set())
+
+    def test_exact_schema_inventory_rejects_same_count_and_wrong_private_owner(self):
+        workspace = packages.workspace_packages(metadata())
+        public = packages.schema_inventory(workspace[packages.SCHEMA_OWNER])
+        wrong_names = (public - {min(public)}) | {"schemas/neocogi/another.ncidl"}
+        with self.assertRaisesRegex(ValueError, "schema inventory"):
+            self.inspect(schemas=wrong_names)
+        misplaced = "schemas/" + packages.PRIVATE_CHOICE_SCHEMA
+        with self.assertRaisesRegex(ValueError, "private choice-menu schema ownership"):
+            self.inspect(schemas=public | {misplaced})
+        sdk = "neocogi-ui"
+        self.assertEqual(self.inspect(name=sdk), sdk + "-" + packages.RELEASE)
+        private = packages.schema_inventory(workspace[sdk])
+        with self.assertRaisesRegex(ValueError, "private choice-menu schema ownership"):
+            self.inspect(name=sdk, schemas=(private - {"schemas/runtime/" + packages.PRIVATE_CHOICE_SCHEMA}) | {misplaced})
+
+    def test_public_schema_ownership_is_independent_of_checkout_inventory(self):
+        workspace = packages.workspace_packages(metadata())
+        for name in sorted(packages.PUBLIC_PACKAGES - {packages.SCHEMA_OWNER}):
+            leaked = packages.schema_inventory(workspace[name]) | {"schemas/neocogi/ui/copied.ncidl"}
+            with self.subTest(name=name), patch.object(packages, "schema_inventory", return_value=leaked):
+                with self.assertRaisesRegex(ValueError, "public schema ownership"):
+                    self.inspect(name=name, schemas=leaked)
+
+    def test_private_schema_suffix_is_checked_for_every_archive_file(self):
+        workspace = packages.workspace_packages(metadata())
+        for name in sorted(packages.PUBLIC_PACKAGES):
+            expected = packages.schema_inventory(workspace[name])
+            for prefix in ("", "src/runtime/", "schemas/runtime/./"):
+                misplaced = prefix + packages.PRIVATE_CHOICE_SCHEMA
+                with self.subTest(name=name, misplaced=misplaced):
+                    with self.assertRaisesRegex(ValueError, "private choice-menu schema ownership"):
+                        self.inspect(name=name, schemas=expected | {misplaced})
+        with self.assertRaisesRegex(ValueError, "missing private choice-menu schema"):
+            self.inspect(name="neocogi-ui", schemas=set())
+
+    def test_normalized_peer_aliases_are_exact_for_every_dependency_group(self):
+        for group in ("dependencies", "build-dependencies", "dev-dependencies"):
+            for target in ("", "target.'cfg(unix)'."):
+                header = f"[{target}{group}]\n"
+                peer = 'implementation = { package="neocogi-ui", version="%s" }\n'
+                with self.subTest(group=group, target=target):
+                    self.inspect(dependency=header + peer % ("=" + packages.RELEASE) + 'ordinary-external = "^1.0"\n')
+                    with self.assertRaisesRegex(ValueError, "not exact"):
+                        self.inspect(dependency=header + peer % ("^" + packages.RELEASE))
+                    with self.assertRaisesRegex(ValueError, "private package"):
+                        self.inspect(dependency=header + 'implementation = { package="application", version="=' + packages.RELEASE + '" }\n')
 
 
 class ProviderArtifacts(unittest.TestCase):
