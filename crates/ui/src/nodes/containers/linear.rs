@@ -118,10 +118,9 @@ pub(crate) struct LinearItemSpec {
 /// retained direction selects an axis. A trailing-edge direction changes only cursor origins and
 /// advancement; it does not reverse ownership, measurement, traversal, or track resolution.
 ///
-/// # Immutable measurement
+/// # Measurement
 ///
-/// The private `ContainerWidget::measure` receives `&self`, so preferred-size measurement cannot mutate
-/// retained scratch. For a non-empty sequence it:
+/// Linear computes the preferred size without using its placement scratch. For a non-empty sequence it:
 ///
 /// 1. Reads non-negative style spacing and separates the incoming main and cross constraints.
 /// 2. Measures intrinsic main-axis requirements and constructs a scalar `TrackResolver`.
@@ -654,9 +653,7 @@ fn measure_layout_child(
 
 impl ContainerWidget for Linear {
     /// Measures child preferences, stopping immediately on a failed service call.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
-        // Route the public widget contract through the scalar immutable pass; placement scratch is
-        // intentionally unavailable through this shared reference.
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         measure(ctx, self, constraints)
     }
 

@@ -270,7 +270,7 @@ impl crate::nodes::LeafWidget for DisclosureHeader {
 
 impl ContainerWidget for Disclosure {
     /// Measures child preferences, stopping immediately on a failed service call.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
         // The header always contributes. Body measurement is conditional so collapsed content does
         // not influence root auto-size while its state and nodes remain retained.
         let header = ctx.measure_child(Self::HEADER, constraints)?;

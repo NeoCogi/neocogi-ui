@@ -28,10 +28,12 @@
 // POSSIBILITY OF SUCH DAMAGE.
 //
 
-use crate::nodes::{AvailableSpace, ContainerWidget, Dimensioni, MeasureCtx, Recti, TrackSize, Widget, WidgetPaintCtx};
+use core::ops::Range;
 
-use crate::nodes::layout::{TrackResolver, resolve_tracks_in_place};
-use super::{ContainerLayoutCtx};
+use crate::nodes::{AvailableSpace, Constraints, ContainerWidget, Dimensioni, MeasureCtx, Recti, TrackSize, Widget, WidgetPaintCtx};
+
+use crate::nodes::layout::resolve_tracks_in_place;
+use super::ContainerLayoutCtx;
 
 /// Validated placement extent for one child owned by a [`Grid`].
 ///
@@ -140,17 +142,11 @@ impl GridItems {
 ///
 /// # Measurement and placement
 ///
-/// Grid uses the shared scalar track resolver independently on both axes. Columns resolve before
-/// rows because a child's resolved column span supplies the width constraint used to measure wrapped
-/// height. The private immutable `ContainerWidget::measure` replays scalar column resolution whenever a row
-/// needs a child's span width. That deliberate recomputation preserves the allocation-free `&self`
-/// measurement contract.
-///
-/// Mutable placement instead fills retained column and row vectors, resolves every track once, and
-/// reuses those exact extents for row measurement and final child rectangles. The vectors retain
-/// capacity between commits and are derived scratch rather than semantic Grid state. Grid therefore
-/// retains `O(columns + rows)` layout output while the shared scalar resolver itself uses constant
-/// temporary space.
+/// Both phases use the same placement-driven solver. Columns resolve before rows because the
+/// complete column span supplies the width constraint for wrapped content. Grid owns two vectors
+/// of derived axis workspace. They may grow fallibly when a solve needs more tracks and retain
+/// capacity on failure. Contents are rebuilt for each invocation, including across different
+/// measurement and placement constraints.
 ///
 /// Grid always has an effective track on each axis, but an implicit empty Content track contributes
 /// zero. An empty generic Grid remains zero-sized unless an explicit Fixed track contributes extent.
@@ -168,7 +164,7 @@ pub struct Grid {
     column_tracks: Vec<TrackSize>,
     /// Vertical track policies used by measurement and placement.
     row_tracks: Vec<TrackSize>,
-    /// Bound-dependent track extents reused only by the mutable layout phase.
+    /// Derived track workspace reused by measurement and placement.
     layout: GridLayout,
 }
 
@@ -367,24 +363,187 @@ fn grid_edge(edge: GridSpan) -> GridExtent {
     }
 }
 
-/// Reusable output buffers for one committed Grid layout.
-///
-/// Measurement does not read or mutate these buffers. It follows the scalar path below; layout
-/// fills them so each resolved track is computed once before placing all children.
+/// Retains capacity for two Grid axes. Values describe only the current successful solve.
 #[derive(Default)]
 struct GridLayout {
-    /// Resolved widths indexed by column.
-    columns: Vec<i32>,
-    /// Resolved heights indexed by row.
-    rows: Vec<i32>,
+    /// Columns are resolved before deriving width-dependent row content.
+    columns: GridAxis,
+    /// Rows are resolved after child widths are available.
+    rows: GridAxis,
 }
 
-/// Shared child-measurement surface used by Grid's immutable and placement-time solvers.
+impl GridLayout {
+    /// Derives fresh axis extents under one invocation's constraints. Nothing is placed here.
+    fn solve(
+        &mut self,
+        ctx: &mut impl GridMeasureCtx,
+        constraints: Constraints,
+        column_tracks: &[TrackSize],
+        row_tracks: &[TrackSize],
+        placements: &[GridPlacement],
+    ) -> Result<Dimensioni, NcStatus> {
+        let row_count = placements
+            .iter()
+            .map(|placement| placement.row_range().end)
+            .max()
+            .unwrap_or(0)
+            .max(row_tracks.len())
+            .max(1);
+        self.columns.prepare(column_tracks.len().max(1))?;
+        self.rows.prepare(row_count)?;
+
+        let width = self.columns.resolve(
+            ctx,
+            constraints.width,
+            column_tracks,
+            placements,
+            GridPlacement::column_range,
+            |ctx, placement| Ok(ctx.measure_child(placement.child_index, Constraints::unbounded())?.width),
+        )?;
+        let columns = &self.columns;
+        let height = self
+            .rows
+            .resolve(ctx, constraints.height, row_tracks, placements, GridPlacement::row_range, |ctx, placement| {
+                let width = columns.span_extent(placement.column_range(), ctx.spacing());
+                let bounds = Constraints::new(AvailableSpace::bounded(width), AvailableSpace::Unbounded);
+                Ok(ctx.measure_child(placement.child_index, bounds)?.height)
+            })?;
+        Ok(Dimensioni::new(width, height))
+    }
+
+    /// Projects one accepted span into exact parent coordinates after both axes succeed.
+    fn child_rect(&mut self, placement: GridPlacement, rect: Recti, spacing: i32) -> Recti {
+        let x = rect.x.saturating_add(self.columns.offset(placement.column, spacing));
+        let y = rect.y.saturating_add(self.rows.offset(placement.row, spacing));
+        let width = self.columns.span_extent(placement.column_range(), spacing);
+        let height = self.rows.span_extent(placement.row_range(), spacing);
+        Recti::new(x, y, width, height)
+    }
+}
+
+/// One axis reuses the same storage for intrinsic minima, resolved extents, and extent prefixes.
+#[derive(Default)]
+struct GridAxis {
+    /// Active track entries plus spare retained capacity.
+    extents: Vec<i32>,
+    #[cfg(all(test, feature = "test-support"))]
+    work: GridAxisWork,
+}
+
+/// Test-only counts at the loops and offset queries that do the production solver's work.
+#[cfg(all(test, feature = "test-support"))]
+#[derive(Default)]
+struct GridAxisWork {
+    /// Placements examined for axis contributions.
+    placement_visits: usize,
+    /// Track entries examined while sizing a child's span.
+    span_track_visits: usize,
+    /// Constant-time leading-offset lookups during child placement.
+    offset_lookups: usize,
+}
+
+impl GridAxis {
+    /// Reserves only space needed by the effective tracks and discards previous derived values.
+    fn prepare(&mut self, count: usize) -> Result<(), NcStatus> {
+        self.extents.clear();
+        self.extents.try_reserve(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
+        self.extents.resize(count, 0);
+        #[cfg(all(test, feature = "test-support"))]
+        {
+            self.work = GridAxisWork::default();
+        }
+        Ok(())
+    }
+
+    /// Gathers each child's axis contribution once, then resolves and prefixes the whole axis.
+    fn resolve<C: GridMeasureCtx>(
+        &mut self,
+        ctx: &mut C,
+        available: AvailableSpace,
+        tracks: &[TrackSize],
+        placements: &[GridPlacement],
+        span: impl Fn(GridPlacement) -> Range<usize>,
+        mut measure: impl FnMut(&mut C, GridPlacement) -> Result<i32, NcStatus>,
+    ) -> Result<i32, NcStatus> {
+        let spacing = ctx.spacing();
+        // Omitted tracks are Content, so only an entirely explicit axis can be all fixed.
+        if tracks.len() != self.extents.len() || tracks.iter().any(|track| !matches!(track, TrackSize::Fixed(_))) {
+            for placement in placements.iter().copied() {
+                #[cfg(all(test, feature = "test-support"))]
+                {
+                    self.work.placement_visits += 1;
+                }
+                let span = span(placement);
+                let mut covered = spacing.saturating_mul((span.len() - 1) as i32);
+                let mut flexible = 0;
+                for index in span.clone() {
+                    #[cfg(all(test, feature = "test-support"))]
+                    {
+                        self.work.span_track_visits += 1;
+                    }
+                    match tracks.get(index) {
+                        Some(TrackSize::Fixed(extent)) => covered = covered.saturating_add((*extent).max(0)),
+                        _ => flexible += 1,
+                    }
+                }
+                if flexible == 0 {
+                    continue;
+                }
+                let deficit = measure(ctx, placement)?.saturating_sub(covered).max(0);
+                let share = deficit / flexible;
+                let remainder = deficit % flexible;
+                let mut rank = 0;
+                for index in span {
+                    #[cfg(all(test, feature = "test-support"))]
+                    {
+                        self.work.span_track_visits += 1;
+                    }
+                    if !matches!(tracks.get(index), Some(TrackSize::Fixed(_))) {
+                        let contribution = share + i32::from(rank < remainder);
+                        self.extents[index] = self.extents[index].max(contribution);
+                        rank += 1;
+                    }
+                }
+            }
+        }
+
+        let extent = resolve_tracks_in_place(available, spacing, tracks, &mut self.extents)?;
+        // Each nonnegative prefix fits within the checked total. Keep only track extents here:
+        // a gap after the last track could overflow even when the complete axis fits.
+        let mut prefix = 0;
+        for track in &mut self.extents {
+            prefix += *track;
+            *track = prefix;
+        }
+        Ok(extent)
+    }
+
+    /// Extent before a track boundary, excluding gaps.
+    fn prefix(&self, end: usize) -> i32 {
+        end.checked_sub(1).map_or(0, |index| self.extents[index])
+    }
+
+    /// Offset before a track, including gaps between it and the preceding tracks.
+    fn offset(&mut self, index: usize, spacing: i32) -> i32 {
+        #[cfg(all(test, feature = "test-support"))]
+        {
+            self.work.offset_lookups += 1;
+        }
+        self.prefix(index) + spacing * index as i32
+    }
+
+    /// Extent of a span, including only its internal gaps.
+    fn span_extent(&self, span: Range<usize>, spacing: i32) -> i32 {
+        self.prefix(span.end) - self.prefix(span.start) + spacing * (span.len() - 1) as i32
+    }
+}
+
+/// Shared child-measurement surface used by Grid measurement and placement.
 trait GridMeasureCtx {
     /// Returns nonnegative spacing shared by both axis solvers.
     fn spacing(&self) -> i32;
     /// Returns a child preference or the unchanged service failure.
-    fn measure_child(&mut self, index: usize, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus>;
+    fn measure_child(&mut self, index: usize, constraints: Constraints) -> Result<Dimensioni, NcStatus>;
 }
 
 impl GridMeasureCtx for MeasureCtx<'_> {
@@ -394,7 +553,7 @@ impl GridMeasureCtx for MeasureCtx<'_> {
     }
 
     /// Forwards failures without replacing missing geometry with zero.
-    fn measure_child(&mut self, index: usize, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure_child(&mut self, index: usize, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         MeasureCtx::measure_child(self, index, constraints)
     }
 }
@@ -406,333 +565,33 @@ impl GridMeasureCtx for ContainerLayoutCtx<'_> {
         self.skin().metrics().spacing.max(0)
     }
     /// Measures a direct child through the bounded placement context.
-    fn measure_child(&mut self, index: usize, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure_child(&mut self, index: usize, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         ContainerLayoutCtx::measure_child(self, index, constraints)
     }
 }
 
 impl ContainerWidget for Grid {
-    /// Measures both axes and returns the first child service failure.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
-        grid_size(ctx, self, constraints)
+    /// Measures with the same solver used to place children under an exact allocation.
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+        self.layout
+            .solve(ctx, constraints, &self.column_tracks, &self.row_tracks, &self.items.placements)
     }
 
-    /// Commits placements only after both track axes have resolved successfully.
+    /// Submits child rectangles only after both axes have resolved successfully.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
-        // Move the reusable vectors out temporarily so layout can read the remaining Grid fields
-        // without adding another RefCell or allocating per frame.
-        let mut layout = std::mem::take(&mut self.layout);
-        let result = layout_grid(self, ctx, rect, &mut layout);
-        // Preserve reusable storage on failure; the next attempt recomputes every extent.
-        self.layout = layout;
-        result
+        let constraints = Constraints::bounded(Dimensioni::new(rect.width, rect.height));
+        self.layout
+            .solve(ctx, constraints, &self.column_tracks, &self.row_tracks, &self.items.placements)?;
+        let spacing = ctx.spacing();
+        for placement in self.items.placements.iter().copied() {
+            ctx.layout_child(placement.child_index, self.layout.child_rect(placement, rect, spacing))?;
+        }
+        Ok(())
     }
 }
 
 impl Widget for Grid {
     fn paint(&self, _ctx: &mut WidgetPaintCtx<'_>) {}
-}
-
-/// Resolves both Grid axes and commits every child at its derived placement.
-///
-/// Columns are resolved before rows because a child's allocated column span is its text-wrapping
-/// bound and therefore affects the preferred height contributed to row tracks.
-fn layout_grid(state: &Grid, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti, layout: &mut GridLayout) -> Result<(), NcStatus> {
-    let spacing = ctx.skin().metrics().spacing.max(0);
-    // Resolve and retain each column width once for both row measurement and final placement.
-    let available_width = AvailableSpace::bounded(rect.width);
-    let available_height = AvailableSpace::bounded(rect.height);
-    {
-        resolve_columns_into(ctx, state, available_width, &mut layout.columns)?;
-
-        // Row preferences are measured using the resolved column spans, then allocated vertically.
-        resolve_rows_into(ctx, state, available_height, &layout.columns, &mut layout.rows)?;
-    }
-
-    // Placement and both track vectors are now authoritative for this layout commit.
-    for placement in state.items.placements.iter().copied() {
-        // child_origin = grid_origin + preceding_track_offset.
-        let x = rect.x.saturating_add(track_offset(&layout.columns, placement.column, spacing));
-        let y = rect.y.saturating_add(track_offset(&layout.rows, placement.row, spacing));
-        let width = track_span(&layout.columns, placement.column, placement.column_span, spacing);
-        let height = track_span(&layout.rows, placement.row, placement.row_span, spacing);
-        ctx.layout_child(placement.child_index, Recti::new(x, y, width, height))?;
-    }
-    Ok(())
-}
-
-/// Measures Grid preferred size without mutating Grid state or layout buffers.
-///
-/// The pure measurement path resolves scalar column spans on demand when measuring row content.
-/// This costs recomputation but preserves `Widget::measure(&self)` and performs no allocation.
-fn grid_size(ctx: &mut MeasureCtx<'_>, state: &Grid, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
-    let spacing = ctx.skin().metrics().spacing.max(0);
-    let (columns, rows) = grid_dimensions(state);
-    // Column preferences depend only on intrinsic child widths and Grid column spans.
-    let width = measured_tracks(&state.column_tracks, columns, constraints.width, spacing, |index| {
-        preferred_column(ctx, state, index, spacing)
-    })?;
-    // Row preferences additionally depend on each child's resolved column-span width.
-    let height = measured_tracks(&state.row_tracks, rows, constraints.height, spacing, |index| {
-        preferred_row(ctx, state, index, spacing, |ctx, placement| {
-            resolved_column_span(ctx, state, spacing, constraints.width, placement)
-        })
-    })?;
-    Ok(Dimensioni::new(width, height))
-}
-
-/// Returns the effective column and row counts represented by Grid configuration and placement.
-fn grid_dimensions(state: &Grid) -> (usize, usize) {
-    // A Grid always exposes at least one track on each axis, even when it has no children or
-    // explicit tracks. Row spans may extend beyond the explicit row-track list.
-    let columns = state.column_tracks.len().max(1);
-    let rows = state
-        .items
-        .placements
-        .iter()
-        // occupied_row_end = placement_row + row_span.
-        .map(|placement| placement.row.saturating_add(placement.row_span))
-        .max()
-        .unwrap_or(0)
-        .max(state.row_tracks.len())
-        .max(1);
-    (columns, rows)
-}
-
-/// Computes one column's intrinsic minimum from its explicit track and spanning children.
-fn preferred_column(ctx: &mut impl GridMeasureCtx, state: &Grid, index: usize, spacing: i32) -> Result<i32, NcStatus> {
-    // A fixed track is an overflow boundary. Measuring children cannot change its extent.
-    if let TrackSize::Fixed(extent) = track(&state.column_tracks, index) {
-        return Ok(extent.max(0));
-    }
-    let mut preferred = 0;
-
-    // Only children whose spans cover this column can increase its minimum.
-    for placement in state.items.placements.iter().copied() {
-        // column_end = first_column + column_span.
-        let column_end = placement.column.saturating_add(placement.column_span);
-        if index < placement.column || index >= column_end {
-            continue;
-        }
-        let minimum = ctx.measure_child(placement.child_index, crate::nodes::Constraints::unbounded())?.width;
-        preferred = preferred.max(contribution_for_track(
-            &state.column_tracks,
-            index,
-            placement.column,
-            placement.column_span,
-            spacing,
-            minimum,
-        ));
-    }
-    Ok(preferred)
-}
-
-/// Computes one row's intrinsic minimum using caller-provided resolved child-span widths.
-///
-/// Layout supplies widths from its resolved column vector. Immutable measurement supplies a pure
-/// scalar resolver. Keeping that choice at the call site prevents this helper from knowing about
-/// caches, phases, or mutable container state.
-fn preferred_row<C: GridMeasureCtx>(
-    ctx: &mut C,
-    state: &Grid,
-    index: usize,
-    spacing: i32,
-    mut child_width: impl FnMut(&mut C, GridPlacement) -> Result<i32, NcStatus>,
-) -> Result<i32, NcStatus> {
-    // Skip both child measurement and column-span resolution when neither can affect this row.
-    if let TrackSize::Fixed(extent) = track(&state.row_tracks, index) {
-        return Ok(extent.max(0));
-    }
-    let mut preferred = 0;
-    // Measure only children crossing this row, at the width of their complete column span.
-    for placement in state.items.placements.iter().copied() {
-        // row_end = first_row + row_span.
-        let row_end = placement.row.saturating_add(placement.row_span);
-        if index < placement.row || index >= row_end {
-            continue;
-        }
-        let width = child_width(ctx, placement)?;
-        let minimum = ctx
-            .measure_child(
-                placement.child_index,
-                crate::nodes::Constraints::new(AvailableSpace::bounded(width), AvailableSpace::Unbounded),
-            )?
-            .height;
-        preferred = preferred.max(contribution_for_track(
-            &state.row_tracks,
-            index,
-            placement.row,
-            placement.row_span,
-            spacing,
-            minimum,
-        ));
-    }
-    Ok(preferred)
-}
-
-/// Returns the minimum required from `index` for one spanning child contribution.
-///
-/// The span begins at each track's explicit fixed contribution. Any remaining deficit is divided among
-/// non-fixed tracks; fixed tracks never grow to hide overflow. Integer remainders are assigned from
-/// left to right so the result is deterministic and, when a flexible track exists, the complete
-/// span covers the child minimum.
-fn contribution_for_track(tracks: &[TrackSize], index: usize, start: usize, span: usize, spacing: i32, minimum: i32) -> i32 {
-    let current_track = track(tracks, index);
-    let base = fixed_track_extent(current_track);
-    if matches!(current_track, TrackSize::Fixed(_)) {
-        // Fixed is an explicit overflow boundary, not a minimum that content may enlarge.
-        return base;
-    }
-
-    // Establish how much of the child's minimum is already covered by base tracks and the spacing
-    // internal to its span. `rank` identifies this track among only the flexible tracks.
-    // span_end = span_start + max(span, 1).
-    let end = start.saturating_add(span.max(1));
-    // internal_gap_count = span - 1; initial_coverage starts with spacing * internal_gap_count.
-    let mut initial = spacing.max(0).saturating_mul(span.saturating_sub(1) as i32);
-    let mut flexible = 0_i32;
-    let mut rank = 0_i32;
-    for track_index in start..end {
-        let track_size = track(tracks, track_index);
-        // initial_coverage = previous_coverage + track_intrinsic_extent.
-        initial = initial.saturating_add(fixed_track_extent(track_size));
-        if !matches!(track_size, TrackSize::Fixed(_)) {
-            if track_index < index {
-                rank += 1;
-            }
-            flexible += 1;
-        }
-    }
-    if flexible == 0 {
-        return base;
-    }
-
-    // Divide only the uncovered pixels. Earlier flexible tracks receive the indivisible remainder.
-    // deficit = max(child_minimum - initial_coverage, 0).
-    let deficit = minimum.max(0).saturating_sub(initial);
-    let increment = deficit / flexible + i32::from(rank < deficit % flexible);
-    // contributed_extent = fixed_base_extent + allocated_deficit_increment.
-    base.saturating_add(increment)
-}
-
-/// Resolves the width of one child's column span during Grid preferred-size measurement.
-///
-/// No resolved-width vector is available in `measure(&self)`, so this function replays the scalar
-/// column allocator and accumulates only the requested span.
-fn resolved_column_span(
-    ctx: &mut impl GridMeasureCtx,
-    state: &Grid,
-    spacing: i32,
-    available_width: AvailableSpace,
-    placement: GridPlacement,
-) -> Result<i32, NcStatus> {
-    let columns = state.column_tracks.len().max(1);
-    let mut resolver = TrackResolver::try_new(
-        available_width,
-        spacing,
-        columns,
-        (0..columns).map(|index| Ok((track(&state.column_tracks, index), preferred_column(ctx, state, index, spacing)?))),
-    )?;
-    let mut width = 0_i32;
-    // placement_end = first_column + column_span.
-    let placement_end = placement.column.saturating_add(placement.column_span);
-    for index in 0..columns {
-        let size = resolver.next(track(&state.column_tracks, index), preferred_column(ctx, state, index, spacing)?)?;
-        if index >= placement.column && index < placement_end {
-            // span_width = previous_span_width + resolved_track_width.
-            width = width.saturating_add(size);
-        }
-    }
-    // internal_gap_count = column_span - 1; spacing_total = spacing * internal_gap_count.
-    let gap_count = placement.column_span.saturating_sub(1) as i32;
-    let spacing_total = spacing.max(0).saturating_mul(gap_count);
-    // complete_span_width = resolved_track_widths + internal_spacing.
-    Ok(width.saturating_add(spacing_total))
-}
-
-/// Fills the layout-phase column buffer with resolved widths.
-fn resolve_columns_into(ctx: &mut impl GridMeasureCtx, state: &Grid, available_width: AvailableSpace, columns: &mut Vec<i32>) -> Result<(), NcStatus> {
-    let count = state.column_tracks.len().max(1);
-    let spacing = ctx.spacing();
-    columns.clear();
-    columns.try_reserve(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
-    for index in 0..count {
-        columns.push(preferred_column(ctx, state, index, spacing)?);
-    }
-    resolve_tracks_in_place(available_width, spacing, &state.column_tracks, columns)?;
-    Ok(())
-}
-
-/// Fills the layout-phase row buffer using already resolved column widths.
-fn resolve_rows_into(
-    ctx: &mut impl GridMeasureCtx,
-    state: &Grid,
-    available_height: AvailableSpace,
-    columns: &[i32],
-    rows: &mut Vec<i32>,
-) -> Result<(), NcStatus> {
-    let (_, count) = grid_dimensions(state);
-    let spacing = ctx.spacing();
-    rows.clear();
-    rows.try_reserve(count).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
-    for index in 0..count {
-        rows.push(preferred_row(ctx, state, index, spacing, |_ctx, placement| {
-            Ok(track_span(columns, placement.column, placement.column_span, spacing))
-        })?);
-    }
-    resolve_tracks_in_place(available_height, spacing, &state.row_tracks, rows)?;
-    Ok(())
-}
-
-/// Measures one complete track axis through the allocation rules shared with layout.
-///
-/// Unbounded axes can return the intrinsic summary directly. Bounded axes replay preferences in
-/// order because `Remainder` depends on the pixels consumed by earlier tracks.
-fn measured_tracks(
-    tracks: &[TrackSize],
-    count: usize,
-    available: AvailableSpace,
-    spacing: i32,
-    mut preferred: impl FnMut(usize) -> Result<i32, NcStatus>,
-) -> Result<i32, NcStatus> {
-    let mut resolver = TrackResolver::try_new(available, spacing, count, (0..count).map(|index| Ok((track(tracks, index), preferred(index)?))))?;
-    for index in 0..count {
-        resolver.next(track(tracks, index), preferred(index)?)?;
-    }
-    Ok(resolver.extent())
-}
-
-/// Returns an explicit track or `Content` for an implicit track.
-fn track(tracks: &[TrackSize], index: usize) -> TrackSize {
-    tracks.get(index).copied().unwrap_or(TrackSize::Content)
-}
-
-fn fixed_track_extent(track: TrackSize) -> i32 {
-    match track {
-        TrackSize::Fixed(extent) => extent.max(0),
-        TrackSize::Content | TrackSize::Flex(_) => 0,
-    }
-}
-
-/// Sums a resolved track span including only the gaps internal to that span.
-fn track_span(tracks: &[i32], start: usize, span: usize, spacing: i32) -> i32 {
-    // track_total = sum(resolved_track_extents in the requested span).
-    let track_total = tracks.iter().skip(start).take(span.max(1)).fold(0_i32, |sum, size| sum.saturating_add(*size));
-    // internal_gap_count = span - 1; spacing_total = spacing * internal_gap_count.
-    let gap_count = span.saturating_sub(1) as i32;
-    let spacing_total = spacing.max(0).saturating_mul(gap_count);
-    // span_extent = track_total + spacing_total.
-    track_total.saturating_add(spacing_total)
-}
-
-/// Returns the offset preceding a track after earlier extents and their following gaps.
-fn track_offset(tracks: &[i32], count: usize, spacing: i32) -> i32 {
-    // preceding_track_total = sum(resolved extents before the requested track).
-    let track_total = tracks.iter().take(count).fold(0_i32, |sum, size| sum.saturating_add(*size));
-    // preceding_spacing_total = spacing * preceding_track_count.
-    let spacing_total = spacing.max(0).saturating_mul(count as i32);
-    // track_offset = preceding_track_total + preceding_spacing_total.
-    track_total.saturating_add(spacing_total)
 }
 
 /// Concrete row-major placement of one child inside a Grid.
@@ -748,6 +607,18 @@ struct GridPlacement {
     column_span: usize,
     /// Validated row span, which may extend implicit rows.
     row_span: usize,
+}
+
+impl GridPlacement {
+    /// Effective columns previously checked by placement admission.
+    fn column_range(self) -> Range<usize> {
+        self.column..self.column + self.column_span
+    }
+
+    /// Effective rows previously checked by placement admission.
+    fn row_range(self) -> Range<usize> {
+        self.row..self.row + self.row_span
+    }
 }
 
 /// Prepares a complete placement vector before any child owner can be transferred.
@@ -964,116 +835,220 @@ mod tests {
         assert!(accepted > 100);
     }
 
-    #[test]
-    fn grid_fixed_span_tracks_do_not_grow_to_hide_child_overflow() {
-        let tracks = [TrackSize::Fixed(10), TrackSize::Fixed(12)];
-        assert_eq!(contribution_for_track(&tracks, 0, 0, 2, 2, 50), 10);
-        assert_eq!(contribution_for_track(&tracks, 1, 0, 2, 2, 50), 12);
+    /// Measures controlled content and records the solver's actual constraints.
+    struct TestMetrics<F> {
+        spacing: i32,
+        measure: F,
     }
 
-    /// Fixed grid measurement must not cross into any child's measurement service.
-    struct FixedGridMetrics;
-    impl GridMeasureCtx for FixedGridMetrics {
-        /// Spacing contributes only between the explicitly sized tracks.
+    impl<F> GridMeasureCtx for TestMetrics<F>
+    where
+        F: FnMut(usize, Constraints) -> Result<Dimensioni, NcStatus>,
+    {
         fn spacing(&self) -> i32 {
-            2
+            self.spacing
         }
-        /// Even one request is redundant: child content cannot change either fixed axis.
-        fn measure_child(&mut self, _: usize, _: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
-            panic!("fixed track measured child content");
+
+        fn measure_child(&mut self, index: usize, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+            (self.measure)(index, constraints)
         }
     }
 
-    /// Wide fixed grids resolve their configured extents without work proportional to child content.
+    /// Content cannot change a fixed axis, even when every cell is occupied.
     #[test]
-    fn fixed_grid_resolves_both_axes_without_measuring_children() {
-        let mut grid = crate::nodes::test_support::algorithm::Algorithm::new(crate::nodes::WidgetOption::NONE, |runtime| {
-            let editor = runtime.state.host().create_children().unwrap();
-            Grid::from_runtime(
-                runtime,
-                editor,
-                vec![TrackSize::Fixed(24); 32],
-                vec![TrackSize::Fixed(24); 32],
-                GridLimits { max_columns: 32, max_rows: 32 },
-            )
-        });
-        let items = &mut grid.items;
-        items.spans = vec![GridSpan::ONE; 1024];
-        items.placements = grid_placements(&items.spans, 32, 32).unwrap();
+    fn fixed_grid_skips_contributions_and_preserves_overflow_boundaries() {
+        let placements = grid_placements(&[GridSpan::ONE; 1024], 32, 32).unwrap();
+        let tracks = [TrackSize::Fixed(24); 32];
+        let mut metrics = TestMetrics {
+            spacing: 2,
+            measure: |_, _| panic!("fixed track measured child content"),
+        };
         let mut layout = GridLayout::default();
-        resolve_columns_into(&mut FixedGridMetrics, &grid, AvailableSpace::bounded(1000), &mut layout.columns).unwrap();
-        resolve_rows_into(&mut FixedGridMetrics, &grid, AvailableSpace::bounded(1000), &layout.columns, &mut layout.rows).unwrap();
-        assert_eq!(layout.columns, vec![24; 32]);
-        assert_eq!(layout.rows, vec![24; 32]);
+        let constraints = Constraints::bounded(Dimensioni::new(500, 400));
+        let desired = layout.solve(&mut metrics, constraints, &tracks, &tracks, &placements).unwrap();
+        assert_eq!((desired.width, desired.height), (830, 830));
+        assert_eq!(layout.columns.work.placement_visits, 0);
+        assert_eq!(layout.rows.work.placement_visits, 0);
+        let last = layout.child_rect(placements[1023], Recti::new(1, 2, 500, 400), 2);
+        assert_eq!((last.x, last.y, last.width, last.height), (807, 808, 24, 24));
     }
-    /// Records synchronous measurement calls with ordinary exclusive mutation.
-    struct FailingMetrics {
-        /// Number of children reached before the selected failure.
-        calls: usize,
-        /// Exact invocation that rejects measurement, counting from one.
-        fail_at: usize,
-    }
-    impl GridMeasureCtx for FailingMetrics {
-        /// Omit gaps so the test isolates service failures from track arithmetic.
-        fn spacing(&self) -> i32 {
-            0
-        }
-        /// Reports a distinctive status at the requested point in scalar replay.
-        fn measure_child(&mut self, _: usize, _: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
-            self.calls += 1;
-            match self.calls == self.fail_at {
-                true => Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE),
-                false => Ok(Dimensioni::new(12, 8)),
+
+    /// A clamped span contributes once per axis and receives its full resolved width for wrapping.
+    #[test]
+    fn grid_mixed_tracks_keep_extent_and_wrapped_height() {
+        let columns = [TrackSize::Fixed(8), TrackSize::Content, TrackSize::Flex(1.0), TrackSize::Flex(1.0)];
+        let placements = grid_placements(&[GridSpan::new(8, 1)], columns.len(), 1).unwrap();
+        let mut layout = GridLayout::default();
+        for (available, widths, span_width) in [
+            (AvailableSpace::Unbounded, [8, 6, 5, 5], 30),
+            (AvailableSpace::bounded(27), [8, 6, 4, 3], 27),
+            (AvailableSpace::bounded(0), [8, 6, 0, 0], 20),
+        ] {
+            let mut offered = Vec::new();
+            let mut metrics = TestMetrics {
+                spacing: 2,
+                measure: |index, constraints: Constraints| {
+                    offered.push((index, constraints));
+                    let height = constraints.width.bound().map_or(0, |width| 60 - width);
+                    Ok(Dimensioni::new(30, height))
+                },
+            };
+            let constraints = Constraints::new(available, AvailableSpace::Unbounded);
+            let desired = layout.solve(&mut metrics, constraints, &columns, &[], &placements).unwrap();
+            assert_eq!((desired.width, desired.height), (span_width, 60 - span_width));
+            assert_eq!(
+                offered,
+                [
+                    (0, Constraints::unbounded()),
+                    (0, Constraints::new(AvailableSpace::bounded(span_width), AvailableSpace::Unbounded))
+                ]
+            );
+            for (index, width) in widths.into_iter().enumerate() {
+                assert_eq!(layout.columns.span_extent(index..index + 1, 2), width);
             }
+            let child = layout.child_rect(placements[0], Recti::new(10, 20, 0, 0), 2);
+            assert_eq!((child.x, child.y, child.width, child.height), (10, 20, span_width, 60 - span_width));
         }
     }
 
-    /// Failure during either track axis stops the solver before subsequent child measurements.
+    /// Different children may share track contributions even when their rectangles are disjoint.
     #[test]
-    fn grid_measurement_stops_at_the_first_failed_child() {
-        let mut grid = crate::nodes::test_support::algorithm::Algorithm::new(crate::nodes::WidgetOption::NONE, |runtime| {
-            let editor = runtime.state.host().create_children().unwrap();
-            Grid::from_runtime(
-                runtime,
-                editor,
-                vec![TrackSize::Content; 2],
-                vec![TrackSize::Content; 2],
-                GridLimits { max_columns: 2, max_rows: 2 },
-            )
-        });
-        let items = &mut grid.items;
-        items.spans = vec![GridSpan::ONE; 4];
-        items.placements = grid_placements(&items.spans, 2, 2).unwrap();
-        let mut context = FailingMetrics { calls: 0, fail_at: 2 };
-        let mut columns = Vec::new();
-        assert_eq!(
-            resolve_columns_into(&mut context, &grid, AvailableSpace::Unbounded, &mut columns),
-            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
-        );
-        assert_eq!(context.calls, 2);
-        context.calls = 0;
-        let mut rows = Vec::new();
-        assert_eq!(
-            resolve_rows_into(&mut context, &grid, AvailableSpace::Unbounded, &[12, 12], &mut rows),
-            Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
-        );
-        assert_eq!(context.calls, 2);
+    fn grid_keeps_the_per_track_maximum_for_tall_spans() {
+        let placements = grid_placements(&[GridSpan::new(1, 3), GridSpan::ONE, GridSpan::new(1, 2)], 2, 3).unwrap();
+        let columns = [TrackSize::Fixed(12), TrackSize::Content];
+        let rows = [TrackSize::Fixed(4), TrackSize::Content, TrackSize::Content];
+        let mut calls = Vec::new();
+        let mut metrics = TestMetrics {
+            spacing: 2,
+            measure: |index, constraints: Constraints| {
+                calls.push((index, constraints.width.bound()));
+                Ok([Dimensioni::new(0, 21), Dimensioni::new(8, 0), Dimensioni::new(10, 19)][index])
+            },
+        };
+        let mut layout = GridLayout::default();
+        let desired = layout.solve(&mut metrics, Constraints::unbounded(), &columns, &rows, &placements).unwrap();
+        assert_eq!((desired.width, desired.height), (24, 25));
+        assert_eq!(calls, [(1, None), (2, None), (0, Some(12)), (2, Some(10))]);
+        let last = layout.child_rect(placements[2], Recti::new(0, 0, 24, 25), 2);
+        assert_eq!((last.x, last.y, last.width, last.height), (14, 6, 10, 19));
     }
 
-    /// A failure during replay must be returned even after the summary pass succeeded.
+    /// A fixed span makes no request. A bounded Flex span still observes failures.
     #[test]
-    fn scalar_track_replay_preserves_the_original_error() {
-        for fail_at in [1, 3] {
-            let mut calls = 0;
-            let result = measured_tracks(&[TrackSize::Content; 2], 2, AvailableSpace::Unbounded, 0, |_| {
-                calls += 1;
-                match calls == fail_at {
-                    true => Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE),
-                    false => Ok(10),
-                }
-            });
-            assert_eq!(result, Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
-            assert_eq!(calls, fail_at);
+    fn grid_skips_fixed_spans_inside_a_mixed_axis() {
+        use neocogi_com_sdk::NC_E_INVALID_ARG;
+        let placements = grid_placements(&[GridSpan::ONE; 2], 2, 1).unwrap();
+        let columns = [TrackSize::Fixed(3), TrackSize::Flex(1.0)];
+        let rows = [TrackSize::Fixed(2)];
+        let mut metrics = TestMetrics {
+            spacing: 1,
+            measure: |index, constraints| {
+                assert_eq!(index, 1);
+                assert_eq!(constraints, Constraints::unbounded());
+                Err(NC_E_INVALID_ARG)
+            },
+        };
+        let mut layout = GridLayout::default();
+        assert_eq!(
+            layout
+                .solve(&mut metrics, Constraints::bounded(Dimensioni::new(20, 20)), &columns, &rows, &placements)
+                .err(),
+            Some(NC_E_INVALID_ARG)
+        );
+    }
+
+    /// The last track can start at the maximum representable offset. A terminal gap would overflow.
+    #[test]
+    fn grid_prefix_allows_exact_maximum_and_reports_axis_overflow() {
+        use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
+        let placements = grid_placements(&[GridSpan::ONE; 2], 2, 1).unwrap();
+        let mut metrics = TestMetrics {
+            spacing: 1,
+            measure: |_, _| panic!("fixed track measured child content"),
+        };
+        let mut layout = GridLayout::default();
+        let mut columns = [TrackSize::Fixed(i32::MAX - 1), TrackSize::Fixed(0)];
+        let rows = [TrackSize::Fixed(1)];
+        let desired = layout.solve(&mut metrics, Constraints::unbounded(), &columns, &rows, &placements).unwrap();
+        assert_eq!((desired.width, desired.height), (i32::MAX, 1));
+        let last = layout.child_rect(placements[1], Recti::new(0, 0, 1, 1), 1);
+        assert_eq!((last.x, last.y, last.width, last.height), (i32::MAX, 0, 0, 1));
+        columns[0] = TrackSize::Fixed(i32::MAX);
+        assert_eq!(
+            layout.solve(&mut metrics, Constraints::unbounded(), &columns, &rows, &placements).err(),
+            Some(NC_E_OUT_OF_RANGE)
+        );
+    }
+
+    /// Each axis stops at the first failing child in placement order and retries from clean minima.
+    #[test]
+    fn grid_solver_preserves_child_errors_and_rebuilds_after_failure() {
+        use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
+        let placements = grid_placements(&[GridSpan::ONE; 4], 2, 2).unwrap();
+        let tracks = [TrackSize::Content; 2];
+        for fail_at_bounded_width in [false, true] {
+            let mut calls = Vec::new();
+            let mut metrics = TestMetrics {
+                spacing: 0,
+                measure: |index, constraints: Constraints| {
+                    let bounded = constraints.width.bound().is_some();
+                    calls.push((index, bounded));
+                    if index == 1 && bounded == fail_at_bounded_width {
+                        return Err(NC_E_OUT_OF_RANGE);
+                    }
+                    Ok(Dimensioni::new(200, 300))
+                },
+            };
+            let mut layout = GridLayout::default();
+            assert_eq!(
+                layout.solve(&mut metrics, Constraints::unbounded(), &tracks, &tracks, &placements).err(),
+                Some(NC_E_OUT_OF_RANGE)
+            );
+            let expected: &[_] = if fail_at_bounded_width {
+                &[(0, false), (1, false), (2, false), (3, false), (0, true), (1, true)]
+            } else {
+                &[(0, false), (1, false)]
+            };
+            assert_eq!(calls.as_slice(), expected);
+            let mut retry = TestMetrics {
+                spacing: 0,
+                measure: |_, _| Ok(Dimensioni::new(4, 6)),
+            };
+            let desired = layout.solve(&mut retry, Constraints::unbounded(), &tracks, &tracks, &placements).unwrap();
+            assert_eq!((desired.width, desired.height), (8, 12));
+        }
+    }
+
+    /// The reported workload makes linear solver visits and uses no new allocations on a real re-solve.
+    #[test]
+    fn grid_content_work_scales_with_placements_and_reuses_warm_workspace() {
+        use crate::test_allocator::AllocationMeasurement;
+        for count in [128, 256, 512, 1024] {
+            let placements = grid_placements(&vec![GridSpan::ONE; count], 1, count).unwrap();
+            let columns = [TrackSize::Content];
+            let mut layout = GridLayout::default();
+            let mut metrics = TestMetrics {
+                spacing: 2,
+                measure: |_, _| Ok(Dimensioni::new(12, 8)),
+            };
+            layout.solve(&mut metrics, Constraints::unbounded(), &columns, &[], &placements).unwrap();
+            let allocation = Recti::new(0, 0, 300, 300);
+            let measured = AllocationMeasurement::begin();
+            let desired = layout.solve(&mut metrics, Constraints::bounded(Dimensioni::new(300, 300)), &columns, &[], &placements);
+            let mut last = allocation;
+            for placement in placements.iter().copied() {
+                last = layout.child_rect(placement, allocation, 2);
+            }
+            let allocations = measured.finish();
+            assert_eq!(allocations.events, 0);
+            let desired = desired.unwrap();
+            assert_eq!((desired.width, desired.height), (12, count as i32 * 10 - 2));
+            assert_eq!(last.y, (count as i32 - 1) * 10);
+            for axis in [&layout.columns, &layout.rows] {
+                assert_eq!(axis.work.placement_visits, count);
+                assert_eq!(axis.work.span_track_visits, 2 * count);
+                assert_eq!(axis.work.offset_lookups, count);
+            }
         }
     }
 }

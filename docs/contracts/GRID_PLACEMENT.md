@@ -144,16 +144,32 @@ memory or frame-time budget.
 
 Only actual accepted footprints grow the temporary bitmap, using fallible
 reservation. Grid retains spans and placements after preparation, not occupancy.
-A mutation temporarily keeps both the old and candidate metadata, plus occupancy;
-this makes rejection simple and leaves read-only measurement allocation-free.
-Mutable layout reuses its row/column buffers and reserves their bounded capacity
-fallibly. No giant-policy preallocation is performed.
+A mutation temporarily keeps both the old and candidate metadata, plus occupancy.
+The Grid uses one solver for preferred measurement and placement and retains two
+derived buffers, one per effective track axis. A solve may reserve capacity
+fallibly for its actual track counts before calling children. The Grid performs
+no workspace allocation on a later solve that fits the retained capacity. Policy
+ceilings alone never cause a reservation. Each solve starts with fresh track
+minima and uses the bounds and inputs for that invocation. A child measurement
+failure stops the solve and returns its status unchanged. Grid submits child
+rectangles only after both axes succeed. A retry can reuse storage and rebuilds
+the track values.
+
+For each axis with a non-fixed track, Grid visits placements in retained order
+and measures a child once when its span covers a non-fixed track. Columns resolve
+first, supplying each child's bounded span width for row measurement. Extent prefixes give each
+child's offset and span size in constant time. For actual dimensions C and R,
+N placements, and total effective span lengths S (sum of widths plus heights
+in tracks), solving and computing child rectangles take O(C + R + N + S)
+Grid work, excluding child measurement and placement work. The solver keeps
+O(C + R) workspace, excluding spare capacity retained after a larger solve.
 
 The previous implementation originated with origin-only span placement in
 `3b1ac8a6`, moved placement work into a mutation-time cache in `22c03503`, and was
 carried through the COM/container and document migrations (`13f0dbb6`, `cf01e4a0`).
-Caching served immutable measurement, but the edit boundary treated metadata
-rebuilding as infallible and ran it after attachment. Constructor limits alone
+The cached placement metadata served the former allocation-free scalar measurement
+path. The edit boundary treated metadata rebuilding as infallible and ran it after
+attachment. Constructor limits alone
 would leave that ordering defect; a late error would arrive after ownership had
 already changed. Preparing before host acceptance fixes both admission and order.
 This resolves A28 findings 03–04 and consolidated audit group 02.
@@ -162,11 +178,13 @@ This resolves A28 findings 03–04 and consolidated audit group 02.
 
 - Grid algorithm tests: reported overlap, below-origin occupancy, preserved
   clamping, checked product overflow, huge-height rejection, cumulative/exact row
-  limits, and enumeration of 625 small spanning inputs with geometric checks.
-- Real generated COM/runtime tests: invalid constructor policies and explicit
-  tracks; insert/replace/set-edge/set-columns/set-rows/remove/clear; unchanged
-  geometry and metadata after rejection; exact owner identity and successful
-  retry; preserved old subtree; reflowing removal; host rejection after planning.
+  limits, enumeration of 625 small spanning inputs with geometric checks, mixed
+  track sizing, responsive spans, overflow, solver retries, work counts, and warm
+  workspace reuse.
+- Real generated COM/runtime tests cover constructor validation, child and track
+  edits, preserved geometry and owner identity after rejection, reflowing removal,
+  host rejection after planning, and responsive placement after a failed row
+  measurement and resize.
 - Document/runtime tests: typed and binary construction, JSON-round-tripped
   rejected recipes, host-dependent capacity, and failed reload preservation.
 

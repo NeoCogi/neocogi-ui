@@ -1,4 +1,4 @@
-//! Grid admission regressions cross generated COM thunks and the actual owning child store.
+//! Grid admission and layout regressions cross generated COM thunks and the actual owning child store.
 use super::*;
 
 /// Small policy makes exact capacity and cumulative implicit rows easy to observe.
@@ -152,4 +152,91 @@ fn grid_host_rejection_keeps_metadata_and_returns_reusable_foreign_owner() {
     let (local, _) = recorded_leaf(&runtime);
     grid.insert(0, local, CELL).unwrap();
     assert_eq!(grid.edge(0).unwrap(), CELL);
+}
+
+/// A finite-width, unbounded-height request identifies Grid's row contribution probe.
+struct ResponsiveGridLeaf {
+    /// Latest exact rectangle delivered by the normal widget update phase.
+    allocation: Rc<Cell<Option<Rect>>>,
+    /// Enables a distinctive row measurement rejection for one update.
+    fail_rows: Rc<Cell<bool>>,
+}
+
+impl neocogi_ui::LeafContent for ResponsiveGridLeaf {
+    fn measure(&self, limits: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+        let height = match (limits.width.kind, limits.height.kind) {
+            (LimitKind::Finite, LimitKind::Unbounded) => {
+                if self.fail_rows.get() {
+                    return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+                }
+                60 - limits.width.extent
+            }
+            _ => 0,
+        };
+        Ok(Size { width: 30, height })
+    }
+
+    fn update(&mut self, state: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+        self.allocation.set(Some(state.screen));
+        Ok(GeometryChange::NoChange)
+    }
+
+    fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+        Ok(())
+    }
+}
+
+/// Use the real factory, scoped COM child service and retained runtime to retry and resize a Grid.
+#[test]
+fn grid_responsive_child_uses_the_resolved_column_span_after_failure_and_resize() {
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    data.tables.metrics.padding = 0;
+    data.tables.metrics.spacing = 2;
+    let source = data.into_bundle().unwrap();
+    let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+    let runtime = crate::runtime::create_runtime_from_assets(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let columns = [
+        LayoutTrack::Fixed { extent: 8 },
+        LayoutTrack::Content,
+        LayoutTrack::Flex { weight: 1.0 },
+        LayoutTrack::Flex { weight: 1.0 },
+    ];
+    let owner = ui.widgets().grid(&columns, &[], GridLimits { max_columns: 4, max_rows: 2 }).unwrap();
+    let mut grid = owner.handle();
+    let allocation = Rc::new(Cell::new(None));
+    let fail_rows = Rc::new(Cell::new(true));
+    let responsive = ui
+        .widgets()
+        .leaf(
+            ResponsiveGridLeaf {
+                allocation: allocation.clone(),
+                fail_rows: fail_rows.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    grid.insert(0, responsive, GridExtent { columns: 8, rows: 1 }).unwrap();
+    let (following, probe) = recorded_leaf(&runtime);
+    grid.insert(1, following, CELL).unwrap();
+    let rect = Rect { x: 20, y: 20, width: 27, height: 100 };
+    let window = ui.window("Responsive Grid", rect, owner).unwrap();
+    window
+        .set_options(WindowOptions::NO_PADDING | WindowOptions::NO_TITLE | WindowOptions::NO_RESIZE)
+        .unwrap();
+
+    assert_eq!(ui.update(SIZE), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert!(allocation.get().is_none());
+    assert!(probe.latest.get().is_none());
+
+    fail_rows.set(false);
+    for (width, height) in [(27, 33), (20, 40), (27, 33)] {
+        window.set_rect(Rect { width, ..rect }).unwrap();
+        ui.update(SIZE).unwrap();
+        let responsive = allocation.get().unwrap();
+        let following = probe.latest.get().unwrap().screen;
+        assert_eq!((responsive.width, responsive.height), (width, height));
+        assert_eq!((following.x, following.y, following.width), (responsive.x, responsive.y + height + 2, 8));
+    }
+    window.close().unwrap();
 }

@@ -114,7 +114,7 @@ impl neocogi_ui::abi::nodes::Form for Form {
 }
 impl ContainerWidget for Form {
     /// Child positions are authored pixels, independent of intrinsic measurement.
-    fn measure(&self, _: &mut MeasureCtx<'_>, _: Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure(&mut self, _: &mut MeasureCtx<'_>, _: Constraints) -> Result<Dimensioni, NcStatus> {
         Ok(Dimensioni::new(self.size.width, self.size.height))
     }
     /// Places children exactly once using the same rectangles exposed by the typed API.

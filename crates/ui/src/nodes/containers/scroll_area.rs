@@ -454,7 +454,7 @@ impl ScrollSurface {
 
 impl ContainerWidget for ScrollSurface {
     /// Measures the ordinary content with bounded width and unbounded height.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
         // Forward the width contract so wrapping content resolves against its eventual viewport;
         // height remains intrinsic so the owning ScrollArea can detect vertical overflow.
         ctx.measure_child(0, crate::nodes::Constraints::new(constraints.width, crate::nodes::AvailableSpace::Unbounded))
@@ -556,7 +556,7 @@ pub(crate) trait ScrollComposition: Widget {
 
 impl<T: ScrollComposition> ContainerWidget for T {
     /// Measures content through the surface and includes Skin-owned viewport padding.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: crate::nodes::Constraints) -> Result<Dimensioni, NcStatus> {
         // Scrollbars are responsive affordances and do not inflate intrinsic composite size.
         let padding = self.viewport_insets(ctx.skin());
         let horizontal = padding.left.saturating_add(padding.right);

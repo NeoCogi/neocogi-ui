@@ -40,8 +40,8 @@ use neocogi_com_sdk::NcStatus;
 /// Algorithms propagate child failures immediately with `?`; parent geometry is published only
 /// after success. Earlier child placements are derived state and are recomputed on retry.
 pub trait ContainerWidget: Widget {
-    /// Computes preferred content from indexed child measurements.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus>;
+    /// Computes preferred content from indexed child measurements. Only derived workspace may change.
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus>;
     /// Authors child placements and one complete copied parent geometry result.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus>;
     /// Filters an already selected event without changing router ownership.

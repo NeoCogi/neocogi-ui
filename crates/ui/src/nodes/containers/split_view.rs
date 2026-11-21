@@ -289,7 +289,7 @@ impl neocogi_ui::abi::nodes::SplitView for SplitView {
 
 impl ContainerWidget for SplitView {
     /// Measures both panes at their proposed allocations so wrapped content responds correctly.
-    fn measure(&self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         Ok(match ctx.child_count() {
             0 => Dimensioni::default(),
             1 => ctx.measure_child(0, constraints)?,

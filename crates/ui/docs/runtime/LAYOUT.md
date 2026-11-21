@@ -65,8 +65,11 @@ child collections reach an extension. Expired tokens and forbidden reentry fail 
 Every Linear direction uses the same content/fixed/flex resolver as Grid. Fixed tracks
 stay exact, Content uses intrinsic size, and Flex shares finite remaining space or uses
 intrinsic size when unbounded. LinearCrossSize selects content, stretch or fixed cross
-extent. Grid resolves columns before wrapped row heights. Negative preferences normalize
-to zero; empty containers do not acquire a theme-defined fallback cell.
+extent. Grid resolves columns before wrapped row heights. Both phases use the same
+solver with each invocation's own constraints. Grid may grow its private track
+workspace fallibly and reuses its capacity on subsequent solves. Negative
+preferences normalize to zero. Empty containers do not acquire a theme-defined
+fallback cell. See the [Grid placement and resource contract](../../../../docs/contracts/GRID_PLACEMENT.md).
 
 ## Programmatic mutation and commit validity
 
