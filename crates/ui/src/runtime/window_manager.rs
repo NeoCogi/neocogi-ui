@@ -56,10 +56,12 @@
 //! recording. The production retained context owns it beside the GFX compositor. WindowManager chooses the eligible root, then the [`UiRuntime`]-owned
 //! input router chooses a node; neither invokes application widget-event subscribers.
 use bitflags::bitflags;
+use std::num::NonZeroU64;
 
 use crate::runtime::input::Input;
 use crate::runtime::menu::MenuBar;
 use crate::runtime::render::DisplayList;
+use crate::runtime::ui_node::{EffectiveFocus, RuntimeNodeId};
 use crate::runtime::{Dimensioni, MouseButton, Node, Recti, Skin, SkinBundle, UiRuntime};
 use roots::{SurfaceForest, SurfaceKey};
 mod root_chrome;
@@ -238,6 +240,12 @@ pub(crate) struct WindowManager {
     /// back to its owning window. Activation remains independent of stacking, so a user can focus
     /// a surface in a low layer without moving it over windows in a higher layer.
     active_surface: Option<SurfaceKey>,
+    /// Committed keyboard recipient and deferred-edit authority, derived from routing alone.
+    effective_focus: Option<EffectiveFocus>,
+    /// Next unused tenure, or None after permanent exhaustion.
+    next_focus_tenure: Option<NonZeroU64>,
+    /// A completed operation may have changed routing since the last ownership check.
+    focus_tenure_dirty: bool,
     /// Whether an unchorded Alt press is waiting for its matching release.
     ///
     /// A non-Alt key cancels this candidate so Alt+Down can reach a focused combo without first
@@ -272,7 +280,7 @@ impl WindowManager {
     /// Queues an ordered host cancellation and requires a new UI commit before paint.
     pub(crate) fn cancel_input(&mut self) {
         self.input.cancel();
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Creates an empty manager with a resolved skin and no committed UI frame.
@@ -286,6 +294,9 @@ impl WindowManager {
             surfaces: SurfaceForest::new(),
             revoked_pointer_buttons: MouseButton::NONE,
             active_surface: None,
+            effective_focus: None,
+            next_focus_tenure: Some(NonZeroU64::MIN),
+            focus_tenure_dirty: false,
             pending_menu_alt: false,
             window_cycle_key_down: false,
             input: Input::default(),
@@ -294,9 +305,14 @@ impl WindowManager {
         }
     }
 
-    /// Marks the current retained layout as unavailable for rendering.
+    /// Invalidates the frame after a semantic surface change that may affect routing.
     pub(crate) fn invalidate_ui_commit(&mut self) {
-        // Every semantic or input mutation must be followed by an update before paint.
+        self.focus_tenure_dirty = true;
+        self.invalidate_input_commit();
+    }
+
+    /// Orders frame invalidation without changing committed focus when raw input is queued.
+    fn invalidate_input_commit(&mut self) {
         self.ui_commit = None;
         self.dispatch_order_changed = true;
     }
@@ -324,28 +340,28 @@ impl WindowManager {
     pub(crate) fn mousemove(&mut self, x: i32, y: i32) {
         // Pending input makes the previous update/layout commit unrenderable.
         self.input.mousemove(x, y);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Queues one pointer-button press in input order.
     pub(crate) fn mousedown(&mut self, x: i32, y: i32, button: crate::runtime::MouseButton) {
         // Preserve the exact call order so popup dismissal and revealed-target routing are atomic.
         self.input.mousedown(x, y, button);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Queues one pointer-button release in input order.
     pub(crate) fn mouseup(&mut self, x: i32, y: i32, button: crate::runtime::MouseButton) {
         // Captured chrome or content consumes the release during the next retained update.
         self.input.mouseup(x, y, button);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Queues one scroll delta in input order.
     pub(crate) fn scroll(&mut self, x: i32, y: i32) {
         // Scroll targeting depends on the layout and pointer position at this ordered transition.
         self.input.scroll(x, y);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Queues one logical keyboard transition in input order.
@@ -354,14 +370,14 @@ impl WindowManager {
         // transition retains its own modifier snapshot, avoiding parallel key queues that could
         // disagree about ordering.
         self.input.key(event);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Queues UTF-8 text input for the current retained focus owner.
     pub(crate) fn text(&mut self, text: &str) {
         // The input buffer copies the text, so this borrowed slice need not outlive the call.
         self.input.text(text);
-        self.invalidate_ui_commit();
+        self.invalidate_input_commit();
     }
 
     /// Returns whether dimensions, input, and visible widget state match the last complete update.

@@ -596,12 +596,26 @@ impl SurfaceBody {
         runtime.advance_focus(std::slice::from_mut(root), reverse)
     }
 
-    /// Updates widget bodies; menu state is committed synchronously by direct pointer routing.
-    fn update(&mut self, style: &Skin, atlas: crate::runtime::AtlasHandle, input: crate::runtime::input::InputSnapshot) -> Result<(), neocogi_com_sdk::NcStatus> {
-        if let Self::Widgets { root, runtime, .. } = self {
-            runtime.update_tree_root(root, style, atlas, input)?;
+    /// Copies the remembered widget focus from a body that participates in widget routing.
+    fn focus_target(&self) -> Option<RuntimeNodeId> {
+        match self {
+            Self::Widgets { runtime, .. } => runtime.focus_target(),
+            Self::Menu(_) => None,
         }
-        Ok(())
+    }
+
+    /// Updates widgets and reports focus loss. Menus change only during direct routing.
+    fn update(
+        &mut self,
+        style: &Skin,
+        atlas: crate::runtime::AtlasHandle,
+        input: crate::runtime::input::InputSnapshot,
+        effective_focus: Option<EffectiveFocus>,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        match self {
+            Self::Widgets { root, runtime, .. } => runtime.update_tree_root(root, style, atlas, input, effective_focus),
+            Self::Menu(_) => Ok(false),
+        }
     }
 
     /// Paints one concrete body into the shared manager display list.

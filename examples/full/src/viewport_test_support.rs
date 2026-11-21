@@ -115,6 +115,7 @@ pub(crate) fn update_state(rect: Rect, clip: Rect) -> WidgetUpdate {
         screen: rect,
         hovered: true,
         focused: true,
+        focus_tenure: neocogi_ui::abi::core::FocusTenure::Active(1),
         clicked: false,
         active: false,
         action: WidgetAction::None,

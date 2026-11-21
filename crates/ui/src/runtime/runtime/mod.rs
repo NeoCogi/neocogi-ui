@@ -437,8 +437,12 @@ impl core::ops::DerefMut for ContextTransaction<'_> {
 
 impl Drop for ContextTransaction<'_> {
     /// Reentry never receives the slot, so it is empty and unborrowed here.
-    /// Restores the engine for ordinary operations, or None after terminal extraction.
+    /// Restores the engine and commits any focus change, including after a delivery error.
+    /// Terminal extraction leaves no engine or focus authority to restore.
     fn drop(&mut self) {
+        if let Some(context) = self.value.as_mut() {
+            context.window_manager.refresh_focus_tenure();
+        }
         *self.slot.borrow_mut() = self.value.take();
     }
 }

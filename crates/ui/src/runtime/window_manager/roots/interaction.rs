@@ -104,7 +104,9 @@ impl WindowManager {
         if !retained {
             // A modal root is the only mandatory fallback. Ordinary roots continue using the front
             // visible surface lazily until a pointer or window-cycle command selects one exactly.
-            self.active_surface = modal.map(SurfaceKey::Root).filter(|surface| self.surface_can_receive_input(*surface));
+            let fallback = modal.map(SurfaceKey::Root).filter(|surface| self.surface_can_receive_input(*surface));
+            self.focus_tenure_dirty |= self.active_surface != fallback;
+            self.active_surface = fallback;
         }
     }
 

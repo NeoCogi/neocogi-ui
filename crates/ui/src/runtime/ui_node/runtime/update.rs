@@ -41,6 +41,7 @@ impl UiRuntime {
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
+        focus_tenure: Option<NonZeroU64>,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Reconstruct exactly the frame/content coordinate spaces committed during layout. Widgets
         // see content-local geometry even though allocations and inherited clips use other spaces.
@@ -83,6 +84,7 @@ impl UiRuntime {
             accepts_pointer_input,
             node.state.hovered,
             node.state.focused,
+            if focused { focus_tenure } else { None },
             node.state.clicked,
             node.state.active,
             input.mouse_buttons,
@@ -106,7 +108,7 @@ impl UiRuntime {
                     // sees successful earlier changes, while an already-updated child is not rerun.
                     // The mandatory post-event layout observes the final state/topology. Rendering
                     // enters the tree later through the distinct paint traversal below.
-                    self.update_node_ref(child, child_transform, style, atlas.clone(), input)?;
+                    self.update_node_ref(child, child_transform, style, atlas.clone(), input, focus_tenure)?;
                 }
                 Ok::<(), neocogi_com_sdk::NcStatus>(())
             })

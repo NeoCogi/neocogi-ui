@@ -6,6 +6,7 @@ use super::{
 use crate::nodes::{Key, KeyEvent, Modifiers};
 use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_ui::abi::core::{IClipboardCompletion, IClipboardCompletionAbi, IWidgetHostAbi, MAX_CLIPBOARD_BYTES};
+use std::num::NonZeroU64;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 
 /// Meaning of one in-flight system clipboard request.
@@ -23,6 +24,8 @@ enum Operation {
 pub(super) struct Pending {
     /// Interpretation of a successful completion.
     operation: Operation,
+    /// Effective keyboard ownership when the operation was admitted.
+    tenure: NonZeroU64,
     /// At most one copied platform receipt, owned exclusively by the editor.
     receive: Receiver<Result<String, NcStatus>>,
 }
@@ -60,12 +63,13 @@ pub(super) fn advance(
     cursor: &mut usize,
     key: Option<KeyEvent>,
     behavior: ReturnBehavior,
-    focused: bool,
+    focus_tenure: Option<NonZeroU64>,
 ) -> Result<bool, NcStatus> {
-    if !focused {
+    if editing.pending.as_ref().is_some_and(|pending| Some(pending.tenure) != focus_tenure) {
+        // A skipped widget update cannot preserve permission to apply an old result.
         editing.pending = None;
-        return Ok(false);
     }
+    let Some(tenure) = focus_tenure else { return Ok(false) };
     let mut changed = receive(editing, text, cursor, behavior)?;
     let operation = key
         .filter(|event| event.is_pressed() && event.modifiers.intersects(Modifiers::CTRL | Modifiers::SUPER) && !event.modifiers.intersects(Modifiers::ALT))
@@ -106,7 +110,7 @@ pub(super) fn advance(
     if let Err(error) = request {
         return preserve_change(changed, error);
     }
-    editing.pending = Some(Pending { operation, receive: receipts });
+    editing.pending = Some(Pending { operation, tenure, receive: receipts });
     // Native providers may already have replied; browser providers complete on a later update.
     changed |= match receive(editing, text, cursor, behavior) {
         Ok(changed) => changed,
@@ -235,7 +239,7 @@ mod tests {
                 &mut self.cursor,
                 key.map(|key| KeyEvent::pressed(Key::Character(key), Modifiers::CTRL)),
                 ReturnBehavior::Submit,
-                true,
+                Some(NonZeroU64::MIN),
             )
         }
     }

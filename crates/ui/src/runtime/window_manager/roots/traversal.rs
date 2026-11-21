@@ -52,6 +52,8 @@ impl WindowManager {
         atlas: &crate::runtime::AtlasHandle,
         input: crate::runtime::input::InputSnapshot,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
+        self.refresh_focus_tenure();
+        let effective_focus = self.effective_focus;
         // Copy the resolved skin once, matching event-driven traversal, then use the forest's
         // shared visible order so modal scope and popup ownership have one eligibility policy.
         let style = self.bundle.skin().clone();
@@ -59,11 +61,13 @@ impl WindowManager {
         for index in 0..self.surfaces.visible_order.len() {
             let key = self.surfaces.visible_order[index];
             if self.surface_is_eligible(key, modal) {
-                self.surfaces
+                // Retain this tree's loss even if a later tree fails before the commit.
+                self.focus_tenure_dirty |= self
+                    .surfaces
                     .surface_mut(key)
                     .expect("visible update surface must remain retained")
                     .body
-                    .update(&style, atlas.clone(), input)?;
+                    .update(&style, atlas.clone(), input, effective_focus)?;
             }
         }
         self.reconcile_active_surface();
@@ -119,9 +123,15 @@ impl WindowManager {
         for index in 0..self.surfaces.nodes.len() {
             let key = self.surfaces.nodes[index].key;
             if !self.surfaces.is_displayed(key) {
-                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_transient_targets();
+                let node = &mut self.surfaces.nodes[index];
+                let had_focus = node.surface.body.focus_target().is_some();
+                let revoked = node.clear_transient_targets();
+                self.revoked_pointer_buttons |= revoked;
+                self.focus_tenure_dirty |= had_focus || !revoked.is_empty();
             } else if !self.surface_is_eligible(key, modal) || !self.surface_accepts_input(key) {
-                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
+                let revoked = self.surfaces.nodes[index].clear_pointer_targets();
+                self.revoked_pointer_buttons |= revoked;
+                self.focus_tenure_dirty |= !revoked.is_empty();
             }
         }
 
@@ -143,15 +153,18 @@ impl WindowManager {
                     .fit_popup(request, allow_overlap, clip, &style, atlas)?;
             }
             let node = self.surfaces.node_mut(key).expect("visible surface must remain retained");
+            let previous_focus = node.surface.body.focus_target();
             let previous_buttons = node.pointer_gesture_buttons();
             let result = node.layout(&style, atlas, clip);
+            let buttons = node.pointer_gesture_buttons();
             // Layout can first revoke a menu track and then fail another part of the
             // surface allocation. Capture ownership must follow that first transition.
-            self.revoked_pointer_buttons |= previous_buttons - node.pointer_gesture_buttons();
-            result?;
-            if node.take_popup_focus_request() {
+            self.revoked_pointer_buttons |= previous_buttons - buttons;
+            if result.is_ok() && node.take_popup_focus_request() {
                 let _ = node.surface.body.advance_focus(false);
             }
+            self.focus_tenure_dirty |= previous_focus != node.surface.body.focus_target() || previous_buttons.is_empty() != buttons.is_empty();
+            result?;
             index += 1;
         }
         Ok(())
@@ -177,6 +190,8 @@ impl WindowManager {
         event: &UiInputEvent,
         input: crate::runtime::input::InputSnapshot,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
+        // Consuming input can change the keyboard surface, its fallback capture, or local focus.
+        self.focus_tenure_dirty = true;
         if matches!(event, UiInputEvent::Cancel) {
             // Cancellation has no recipient and must never become a synthetic mouse release.
             // Editors still receive the ordinary update so they can finish their blur policy.
@@ -287,7 +302,7 @@ impl WindowManager {
             UiInputEvent::MouseDrag { .. } if !discard_pointer => captured.or_else(|| self.front_input_surface()),
             _ => interactive_hover,
         };
-        let keyboard = self.keyboard_input_surface();
+        let keyboard = event.is_focus_input().then(|| self.effective_widget_surface()).flatten();
         let tab_navigation = matches!(
             event,
             UiInputEvent::Key { event }
@@ -425,6 +440,7 @@ impl WindowManager {
         if let Some((surface, action)) = staged_menu_action {
             // Direct routing has ended its concrete surface borrow before forest visibility changes.
             self.apply_menu_action(surface, action, previous_top);
+            self.focus_tenure_dirty = true;
         }
         Ok(())
     }
@@ -796,13 +812,40 @@ impl WindowManager {
             .or_else(|| self.front_input_surface())
     }
 
+    /// Returns the surface eligible for widget keyboard routing, excluding active command menus.
+    fn effective_widget_surface(&self) -> Option<SurfaceKey> {
+        if self.active_menu_root().is_some() {
+            None
+        } else {
+            self.keyboard_input_surface()
+        }
+    }
+
+    /// Reconciles deferred-edit authority at committed routing boundaries without invoking providers.
+    ///
+    /// Only routing selects a node. Keeping its last assignment here distinguishes reacquisition
+    /// of the same node from uninterrupted ownership, even when no widget ran during the loss.
+    pub(crate) fn refresh_focus_tenure(&mut self) {
+        if !std::mem::take(&mut self.focus_tenure_dirty) {
+            return;
+        }
+        let recipient = self
+            .effective_widget_surface()
+            .and_then(|key| self.surfaces.surface(key))
+            .and_then(|surface| surface.body.focus_target());
+        if recipient != self.effective_focus.map(|focus| focus.node) {
+            self.effective_focus = recipient.zip(self.next_focus_tenure).map(|(node, tenure)| EffectiveFocus { node, tenure });
+            if let Some(focus) = self.effective_focus {
+                // Exhaustion stops issuance instead of wrapping and accepting an old receipt.
+                self.next_focus_tenure = focus.tenure.checked_add(1);
+            }
+        }
+    }
+
     /// Resolves native text input from committed editable focus, excluding active menu commands.
     pub(crate) fn text_input_area(&self) -> Option<Recti> {
         self.ui_commit?;
-        if self.active_menu_root().is_some() {
-            return None;
-        }
-        let surface = self.surfaces.surface(self.keyboard_input_surface()?)?;
+        let surface = self.surfaces.surface(self.effective_widget_surface()?)?;
         match &surface.body {
             SurfaceBody::Widgets { root, runtime, .. } => runtime.text_input_area(root, self.bundle.skin()),
             SurfaceBody::Menu(_) => None,
@@ -811,10 +854,7 @@ impl WindowManager {
 
     /// Delegates scope commands only when no outer menu or modal owns the focused surface.
     pub(super) fn delegates_keyboard(&self) -> bool {
-        if self.active_menu_root().is_some() {
-            return false;
-        }
-        let Some(surface) = self.keyboard_input_surface().and_then(|key| self.surfaces.surface(key)) else {
+        let Some(surface) = self.effective_widget_surface().and_then(|key| self.surfaces.surface(key)) else {
             return false;
         };
         match &surface.body {

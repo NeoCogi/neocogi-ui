@@ -388,7 +388,7 @@ fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, 
         &mut cursor_pos,
         key_event,
         ReturnBehavior::Newline { submit_on_ctrl: true },
-        ctx.focused(),
+        ctx.focus_tenure(),
     ) {
         Ok(true) => {
             outcome.changed = true;

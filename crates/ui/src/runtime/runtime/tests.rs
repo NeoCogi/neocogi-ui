@@ -3,6 +3,7 @@ use neocogi_ui::gfx::testing::UiBatch;
 use super::*;
 use neocogi_ui::abi::nodes::*;
 use neocogi_com_sdk::{ComBox, WeakComBox, ComStringExt, NC_E_BUSY, NcOutputWriter};
+mod clipboard_focus;
 mod composite_fixture;
 mod containers;
 mod direct_posting;

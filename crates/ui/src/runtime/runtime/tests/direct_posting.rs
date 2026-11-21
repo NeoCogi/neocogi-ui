@@ -1,7 +1,7 @@
 //! Direct native update errors cross the generated COM boundary without shadow context state.
 use super::*;
 use neocogi_ui::events::{EventMessage, EventOrigin, IEventAbi, IEventReceiver, IEventReceiverAbi};
-use neocogi_ui::abi::core::{IClipboardCompletionAbi, ITextClipboard, ITextClipboardAbi};
+use neocogi_ui::abi::core::{FocusTenure, IClipboardCompletionAbi, ITextClipboard, ITextClipboardAbi};
 
 #[com_object(interfaces(neocogi_ui::abi::core::ITextClipboard))]
 /// A platform read whose completion the test delivers between real widget ABI calls.
@@ -41,6 +41,7 @@ fn focused() -> WidgetUpdate {
         screen: rect,
         hovered: true,
         focused: true,
+        focus_tenure: FocusTenure::Active(1),
         clicked: false,
         active: false,
         action: WidgetAction::None,
@@ -79,6 +80,24 @@ fn native_textbox_commits_before_post_and_stops_emitting_after_rejection() {
                 modifiers,
             })
         };
+        // A copied focus assignment cannot authorize an unfocused widget or use a zero serial.
+        for state in [
+            WidgetUpdate {
+                focus_tenure: FocusTenure::Active(0),
+                ..focused()
+            },
+            WidgetUpdate { focused: false, ..focused() },
+        ] {
+            assert_eq!(
+                driver
+                    .with_origin(origin.clone(), || {
+                        widget.update(state, key(KeyCode::Character('v' as u32), 2), NcCopyFromBufferOffset::new(0, b""))
+                    })
+                    .unwrap(),
+                Err(NC_E_INVALID_ARG)
+            );
+        }
+        assert!(requests.try_recv().is_err());
         driver
             .with_origin(origin.clone(), || {
                 widget.update(focused(), key(KeyCode::Character('v' as u32), 2), NcCopyFromBufferOffset::new(0, b""))

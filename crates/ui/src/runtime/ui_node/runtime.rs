@@ -31,6 +31,7 @@
 //! Authoritative retained-tree phase orchestration around an independent raw-input router.
 
 use super::*;
+use std::num::NonZeroU64;
 
 mod input_router;
 mod layout_traversal;
@@ -45,6 +46,15 @@ use crate::runtime::math::RectExt;
 // Re-exported into the private paint implementation and runtime tests through `super::*`.
 use crate::runtime::render::DisplayList;
 use crate::runtime::{Constraints, Dimensioni, MouseButton, Recti, Skin, UNCLIPPED_RECT, Vec2i};
+
+/// One effective keyboard recipient with its runtime-local deferred-edit authority.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectiveFocus {
+    /// Process-unique mounted node selected by normal routing.
+    pub(crate) node: RuntimeNodeId,
+    /// Never reused by the issuing WindowManager after this focus ends.
+    pub(crate) tenure: NonZeroU64,
+}
 
 /// Coordinates retained measurement, layout, update, and paint for one root tree.
 ///
@@ -74,6 +84,11 @@ impl Default for UiRuntime {
 }
 
 impl UiRuntime {
+    /// Copies the router's remembered node after the existing eligibility reconciliation.
+    pub(crate) fn focus_target(&self) -> Option<RuntimeNodeId> {
+        self.input_router.focus_target()
+    }
+
     /// Reports whether the current eligible focus owns a nested keyboard scope.
     pub(crate) fn delegates_keyboard(&self, root: &Node) -> bool {
         self.input_router
@@ -169,20 +184,23 @@ impl UiRuntime {
         Ok(())
     }
 
-    /// Updates one persistent root node and its eligible descendants.
+    /// Updates the eligible tree and reports whether sanitization revoked remembered focus.
     pub(crate) fn update_tree_root(
         &mut self,
         root: &mut Node,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
-    ) -> Result<(), neocogi_com_sdk::NcStatus> {
+        effective_focus: Option<EffectiveFocus>,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
-        self.update_node_ref(root, self.root_transform, style, atlas, input)?;
-        // Topology may change during update; remove identities whose retained path no longer
-        // participates before the next event is routed.
+        let remembered = self.focus_target();
+        let focus_tenure = effective_focus.filter(|focus| Some(focus.node) == remembered).map(|focus| focus.tenure);
+        self.update_node_ref(root, self.root_transform, style, atlas, input, focus_tenure)?;
+        // Newly stale capture moves into the existing revoked-button handoff. Only a change of
+        // the remembered keyboard target can change effective focus from this tree update.
         self.input_router.sanitize_transient_targets(std::slice::from_mut(root), self.root_transform);
-        Ok(())
+        Ok(remembered != self.focus_target())
     }
 
     /// Returns whether this runtime accepts pointer hit routing for the current event.

@@ -113,6 +113,14 @@ At the window level, `Ctrl+F6` and `Ctrl+Shift+F6` cycle forward and backward th
 ordinary roots. Each root's runtime keeps its focused ID while not selected; modal dialogs and open
 intrinsic menus retain their narrower keyboard scopes instead of participating in the cycle.
 
+In a widget update, `WidgetUpdate.focused` indicates the locally remembered target.
+`WidgetUpdate.focus_tenure` carries a nonzero serial only for the effective keyboard recipient.
+It stays equal across ordinary updates for that recipient and changes when the same node regains
+effective focus after a committed interruption. Surface visibility and keyboard-scope changes
+take effect at the manager transaction boundary. Layout-driven eligibility changes take effect
+when layout commits. A widget can use the serial to discard delayed edits even when traversal
+skips every update during the interruption. [Clipboard editing](TYPOGRAPHY.md)
+
 Paint exposes focus only for the manager-selected keyboard surface even though every window runtime
 retains its own target. Focused controls, disclosure rows, and menus resolve the focused state of
 their own semantic role; there is no widget-independent outline pass or hidden frame geometry.

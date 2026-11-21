@@ -187,6 +187,8 @@ pub struct WidgetUpdateCtx<'a> {
     common: WidgetContextData<'a>,
     /// Whether this widget is inside the current hover root.
     in_hover_root: bool,
+    /// Effective keyboard tenure, issued by the runtime independently of remembered focus.
+    focus_tenure: Option<std::num::NonZeroU64>,
     /// Mouse buttons held after applying the current raw input event.
     mouse_buttons: MouseButton,
     /// Modifier state committed by the latest logical keyboard transition.
@@ -218,6 +220,7 @@ impl<'a> WidgetUpdateCtx<'a> {
             in_hover_root,
             hovered,
             focused,
+            focused.then_some(std::num::NonZeroU64::MIN),
             clicked,
             active,
             mouse_buttons,
@@ -235,6 +238,7 @@ impl<'a> WidgetUpdateCtx<'a> {
         in_hover_root: bool,
         hovered: bool,
         focused: bool,
+        focus_tenure: Option<std::num::NonZeroU64>,
         clicked: bool,
         active: bool,
         mouse_buttons: MouseButton,
@@ -243,6 +247,7 @@ impl<'a> WidgetUpdateCtx<'a> {
         Self {
             common: WidgetContextData::new(content_rect, screen_clip, style, atlas, hovered, focused, clicked, active),
             in_hover_root,
+            focus_tenure,
             mouse_buttons,
             modifiers,
         }
@@ -276,9 +281,14 @@ impl<'a> WidgetUpdateCtx<'a> {
         self.common.hovered
     }
 
-    /// Returns whether this widget currently owns focus.
+    /// Returns whether this widget is its surface's remembered keyboard target.
     pub fn focused(&self) -> bool {
         self.common.focused
+    }
+
+    /// Returns the serial that authorizes edits during uninterrupted effective keyboard focus.
+    pub fn focus_tenure(&self) -> Option<std::num::NonZeroU64> {
+        self.focus_tenure
     }
 
     /// Returns whether this widget received the current click transition.

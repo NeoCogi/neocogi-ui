@@ -345,6 +345,11 @@ button values, and the rule that only Text has a nonempty text argument. A text
 borrow expires on return; copy it if it must be retained. WidgetUpdate is an
 owned snapshot of content geometry, clipping, interaction and the runtime's
 shared semantic action. It contains no painter or pointer into the runtime.
+Its `focused` field tracks the surface's remembered keyboard target. The
+`focus_tenure` field carries a nonzero serial only for the current effective
+keyboard recipient. Compare serials only within the same UI runtime. A
+committed loss followed by reacquisition changes the serial even if no widget
+update ran during the loss. Validate a copied update before acting on this value.
 Properties are refreshed after update even when geometry is unchanged, so
 mode-dependent focus/text-input policy is visible to the next routed event.
 

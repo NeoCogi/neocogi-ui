@@ -91,6 +91,7 @@ pub fn snapshot(ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, keyboar
         screen: copied_rect(ctx.screen_content_rect()),
         hovered: ctx.hovered(),
         focused: ctx.focused(),
+        focus_tenure: ctx.focus_tenure().map_or(FocusTenure::None, |serial| FocusTenure::Active(serial.get())),
         clicked: ctx.clicked(),
         active: ctx.active(),
         action,

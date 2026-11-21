@@ -12,6 +12,7 @@ fn state(clicked: bool) -> WidgetUpdate {
         screen: rect,
         hovered: true,
         focused: true,
+        focus_tenure: neocogi_ui::abi::core::FocusTenure::Active(1),
         clicked,
         active: false,
         action: WidgetAction::Activate,

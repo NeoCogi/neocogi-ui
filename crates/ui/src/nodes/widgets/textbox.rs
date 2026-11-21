@@ -249,7 +249,7 @@ pub(crate) fn textbox_update(
         _ => "",
     };
     // Clipboard failures do not abort the frame; any earlier completed receipt still reports its edit.
-    if let Ok(changed) = super::clipboard::advance(editing, host, buf, &mut cursor_pos, key_event, ReturnBehavior::Submit, ctx.focused()) {
+    if let Ok(changed) = super::clipboard::advance(editing, host, buf, &mut cursor_pos, key_event, ReturnBehavior::Submit, ctx.focus_tenure()) {
         outcome.changed |= changed;
     }
     let home_pressed = key_event.is_some_and(|event| event.is_pressed() && event.key == Key::Home);
