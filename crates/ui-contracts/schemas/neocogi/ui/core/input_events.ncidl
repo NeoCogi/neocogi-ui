@@ -104,6 +104,7 @@ enum FileDialogMode: u8 {
 interface IFileDialog {
     /// Returns the actual stable modal window capability for ordinary lifecycle and geometry operations.
     fn window(&self) -> Result<ComPtr<IWindow>>;
+    /// Validates the window title, then the rectangle, before either native path is decoded.
     /// Reads and validates a complete native directory before changing request state or showing the modal.
     fn open(
         &mut self,

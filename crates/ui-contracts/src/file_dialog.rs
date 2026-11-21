@@ -11,10 +11,9 @@
 //! }
 //! ```
 //!
-//! Title admission uses the same zero-offset, 4096-byte UTF-8 policy as windows,
-//! before foreign path decoding, directory reads, visibility or request publication.
-//! Rejected title inputs preserve the prior modal, rows, selection and queues;
-//! Idle cancellation remains silent and does not repair an unpublished request.
+//! Request admission checks the window title and then the window rectangle using the
+//! ordinary window policies. Both checks precede native path decoding and directory reads.
+//! An invalid title or rectangle preserves the modal, rows, selection and both queues.
 //!
 //! Directory reads validate the complete candidate before publishing new rows; failure
 //! preserves the prior request/listing. Paths keep native bytes or UTF-16 units,
@@ -77,7 +76,7 @@ impl FileDialog {
     pub fn window(&self) -> Result<ComPtr<IWindowAbi>, NcStatus> {
         self.interface.window()
     }
-    /// Copies exact native path units for the request and preserves the previous state on directory-read failure.
+    /// Checks window geometry before decoding native paths and preserves the previous listing on directory-read failure.
     pub fn open(&mut self, request: &FileDialogRequest) -> Result<(), NcStatus> {
         let path = NativePath::new(&request.directory);
         let filename = NativePath::new(&request.filename);

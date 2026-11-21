@@ -1104,20 +1104,20 @@ fn caption_intent_cancels_current_request_without_destroying_or_crossing_reopen(
 }
 
 #[com_object(interfaces(INativePath))]
-/// A foreign path canary proves invalid titles reject before either decoder calls out.
-struct TitlePathCanary {
+/// Detects either native path being accessed before request header admission.
+struct HeaderPathCanary {
     /// All path operations increment the same test-owned observation.
     calls: Rc<std::cell::Cell<usize>>,
 }
-impl TitlePathCanary {
-    /// A normal provider error is distinguishable from title admission by its count.
+impl HeaderPathCanary {
+    /// A normal provider error is distinguishable from header admission by its count.
     fn called(&self) -> NcStatus {
         self.calls.set(self.calls.get() + 1);
         NC_E_INVALID_ARG
     }
 }
-impl INativePath for TitlePathCanary {
-    /// Decoder metadata must remain untouched for rejected title input.
+impl INativePath for HeaderPathCanary {
+    /// Decoder metadata must remain untouched for a rejected title or rectangle.
     fn encoding(&self) -> Result<PathEncoding, NcStatus> {
         Err(self.called())
     }
@@ -1133,15 +1133,18 @@ impl INativePath for TitlePathCanary {
     fn windows_units(&self, _: neocogi_com_sdk::NcOutputWriter<'_, u16>) -> Result<(), NcStatus> {
         Err(self.called())
     }
-    /// Display is also foreign work and must not run during title rejection.
+    /// Display is also foreign work outside header admission.
     fn display(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
         Err(self.called())
     }
 }
 
-/// Title errors preserve an earlier completed request and reject before foreign work/publication.
+/// Rejected headers preserve an earlier completed request before foreign work or publication.
 #[test]
-fn rejected_titles_preserve_modal_rows_selection_and_both_queues_before_path_calls() {
+fn rejected_headers_preserve_modal_rows_selection_and_both_queues_before_path_calls() {
+    use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
+    use neocogi_ui::geometry::COORDINATE_LIMIT;
+
     let mut fixture = Fixture::new();
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("present"), "file").unwrap();
@@ -1161,23 +1164,40 @@ fn rejected_titles_preserve_modal_rows_selection_and_both_queues_before_path_cal
     let root = fixture.file_root();
     let selected = fixture.widget.with(|dialog| dialog.model.selected.clone()).unwrap();
     let calls = Rc::new(std::cell::Cell::new(0));
-    let path: ComPtr<INativePathAbi> = TitlePathCanary::from_value(TitlePathCanary { calls: calls.clone() }).query().unwrap();
+    let path: ComPtr<INativePathAbi> = HeaderPathCanary::from_value(HeaderPathCanary { calls: calls.clone() }).query().unwrap();
     let mut interface = fixture.handle.as_interface().clone();
     let exact = "é".repeat(neocogi_ui::MAX_WINDOW_TITLE_BYTES / 2);
-    let cases = [
-        (0, vec![b'x'; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com_sdk::NC_E_OUT_OF_RANGE),
-        (0, format!("{exact}x").into_bytes(), neocogi_com_sdk::NC_E_OUT_OF_RANGE),
-        (0, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], neocogi_com_sdk::NC_E_OUT_OF_RANGE),
+    let title_cases = [
+        (0, vec![b'x'; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], NC_E_OUT_OF_RANGE),
+        (0, format!("{exact}x").into_bytes(), NC_E_OUT_OF_RANGE),
+        (0, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], NC_E_OUT_OF_RANGE),
         (1, vec![255; neocogi_ui::MAX_WINDOW_TITLE_BYTES + 1], NC_E_INVALID_ARG),
         (0, vec![255], NC_E_INVALID_ARG),
         (1, b"valid".to_vec(), NC_E_INVALID_ARG),
+    ];
+    let bad_origin = Rect { x: COORDINATE_LIMIT + 1, ..previous.rect };
+    let bad_edge = Rect {
+        x: COORDINATE_LIMIT - previous.rect.width + 1,
+        ..previous.rect
+    };
+    let bad_height = Rect { height: -1, ..previous.rect };
+    let geometry_cases = [
+        (0, b"valid".to_vec(), bad_origin, NC_E_OUT_OF_RANGE),
+        (0, b"valid".to_vec(), bad_edge, NC_E_OUT_OF_RANGE),
+        (0, b"valid".to_vec(), bad_height, NC_E_INVALID_ARG),
+        // An invalid title takes precedence over an invalid rectangle.
+        (0, vec![255], bad_origin, NC_E_INVALID_ARG),
     ];
     let mut queue = fixture
         .widget
         .with(|dialog| dialog.model.nodes.queue.query::<neocogi_ui::events::IEventReceiverAbi>())
         .unwrap()
         .unwrap();
-    for (offset, bytes, expected) in cases {
+    for (offset, bytes, rect, expected) in title_cases
+        .into_iter()
+        .map(|(offset, bytes, expected)| (offset, bytes, previous.rect, expected))
+        .chain(geometry_cases)
+    {
         queue
             .post(
                 NcValueRef::new(&EventOrigin::Service(window.downgrade().unwrap().into_unknown())).unwrap(),
@@ -1187,14 +1207,14 @@ fn rejected_titles_preserve_modal_rows_selection_and_both_queues_before_path_cal
         assert_eq!(
             interface.open(
                 NcCopyFromBufferOffset::new(offset, &bytes),
-                previous.rect,
+                rect,
                 path.as_com_ref(),
                 FileDialogMode::Open,
                 path.as_com_ref()
             ),
             Err(expected)
         );
-        assert_eq!(calls.get(), 0, "neither native-path decoder may run for an invalid title");
+        assert_eq!(calls.get(), 0, "neither native path may be decoded for an invalid header");
         let after = window.snapshot().unwrap();
         assert_eq!(after.visibility, Visibility::Hidden);
         assert_eq!(
@@ -1224,12 +1244,31 @@ fn rejected_titles_preserve_modal_rows_selection_and_both_queues_before_path_cal
         ),
         Err(NC_E_INVALID_ARG)
     );
-    assert_eq!(calls.get(), 1, "the canary really observes a decoder after valid title admission");
+    assert_eq!(calls.get(), 1, "the canary observes the decoder after a valid header");
     let mut corrected = neocogi_ui::FileDialogRequest::new(directory.path());
     corrected.title = exact;
+    corrected.rect.x = COORDINATE_LIMIT - corrected.rect.width;
     fixture.handle.open(&corrected).unwrap();
     assert_eq!(window.title().unwrap().byte_len().unwrap(), neocogi_ui::MAX_WINDOW_TITLE_BYTES as u64);
     assert_eq!(fixture.handle.active(), Ok(true));
     assert_eq!(window.snapshot().unwrap().visibility, Visibility::Visible);
+    assert_eq!(window.snapshot().unwrap().rect, corrected.rect);
+    assert_eq!(fixture.handle.open(&corrected), Err(UI_E_BUSY));
+    let invalid = neocogi_ui::FileDialogRequest { rect: bad_origin, ..corrected.clone() };
+    assert_eq!(fixture.handle.open(&invalid), Err(NC_E_OUT_OF_RANGE));
+    assert_eq!(fixture.handle.active(), Ok(true));
+    assert_eq!(window.snapshot().unwrap().rect, corrected.rect);
     assert_eq!(fixture.handle.cancel(), Ok(true));
+    assert_eq!(completions.try_recv().unwrap(), None);
+    assert!(completions.try_recv().is_err());
+
+    // Showing a well-formed request still observes the manager's owner policy
+    // before changing the picker rows.
+    let retained_rows = fixture.file_root();
+    fixture.owner.set_visibility(Visibility::Hidden).unwrap();
+    assert_eq!(fixture.handle.open(&corrected), Err(UI_E_POLICY));
+    assert_eq!(fixture.file_root().as_raw().object, retained_rows.as_raw().object);
+    assert_eq!(fixture.handle.active(), Ok(false));
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
+    assert!(completions.try_recv().is_err());
 }

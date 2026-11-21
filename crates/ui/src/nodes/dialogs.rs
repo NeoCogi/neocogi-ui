@@ -601,9 +601,6 @@ impl Model {
         if self.request.active() {
             return Err(UI_E_BUSY);
         }
-        if rect.width < 0 || rect.height < 0 {
-            return Err(NC_E_INVALID_ARG);
-        }
         let action = match mode {
             FileDialogMode::Open => "Open",
             FileDialogMode::Save => "Save",
@@ -836,9 +833,10 @@ impl IFileDialog for FileDialog {
         mode: FileDialogMode,
         filename: ComRef<'_, INativePathAbi>,
     ) -> Result<(), NcStatus> {
-        // Deterministic title admission precedes either foreign path decoder and every
-        // visible/request mutation. A rejected title leaves the private inbox intact too.
+        // Admit both window facts before calling foreign paths. Once the modal is
+        // shown, the manager must receive a rectangle from the same geometry domain.
         let title = validate_window_title(title)?;
+        neocogi_ui::geometry::rectangle(rect)?;
         self.model
             .open(title, rect, neocogi_ui::path::decode(directory)?, mode, neocogi_ui::path::decode(filename)?)?;
         // A successful new request supersedes pending interaction from the old

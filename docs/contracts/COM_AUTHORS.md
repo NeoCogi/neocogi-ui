@@ -983,6 +983,12 @@ Leading and trailing spaces are filename content. An unedited lossy directory
 field still denotes the committed native directory; a real path edit makes its
 UTF-8 text authoritative for the next navigation request.
 
+The picker validates the title and then the rectangle using the same admission
+rules as ordinary windows. A rejected title or rectangle leaves the modal,
+request, selection and queues intact and returns before either native path is
+decoded. With a valid title, rectangle and decodable paths, the picker reports
+`UI_E_BUSY` if a request is already active.
+
 Directory reads are synchronous and transactional. Every directory entry and
 metadata lookup must succeed before either new column is published. Broken
 symlinks and unreadable entries reject the whole candidate. A failed initial
@@ -991,7 +997,6 @@ and exposes the OS error through `diagnostic()`. Failed navigation displays its
 diagnostic while preserving the previous native directory, rows and selected
 path. Successful navigation replaces only dynamic content; fixed controls and
 scroll models remain, with offsets clamped against the new content on layout.
-Overlapping opens report `UI_E_BUSY` without changing the active request.
 Browser targets have no native filesystem access; native directory operations
 there report the platform's unsupported-operation error rather than presenting
 a fabricated filesystem picker.
