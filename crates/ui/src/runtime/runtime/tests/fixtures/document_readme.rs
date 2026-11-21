@@ -51,20 +51,20 @@ mod tests {
         press(&ui, KeyCode::Tab)?;
         press(&ui, KeyCode::Space)?;
         ui.update(size)?;
-        assert_eq!(form.widget_title_1.text()?, "Hello UI", "posting defers application behavior");
-        form.widget_save_2.set_label("edited after posting")?;
+        assert_eq!(form.widget_title.text()?, "Hello UI", "posting defers application behavior");
+        form.widget_save.set_label("edited after posting")?;
 
         /* checked-example: document-dispatch */
 
         assert_eq!(
-            form.widget_title_1.text()?,
+            form.widget_title.text()?,
             "Saved",
             "dispatch applies the source command independently of display edits"
         );
-        form.widget_save_2.set_label("stale")?;
+        form.widget_save.set_label("stale")?;
         press(&ui, KeyCode::Space)?;
         ui.update(size)?;
-        let previous = form.widget_save_2.as_interface().clone();
+        let previous = form.widget_save.as_interface().clone();
         let resources = Resources::new();
 
         /* checked-example: document-reload */
@@ -73,7 +73,7 @@ mod tests {
 
         /* checked-example: document-dispatch */
 
-        assert_eq!(form.widget_title_1.text()?, "Hello UI", "stale delivery cannot edit the replacement");
+        assert_eq!(form.widget_title.text()?, "Hello UI", "stale delivery cannot edit the replacement");
         ui.update(size)?;
         press(&ui, KeyCode::Tab)?;
         press(&ui, KeyCode::Space)?;
@@ -81,7 +81,7 @@ mod tests {
 
         /* checked-example: document-dispatch */
 
-        assert_eq!(form.widget_title_1.text()?, "Saved", "the replacement handles its own facts");
+        assert_eq!(form.widget_title.text()?, "Saved", "the replacement handles its own facts");
         window.close()?;
         Ok(())
     }

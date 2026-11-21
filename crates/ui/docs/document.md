@@ -73,7 +73,7 @@ its concrete COM interface before returning a weak `Widget<ButtonAbi>` observati
 Generated forms use this lookup for every field. A wrong key or incompatible
 interface fails during candidate preparation, before replacing a live form.
 Getters and setters belong to those widget interfaces. An application can write
-`form.widget_title_1.set_text("Saved")` and read its text through the same field.
+`form.widget_title.set_text("Saved")` and read its text through the same field.
 There is no separate command record, setter receiver, named input lookup, or
 `Form.inputs` object. Custom fields expose their own COM getters through `as_interface()` and setters
 through `as_interface_mut()`; the designer does not maintain a catalog of custom setters.
@@ -121,8 +121,11 @@ cargo run -p neocogi-ui --all-features --example export_bindings -- form.ui.json
 ```
 
 The generated module contains `Form` with checked concrete widget fields and
-`bind(component)` only. Regenerate when node keys or types change. Names include
-ordinals to avoid punctuation/keyword collisions; runtime keys remain exact literals.
+`bind(component)` only. Regenerate when node keys or types change. A field name encodes the exact node key, so moving a node or inserting a
+sibling preserves existing field names. The exporter prefixes `widget_`, copies
+ASCII `a` through `y` and digits, and represents every other UTF-8 byte as `z`
+followed by two lowercase hexadecimal digits. Runtime lookups still use the
+original keys. Regenerate and migrate callers of the older ordinal-based fields.
 Event handling requires no generated queue, event enum or handler trait. Applications
 can also use `component.widget::<ButtonAbi>("save")` directly without generating fields.
 
@@ -154,7 +157,7 @@ identity before querying the concrete event:
 for envelope in receiver.try_iter() {
     if let Some(message) = envelope.event_for(&slot, "save")? {
         if message.query::<IActivatedEventAbi>()?.is_some() {
-            form.widget_title_1.set_text("Saved")?;
+            form.widget_title.set_text("Saved")?;
         }
     }
 }
@@ -254,9 +257,11 @@ uses one common receiver and advertises its concrete event interfaces, for
 example `ui_event_sources! { CounterAbi => [IActivatedEventAbi, ICounterChangedEventAbi]; }`.
 
 An independently built plugin exposes `IDesignWidgetCatalog` on its root factory.
-The registry reads bounded version-12 `DesignWidgetManifest` records: event
-identities, getter fields, their reachable value definitions, Rust ABI paths and
-opaque NCB defaults. `create_widget` receives the common `EventBinding`. The host
+The registry reads bounded `DesignWidgetManifest` records for the revision declared
+by the [design schema](../../ui-contracts/src/design/mod.rs). The records contain
+event identities, getter fields, their reachable value definitions, Rust ABI paths
+and opaque NCB defaults. A catalog's ordered descriptors and its constructor and
+editor dispatch remain stable for that catalog object's lifetime. `create_widget` receives the common `EventBinding`. The host
 checks the returned concrete interface before publication; registration validates
 all kinds before publishing any. Older native event/receiver metadata is removed.
 

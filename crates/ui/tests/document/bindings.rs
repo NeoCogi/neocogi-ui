@@ -192,8 +192,8 @@ fn form_fields_need_no_queue_or_handler_generation() {
     assert!(!source.contains("FormQueue"));
     assert!(!source.contains("impl neocogi_ui::events::IEventReceiver"));
     assert!(!source.contains("bindings.insert::<"));
-    assert!(source.contains("widget_first_1"));
-    assert!(source.contains("widget_second_2"));
+    assert!(source.contains("widget_first"));
+    assert!(source.contains("widget_second"));
     fixture(source, "shared_bindings.rs", include_str!("fixtures/shared_bindings.rs"));
 }
 

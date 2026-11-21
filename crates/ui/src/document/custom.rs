@@ -2,14 +2,15 @@
 use crate::document::{
     Document, Node, WidgetSpec,
     design::{DesignInterface, DesignWidgetManifest},
+    discovery::{CatalogWidget, MAX_CATALOG_WIDGETS},
 };
 use neocogi_com_sdk::{ComPtr, NcGuid, NcStatus, NC_E_INVALID_ARG};
-use neocogi_ui::{IWidgetAbi, Ui};
+use neocogi_ui::{IWidgetAbi, Ui, abi::document::IDesignWidgetCatalogAbi};
 use std::{collections::BTreeMap, rc::Rc};
 
-/// A provider supplies one owned authoring description and a COM constructor.
-/// Static hosts can build the description from generated `InterfaceMetadata` data;
-/// loaded plugins implement this trait with a queried COM catalog.
+/// A local provider supplies one owned authoring description and a COM constructor.
+/// Static hosts can build the description from generated `InterfaceMetadata`.
+/// Independently loaded providers use `IDesignWidgetCatalog`.
 pub trait CustomWidgetFactory {
     /// Returns complete, versioned metadata for this constructible widget kind.
     fn manifest(&self) -> Result<DesignWidgetManifest, String>;
@@ -28,11 +29,20 @@ pub trait CustomWidgetFactory {
     ) -> Result<neocogi_ui::OwnedWidget<IWidgetAbi>, NcStatus>;
 }
 
+/// Dispatch choices carry only construction authority for their installed kind.
+#[derive(Clone)]
+enum WidgetFactory {
+    /// An application-installed Rust provider with its own concrete settings policy.
+    Local(Rc<dyn CustomWidgetFactory>),
+    /// A separately acquired COM provider and its retained stable ordinal.
+    Catalog(CatalogWidget),
+}
+
 /// One installed provider and the immutable metadata validated at registration.
 #[derive(Clone)]
 struct Entry {
     /// Constructor used after document admission; it owns semantic settings validation.
-    factory: Rc<dyn CustomWidgetFactory>,
+    factory: WidgetFactory,
     /// Owned metadata copied from generated IDL or across the COM catalog.
     manifest: DesignWidgetManifest,
 }
@@ -56,7 +66,31 @@ impl CustomWidgetRegistry {
         if self.entries.contains_key(&manifest.kind) {
             return Err(format!("Duplicate custom widget kind: {}", manifest.kind));
         }
-        self.entries.insert(manifest.kind.clone(), Entry { factory, manifest });
+        self.entries.insert(manifest.kind.clone(), Entry { factory: WidgetFactory::Local(factory), manifest });
+        Ok(())
+    }
+
+    /// Discovers every widget exposed by a retained COM catalog object. An error
+    /// drops only the incoming entries and preserves the installed snapshot.
+    pub fn register_catalog(
+        &mut self,
+        formats: &neocogi_ui_contracts::serialization::Formats,
+        catalog: ComPtr<IDesignWidgetCatalogAbi>,
+    ) -> Result<(), String> {
+        let count = catalog.widget_count().map_err(|status| format!("Widget catalog count failed: {status}"))?;
+        if count > MAX_CATALOG_WIDGETS {
+            return Err("Widget catalog exceeds kind limit".into());
+        }
+        let mut incoming = BTreeMap::new();
+        for index in 0..count {
+            let factory = CatalogWidget::new(catalog.clone(), index);
+            let manifest = factory.describe(formats)?;
+            if self.entries.contains_key(&manifest.kind) || incoming.contains_key(&manifest.kind) {
+                return Err(format!("Duplicate custom widget kind: {}", manifest.kind));
+            }
+            incoming.insert(manifest.kind.clone(), Entry { factory: WidgetFactory::Catalog(factory), manifest });
+        }
+        self.entries.append(&mut incoming);
         Ok(())
     }
 
@@ -123,7 +157,10 @@ impl CustomWidgetRegistry {
         settings: &[u8],
     ) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
         neocogi_ui_contracts::design::validate_settings_size(settings).map_err(|_| NC_E_INVALID_ARG)?;
-        self.entries.get(kind).ok_or(NC_E_INVALID_ARG)?.factory.create_editor(ui, settings)
+        match &self.entries.get(kind).ok_or(NC_E_INVALID_ARG)?.factory {
+            WidgetFactory::Local(factory) => factory.create_editor(ui, settings),
+            WidgetFactory::Catalog(factory) => factory.create_editor(ui, settings),
+        }
     }
 
     /// Calls the installed provider and verifies its advertised concrete identity.
@@ -135,7 +172,10 @@ impl CustomWidgetRegistry {
         sink: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
     ) -> Result<neocogi_ui::OwnedWidget<IWidgetAbi>, NcStatus> {
         let entry = self.entries.get(kind).ok_or(NC_E_INVALID_ARG)?;
-        let widget = entry.factory.create(ui, settings, sink)?;
+        let widget = match &entry.factory {
+            WidgetFactory::Local(factory) => factory.create(ui, settings, sink),
+            WidgetFactory::Catalog(factory) => factory.create(ui, settings, sink),
+        }?;
         let interface = &entry.manifest.interface;
         let iid = NcGuid::from_uuid_bytes(interface.iid);
         widget.as_interface().downgrade().supports_interface_bytes(iid, &interface.signature)?;

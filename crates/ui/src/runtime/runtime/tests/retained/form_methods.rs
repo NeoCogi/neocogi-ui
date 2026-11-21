@@ -44,34 +44,34 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
     )
     .unwrap();
     let mut form = candidate.unwrap();
-    form.widget_button_1.set_label("Saved").unwrap();
-    assert_eq!(form.widget_button_1.label().unwrap(), "Saved");
-    form.widget_button_1.replace_flags(WidgetOptions::ALIGN_RIGHT).unwrap();
-    form.widget_button_1.set_flags(WidgetOptions::NO_INTERACT).unwrap();
-    form.widget_button_1.clear_flags(WidgetOptions::NO_INTERACT).unwrap();
-    assert_eq!(form.widget_button_1.as_interface().properties().unwrap().options, WidgetOptions::ALIGN_RIGHT);
-    form.widget_check_2.set_checked(true).unwrap();
-    assert!(form.widget_check_2.checked().unwrap());
-    form.widget_text_3.set_text("application text").unwrap();
-    assert_eq!(form.widget_text_3.text().unwrap(), "application text");
-    form.widget_slider_4.set_value(3.0).unwrap();
-    assert_eq!(form.widget_slider_4.value().unwrap(), 1.0, "the authored upper bound still clamps setters");
-    form.widget_scroll_5.set_offset(25).unwrap();
-    assert_eq!(form.widget_scroll_5.range().unwrap().offset, 25);
-    let split = form.widget_split_6.settings().unwrap();
-    form.widget_split_6.set_position(175).unwrap();
-    assert_eq!(form.widget_split_6.settings().unwrap(), SplitOptions { position: 175, ..split });
-    form.widget_combo_7.replace_items(&["first", "second"], ChoiceSelection::Selected(1)).unwrap();
-    assert_eq!(form.widget_combo_7.display_text().unwrap(), "second");
-    form.widget_combo_7.set_selection(ChoiceSelection::None).unwrap();
-    assert_eq!(form.widget_combo_7.selection().unwrap(), ChoiceSelection::None);
-    form.widget_disclosure_8.set_expanded(true).unwrap();
-    assert!(form.widget_disclosure_8.expanded().unwrap());
+    form.widget_button.set_label("Saved").unwrap();
+    assert_eq!(form.widget_button.label().unwrap(), "Saved");
+    form.widget_button.replace_flags(WidgetOptions::ALIGN_RIGHT).unwrap();
+    form.widget_button.set_flags(WidgetOptions::NO_INTERACT).unwrap();
+    form.widget_button.clear_flags(WidgetOptions::NO_INTERACT).unwrap();
+    assert_eq!(form.widget_button.as_interface().properties().unwrap().options, WidgetOptions::ALIGN_RIGHT);
+    form.widget_check.set_checked(true).unwrap();
+    assert!(form.widget_check.checked().unwrap());
+    form.widget_text.set_text("application text").unwrap();
+    assert_eq!(form.widget_text.text().unwrap(), "application text");
+    form.widget_slider.set_value(3.0).unwrap();
+    assert_eq!(form.widget_slider.value().unwrap(), 1.0, "the authored upper bound still clamps setters");
+    form.widget_scroll.set_offset(25).unwrap();
+    assert_eq!(form.widget_scroll.range().unwrap().offset, 25);
+    let split = form.widget_split.settings().unwrap();
+    form.widget_split.set_position(175).unwrap();
+    assert_eq!(form.widget_split.settings().unwrap(), SplitOptions { position: 175, ..split });
+    form.widget_combo.replace_items(&["first", "second"], ChoiceSelection::Selected(1)).unwrap();
+    assert_eq!(form.widget_combo.display_text().unwrap(), "second");
+    form.widget_combo.set_selection(ChoiceSelection::None).unwrap();
+    assert_eq!(form.widget_combo.selection().unwrap(), ChoiceSelection::None);
+    form.widget_disclosure.set_expanded(true).unwrap();
+    assert!(form.widget_disclosure.expanded().unwrap());
 
     // Valid foreign storage can still contain invalid UTF-8 or label ranges.
     // Exercise the widget ABI directly so validation cannot depend on document
     // command adapters or the Rust facade accepting only &str and valid slices.
-    let mut combo = form.widget_combo_7.as_interface().clone();
+    let mut combo = form.widget_combo.as_interface().clone();
     for (text, first, count) in [
         (&b"\xc3"[..], 0, 1),
         ("é".as_bytes(), 0, 1),
@@ -91,10 +91,10 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
                 )
                 .is_err()
         );
-        assert_eq!(form.widget_combo_7.choice_count().unwrap(), 2);
-        assert_eq!(form.widget_combo_7.choice_label(0).unwrap(), "first");
-        assert_eq!(form.widget_combo_7.choice_label(1).unwrap(), "second");
-        assert_eq!(form.widget_combo_7.selection().unwrap(), ChoiceSelection::None);
+        assert_eq!(form.widget_combo.choice_count().unwrap(), 2);
+        assert_eq!(form.widget_combo.choice_label(0).unwrap(), "first");
+        assert_eq!(form.widget_combo.choice_label(1).unwrap(), "second");
+        assert_eq!(form.widget_combo.selection().unwrap(), ChoiceSelection::None);
     }
     fixture.frame(VIEW).unwrap();
     assert!(matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
@@ -110,11 +110,11 @@ fn generated_form_fields_preserve_widget_validation_silence_and_reload_lifetime(
     // The application's old Form cannot mutate a replacement generation even
     // though its concrete COM references keep the old allocations alive.
     slot.reload(&document, Resources::new(), |_| Ok(EventBindings::new()), |_, _| Ok(())).unwrap();
-    assert_eq!(form.widget_button_1.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
-    assert_eq!(form.widget_text_3.set_text("stale"), Err(neocogi_com_sdk::NC_E_DROPPED));
-    assert_eq!(form.widget_split_6.set_position(10), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(form.widget_button.label(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(form.widget_text.set_text("stale"), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(form.widget_split.set_position(10), Err(neocogi_com_sdk::NC_E_DROPPED));
     assert_eq!(
-        form.widget_combo_7.replace_items(&["stale"], ChoiceSelection::None),
+        form.widget_combo.replace_items(&["stale"], ChoiceSelection::None),
         Err(neocogi_com_sdk::NC_E_DROPPED)
     );
 }
@@ -146,18 +146,18 @@ fn generated_event_handler_uses_widget_methods_after_receiving_the_user_event() 
     )
     .unwrap();
     let mut form = button_form::bind(slot.component().unwrap()).unwrap();
-    form.widget_root_0.set_label("Before click").unwrap();
+    form.widget_root.set_label("Before click").unwrap();
     fixture.frame(VIEW).unwrap();
     assert!(matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
     pointer(&fixture.ui, Point { x: 30, y: 30 }, true);
     pointer(&fixture.ui, Point { x: 30, y: 30 }, false);
     fixture.frame(VIEW).unwrap();
-    assert_eq!(form.widget_root_0.label().unwrap(), "Before click");
+    assert_eq!(form.widget_root.label().unwrap(), "Before click");
     let message = events.try_recv().unwrap();
     assert!(slot.accepts(message.generation));
     let event = message.event_for(&slot, "root").unwrap().unwrap();
     assert!(event.query::<IActivatedEventAbi>().unwrap().is_some());
-    form.widget_root_0.set_label("Handled by application").unwrap();
-    assert_eq!(form.widget_root_0.label().unwrap(), "Handled by application");
+    form.widget_root.set_label("Handled by application").unwrap();
+    assert_eq!(form.widget_root.label().unwrap(), "Handled by application");
     assert!(matches!(events.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
 }

@@ -1,34 +1,49 @@
 //! COM catalog adapter for independently built custom widget plugins.
-use crate::document::{
-    CustomWidgetFactory, CustomWidgetRegistry,
-    design::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_BYTES},
-};
+use crate::document::design::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_BYTES};
 use neocogi_com_sdk::{NcValueRef, ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
 use neocogi_ui::{IWidgetAbi, Ui};
 use neocogi_ui::abi::document::IDesignWidgetCatalogAbi;
-use std::rc::Rc;
 
 /// Maximum number of widget kinds accepted from one plugin catalog.
 pub const MAX_CATALOG_WIDGETS: u32 = 256;
 
-/// One COM-backed constructor tied to a catalog index and validated description.
-struct CatalogWidgetFactory {
-    /// Retained catalog identity keeps the plugin factory alive for previews.
+/// One catalog kind's immutable dispatch identity. The registry entry owns the descriptor.
+#[derive(Clone)]
+pub(super) struct CatalogWidget {
+    /// Retains the provider of both construction and editor operations.
     catalog: ComPtr<IDesignWidgetCatalogAbi>,
-    /// Stable ordinal supplied by this catalog's description pass.
+    /// Stable ordinal for this catalog object's lifetime.
     index: u32,
-    /// Complete owned authoring metadata copied before registration.
-    manifest: DesignWidgetManifest,
 }
 
-impl CustomWidgetFactory for CatalogWidgetFactory {
-    /// Supplies the exact previously validated snapshot to the registry.
-    fn manifest(&self) -> Result<DesignWidgetManifest, String> {
-        Ok(self.manifest.clone())
+impl CatalogWidget {
+    /// Retains the catalog instance that supplied this exact ordinal.
+    pub(super) fn new(catalog: ComPtr<IDesignWidgetCatalogAbi>, index: u32) -> Self {
+        Self { catalog, index }
+    }
+
+    /// Copies one complete bounded descriptor, then validates its owned values.
+    pub(super) fn describe(&self, formats: &neocogi_ui_contracts::serialization::Formats) -> Result<DesignWidgetManifest, String> {
+        let mut bytes = neocogi_com_sdk::NcOutputBuffer::<u8>::new();
+        let required = self
+            .catalog
+            .describe(self.index, bytes.output(0, 0))
+            .map_err(|status| format!("Widget catalog description length failed: {status}"))? as usize;
+        if required == 0 || required > MAX_DESIGN_DESCRIPTOR_BYTES {
+            return Err("Widget catalog returned an invalid description length".into());
+        }
+        let written = self
+            .catalog
+            .describe(self.index, bytes.output(0, required))
+            .map_err(|status| format!("Widget catalog description failed: {status}"))? as usize;
+        if written != required || bytes.len() != required {
+            return Err("Widget catalog changed a description during discovery".into());
+        }
+        crate::json::catalog::decode(formats, &bytes)
     }
 
     /// Absence of the optional editor is distinct from failure to open a supported editor.
-    fn create_editor(&self, ui: &Ui, settings: &[u8]) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
+    pub(super) fn create_editor(&self, ui: &Ui, settings: &[u8]) -> Result<Option<neocogi_com_sdk::ComBox<neocogi_ui::abi::document::IDesignSettingsEditorAbi>>, NcStatus> {
         match self
             .catalog
             .create_editor(self.index, ui.widgets().as_com_ref(), NcCopyFromBufferOffset::new(0, settings))
@@ -40,7 +55,7 @@ impl CustomWidgetFactory for CatalogWidgetFactory {
     }
 
     /// Calls the plugin's common COM constructor with typed, encoded settings.
-    fn create(
+    pub(super) fn create(
         &self,
         ui: &Ui,
         settings: &[u8],
@@ -62,43 +77,6 @@ impl CustomWidgetFactory for CatalogWidgetFactory {
             NcValueRef::new(&binding)?,
         )?;
         Ok(neocogi_ui::OwnedWidget::from_interface(widget))
-    }
-}
-
-impl CustomWidgetRegistry {
-    /// Discovers and installs every widget exposed by one queried COM catalog.
-    ///
-    /// Metadata is copied through `describe` into bounded owned records. The
-    /// registry validates every record before publishing any new palette kind.
-    pub fn register_catalog(&mut self, formats: &neocogi_ui_contracts::serialization::Formats, catalog: ComPtr<IDesignWidgetCatalogAbi>) -> Result<(), String> {
-        let count = catalog.widget_count().map_err(|status| format!("Widget catalog count failed: {status}"))?;
-        if count > MAX_CATALOG_WIDGETS {
-            return Err("Widget catalog exceeds kind limit".into());
-        }
-        let mut candidate = self.clone();
-        for index in 0..count {
-            let mut bytes = neocogi_com_sdk::NcOutputBuffer::<u8>::new();
-            let required = catalog
-                .describe(index, bytes.output(0, 0))
-                .map_err(|status| format!("Widget catalog description length failed: {status}"))? as usize;
-            if required == 0 || required > MAX_DESIGN_DESCRIPTOR_BYTES {
-                return Err("Widget catalog returned an invalid description length".into());
-            }
-            let written = catalog
-                .describe(index, bytes.output(0, required))
-                .map_err(|status| format!("Widget catalog description failed: {status}"))? as usize;
-            if written != required || bytes.len() != required {
-                return Err("Widget catalog changed a description during discovery".into());
-            }
-            let manifest = crate::json::catalog::decode(formats, &bytes)?;
-            candidate.register(Rc::new(CatalogWidgetFactory {
-                catalog: catalog.clone(),
-                index,
-                manifest,
-            }))?;
-        }
-        *self = candidate;
-        Ok(())
     }
 }
 

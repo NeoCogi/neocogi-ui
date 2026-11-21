@@ -24,6 +24,36 @@ fn example<'a>(document: &'a str, label: &str) -> &'a str {
     body.split_once("\n```").expect("example has a closing fence").0
 }
 
+/// Exports two versions of the same keys across sibling insertion, reorder and reparenting.
+fn write_stable_field_documents(destination: &Path) {
+    use neocogi_ui::document::{Child, Cross, Direction, Document, Edge, Node, Track, WidgetSpec};
+
+    let linear = |key| Node::new(key, WidgetSpec::Linear { direction: Direction::Down, cross: Cross::Stretch });
+    let edge = Edge::Linear { main: Track::Content, cross: None };
+    let mut document = Document::new("stable fields");
+    document.root = linear("root");
+    document.outputs.clear();
+    for (key, text) in [("save-draft", "Draft A"), ("save_draft", "Draft B"), ("Save", "Capital"), ("!é0z", "UTF-8"), ("9", "Digit")] {
+        document.root.children.push(Child { edge: edge.clone(), node: Node::new(key, WidgetSpec::Button { text: text.into() }) });
+    }
+    document.root.children.push(Child { edge: edge.clone(), node: linear("branch") });
+
+    let formats = crate::test_formats();
+    for version in ["before", "after"] {
+        if version == "after" {
+            let moved = document.root.children.remove(0);
+            document.root.find_mut("branch").unwrap().children.push(moved);
+            document.root.children.reverse();
+            document.root.children.insert(0, Child {
+                edge: edge.clone(),
+                node: Node::new("unrelated", WidgetSpec::Button { text: "Unrelated".into() }),
+            });
+        }
+        fs::write(destination.join(format!("{version}.rs")), document.rust_bindings(&formats).unwrap()).unwrap();
+        fs::write(destination.join(format!("{version}.json")), document.to_json(&formats).unwrap()).unwrap();
+    }
+}
+
 /// Root onboarding and reload/dispatch blocks compile with newly generated fields.
 /// They execute real input, owned events, weak-origin expiry and stale-form filtering.
 #[test]
@@ -67,6 +97,8 @@ fn documented_onboarding_reload_and_event_dispatch_execute() {
     implementation.push_str("\n#[cfg(test)]\nmod application_readme {\n");
     implementation.push_str(&onboarding);
     implementation.push_str("\n}\n");
+    write_stable_field_documents(&project.path().join("src"));
+    implementation.push_str(include_str!("fixtures/stable_document_fields.rs"));
     fs::write(project.path().join("src/lib.rs"), implementation).unwrap();
     let output = Command::new("cargo")
         .args(["test", "--offline", "--manifest-path"])
@@ -90,5 +122,9 @@ fn documented_onboarding_reload_and_event_dispatch_execute() {
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("test tests::documented_reload ... ok"),
         "the public blocks must execute, not just compile"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("test stable_document_fields::exact_keys_survive_tree_edits ... ok"),
+        "the unchanged consumer must actually bind both generated versions"
     );
 }

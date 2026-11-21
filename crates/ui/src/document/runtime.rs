@@ -272,7 +272,7 @@ impl contracts::IUiComponentMetadata for Loaded {
         }
         self.root.node_interface()?.host()?.check_mutation()?;
         let document = Document::from_binary(&self.formats, bytes.as_slice()).map_err(|_| NC_E_INVALID_ARG)?;
-        if document.version != self.document.version || document.root != self.document.root {
+        if document.version != self.document.version || !self.document.root.matches_recipe(&document.root) {
             return Err(NC_E_INVALID_ARG);
         }
         document
@@ -283,7 +283,8 @@ impl contracts::IUiComponentMetadata for Loaded {
                     .ok_or_else(|| format!("Missing constructed node {key}"))
             })
             .map_err(|_| NC_E_INVALID_ARG)?;
-        self.document = document;
+        self.document.name = document.name;
+        self.document.outputs = document.outputs;
         Ok(())
     }
 }

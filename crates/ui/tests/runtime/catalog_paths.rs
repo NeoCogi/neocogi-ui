@@ -94,6 +94,8 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
     fs::write(
         directory.join("contracts/src/lib.rs"),
         r#"
+        /// Concrete catalog fixture is compiled into this independent producer crate.
+        pub mod catalog_kinds;
         /// Real public module named with a Rust keyword, separate from its IDL identity.
         pub mod r#type {
             include!(env!("PATH_BINDINGS"));
@@ -113,9 +115,14 @@ fn raw_identifier_catalog_paths_compile_in_exported_forms() {
     )
     .unwrap();
     fs::write(directory.join("contracts/src/bin/catalog.rs"), include_str!("fixtures/rust_paths/catalog.rs")).unwrap();
+    fs::write(directory.join("contracts/src/catalog_kinds.rs"), include_str!("fixtures/rust_paths/catalog_kinds.rs")).unwrap();
     fs::write(
         directory.join("app/Cargo.toml"),
-        format!("[package]\nname='path-app'\nversion='0.0.0'\nedition='2024'\n{dependencies}path-contracts={{path='../contracts'}}\n",),
+        format!(
+            "[package]\nname='path-app'\nversion='0.0.0'\nedition='2024'\n{dependencies}path-contracts={{path='../contracts'}}\n[dev-dependencies]\nneocogi-ui={{path={:?},features=['test-support']}}\n{}",
+            root.join("crates/ui"),
+            com_dependencies::dependency("neocogi-platform", &["glow"]),
+        ),
     )
     .unwrap();
     fs::write(directory.join("app/src/lib.rs"), include_str!("fixtures/rust_paths/application.rs")).unwrap();

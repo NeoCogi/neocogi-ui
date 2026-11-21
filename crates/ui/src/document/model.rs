@@ -334,6 +334,21 @@ impl Node {
             children: Vec::new(),
         }
     }
+    /// Matches a validated constructor tree, preserving IEEE bits that numerical
+    /// equality ignores. The structural check covers all non-float values, including
+    /// custom constructor bytes, edge order and child count.
+    pub(crate) fn matches_recipe(&self, other: &Self) -> bool {
+        self == other && self.matches_float_bits(other)
+    }
+
+    /// Traverses structurally equal trees in lockstep without building a second model.
+    fn matches_float_bits(&self, other: &Self) -> bool {
+        self.widget.matches_float_bits(&other.widget)
+            && self.children.iter().zip(&other.children).all(|(child, other)| {
+                child.edge.matches_float_bits(&other.edge) && child.node.matches_float_bits(&other.node)
+            })
+    }
+
     /// Finds a named node without exposing runtime handles or depending on sibling positions.
     pub fn find(&self, key: &str) -> Option<&Node> {
         if self.key == key {
@@ -488,7 +503,25 @@ impl Document {
     }
 }
 
+impl Edge {
+    /// Only the linear child relationship contains a float-bearing track.
+    fn matches_float_bits(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Linear { main, cross: _ }, Self::Linear { main: other, cross: _ }) => main.matches_float_bits(other),
+            _ => true,
+        }
+    }
+}
+
 impl Track {
+    /// Compares the exact weight after structural equality has checked the variant.
+    fn matches_float_bits(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Flex { weight }, Self::Flex { weight: other }) => weight.to_bits() == other.to_bits(),
+            _ => true,
+        }
+    }
+
     /// Converts the persistent policy to the existing checked layout contract.
     pub fn layout(&self) -> neocogi_ui::LayoutTrack {
         match *self {
@@ -507,6 +540,52 @@ impl Track {
     }
 }
 impl WidgetSpec {
+    /// Checks representation-sensitive fields after derived equality has checked
+    /// the values and variants. Keep the variant list exhaustive as recipes grow.
+    fn matches_float_bits(&self, other: &Self) -> bool {
+        match self {
+            Self::Number { value, step, precision: _ } => {
+                let Self::Number { value: other_value, step: other_step, precision: _ } = other else {
+                    return false;
+                };
+                [value.to_bits(), step.to_bits()] == [other_value.to_bits(), other_step.to_bits()]
+            }
+            Self::Slider { value, low, high, step, precision: _ } => {
+                let Self::Slider { value: other_value, low: other_low, high: other_high, step: other_step, precision: _ } = other else {
+                    return false;
+                };
+                [value.to_bits(), low.to_bits(), high.to_bits(), step.to_bits()]
+                    == [other_value.to_bits(), other_low.to_bits(), other_high.to_bits(), other_step.to_bits()]
+            }
+            Self::Grid { columns, rows } => {
+                let Self::Grid { columns: other_columns, rows: other_rows } = other else {
+                    return false;
+                };
+                columns
+                    .iter()
+                    .chain(rows)
+                    .zip(other_columns.iter().chain(other_rows))
+                    .all(|(track, other)| track.matches_float_bits(other))
+            }
+            Self::Button { text: _ }
+            | Self::Checkbox { text: _, checked: _ }
+            | Self::Textbox { text: _ }
+            | Self::TextBlock { text: _, wrapping: _ }
+            | Self::TextArea { text: _, wrapping: _, scrolling: _ }
+            | Self::ColorSwatch { text: _, rgba: _ }
+            | Self::ListItem { text: _ }
+            | Self::ListBox { text: _ }
+            | Self::Scrollbar { vertical: _, viewport: _, content: _, offset: _ }
+            | Self::Combo { labels: _, selected: _, placeholder: _ }
+            | Self::Linear { direction: _, cross: _ }
+            | Self::Split { vertical: _, position: _, minimum_first: _, minimum_second: _, handle: _ }
+            | Self::Scroll { enabled: _ }
+            | Self::Disclosure { text: _, tree: _, expanded: _ }
+            | Self::Form { width: _, height: _ }
+            | Self::Custom { kind: _, settings: _ } => true,
+        }
+    }
+
     /// Generated metadata for a built-in event source, including its complete
     /// reachable value graph. Custom kinds obtain equivalent owned metadata through
     /// their COM catalog. Keep class selection here so stream and inspector lookups

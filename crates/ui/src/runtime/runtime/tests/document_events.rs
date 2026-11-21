@@ -79,7 +79,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         // Even a current token cannot authenticate an unrelated live widget.
         generation: first,
         message: EventMessage {
-            origin: EventOrigin::Widget(foreign_form.widget_first_1.as_interface().clone().into_unknown()),
+            origin: EventOrigin::Widget(foreign_form.widget_first.as_interface().clone().into_unknown()),
             event: neocogi_ui::events::activated().unwrap(),
         },
     };
@@ -89,7 +89,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
     }
     ui.input(UiInput::Text, "captured text").unwrap();
     ui.update(SIZE).unwrap();
-    assert_eq!(form.widget_first_1.label().unwrap(), "first", "posting cannot enter application behavior");
+    assert_eq!(form.widget_first.label().unwrap(), "first", "posting cannot enter application behavior");
     let mut observed = Vec::new();
     for message in messages.try_iter() {
         assert!(slot.accepts(message.generation));
@@ -99,7 +99,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
                 assert!(event.query::<IActivatedEventAbi>().unwrap().is_some());
                 "first".to_owned()
             }));
-            form.widget_first_1.set_label("handled first").unwrap();
+            form.widget_first.set_label("handled first").unwrap();
         } else if let Some(event) = message.event_for(&slot, "second").unwrap() {
             observed.push((2, {
                 assert!(event.query::<IActivatedEventAbi>().unwrap().is_some());
@@ -110,7 +110,7 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         }
     }
     assert_eq!(observed, [(1, "first".into()), (2, "second".into()), (3, "captured text".into())]);
-    assert_eq!(form.widget_first_1.label().unwrap(), "handled first");
+    assert_eq!(form.widget_first.label().unwrap(), "handled first");
     ui.input(UiInput::Text, " stale").unwrap();
     ui.update(SIZE).unwrap();
     let old = messages.try_recv().unwrap();
@@ -135,8 +135,8 @@ fn shared_document_receiver_rejects_foreign_and_replaced_forms_before_dispatch()
         old.event_for(&slot, "missing key").unwrap().is_none(),
         "generation check precedes even widget lookup"
     );
-    assert!(!form.widget_text_3.as_interface().is_alive());
-    assert_eq!(form.widget_text_3.text().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
+    assert!(!form.widget_text.as_interface().is_alive());
+    assert_eq!(form.widget_text.text().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
     let outsider = ui.widgets().button_unobserved("outsider").unwrap();
     let outside = DocumentEvent {
         generation: next,

@@ -3,23 +3,23 @@
 /// Resolve a new Form after replacement; old handles observe widget closure.
 pub struct Form {
     /// Authored widget "root"; the concrete COM interface is checked when binding.
-    pub widget_root_0: neocogi_ui::Widget<neocogi_ui::LinearAbi>,
+    pub widget_root: neocogi_ui::Widget<neocogi_ui::LinearAbi>,
     /// Authored widget "first"; the concrete COM interface is checked when binding.
-    pub widget_first_1: neocogi_ui::Widget<neocogi_ui::ButtonAbi>,
+    pub widget_first: neocogi_ui::Widget<neocogi_ui::ButtonAbi>,
     /// Authored widget "alias"; the concrete COM interface is checked when binding.
-    pub widget_alias_2: neocogi_ui::Widget<neocogi_ui_contracts::abi::nodes::ButtonAbi>,
+    pub widget_alias: neocogi_ui::Widget<neocogi_ui_contracts::abi::nodes::ButtonAbi>,
     /// Authored widget "text"; the concrete COM interface is checked when binding.
-    pub widget_text_3: neocogi_ui::Widget<neocogi_ui::TextboxAbi>,
+    pub widget_text: neocogi_ui::Widget<neocogi_ui::TextboxAbi>,
 }
 /// Resolves concrete fields after construction has installed every receiver.
 pub fn bind(
     component: &neocogi_ui::document::Component,
 ) -> Result<Form, neocogi_com_sdk::NcStatus> {
     let form = Form {
-        widget_root_0: component.widget::<neocogi_ui::LinearAbi>("root")?,
-        widget_first_1: component.widget::<neocogi_ui::ButtonAbi>("first")?,
-        widget_alias_2: component.widget::<neocogi_ui_contracts::abi::nodes::ButtonAbi>("alias")?,
-        widget_text_3: component.widget::<neocogi_ui::TextboxAbi>("text")?,
+        widget_root: component.widget::<neocogi_ui::LinearAbi>("root")?,
+        widget_first: component.widget::<neocogi_ui::ButtonAbi>("first")?,
+        widget_alias: component.widget::<neocogi_ui_contracts::abi::nodes::ButtonAbi>("alias")?,
+        widget_text: component.widget::<neocogi_ui::TextboxAbi>("text")?,
     };
     Ok(form)
 }

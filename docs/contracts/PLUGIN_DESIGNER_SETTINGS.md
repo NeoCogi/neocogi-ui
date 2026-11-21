@@ -32,11 +32,16 @@ explicit diagnostics while avoiding their retention by ordinary projections.
 `create_editor`. The descriptor uses the
 [authoritative design schema](../../crates/ui-contracts/src/design/mod.rs), including bounded
 opaque NCB defaults and the logical event graph. Field expressions admit at most
-32 logical nodes including the leaf. Descriptor revision 14 is encoded and decoded by
-`neocogi_ui::json::catalog::{encode, decode}` within 64 KiB; both directions apply the
-contracts crate's semantic validator. The contracts crate owns metadata, not its text codec.
-Plugins using the catalog codec depend on `neocogi-ui` without runtime features. Earlier descriptor
-revisions are rejected. The guarded JSON decoder separately bounds syntax depth and node count. UI document revision 7 stores:
+32 logical nodes including the leaf. The design schema declares the descriptor
+revision. The COM JSON catalog codec encodes and decodes descriptors within
+64 KiB and applies the contracts crate's semantic validator. Earlier descriptor
+revisions are rejected. Every ordinal has stable descriptor bytes and
+constructor/editor dispatch for the lifetime of its catalog object. Discovery
+stages the incoming entries and publishes them together after validation.
+Discover a revised catalog object in a fresh registry snapshot. Existing
+snapshots retain their original providers and duplicate kinds reject.
+
+UI document revision 7 stores:
 
 ```rust
 WidgetSpec::Custom {

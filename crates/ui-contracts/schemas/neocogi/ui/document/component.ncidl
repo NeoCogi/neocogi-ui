@@ -17,6 +17,9 @@ interface IUiComponent {
 /// Optional COM capability queried from an activated plugin root factory.
 /// It lets an independent designer enumerate constructible widgets without
 /// linking the plugin's Rust contract or implementation crate.
+/// A retained catalog has one immutable ordered list of kinds. Count, descriptor
+/// bytes and constructor/editor dispatch for each ordinal stay fixed for its lifetime.
+/// Changed catalogs are new objects that clients explicitly discover.
 interface IDesignWidgetCatalog {
     /// Number of widget kinds exposed by this one plugin factory.
     fn widget_count(&self) -> Result<u32>;

@@ -2,31 +2,20 @@
 use crate::document::{CustomWidgetRegistry, Document, Node, WidgetSpec, MAX_BYTES};
 use std::fmt::Write;
 
-/// Builds a valid, collision-free symbol with a role prefix and declaration ordinal.
-/// Public endpoint names remain exact in string literals, even when punctuation normalizes alike.
-fn symbol(prefix: &str, name: &str, index: usize) -> String {
-    let mut symbol = prefix.to_owned();
-    let mut separator = true;
-    for character in name.chars() {
-        match character {
-            'a'..='z' | 'A'..='Z' | '0'..='9' => {
-                // Collapse punctuation runs and omit leading/trailing empty name segments.
-                // The role prefix keeps even numeric names valid Rust identifiers.
-                if separator {
-                    symbol.push('_');
-                }
-                symbol.push(character.to_ascii_lowercase());
-                separator = false;
-            }
-            _ => separator = true,
+/// Encodes the exact authored key independently of tree position. Escaping the
+/// marker itself makes each UTF-8 byte recoverable without a collision table.
+fn symbol(key: &str) -> String {
+    let mut symbol = String::from("widget_");
+    for byte in key.bytes() {
+        match byte {
+            b'a'..=b'y' | b'0'..=b'9' => symbol.push(char::from(byte)),
+            _ => write!(symbol, "z{byte:02x}").unwrap(),
         }
     }
-    // The ordinal disambiguates distinct public names that normalize to the same stem.
-    write!(symbol, "_{index}").unwrap();
     symbol
 }
 
-/// Visits every owned node once in authored preorder so generated field names are stable.
+/// Visits every owned node once in authored preorder for deterministic output.
 fn collect_nodes<'a>(node: &'a Node, nodes: &mut Vec<&'a Node>) {
     nodes.push(node);
     for child in &node.children {
@@ -77,22 +66,22 @@ impl Document {
         collect_nodes(&self.root, &mut nodes);
         let mut source = String::from("// Generated optional widget fields from a validated UI document.\n");
         source.push_str("/// Checked widget fields expose their own getters and setters.\n/// Resolve a new Form after replacement; old handles observe widget closure.\npub struct Form {\n");
-        for (index, node) in nodes.iter().enumerate() {
+        for node in &nodes {
             writeln!(
                 source,
                 "    /// Authored widget {:?}; the concrete COM interface is checked when binding.\n    pub {}: neocogi_ui::Widget<{}>,",
                 node.key,
-                symbol("widget", &node.key, index),
+                symbol(&node.key),
                 node.widget.rust_interface(custom)?
             )
             .unwrap();
         }
         source.push_str("}\n/// Resolves concrete fields after construction has installed every receiver.\npub fn bind(\n    component: &neocogi_ui::document::Component,\n) -> Result<Form, neocogi_com_sdk::NcStatus> {\n    let form = Form {\n");
-        for (index, node) in nodes.iter().enumerate() {
+        for node in &nodes {
             writeln!(
                 source,
                 "        {}: component.widget::<{}>({:?})?,",
-                symbol("widget", &node.key, index),
+                symbol(&node.key),
                 node.widget.rust_interface(custom)?,
                 node.key
             )

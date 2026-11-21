@@ -57,8 +57,9 @@ reachable through ordinary methods and bases. Catalog publication merges the
 producer and event value graphs, preferring the producer's Rust projections and
 rejecting conflicting canonical shapes. Named recursion stays finite.
 
-The owned catalog schema remains version **12**: event identity, signature,
-getter fields and reachable values cross COM as bounded owned data. Rust static
+The [design schema](../../crates/ui-contracts/src/design/mod.rs) defines the current
+catalog descriptor revision. Event identity, signature, getter fields and reachable
+values cross COM as bounded owned data. Rust static
 references stay in the defining binary. The designer and generated forms consume
 this same validated description; runtime event queries negotiate actual ABIs.
 

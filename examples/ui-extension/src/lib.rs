@@ -316,16 +316,19 @@ pub struct ExtensionProviderObject {
     /// Selected by the host composition, retained for catalog and settings sessions.
     formats: neocogi_ui_contracts::serialization::Formats,
 }
+/// The counter keeps this ordinal for the entire lifetime of a catalog object.
+const COUNTER_CATALOG_INDEX: u32 = 0;
+
 impl IDesignWidgetCatalog for ExtensionProviderObject {
     /// The example publishes its leaf counter; its inset is a container and
     /// cannot be represented by the document's custom leaf schema.
     fn widget_count(&self) -> Result<u32, NcStatus> {
-        Ok(1)
+        Ok(COUNTER_CATALOG_INDEX + 1)
     }
 
     /// Copies generated Counter IDL metadata through the common COM catalog.
     fn describe(&self, index: u32, mut output: NcOutputWriter<'_, u8>) -> Result<u32, NcStatus> {
-        if index != 0 || output.offset() != 0 {
+        if index != COUNTER_CATALOG_INDEX || output.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
         let manifest = DesignWidgetManifest::from_source(
@@ -342,7 +345,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         Ok(required)
     }
 
-    /// Constructs the concrete counter through COM after checking the property payload.
+    /// Constructs the concrete counter through COM after validating its settings snapshot.
     fn create_widget(
         &self,
         index: u32,
@@ -350,7 +353,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         settings: NcCopyFromBufferOffset<'_, u8>,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui_contracts::events::EventBinding>,
     ) -> Result<ComBox<IWidgetAbi>, NcStatus> {
-        if index != 0 || settings.offset() != 0 {
+        if index != COUNTER_CATALOG_INDEX || settings.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
         let settings = settings::Settings::decode(&self.formats, settings.as_slice())?;
@@ -374,7 +377,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
         widgets: ComRef<'_, neocogi_ui_contracts::UiFactoryAbi>,
         settings: NcCopyFromBufferOffset<'_, u8>,
     ) -> Result<ComBox<neocogi_ui_contracts::abi::document::IDesignSettingsEditorAbi>, NcStatus> {
-        if index != 0 || settings.offset() != 0 {
+        if index != COUNTER_CATALOG_INDEX || settings.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
         settings::create(&self.formats, widgets, settings.as_slice())

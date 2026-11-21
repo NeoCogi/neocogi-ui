@@ -500,3 +500,57 @@ fn unsaveable_reload_preserves_published_form_and_queued_identity() {
     assert_eq!(slot.component().unwrap().save(&crate::runtime::test_support::host_runtime()).unwrap(), saved);
     title.set_text("still live").unwrap();
 }
+
+/// The metadata ABI preserves the exact constructor recipe while accepting name and aliases.
+#[test]
+fn metadata_publication_preserves_constructor_float_representations() {
+    let fixture = Headless::standard();
+    let formats = crate::test_formats();
+    let runtime = crate::runtime::test_support::host_runtime();
+    let loader = Loader::new(
+        &formats,
+        fixture.ui,
+        None,
+        Resources::new(),
+        GridLimits { max_columns: 64, max_rows: 256 },
+    )
+    .unwrap();
+    let mut document = Document::new("exact recipe");
+    document.root.find_mut("title").unwrap().widget = WidgetSpec::Number { value: 0.0, step: 1.0, precision: 1 };
+    document.root.children.push(Child {
+        edge: Edge::Linear { main: Track::Content, cross: None },
+        node: Node::new("branch", WidgetSpec::Linear { direction: Direction::Down, cross: Cross::Stretch }),
+    });
+    document.root.find_mut("branch").unwrap().children.push(Child {
+        edge: Edge::Linear { main: Track::Content, cross: None },
+        node: Node::new("nested", WidgetSpec::Slider { value: 0.0, low: 0.0, high: 5.0, step: 0.0, precision: 1 }),
+    });
+    let mut component = loader.compile(&document).unwrap();
+    let number = component.widget::<NumberAbi>("title").unwrap();
+    let saved = component.save(&runtime).unwrap();
+
+    for key in ["title", "nested"] {
+        let mut changed = document.clone();
+        match &mut changed.root.find_mut(key).unwrap().widget {
+            WidgetSpec::Number { value, .. } => *value = -0.0,
+            WidgetSpec::Slider { step, .. } => *step = -0.0,
+            _ => unreachable!("fixture uses one Number and one Slider"),
+        }
+        changed.name = "would publish with an altered recipe".into();
+        assert_ne!(changed.to_binary(&formats).unwrap(), saved);
+        assert_eq!(component.replace_metadata(&changed), Err(neocogi_com_sdk::NC_E_INVALID_ARG));
+        assert_eq!(component.save(&runtime).unwrap(), saved);
+        assert_eq!(number.value().unwrap().to_bits(), 0.0_f32.to_bits());
+    }
+
+    let mut live = number.clone();
+    live.set_value(4.0).unwrap();
+    document.name = "renamed".into();
+    document.outputs[0].name = "save display".into();
+    component.replace_metadata(&document).unwrap();
+    assert_eq!(live.value().unwrap(), 4.0);
+    let saved = component.save(&runtime).unwrap();
+    let restored = loader.load(&saved).unwrap();
+    assert_eq!(restored.widget::<NumberAbi>("title").unwrap().value().unwrap().to_bits(), 0.0_f32.to_bits());
+    assert_eq!(Document::from_binary(&formats, &saved).unwrap(), document);
+}
