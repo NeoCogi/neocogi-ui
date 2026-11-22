@@ -242,7 +242,7 @@ fn delete_next(buf: &mut String, cursor: usize) -> bool {
 }
 
 /// Moves the cursor one UTF-8 scalar value to the left.
-fn move_left(buf: &str, cursor: usize) -> usize {
+pub(super) fn move_left(buf: &str, cursor: usize) -> usize {
     let cursor = clamp_cursor_boundary(buf, cursor);
     if cursor == 0 {
         return 0;
@@ -255,7 +255,7 @@ fn move_left(buf: &str, cursor: usize) -> usize {
 }
 
 /// Moves the cursor one UTF-8 scalar value to the right.
-fn move_right(buf: &str, cursor: usize) -> usize {
+pub(super) fn move_right(buf: &str, cursor: usize) -> usize {
     let cursor = clamp_cursor_boundary(buf, cursor);
     if cursor >= buf.len() {
         return buf.len();

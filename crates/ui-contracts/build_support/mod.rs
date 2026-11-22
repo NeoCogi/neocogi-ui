@@ -113,6 +113,7 @@ const SOURCES: &[(&str, &[u8])] = &[
         "neocogi/ui/nodes/semantic_events.ncidl",
         include_bytes!("../schemas/neocogi/ui/nodes/semantic_events.ncidl"),
     ),
+    ("neocogi/ui/nodes/rich_text.ncidl", include_bytes!("../schemas/neocogi/ui/nodes/rich_text.ncidl")),
     ("neocogi/ui/nodes/widgets.ncidl", include_bytes!("../schemas/neocogi/ui/nodes/widgets.ncidl")),
     (
         "neocogi/ui/nodes/window_scroll_area.ncidl",

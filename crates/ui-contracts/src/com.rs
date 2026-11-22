@@ -20,6 +20,8 @@ pub mod nodes {
     pub use neocogi_ui_contracts::abi::nodes::*;
 }
 pub use neocogi_ui_contracts::abi::nodes::{
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextChangedEventAbi, IRichTextSnapshot, IRichTextSnapshotAbi,
+    TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
     Button, ButtonAbi, Checkbox, CheckboxAbi, ChildCrossSize, ColorSwatch, ColorSwatchAbi, Combo, ComboAbi, ContentIcon, CrossSize, Disclosure, DisclosureAbi,
     DisclosureStyle, FillStates, FlowDirection, Grid, GridAbi, GridExtent, GridLimits, LayoutTrack, Linear, LinearAbi, LinearEdge, ListBox, ListBoxAbi,
     ListItem, ListItemAbi, Number, NumberAbi, NumberOptions, ScrollArea, ScrollAreaAbi, WindowScrollArea, WindowScrollAreaAbi, ScrollAxis, ScrollRange,
@@ -188,6 +190,8 @@ pub type CheckboxWidget = Widget<CheckboxAbi>;
 pub type TextboxWidget = Widget<TextboxAbi>;
 /// Static proxy for the fixed scrolling editor; inherited text edits reach its actual content leaf.
 pub type TextAreaWidget = Widget<TextAreaAbi>;
+/// Observes the rich editor without retaining the mounted widget.
+pub type RichTextAreaWidget = Widget<IRichTextAreaAbi>;
 /// Static TextBlock proxy; semantic storage belongs to its plugin object.
 pub type TextBlockWidget = Widget<TextBlockAbi>;
 /// Static convenience wrapper around the dynamically constructed Slider class projection.
@@ -314,6 +318,15 @@ where
         Ok(Widget::from_interface(self.interface.observe()?))
     }
 }
+impl<P> Widget<IRichTextAreaAbi, P>
+where
+    P: WidgetStorage<IRichTextAreaAbi> + core::ops::DerefMut<Target = <IRichTextAreaAbi as neocogi_com_sdk::ComRustInterface>::Wrapper<neocogi_com_sdk::ThreadLocal>>,
+{
+    /// Projects the scrollbar settings on the same editor object.
+    pub fn scrolling(&self) -> Result<Widget<IScrollingAbi>, NcStatus> {
+        Ok(Widget::from_interface(self.interface.observe()?))
+    }
+}
 /// Shares numeric convenience methods while each plugin retains its arithmetic rules.
 macro_rules! numeric_proxy {
     ($interface:ty) => {
@@ -403,6 +416,24 @@ impl WidgetFactory {
             neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
+    /// Creates an unmounted rich editor with a complete styled document and optional event destination.
+    pub fn rich_text_area(
+        &self,
+        text: &str,
+        style_spans: &[TextStyleSpan],
+        wrapping: TextWrapping,
+        scrolling: bool,
+        queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>,
+    ) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> {
+        Ok(OwnedWidget::from_interface(self.interface.create_rich_text_area(
+            NcCopyFromBufferOffset::new(0, text.as_bytes()),
+            NcCopyFromBufferOffset::new(0, style_spans),
+            wrapping,
+            scrolling,
+            neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
+        )?))
+    }
+
     /// Constructs an initialized, unmounted checkbox in this runtime.
     pub fn checkbox_with_queue(
         &self,

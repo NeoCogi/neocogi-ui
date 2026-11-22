@@ -1,0 +1,713 @@
+//! A focusable scrolling editor that owns its document, text layout and input.
+
+mod document;
+mod layout;
+
+use std::rc::Rc;
+
+use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
+use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, IWidgetHostAbi, TextWrapping};
+use neocogi_ui::abi::nodes::{
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, TextForeground, TextSelection, TextStyleChange,
+    TextStyleSpan,
+};
+
+use crate::nodes::widget_object::{
+    HostedWidget, SharedAssets, WidgetAlgorithm, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl,
+};
+use crate::nodes::{
+    AtlasHandle, Change, Color, Constraints, ContainerLayoutCtx, ContainerWidget, ControlRole, ControlState, Dimensioni, Key, KeyEvent, KeyboardBehavior,
+    MeasureCtx, Modifiers, MouseButton, PointerState, Recti, ScrollModel, Skin, SliceInsets, TextWrap, UiInputEvent, Vec2i, Widget, WidgetOption,
+    WidgetPaintCtx, WidgetUpdateCtx,
+};
+
+use self::document::{Document, EditState, History, apply_change, byte_offset, selected};
+use self::layout::{Layout, Line};
+use super::clipboard::{self, Operation, Pending};
+use super::text_edit::{move_left, move_right, normalize_multiline_text};
+
+/// One mounted control and focus identity, with normal independently targetable scrollbar children.
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::nodes::IRichTextArea), ownership = exclusive)]
+pub struct RichTextArea {
+    /// Owns the horizontal (0) and vertical (1) scrollbar children.
+    editor: ComBox<IChildrenEditorAbi>,
+    /// Shared axis values and committed viewport geometry.
+    model: Rc<ScrollModel>,
+    /// Current text version, directed selection, typing style and wrap affinity.
+    edit: EditState,
+    /// Records document changes independently of viewport and selection motion.
+    history: History,
+    /// Layout in the currently placed viewport, discarded when text or styles change.
+    layout: Option<Layout>,
+    /// Intrinsic size at the parent width, which can differ from the scrollbar viewport.
+    intrinsic: Option<IntrinsicSize>,
+    /// Current policy for breaking display lines.
+    wrap: TextWrap,
+    /// Desired document-local x during consecutive Up and Down movements.
+    preferred_x: Option<i32>,
+    /// Reveal once, after the final wrap width and scrollbar presence have been resolved.
+    reveal_caret: bool,
+    /// Tracks a primary selection gesture that started inside the viewport.
+    selecting: bool,
+    /// One external clipboard request tied to the live editor's focus tenure and selection.
+    pending: Option<Pending>,
+    /// Common widget state and host-bound assets.
+    runtime: WidgetRuntime,
+}
+
+/// Measures at the parent constraint without retaining a second positioned layout.
+#[derive(Clone, Copy)]
+struct IntrinsicSize {
+    /// Width constraint before any scrollbar occupies space.
+    width: Option<i32>,
+    /// Theme revision supplying baked font metrics.
+    skin: crate::support::theme::SkinRevision,
+    /// Intrinsic text extent at this width, excluding widget padding.
+    size: Dimensioni,
+}
+
+impl RichTextArea {
+    /// Validates the complete document before creating or attaching any structural children.
+    pub(crate) fn create_com(
+        host: ComPtr<IWidgetHostAbi>,
+        resources: SharedAssets,
+        text: NcCopyFromBufferOffset<'_, u8>,
+        spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+        wrapping: TextWrapping,
+        scrolling: bool,
+        queue: Option<ComPtr<IEventReceiverAbi>>,
+    ) -> Result<ComBox<IRichTextAreaAbi>, NcStatus> {
+        let document = Document::read(text, spans)?;
+        let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
+        let (model, [horizontal, vertical]) = ScrollModel::create_bars(&host, scrolling, Some(&resources))?;
+        let editor = host.create_children()?;
+        editor.insert(0, horizontal).map_err(|(error, _)| error)?;
+        editor.insert(1, vertical).map_err(|(error, _)| error)?;
+        let mut runtime = WidgetRuntime::from_shared(host, WidgetOption::FRAME, resources)?;
+        runtime.state = runtime.state.with_events(queue);
+        Self::into_box(Self {
+            editor,
+            model,
+            edit: initial_edit(document),
+            history: History::default(),
+            layout: None,
+            intrinsic: None,
+            wrap,
+            preferred_x: None,
+            reveal_caret: true,
+            selecting: false,
+            pending: None,
+            runtime,
+        })
+        .query()
+        .map_err(|(error, _)| error)
+    }
+
+    /// Keeps programmatic and routed geometry changes sticky through event delivery.
+    fn request_reveal(&mut self) {
+        self.reveal_caret = true;
+        self.runtime.state.record_change(GeometryChange::Changed);
+    }
+
+    /// Starts fresh placement after changing document versions.
+    fn document_changed(&mut self) {
+        self.layout = None;
+        self.intrinsic = None;
+        self.preferred_x = None;
+        self.pending = None;
+        self.request_reveal();
+    }
+
+    /// Records a replacement, preserving the pre-edit state for undo.
+    fn commit(&mut self, document: Document, selection: TextSelection, preserve_typing: bool) {
+        let edit = EditState {
+            document: Rc::new(document),
+            selection,
+            typing_style: if preserve_typing { self.edit.typing_style } else { None },
+            end_of_wrapped_line: !preserve_typing && self.edit.end_of_wrapped_line,
+        };
+        self.history.record(std::mem::replace(&mut self.edit, edit));
+        self.document_changed();
+    }
+
+    /// Replaces selected bytes or a single caret-adjacent scalar with uniformly styled text.
+    fn replace(&mut self, range: std::ops::Range<usize>, text: &str) -> Result<(), NcStatus> {
+        if range.is_empty() && text.is_empty() {
+            return Ok(());
+        }
+        let end = (range.start + text.len()) as u64;
+        let style = self.edit.typing_style.unwrap_or_else(|| self.edit.document.inherited_style(&range));
+        // Direct API edits report capacity errors. Routed input drops an over-budget
+        // insertion, retaining the selection and earlier edits in the update.
+        let candidate = match self.edit.document.replace(range, text, style) {
+            Ok(candidate) => candidate,
+            Err(error) if error == neocogi_com_sdk::NC_E_OUT_OF_RANGE => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        if *self.edit.document != candidate {
+            self.commit(candidate, collapsed(end), true);
+        } else {
+            self.set_caret(end as usize, false, false, None);
+        }
+        Ok(())
+    }
+
+    /// Installs the directed caret and clears clipboard and typing state for navigation.
+    fn set_caret(&mut self, caret: usize, extend: bool, earlier: bool, preferred_x: Option<i32>) {
+        let mut selection = collapsed(caret as u64);
+        if extend {
+            selection.anchor_byte = self.edit.selection.anchor_byte;
+        }
+        self.pending = None;
+        self.edit.selection = selection;
+        self.edit.end_of_wrapped_line = earlier;
+        self.edit.typing_style = None;
+        self.preferred_x = preferred_x;
+        self.request_reveal();
+    }
+
+    /// Accepts one still-current clipboard receipt through the same styled replacement as typing.
+    fn receive_clipboard(&mut self) -> Result<(), NcStatus> {
+        // Clipboard rejection cancels this receipt, leaving normal editing available.
+        let Ok(Some((operation, text))) = Pending::poll(&mut self.pending) else {
+            return Ok(());
+        };
+        match operation {
+            Operation::Copy => Ok(()),
+            Operation::Cut => self.replace(selected(self.edit.selection), ""),
+            Operation::Paste => {
+                let text = normalize_multiline_text(text);
+                if text.is_empty() {
+                    return Ok(());
+                }
+                self.replace(selected(self.edit.selection), &text)
+            }
+        }
+    }
+
+    /// Applies ready receipts and admits a shortcut while this editor owns effective focus.
+    fn advance_clipboard(&mut self, ctx: &WidgetUpdateCtx<'_>, key: Option<KeyEvent>) -> Result<(), NcStatus> {
+        let tenure = ctx.focus_tenure();
+        Pending::check_tenure(&mut self.pending, tenure);
+        let Some(tenure) = tenure else { return Ok(()) };
+        self.receive_clipboard()?;
+        if let Some(operation) = clipboard::shortcut(key)
+            && self.pending.is_none()
+        {
+            let range = selected(self.edit.selection);
+            if matches!(operation, Operation::Paste) || !range.is_empty() {
+                let text = if matches!(operation, Operation::Paste) {
+                    ""
+                } else {
+                    &self.edit.document.text[range]
+                };
+                self.pending = Pending::request(self.runtime.state.host(), operation, tenure, text).unwrap_or_default();
+                // Native providers can complete synchronously while keeping browser completions deferred.
+                self.receive_clipboard()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies one pressed keyboard event using scalar or cached visual-line navigation.
+    fn key(&mut self, ctx: &WidgetUpdateCtx<'_>, event: KeyEvent) -> Result<(), NcStatus> {
+        let extend = event.modifiers.intersects(Modifiers::SHIFT);
+        let command = event.modifiers.intersects(Modifiers::CTRL | Modifiers::SUPER) && !event.modifiers.intersects(Modifiers::ALT);
+        let text = &self.edit.document.text;
+        let caret = self.edit.selection.caret_byte as usize;
+        let range = selected(self.edit.selection);
+        if command {
+            match event.key {
+                Key::Character('a' | 'A') => {
+                    self.edit.selection.anchor_byte = 0;
+                    self.set_caret(text.len(), true, false, None);
+                    self.pending = None;
+                    return Ok(());
+                }
+                Key::Character('z' | 'Z' | 'y' | 'Y') => {
+                    if self.history.restore(&mut self.edit, extend || matches!(event.key, Key::Character('y' | 'Y'))) {
+                        self.document_changed();
+                    }
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
+        match event.key {
+            Key::Enter => self.replace(range, "\n")?,
+            Key::Backspace => {
+                let range = if range.is_empty() { move_left(text, caret)..caret } else { range };
+                self.replace(range, "")?;
+            }
+            Key::Delete => {
+                let range = if range.is_empty() { caret..move_right(text, caret) } else { range };
+                self.replace(range, "")?;
+            }
+            Key::ArrowLeft => self.set_caret(
+                if !extend && !range.is_empty() { range.start } else { move_left(text, caret) },
+                extend,
+                false,
+                None,
+            ),
+            Key::ArrowRight => self.set_caret(
+                if !extend && !range.is_empty() { range.end } else { move_right(text, caret) },
+                extend,
+                true,
+                None,
+            ),
+            Key::Home | Key::End | Key::ArrowUp | Key::ArrowDown => {
+                let (viewport, _) = self.model.committed_view();
+                self.ensure_layout(ctx.skin(), ctx.atlas(), Some(viewport.width));
+                let layout = self.layout.as_ref().expect("ensured layout");
+                let row = layout.line_for_byte(caret, self.edit.end_of_wrapped_line);
+                let (target_row, byte, x) = match event.key {
+                    Key::Home => (row, layout.lines[row].bytes.start, None),
+                    Key::End => (row, layout.lines[row].bytes.end, None),
+                    key => {
+                        let target = if key == Key::ArrowUp {
+                            row.saturating_sub(1)
+                        } else {
+                            (row + 1).min(layout.lines.len() - 1)
+                        };
+                        let x = self.preferred_x.unwrap_or_else(|| layout.x_for_byte(row, caret));
+                        let byte = if row == target { caret } else { layout.byte_at_x(target, x) };
+                        (target, byte, Some(x))
+                    }
+                };
+                let earlier = layout.lines[target_row].bytes.end == byte;
+                self.set_caret(byte, extend, earlier, x);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Selects from a content-local pointer location using the same viewport used by paint.
+    fn point(&mut self, ctx: &WidgetUpdateCtx<'_>, pos: Vec2i, extend: bool) {
+        let (view, offset) = self.model.committed_view();
+        self.ensure_layout(ctx.skin(), ctx.atlas(), Some(view.width));
+        let layout = self.layout.as_ref().expect("ensured layout");
+        let x = pos.x.saturating_sub(view.x).saturating_add(offset.x);
+        let y = pos.y.saturating_sub(view.y).saturating_add(offset.y);
+        let row = layout.line_at_y(y);
+        let byte = layout.byte_at_x(row, x);
+        self.set_caret(byte, extend, layout.lines[row].bytes.end == byte, None);
+    }
+
+    /// Applies focused editor input after clipboard processing for the same runtime update.
+    fn edit_input(&mut self, ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, key: Option<KeyEvent>) -> Result<Change, NcStatus> {
+        self.advance_clipboard(ctx, key)?;
+        if !ctx.focused() {
+            self.selecting = false;
+            return Ok(Change::NoChange);
+        }
+        let (view, _) = self.model.committed_view();
+        match input {
+            Some(UiInputEvent::Text { text }) if !text.is_empty() => {
+                let range = selected(self.edit.selection);
+                self.replace(range, &normalize_multiline_text(text.as_str()))?;
+            }
+            Some(UiInputEvent::MouseDown { pos, button }) if button.intersects(MouseButton::LEFT) => {
+                self.selecting = ctx.mouse_over(view, *pos);
+                if self.selecting {
+                    self.point(ctx, *pos, ctx.modifiers().intersects(Modifiers::SHIFT));
+                }
+            }
+            Some(UiInputEvent::MouseDrag { pos, buttons, .. }) if self.selecting && ctx.active() && buttons.intersects(MouseButton::LEFT) => {
+                self.point(ctx, *pos, true);
+            }
+            Some(UiInputEvent::MouseUp { button, .. }) if button.intersects(MouseButton::LEFT) => self.selecting = false,
+            _ => {}
+        }
+        if let Some(key) = key {
+            self.key(ctx, key)?;
+        }
+        Ok(Change::from(self.reveal_caret))
+    }
+
+    /// Reuses placed geometry or builds it from one document and one exact width.
+    fn ensure_layout(&mut self, skin: &Skin, atlas: &AtlasHandle, width: Option<i32>) {
+        if !self.layout_matches(skin, width) {
+            self.layout = Some(Layout::new(&self.edit.document, skin, atlas, self.wrap, width));
+        }
+    }
+
+    /// Edits and wrap changes clear the cache; check the two remaining inputs.
+    fn layout_matches(&self, skin: &Skin, width: Option<i32>) -> bool {
+        self.layout
+            .as_ref()
+            .is_some_and(|layout| layout.skin == skin.revision() && layout.width == width)
+    }
+
+    /// Captures one immutable snapshot without cloning text or formatting.
+    fn capture(&self) -> ComPtr<IRichTextSnapshotAbi> {
+        Snapshot::from_value(Snapshot {
+            document: self.edit.document.clone(),
+            selection: self.edit.selection,
+        })
+        .query()
+        .expect("the snapshot declares this interface")
+    }
+}
+
+impl Widget for RichTextArea {
+    /// The root is the only focus and committed text input owner.
+    fn keyboard_behavior(&self) -> KeyboardBehavior {
+        KeyboardBehavior::TAB_STOP | KeyboardBehavior::TEXT_INPUT
+    }
+
+    /// Geometry from a bar drag or scroll API is sticky even when this root skips update.
+    fn take_shared_change(&self) -> bool {
+        self.model.take_change()
+    }
+
+    /// Posts the final input-produced change under this widget's own runtime identity.
+    fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<Change, NcStatus> {
+        if input.is_none() && self.pending.is_none() && !self.selecting {
+            return Ok(Change::NoChange);
+        }
+        let before = self.edit.document.clone();
+        let key = match input {
+            Some(UiInputEvent::Key { event }) if event.is_pressed() => Some(*event),
+            _ => None,
+        };
+        let scroll = match input {
+            Some(UiInputEvent::Scroll { delta, .. }) => self.model.scroll_by(*delta),
+            _ => false,
+        };
+        let result = self.edit_input(ctx, input, key);
+        if !Rc::ptr_eq(&before, &self.edit.document) {
+            // Capture and report the edit even if a later action in this update failed.
+            let event = Changed::into_box(Changed { snapshot: self.capture() })
+                .query::<IEventAbi>()
+                .map_err(|(error, _)| error)?;
+            self.runtime.state.post(event)?;
+            return Ok(Change::Changed);
+        }
+        Ok(if scroll { Change::Changed } else { result? })
+    }
+
+    /// Draws the text viewport without translating its scrollbar children.
+    fn paint(&self, ctx: &mut WidgetPaintCtx<'_>) {
+        self.model.paint_panel(ctx);
+        let Some(layout) = &self.layout else { return };
+        let (view, offset) = self.model.committed_view();
+        let shift = Vec2i::new(view.x.saturating_sub(offset.x), view.y.saturating_sub(offset.y));
+        ctx.draw_control_center(ControlRole::TextInput, view);
+        let color = ctx.control_content_color(ControlRole::TextInput);
+        ctx.with_clip(view, |ctx| {
+            let clip = ctx.local_clip();
+            if clip.width <= 0 || clip.height <= 0 {
+                return;
+            }
+            let first = layout
+                .lines
+                .partition_point(|line| line.top.saturating_add(line.height) <= clip.y.saturating_sub(shift.y));
+            let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
+            for (row, line) in layout.lines.iter().enumerate().skip(first).take_while(|(_, line)| line.top < bottom) {
+                paint_line(ctx, layout, line, &self.edit.document.text, shift, color, None);
+                let range = selected(self.edit.selection);
+                let newline = usize::from(line.newline_width > 0);
+                let start = range.start.max(line.bytes.start);
+                let end = range.end.min(line.bytes.end + newline);
+                if start < end {
+                    let left = layout.x_for_byte(row, start);
+                    let right = layout
+                        .x_for_byte(row, end.min(line.bytes.end))
+                        .saturating_add(if end > line.bytes.end { line.newline_width } else { 0 });
+                    let highlight = Recti::new(
+                        shift.x.saturating_add(left),
+                        shift.y.saturating_add(line.top),
+                        right.saturating_sub(left).max(1),
+                        line.height,
+                    );
+                    let state = ControlState::Focused(PointerState::Normal);
+                    let selected_color = ctx.skin().control(ControlRole::Item, state).content_color;
+                    ctx.with_clip(highlight, |ctx| {
+                        ctx.draw_control_center_state(ControlRole::Item, state, highlight);
+                        paint_line(ctx, layout, line, &self.edit.document.text, shift, color, Some(selected_color));
+                    });
+                }
+            }
+            if ctx.focused() {
+                let mut caret = layout.caret(self.edit.selection.caret_byte as usize, self.edit.end_of_wrapped_line);
+                let at_document_edge = caret.x == layout.size.width;
+                caret.x = caret.x.saturating_add(shift.x);
+                // At maximum horizontal scroll the last stop can fall exactly on the exclusive
+                // right edge. Keep it visible without forcing horizontal overflow on that pixel.
+                if at_document_edge && caret.x == view.x.saturating_add(view.width) {
+                    caret.x -= 1;
+                }
+                caret.y = caret.y.saturating_add(shift.y);
+                ctx.draw_rect(caret, color);
+            }
+        });
+    }
+}
+
+/// Draws a row with the existing atlas painter and optionally overrides color under the selection clip.
+fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, theme: Color, selection: Option<Color>) {
+    for positioned in &layout.text[line.text.clone()] {
+        let (Ok(x), Ok(y)) = (
+            i32::try_from(positioned.x + i64::from(shift.x)),
+            i32::try_from(line.baseline - i64::from(positioned.font_baseline) + i64::from(shift.y)),
+        ) else {
+            continue;
+        };
+        let color = selection.unwrap_or_else(|| match positioned.style.foreground {
+            TextForeground::Theme => theme,
+            TextForeground::Rgba(rgba) => {
+                let [r, g, b, a] = rgba.to_le_bytes();
+                Color { r, g, b, a }
+            }
+        });
+        ctx.draw_text(positioned.font, &source[positioned.bytes.clone()], Vec2i::new(x, y), color);
+        if positioned.style.underline {
+            let stops = &layout.stops[line.stops.clone()];
+            let end = stops.partition_point(|stop| stop.byte < positioned.bytes.end);
+            let width = i32::try_from(i64::from(stops[end].x) - positioned.x).unwrap_or(i32::MAX).max(1);
+            if let Ok(y) = i32::try_from((line.baseline + 1).min(i64::from(line.top) + i64::from(line.height) - 1) + i64::from(shift.y)) {
+                ctx.draw_rect(Recti::new(x, y, width, 1), color);
+            }
+        }
+    }
+}
+
+impl ContainerWidget for RichTextArea {
+    /// Measures its own text under the intrinsic width contract.
+    fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+        let padding = ctx.skin().metrics().padding.max(0).saturating_mul(2);
+        let width = constraints.width.shrink(padding).bound();
+        let skin = ctx.skin().revision();
+        let size = if let Some(cached) = self.intrinsic.filter(|cached| cached.width == width && cached.skin == skin) {
+            cached.size
+        } else {
+            let size = if self.layout_matches(ctx.skin(), width) {
+                self.layout.as_ref().expect("matching layout").size
+            } else {
+                Layout::new(&self.edit.document, ctx.skin(), ctx.atlas(), self.wrap, width).size
+            };
+            self.intrinsic = Some(IntrinsicSize { width, skin, size });
+            size
+        };
+        Ok(Dimensioni::new(size.width.saturating_add(padding), size.height.saturating_add(padding)))
+    }
+
+    /// Resolves wrap width, then reveals the caret and lays out fixed-position bar children.
+    fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
+        let skin = ctx.skin();
+        let atlas = ctx.atlas();
+        let mut candidate = None;
+        let (geometry, extent) = self.model.measure_viewport(
+            rect,
+            SliceInsets::uniform(skin.metrics().padding.max(0)),
+            skin.metrics().scrollbar_size.max(0),
+            false,
+            |width| {
+                if self.layout_matches(skin, Some(width)) {
+                    return Ok(self.layout.as_ref().expect("matching layout").size);
+                }
+                let next = Layout::new(&self.edit.document, skin, atlas, self.wrap, Some(width));
+                let size = next.size;
+                candidate = Some(next);
+                Ok(size)
+            },
+        )?;
+        let width = Some(geometry.viewport.width);
+        if !self.layout_matches(skin, width) {
+            self.layout = candidate.filter(|layout| layout.width == width);
+            self.ensure_layout(skin, atlas, width);
+        }
+        let requested = if self.reveal_caret && self.model.enabled() && geometry.viewport.width > 0 && geometry.viewport.height > 0 {
+            let caret = self
+                .layout
+                .as_ref()
+                .expect("placed layout")
+                .caret(self.edit.selection.caret_byte as usize, self.edit.end_of_wrapped_line);
+            self.model.offset_for_reveal(geometry.viewport, caret)
+        } else {
+            self.model.offset()
+        };
+        self.model.place_bars(ctx, rect, [0, 1], geometry, extent, requested)?;
+        self.model.commit_geometry(geometry);
+        if geometry.viewport.width > 0 && geometry.viewport.height > 0 {
+            self.reveal_caret = false;
+        }
+        ctx.set_children_viewport(rect, Vec2i::default());
+        ctx.set_content_size(Dimensioni::new(rect.width, rect.height));
+        ctx.set_child_overflow_propagation(false);
+        Ok(())
+    }
+
+    /// Bubbles wheel input when this root cannot move, and admits ordinary editor events.
+    fn accepts_event(&self, event: &UiInputEvent) -> bool {
+        match event {
+            UiInputEvent::Scroll { delta, .. } => self.model.accepts_delta(*delta),
+            _ => true,
+        }
+    }
+}
+
+/// Creates a caret at a previously validated scalar boundary.
+fn collapsed(byte: u64) -> TextSelection {
+    TextSelection { anchor_byte: byte, caret_byte: byte }
+}
+
+/// Starts a document with a caret at the end and no explicit typing override.
+fn initial_edit(document: Document) -> EditState {
+    let selection = collapsed(document.text.len() as u64);
+    EditState {
+        document: Rc::new(document),
+        selection,
+        typing_style: None,
+        end_of_wrapped_line: false,
+    }
+}
+
+impl WidgetAlgorithm for RichTextArea {
+    /// Adds wheel routing only when scrolling is enabled. Editing remains focusable either way.
+    fn effective_options(&self, options: WidgetOption) -> WidgetOption {
+        options
+            | if self.model.enabled() {
+                WidgetOption::GRAB_SCROLL
+            } else {
+                WidgetOption::NONE
+            }
+    }
+}
+
+impl HostedWidget for RichTextArea {
+    fn runtime(&self) -> &WidgetRuntime {
+        &self.runtime
+    }
+    fn runtime_mut(&mut self) -> &mut WidgetRuntime {
+        &mut self.runtime
+    }
+}
+
+direct_widget_phase_impl!(RichTextArea);
+direct_container_layout_impl!(RichTextArea);
+direct_scrolling_impl!(RichTextArea);
+
+impl IRichTextArea for RichTextArea {
+    fn snapshot(&self) -> Result<ComPtr<IRichTextSnapshotAbi>, NcStatus> {
+        self.runtime.state.readable()?;
+        Ok(self.capture())
+    }
+
+    fn replace_document(&mut self, text: NcCopyFromBufferOffset<'_, u8>, style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        self.edit = initial_edit(Document::read(text, style_spans)?);
+        self.history = History::default();
+        self.document_changed();
+        Ok(())
+    }
+
+    fn selection(&self) -> Result<TextSelection, NcStatus> {
+        self.runtime.state.readable()?;
+        Ok(self.edit.selection)
+    }
+
+    fn set_selection(&mut self, selection: TextSelection) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        byte_offset(&self.edit.document.text, selection.anchor_byte)?;
+        let caret = byte_offset(&self.edit.document.text, selection.caret_byte)?;
+        if selection != self.edit.selection {
+            self.pending = None;
+            self.edit.selection = selection;
+            self.set_caret(caret, true, false, None);
+        }
+        Ok(())
+    }
+
+    fn apply_style_change(&mut self, change: TextStyleChange) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        if let TextStyleChange::SetFont(font) = change {
+            crate::nodes::widget_object::local_font_role(font)?;
+        }
+        let range = selected(self.edit.selection);
+        if range.is_empty() {
+            let current = self.edit.typing_style.unwrap_or_else(|| self.edit.document.inherited_style(&range));
+            let next = apply_change(current, change);
+            if next != current {
+                self.edit.typing_style = Some(next);
+                self.pending = None;
+            }
+        } else {
+            let document = self.edit.document.format(range, change)?;
+            if document != *self.edit.document {
+                self.commit(document, self.edit.selection, false);
+            }
+        }
+        Ok(())
+    }
+
+    fn wrapping(&self) -> Result<TextWrapping, NcStatus> {
+        self.runtime.state.readable()?;
+        Ok(match self.wrap {
+            TextWrap::None => TextWrapping::None,
+            TextWrap::Word => TextWrapping::Word,
+            TextWrap::WordOrCharacter => TextWrapping::WordOrCharacter,
+        })
+    }
+
+    fn set_wrapping(&mut self, wrapping: TextWrapping) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
+        if self.wrap != wrap {
+            self.wrap = wrap;
+            self.layout = None;
+            self.intrinsic = None;
+            self.preferred_x = None;
+            self.request_reveal();
+        }
+        Ok(())
+    }
+}
+
+/// Shared immutable snapshot with no references to the editor, host or traversal.
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::nodes::IRichTextSnapshot))]
+struct Snapshot {
+    /// The exact version retained by this snapshot.
+    document: Rc<Document>,
+    /// Direction and position of the selection at capture.
+    selection: TextSelection,
+}
+
+impl IRichTextSnapshot for Snapshot {
+    fn text(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
+        Ok(NcString::from_utf8_str(&self.document.text))
+    }
+
+    fn style_span_count(&self) -> Result<u32, NcStatus> {
+        Ok(self.document.spans.len() as u32)
+    }
+
+    fn style_spans(&self, mut output: NcOutputWriter<'_, TextStyleSpan>) -> Result<(), NcStatus> {
+        if output.offset() != 0 || output.capacity() != self.document.spans.len() {
+            return Err(NC_E_INVALID_ARG);
+        }
+        for &span in &self.document.spans {
+            output.push(span)?;
+        }
+        Ok(())
+    }
+
+    fn selection(&self) -> Result<TextSelection, NcStatus> {
+        Ok(self.selection)
+    }
+}
+
+/// Exclusive event owner containing a shareable immutable capture.
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::nodes::IRichTextChangedEvent), ownership = exclusive)]
+struct Changed {
+    /// The final document and selection in the update that produced this event.
+    snapshot: ComPtr<IRichTextSnapshotAbi>,
+}
+
+impl IEvent for Changed {}
+impl IRichTextChangedEvent for Changed {
+    fn snapshot(&self) -> Result<ComPtr<IRichTextSnapshotAbi>, NcStatus> {
+        Ok(self.snapshot.clone())
+    }
+}

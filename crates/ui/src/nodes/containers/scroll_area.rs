@@ -281,6 +281,17 @@ impl ScrollModel {
         let vertical = vertical.into_com().query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;
         Ok((model, [horizontal, vertical]))
     }
+    /// Returns the viewport and translation from the same successful placement.
+    pub(crate) fn committed_view(&self) -> (Recti, Vec2i) {
+        let geometry = self.geometry.get();
+        (geometry.viewport, geometry.offset)
+    }
+
+    /// Whether the widget may offer wheel scrolling.
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled.get()
+    }
+
     /// Reads the actual axis requests, not a cached copy of their last placement.
     pub(crate) fn offset(&self) -> Vec2i {
         Vec2i::new(self.horizontal.offset(), self.vertical.offset())
@@ -324,12 +335,16 @@ impl ScrollModel {
         if !self.enabled.get() {
             return;
         }
+        self.set_offset(self.offset_for_reveal(self.geometry.get().viewport, rect));
+    }
+
+    /// Resolves a caret against the candidate viewport before placing its scrollbars.
+    pub(crate) fn offset_for_reveal(&self, viewport: Recti, rect: Recti) -> Vec2i {
         let offset = self.offset();
-        let viewport = self.geometry.get().viewport;
-        self.set_offset(Vec2i::new(
+        Vec2i::new(
             offset_to_reveal_interval(offset.x, viewport.width, rect.x, rect.width),
             offset_to_reveal_interval(offset.y, viewport.height, rect.y, rect.height),
-        ));
+        )
     }
     /// Changes responsive policy and synchronously clears disabled interaction requests.
     pub(crate) fn set_enabled(&self, enabled: bool) {
@@ -350,7 +365,7 @@ impl ScrollModel {
         Vec2i::new(self.horizontal.maximum(), self.vertical.maximum())
     }
     /// Accepts a wheel delta only if it can move at least one axis, allowing ancestor bubbling at boundaries.
-    fn accepts_delta(&self, delta: Vec2i) -> bool {
+    pub(crate) fn accepts_delta(&self, delta: Vec2i) -> bool {
         if !self.enabled.get() {
             return false;
         }
@@ -363,7 +378,7 @@ impl ScrollModel {
         next.x != offset.x || next.y != offset.y
     }
     /// Applies an accepted two-axis wheel movement against one coherent committed range.
-    fn scroll_by(&self, delta: Vec2i) -> bool {
+    pub(crate) fn scroll_by(&self, delta: Vec2i) -> bool {
         if !self.accepts_delta(delta) {
             return false;
         }
@@ -504,7 +519,7 @@ impl ScrollModel {
     }
 
     /// Drains every shared semantic marker; layout range installation does not create a new request.
-    fn take_change(&self) -> bool {
+    pub(crate) fn take_change(&self) -> bool {
         self.dirty.replace(false) | self.horizontal.take_change() | self.vertical.take_change()
     }
 }

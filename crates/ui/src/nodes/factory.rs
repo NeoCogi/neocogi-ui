@@ -88,6 +88,22 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         )
     }
 
+    /// Validates the complete styled document before constructing the widget.
+    fn create_rich_text_area(
+        &self,
+        text: NcCopyFromBufferOffset<'_, u8>,
+        style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+        wrapping: TextWrapping,
+        scrolling: bool,
+        events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
+    ) -> Result<neocogi_com_sdk::ComBox<IRichTextAreaAbi>, NcStatus> {
+        crate::nodes::widgets::RichTextArea::create_com(
+            self.services.host.clone(),
+            self.services.resources.clone(),
+            text, style_spans, wrapping, scrolling, events.to_owned()?.into_queue(),
+        )
+    }
+
     /// Validates text and presentation before constructing either fixed structural child.
     fn create_disclosure(
         &self,

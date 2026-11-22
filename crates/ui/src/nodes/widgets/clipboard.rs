@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 
 /// Meaning of one in-flight system clipboard request.
 #[derive(Clone, Copy)]
-enum Operation {
+pub(super) enum Operation {
     /// Copy has no document mutation after its receipt.
     Copy,
     /// Remove the still-current selection only after successful publication.
@@ -50,6 +50,62 @@ impl IClipboardCompletion for Completion {
     }
 }
 
+/// Returns the requested system clipboard action for a pressed shortcut.
+pub(super) fn shortcut(key: Option<KeyEvent>) -> Option<Operation> {
+    key.filter(|event| event.is_pressed() && event.modifiers.intersects(Modifiers::CTRL | Modifiers::SUPER) && !event.modifiers.intersects(Modifiers::ALT))
+        .and_then(|event| match event.key {
+            Key::Character('c' | 'C') => Some(Operation::Copy),
+            Key::Character('x' | 'X') => Some(Operation::Cut),
+            Key::Character('v' | 'V') => Some(Operation::Paste),
+            _ => None,
+        })
+}
+
+impl Pending {
+    /// Starts one external operation and retains its completion up to the next compatible edit.
+    pub(super) fn request(host: ComRef<'_, IWidgetHostAbi>, operation: Operation, tenure: NonZeroU64, selected: &str) -> Result<Option<Self>, NcStatus> {
+        let clipboard = match host.clipboard() {
+            Ok(clipboard) => clipboard,
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if selected.len() > MAX_CLIPBOARD_BYTES {
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+        }
+        let (send, receipts) = mpsc::sync_channel(1);
+        let completion: ComPtr<IClipboardCompletionAbi> = Completion::from_value(Completion { send })
+            .query()
+            .expect("clipboard completion declares its contract");
+        let request = match operation {
+            Operation::Paste => clipboard.read(completion.as_com_ref()),
+            Operation::Copy | Operation::Cut => clipboard.write(NcCopyFromBufferOffset::new(0, selected.as_bytes()), completion.as_com_ref()),
+        };
+        request?;
+        Ok(Some(Self { operation, tenure, receive: receipts }))
+    }
+
+    /// Revokes ownership when the runtime reports a different effective focus tenure.
+    pub(super) fn check_tenure(pending: &mut Option<Self>, tenure: Option<NonZeroU64>) {
+        if pending.as_ref().is_some_and(|request| Some(request.tenure) != tenure) {
+            *pending = None;
+        }
+    }
+
+    /// Takes a completed receipt or restores the pending request on an empty queue.
+    pub(super) fn poll(pending: &mut Option<Self>) -> Result<Option<(Operation, String)>, NcStatus> {
+        let Some(request) = pending.take() else { return Ok(None) };
+        let result = match request.receive.try_recv() {
+            Ok(result) => result?,
+            Err(TryRecvError::Empty) => {
+                *pending = Some(request);
+                return Ok(None);
+            }
+            Err(TryRecvError::Disconnected) => return Err(neocogi_ui::abi::core::UI_E_CLOSED),
+        };
+        Ok(Some((request.operation, result)))
+    }
+}
+
 /// Keeps a committed receipt visible when a later shortcut request fails in the same update.
 fn preserve_change(changed: bool, error: NcStatus) -> Result<bool, NcStatus> {
     if changed { Ok(true) } else { Err(error) }
@@ -65,30 +121,15 @@ pub(super) fn advance(
     behavior: ReturnBehavior,
     focus_tenure: Option<NonZeroU64>,
 ) -> Result<bool, NcStatus> {
-    if editing.pending.as_ref().is_some_and(|pending| Some(pending.tenure) != focus_tenure) {
-        // A skipped widget update cannot preserve permission to apply an old result.
-        editing.pending = None;
-    }
+    Pending::check_tenure(&mut editing.pending, focus_tenure);
     let Some(tenure) = focus_tenure else { return Ok(false) };
     let mut changed = receive(editing, text, cursor, behavior)?;
-    let operation = key
-        .filter(|event| event.is_pressed() && event.modifiers.intersects(Modifiers::CTRL | Modifiers::SUPER) && !event.modifiers.intersects(Modifiers::ALT))
-        .and_then(|event| match event.key {
-            Key::Character('c' | 'C') => Some(Operation::Copy),
-            Key::Character('x' | 'X') => Some(Operation::Cut),
-            Key::Character('v' | 'V') => Some(Operation::Paste),
-            _ => None,
-        });
+    let operation = shortcut(key);
     let Some(operation) = operation else { return Ok(changed) };
     if editing.pending.is_some() {
         // Keep at most one platform operation per editor; repeated shortcuts cannot grow a queue.
         return Ok(changed);
     }
-    let clipboard = match host.clipboard() {
-        Ok(clipboard) => clipboard,
-        Err(neocogi_com_sdk::NC_E_NOT_FOUND) => return Ok(changed), // Headless or explicitly clipboard-free hosts.
-        Err(error) => return preserve_change(changed, error),
-    };
     let selected = match operation {
         Operation::Paste => "",
         Operation::Copy | Operation::Cut => match editing.selection(text, *cursor) {
@@ -96,21 +137,10 @@ pub(super) fn advance(
             None => return Ok(changed),
         },
     };
-    if selected.len() > MAX_CLIPBOARD_BYTES {
-        return preserve_change(changed, neocogi_com_sdk::NC_E_OUT_OF_RANGE);
-    }
-    let (send, receipts) = mpsc::sync_channel(1);
-    let completion: ComPtr<IClipboardCompletionAbi> = Completion::from_value(Completion { send })
-        .query()
-        .expect("clipboard completion declares its contract");
-    let request = match operation {
-        Operation::Paste => clipboard.read(completion.as_com_ref()),
-        Operation::Copy | Operation::Cut => clipboard.write(NcCopyFromBufferOffset::new(0, selected.as_bytes()), completion.as_com_ref()),
+    editing.pending = match Pending::request(host, operation, tenure, selected) {
+        Ok(pending) => pending,
+        Err(error) => return preserve_change(changed, error),
     };
-    if let Err(error) = request {
-        return preserve_change(changed, error);
-    }
-    editing.pending = Some(Pending { operation, tenure, receive: receipts });
     // Native providers may already have replied; browser providers complete on a later update.
     changed |= match receive(editing, text, cursor, behavior) {
         Ok(changed) => changed,
@@ -121,16 +151,10 @@ pub(super) fn advance(
 
 /// Restores pending ownership on an empty queue; edits revoke this receiver before stale delivery.
 fn receive(editing: &mut Editing, text: &mut String, cursor: &mut usize, behavior: ReturnBehavior) -> Result<bool, NcStatus> {
-    let Some(pending) = editing.pending.take() else { return Ok(false) };
-    let result = match pending.receive.try_recv() {
-        Ok(result) => result?,
-        Err(TryRecvError::Empty) => {
-            editing.pending = Some(pending);
-            return Ok(false);
-        }
-        Err(TryRecvError::Disconnected) => return Err(neocogi_ui::abi::core::UI_E_CLOSED),
+    let Some((operation, result)) = Pending::poll(&mut editing.pending)? else {
+        return Ok(false);
     };
-    match pending.operation {
+    match operation {
         Operation::Copy => Ok(false),
         Operation::Cut => {
             let previous = editing.snapshot(text, *cursor);

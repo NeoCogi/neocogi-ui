@@ -41,13 +41,18 @@ pub(crate) struct TextRun {
 
 impl TextRun {
     /// Appends canonical metrics, preserving the atlas's origin-then-edge clamping order.
-    fn push(&mut self, glyph: &AssetGlyph) {
+    pub(crate) fn push(&mut self, glyph: &AssetGlyph) {
         let x = self.pen + i128::from(glyph.offset_x);
         self.right = self.right.max(x + i128::from(glyph.advance_x.max(glyph.rect.width)));
         self.width = self
             .width
             .max(measured_glyph_right(clamp_text_coordinate(x), glyph.advance_x, glyph.rect.width));
         self.pen += i128::from(glyph.advance_x);
+    }
+
+    /// Returns the next origin for bounded editor documents, preserving signed glyph advances.
+    pub(crate) fn pen_x(self) -> i64 {
+        i64::try_from(self.pen).expect("bounded editor glyph count")
     }
 
     /// Tests the mathematical right extent, so saturation cannot hide overflow at i32::MAX.
@@ -347,6 +352,12 @@ impl AtlasHandle {
         self.glyph(font_slot, character)
             .or_else(|| self.glyph(font_slot, '_'))
             .expect("validated asset font contains the underscore fallback")
+    }
+
+    /// Resolves a baked font once for repeated scalar metric lookups.
+    pub(crate) fn text_glyphs(&self, font: FontId) -> impl Fn(char) -> AssetGlyph + '_ {
+        let slot = self.font_slot(font);
+        move |character| *self.glyph_or_fallback(slot, character)
     }
 
     /// Extends a horizontal trial without allocating or remeasuring its existing prefix.

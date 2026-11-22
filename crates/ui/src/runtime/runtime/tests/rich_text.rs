@@ -1,0 +1,124 @@
+//! Retained runtime coverage for generated rich text interfaces.
+use super::*;
+use neocogi_ui::{FontRole, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+
+/// Resolves a test style independently of colors and layout.
+fn style(font: FontRole) -> TextStyle {
+    TextStyle {
+        font,
+        foreground: TextForeground::Theme,
+        underline: false,
+    }
+}
+
+/// Reads through the immutable public snapshot and checks its dynamic string representation.
+fn text(snapshot: &ComPtr<IRichTextSnapshotAbi>) -> String {
+    snapshot.text().unwrap().to_string().unwrap()
+}
+
+/// Sends a full editing key transition through the production input router.
+fn key(ui: &neocogi_ui::Ui, code: KeyCode, modifiers: u8) {
+    for action in [KeyAction::Pressed { repeat: false }, KeyAction::Released] {
+        ui.input(UiInput::Key(KeyStroke { key: code, action, modifiers }), "").unwrap();
+    }
+}
+
+/// A focusable owner receives text with scrolling disabled and posts under its own identity.
+#[test]
+fn direct_rich_text_posts_and_keeps_snapshots_after_undo_and_drop() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let (queue, inbox) = neocogi_ui::events::channel();
+    let spans = [
+        TextStyleSpan {
+            end_byte: 1,
+            style: style(FontRole::Body),
+        },
+        TextStyleSpan {
+            end_byte: 3,
+            style: style(FontRole::Heading),
+        },
+    ];
+    let area = ui
+        .widgets()
+        .rich_text_area("aé", &spans, TextWrapping::WordOrCharacter, false, Some(queue.as_com_ref()))
+        .unwrap();
+    let handle = area.handle();
+    let mut editor = handle.as_interface().clone();
+    let root = area.node_interface().unwrap();
+    assert_eq!(root.query::<IContainerLayoutAbi>().unwrap().children().unwrap().child_count().unwrap(), 2);
+    let old = editor.snapshot().unwrap();
+    let window = ui.window("Rich text", RECT, area).unwrap();
+    ui.update(SIZE).unwrap();
+
+    assert_eq!(editor.set_selection(TextSelection { anchor_byte: 2, caret_byte: 1 }), Err(NC_E_INVALID_ARG));
+    editor.set_selection(TextSelection { anchor_byte: 3, caret_byte: 1 }).unwrap();
+    editor.apply_style_change(TextStyleChange::SetUnderline(true)).unwrap();
+    assert!(inbox.try_recv().is_err());
+    let styled = editor.snapshot().unwrap();
+    assert_eq!(styled.style_span_count().unwrap(), 2);
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+    assert_eq!(styled.style_spans(output.output(0, 1)), Err(NC_E_INVALID_ARG));
+    assert_eq!(output.len(), 0);
+    styled.style_spans(output.output(0, 2)).unwrap();
+    let styles = output.into_vec();
+    assert_eq!(styles[0], spans[0]);
+    assert_eq!(styles[1].style, TextStyle { underline: true, ..spans[1].style });
+
+    key(&ui, KeyCode::Tab, 0);
+    ui.input(UiInput::Text, "Ω\r\n").unwrap();
+    ui.update(SIZE).unwrap();
+    let message = inbox.try_recv().unwrap();
+    assert!(message.origin.widget::<IRichTextAreaAbi>().unwrap().unwrap().same_object(handle.as_interface()));
+    let new = message.query::<IRichTextChangedEventAbi>().unwrap().unwrap().snapshot().unwrap();
+    assert_eq!(text(&new), "aΩ\n");
+    assert_eq!(new.selection().unwrap().caret_byte, 4);
+    assert!(inbox.try_recv().is_err());
+
+    key(&ui, KeyCode::Character('z' as u32), 2);
+    ui.update(SIZE).unwrap();
+    assert_eq!(text(&editor.snapshot().unwrap()), "aé");
+    assert_eq!(editor.selection().unwrap(), TextSelection { anchor_byte: 3, caret_byte: 1 });
+    key(&ui, KeyCode::Character('z' as u32), 6);
+    ui.update(SIZE).unwrap();
+    assert_eq!(text(&editor.snapshot().unwrap()), "aΩ\n");
+    window.close().unwrap();
+    assert_eq!(text(&old), "aé");
+    assert_eq!(old.selection().unwrap().caret_byte, 3);
+    assert_eq!(text(&new), "aΩ\n");
+}
+
+/// Scrollbar convergence uses wrapped content and reveal targets the final viewport.
+#[test]
+fn rich_text_reveals_the_last_line_with_real_scrollbars() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let body = "One two three four five six seven eight nine ten.\n".repeat(40);
+    let spans = [TextStyleSpan {
+        end_byte: body.len() as u64,
+        style: style(FontRole::Body),
+    }];
+    let area = ui.widgets().rich_text_area(&body, &spans, TextWrapping::WordOrCharacter, true, None).unwrap();
+    let mut area_scroll = area.handle().scrolling().unwrap();
+    let mut editor = area.handle().as_interface().clone();
+    let window = ui.window("Rich text", RECT, area).unwrap();
+    ui.update(SIZE).unwrap();
+    let end = area_scroll.as_interface().info().unwrap();
+    assert_eq!(end.visible_scrollbars, ScrollbarPresence::Vertical);
+    assert!(end.maximum.y > 0);
+    assert_eq!(end.requested.y, end.maximum.y);
+    area_scroll.set_offset(Point { x: 0, y: 0 }).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(area_scroll.as_interface().info().unwrap().requested.y, 0);
+    editor.set_selection(TextSelection { anchor_byte: 0, caret_byte: 0 }).unwrap();
+    ui.update(SIZE).unwrap();
+    editor
+        .set_selection(TextSelection {
+            anchor_byte: body.len() as u64,
+            caret_byte: body.len() as u64,
+        })
+        .unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(area_scroll.as_interface().info().unwrap().requested.y, end.maximum.y);
+    let (renderer, _) = renderer();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    window.close().unwrap();
+}

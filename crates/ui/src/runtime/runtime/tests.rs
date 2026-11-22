@@ -18,6 +18,7 @@ mod popup_viewports;
 mod recovery;
 mod resource_refresh;
 mod retention;
+mod rich_text;
 mod shutdown;
 mod widget_flags;
 

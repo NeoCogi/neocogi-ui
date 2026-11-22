@@ -353,3 +353,50 @@ fn same_root_menu_revokes_clipboard_authority_of_numeric_editor() {
     ui.update(SIZE).unwrap();
     assert_eq!(value.value(), Ok(7.0));
 }
+
+/// Denied or stale platform requests never suppress typed text or delete the rich selection.
+#[test]
+fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
+    use neocogi_ui::{FontRole, TextForeground, TextSelection, TextStyle, TextStyleSpan};
+
+    let (ui, requests) = fixture();
+    let spans = [TextStyleSpan {
+        end_byte: 3,
+        style: TextStyle {
+            font: FontRole::Title,
+            foreground: TextForeground::Theme,
+            underline: false,
+        },
+    }];
+    let rich = ui.widgets().rich_text_area("aé", &spans, TextWrapping::Word, false, None).unwrap();
+    let handle = rich.handle();
+    let mut editor = handle.as_interface().clone();
+    let window = ui.window("Rich", RECT, rich).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    ui.update(SIZE).unwrap();
+    editor.set_selection(TextSelection { anchor_byte: 1, caret_byte: 3 }).unwrap();
+
+    shortcut(&ui, 'v');
+    ui.update(SIZE).unwrap();
+    complete(&read(&requests), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor.snapshot().unwrap().text().unwrap().to_string().unwrap(), "aé");
+    assert_eq!(editor.selection().unwrap().anchor_byte, 1);
+
+    shortcut(&ui, 'v');
+    ui.update(SIZE).unwrap();
+    read(&requests).complete(NC_E_INVALID_ARG.code(), NcCopyFromBufferOffset::new(0, b"")).unwrap();
+    ui.input(UiInput::Text, "Ω").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor.snapshot().unwrap().text().unwrap().to_string().unwrap(), "aΩ");
+
+    shortcut(&ui, 'v');
+    ui.update(SIZE).unwrap();
+    let stale = read(&requests);
+    complete(&stale, "STALE").unwrap();
+    window.set_visibility(Visibility::Hidden).unwrap();
+    window.set_visibility(Visibility::Visible).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor.snapshot().unwrap().text().unwrap().to_string().unwrap(), "aΩ");
+}

@@ -1,0 +1,84 @@
+use neocogi.ui.core::IEvent;
+
+/// Text color resolved from the theme or supplied explicitly.
+enum TextForeground: u8 {
+    /// Use the current theme's text-input color.
+    Theme,
+    /// Straight RGBA with red in the least significant byte, then green, blue, and alpha.
+    Rgba(u32),
+}
+
+/// Inline formatting applied to one contiguous source range.
+struct TextStyle {
+    /// Baked font selected by its theme role.
+    font: FontRole,
+    /// Foreground outside the selection highlight.
+    foreground: TextForeground,
+    /// Draw a one-pixel line below the shared baseline.
+    underline: bool,
+}
+
+/// Contiguous UTF-8 bytes with one style.
+struct TextStyleSpan {
+    /// Exclusive scalar-aligned byte offset. The start is the previous span's end or zero.
+    end_byte: u64,
+    /// Formatting for every byte in the interval, including LF.
+    style: TextStyle,
+}
+
+/// Directed selection with two UTF-8 scalar boundary offsets.
+struct TextSelection {
+    /// Byte offset of the fixed end.
+    anchor_byte: u64,
+    /// Byte offset of the moving end. Equality with the anchor means a collapsed selection.
+    caret_byte: u64,
+}
+
+/// Changes only one formatting attribute.
+enum TextStyleChange: u8 {
+    /// Set the baked font role.
+    SetFont(FontRole),
+    /// Set an explicit color or resume use of the theme color.
+    SetForeground(TextForeground),
+    /// Set underline on or off.
+    SetUnderline(bool),
+}
+
+/// Immutable capture of one document and selection.
+interface IRichTextSnapshot {
+    /// Return the retained LF-normalized UTF-8.
+    fn text(&self) -> Result<ComPtr<INcString>>;
+    /// Return the required output length in style span records.
+    fn style_span_count(&self) -> Result<u32>;
+    /// Copy all ordered spans to a zero-offset, exactly sized destination.
+    fn style_spans(&self, output: &mut [TextStyleSpan]) -> Result<()>;
+    /// Return the selection captured with the text.
+    fn selection(&self) -> Result<TextSelection>;
+}
+
+/// A multiline editor that owns the document and two scrollbar children.
+/// At most 256 KiB of UTF-8 and 4,096 input style spans per document.
+interface IRichTextArea: IWidget + IContainerLayout + IScrolling {
+    /// Retain the current document and selection independently of the widget.
+    fn snapshot(&self) -> Result<ComPtr<IRichTextSnapshot>>;
+    /// Validate full ordered span coverage of LF-normalized UTF-8, then replace the document.
+    /// Offsets are zero. The selection moves to the end and history is cleared.
+    fn replace_document(&mut self, text: &[u8], style_spans: &[TextStyleSpan]) -> Result<()>;
+    /// Return the live selection without taking a snapshot.
+    fn selection(&self) -> Result<TextSelection>;
+    /// Set either selection direction after validating both offsets.
+    fn set_selection(&mut self, selection: TextSelection) -> Result<()>;
+    /// Format the selection, or change the typing style when the selection is collapsed.
+    /// Like direct document replacement, programmatic formatting is silent.
+    fn apply_style_change(&mut self, change: TextStyleChange) -> Result<()>;
+    /// Return the current wrapping policy.
+    fn wrapping(&self) -> Result<TextWrapping>;
+    /// Apply wrapping and schedule placement at the new content extent.
+    fn set_wrapping(&mut self, wrapping: TextWrapping) -> Result<()>;
+}
+
+/// Snapshot of the final state after an editor input update changes the document.
+interface IRichTextChangedEvent: IEvent {
+    /// Return the immutable text, style spans and selection after that update.
+    fn snapshot(&self) -> Result<ComPtr<IRichTextSnapshot>>;
+}
