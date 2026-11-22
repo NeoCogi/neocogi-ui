@@ -43,8 +43,7 @@ use std::{
 use crate::gfx::png::RgbaImage;
 use neocogi_ui_contracts::appearance as style;
 
-mod packer;
-use packer::Packer;
+use super::packer::Packer;
 
 /// Named font recipe shared by build-time generation and native loading.
 #[derive(Clone)]

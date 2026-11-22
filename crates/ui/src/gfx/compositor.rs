@@ -19,6 +19,8 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+#[cfg(all(test, feature = "builder"))]
+mod atlas_experiment;
 mod gpu;
 
 /// One immutable resource projection installed atomically after complete bundle validation.

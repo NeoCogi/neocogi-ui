@@ -17,6 +17,8 @@ pub use builder::AssetLoaderObject;
 mod compositor;
 pub use compositor::GfxCompositorObject;
 mod nine_patch;
+#[cfg(feature = "builder")]
+mod packer;
 #[cfg(feature = "publisher")]
 mod publisher;
 #[cfg(feature = "publisher")]
