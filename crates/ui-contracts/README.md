@@ -14,6 +14,7 @@ The NCIDL files keep one public namespace while grouping related contracts:
 - `ui/core/rendering.ncidl`: paint values and the scoped painter.
 - `ui/core/runtime.ncidl`: window, popup, runtime, and host services.
 - `ui/nodes/widgets.ncidl` and `layout.ncidl`: concrete widget and container contracts.
+- `ui/nodes/rich_text.ncidl`: styled editor, immutable snapshots, and change events.
 - `ui/nodes/factory.ncidl`: construction methods; `window_scroll_area.ncidl` declares the specialized class.
 
 `build_support/mod.rs` registers every shipped source for generation. Moving a declaration between

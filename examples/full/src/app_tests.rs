@@ -735,6 +735,43 @@ fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowA
     Ok(())
 }
 
+/// Sends the actual toolbar identity through the application's event handler.
+fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
+    let button = state
+        .inputs
+        .buttons
+        .iter()
+        .find_map(|(button, action)| {
+            matches!(
+                action,
+                Action::FormatRichText(TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE)))
+            )
+            .then(|| button.clone())
+        })
+        .expect("the mounted Rich Text panel registers its blue button");
+    let selection = TextSelection { anchor_byte: 14, caret_byte: 0 };
+    let mut editor = state.rich_text.as_interface().clone();
+    editor.set_selection(selection)?;
+    let before = editor.snapshot()?;
+    let event = EventMessage {
+        origin: EventOrigin::Widget(button.into_unknown()),
+        event: neocogi_ui_contracts::abi::core::events::activated()?,
+    };
+    state.update(event)?;
+    let after = editor.snapshot()?;
+    assert_eq!(after.selection()?, selection);
+    let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
+    after.style_spans(spans.output(0, after.style_span_count()? as usize))?;
+    let spans = spans.into_vec();
+    assert_eq!(spans[0].style.font, FontRole::Title);
+    assert_eq!(spans[1].style.font, FontRole::Body);
+    assert_eq!(spans[0].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));
+    assert_eq!(spans[1].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));
+    assert_eq!(spans[1].end_byte, 14);
+    assert_eq!(after.text()?.to_string()?, before.text()?.to_string()?);
+    Ok(())
+}
+
 /// Exercises application-level composition against real runtime, platform and decoder objects.
 async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events::EventMessage>), HostError> {
     let (host, state, events) = create(crate::host_runtime())?;
@@ -807,6 +844,7 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
         state.demo.set_rect(original)?;
     }
     {
+        rich_text_toolbar(&mut state)?;
         state.select_theme(Theme::Default)?;
         // Content and combo edge controls target independent fields through the same
         // command and immutable-style publication path as every other metric slider.

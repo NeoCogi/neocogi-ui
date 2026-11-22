@@ -49,6 +49,7 @@ cannot preserve live resources. Generic widget close no longer exists.
 | `ListItem` | Activatable text/icon row | `IActivatedEvent` |
 | `Slider`, `Number` | Numeric controls | `INumericChangedEvent` |
 | `Textbox`, `TextArea` | UTF-8 editors | `ITextChangedEvent`, `ITextSubmittedEvent` |
+| `IRichTextArea` | UTF-8 editor with inline formatting | `IRichTextChangedEvent` |
 | `Scrollbar` | Horizontal/vertical range | `IScrollbarChangedEvent` |
 | `TextBlock` | Read-only text with explicit wrapping | None |
 | `ColorSwatch` | Color preview and optional label | None |
@@ -87,6 +88,7 @@ independently of lossy UTF-8 display labels.
 | `Disclosure` | Actual header/body widgets with expansion-controlled participation |
 | `ScrollArea` | A single replaceable content root with composed scrollbars |
 | `TextArea` | An actual editor with scrolling; its editor role cannot be replaced |
+| `IRichTextArea` | One editable container with two fixed scrollbar children |
 
 Each container exclusively owns its child editor and actual child owners.
 Concrete edge metadata lives with its layout policy. A topology operation returns
@@ -159,6 +161,31 @@ exclusive interface receivers; pointer hover and keyboard candidate state remain
 shared menu surfaces. The composition manager above `WindowManager` owns the association with a
 generic popup handle. The surface forest contains menu values and popup ownership, never a second
 combo widget, parent backpointer, or type-erased payload.
+
+## Rich text prototype
+
+Construct the editor with `WidgetFactory::rich_text_area` and an ordered list of
+`TextStyleSpan` records. Each record ends at an exclusive UTF-8 byte offset.
+Its start comes from the preceding span or byte zero. Cover all bytes,
+including LF, with scalar-aligned spans. Supply empty spans for empty text.
+The prototype accepts up to 256 KiB of text and 4,096 input style spans.
+Construction and whole-document replacement require LF-normalized text so
+caller-supplied offsets keep their meaning.
+
+Each style specifies a baked theme font role, a foreground color, and
+underline. Use `TextStyleChange` to apply one attribute to a selection or to
+the text subsequently typed at a collapsed caret. The editor preserves
+selection across focus moves so a toolbar can format it. A retained
+`IRichTextSnapshot` captures text, style spans, and selection together.
+Read the span count before allocating an exact-size output buffer.
+Input-produced document changes post `IRichTextChangedEvent` under the
+editor's public identity. Direct formatting and replacement calls are silent.
+
+The widget owns its editor state and handles keyboard, committed IME text,
+and plain-text clipboard input. Undo and redo restore text, styles, and the
+directed selection. Scrolling can be disabled independently of editing.
+In the full demo, the **Rich Text** panel follows **TextArea** and provides
+font, foreground, and underline controls.
 
 ## Geometry and external state
 

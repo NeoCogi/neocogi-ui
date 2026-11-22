@@ -235,6 +235,8 @@ pub(super) struct State {
     log_scroll: ScrollAreaWidget,
     /// Enter and Submit edit and clear this actual single-line control.
     entry: TextboxWidget,
+    /// Mounted rich editor targeted by the sample formatting toolbar.
+    rich_text: RichTextAreaWidget,
     /// User-owned policy for following new output.
     auto_scroll: bool,
     /// Concrete check item displays the same auto-scroll policy.
@@ -361,6 +363,8 @@ pub(super) enum Action {
     MinorLines,
     /// Restore the existing hidden demo window.
     ShowDemo,
+    /// Apply one attribute to the rich editor selection or typing style.
+    FormatRichText(TextStyleChange),
     /// Scroll the sampler to its actual image controls.
     ShowTextures,
     /// Describe the active demo in its log.
@@ -412,6 +416,7 @@ impl State {
                 self.demo.set_visibility(Visibility::Visible)?;
                 self.demo.raise()
             }
+            Action::FormatRichText(change) => self.rich_text.as_interface_mut().apply_style_change(change),
             Action::ShowTextures => self.sample_scroll.scroll_to_end(),
             Action::About => self.write_log("neocogi-ui COM demo: concrete widgets, typed events, shared layout, PNG images and client-owned 3D graphics."),
         }
@@ -628,6 +633,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     #[cfg(target_arch = "wasm32")]
     let file_dialog = None;
     open_item.set_enabled(file_dialog.is_some())?;
+    let rich_text = sample_rich_text(ui)?;
     let mut state = State {
         inputs: events_tx,
         gpu_domains: Vec::new(),
@@ -646,6 +652,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         log: log_handle,
         log_scroll: log_scroll.handle(),
         entry: entry.handle(),
+        rich_text: rich_text.handle(),
         auto_scroll: true,
         auto_item,
         minor_item,
@@ -660,7 +667,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         fps: 0.,
         next_fps: 0.,
     };
-    build_controls(&host, &mut state, &mut main_body, info, combo, background)?;
+    build_controls(&host, &mut state, &mut main_body, info, combo, background, rich_text)?;
     build_examples(&host, &mut state, log_scroll, entry)?;
     Ok((host, state, events))
 }
@@ -671,6 +678,88 @@ pub(super) fn run(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(), HostErr
     host.run(state, events)
 }
 
+/// Accent shared by the baked example and its foreground button.
+const RICH_TEXT_BLUE: u32 = u32::from_le_bytes([82, 167, 214, 255]);
+
+/// Seeds styled text using the same public records an application would supply.
+fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> {
+    let body = TextStyle {
+        font: FontRole::Body,
+        foreground: TextForeground::Theme,
+        underline: false,
+    };
+    let mut text = String::new();
+    let mut spans = Vec::new();
+    for (part, style) in [
+        ("Rich text", TextStyle { font: FontRole::Title, ..body }),
+        (" in one editable document\nSelect part of this sentence and change its ", body),
+        (
+            "font, color, or underline",
+            TextStyle {
+                font: FontRole::Heading,
+                underline: true,
+                ..body
+            },
+        ),
+        (" without changing the other attributes.\n\n", body),
+        (
+            "fn main() { }\n",
+            TextStyle {
+                font: FontRole::Mono,
+                foreground: TextForeground::Rgba(RICH_TEXT_BLUE),
+                ..body
+            },
+        ),
+        (
+            "Type to replace the selection. Use Ctrl+Z to undo and Ctrl+Shift+Z to redo.\n\nResize the demo window to see mixed fonts wrap.\nPaste brings in plain text and uses the local style.",
+            body,
+        ),
+    ] {
+        text.push_str(part);
+        spans.push(TextStyleSpan { end_byte: text.len() as u64, style });
+    }
+    let mut editor = ui.widgets().rich_text_area(&text, &spans, TextWrapping::WordOrCharacter, true, None)?;
+    editor.as_interface_mut().set_selection(TextSelection { anchor_byte: 0, caret_byte: 0 })?;
+    Ok(editor)
+}
+
+/// Attaches normal buttons to the public rich editor selection, including after focus moves.
+fn build_rich_text_panel(ui: &Ui, inputs: &mut Inputs, content: &mut LinearWidget, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<(), NcStatus> {
+    let mut panel = section(ui, content.as_interface_mut(), "Rich Text", DisclosureStyle::Header, true)?;
+    let mut fonts = row(ui)?;
+    for (label, role) in [
+        ("Body", FontRole::Body),
+        ("Title", FontRole::Title),
+        ("Heading", FontRole::Heading),
+        ("Mono", FontRole::Mono),
+    ] {
+        append(
+            &mut fonts,
+            button(ui, inputs, label, Action::FormatRichText(TextStyleChange::SetFont(role)))?,
+            FLEX,
+        )?;
+    }
+    append(&mut panel, fonts, LayoutTrack::Content)?;
+    for controls in [
+        [
+            ("Blue", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
+            ("Theme color", TextStyleChange::SetForeground(TextForeground::Theme)),
+        ],
+        [
+            ("Underline", TextStyleChange::SetUnderline(true)),
+            ("No underline", TextStyleChange::SetUnderline(false)),
+        ],
+    ] {
+        let mut decoration = row(ui)?;
+        for (label, change) in controls {
+            append(&mut decoration, button(ui, inputs, label, Action::FormatRichText(change))?, FLEX)?;
+        }
+        append(&mut panel, decoration, LayoutTrack::Content)?;
+    }
+    append(&mut panel, rich_text, LayoutTrack::Fixed { extent: 160 })?;
+    Ok(())
+}
+
 /// Builds the main scrolling control sampler without duplicating widget state or storing authoring closures.
 fn build_controls(
     host: &Host,
@@ -679,6 +768,7 @@ fn build_controls(
     info_owners: [OwnedWidget<TextBlockAbi>; 3],
     combo_owner: OwnedWidget<ComboAbi>,
     background_owner: OwnedWidget<ColorSwatchAbi>,
+    rich_text: OwnedWidget<IRichTextAreaAbi>,
 ) -> Result<(), HostError> {
     let events_tx = &mut state.inputs;
     let ui = &state.ui;
@@ -740,6 +830,7 @@ fn build_controls(
         true,
     )?;
     append(&mut text, editor, LayoutTrack::Fixed { extent: 120 })?;
+    build_rich_text_panel(ui, events_tx, content, rich_text)?;
     let mut background = section(ui, content.as_interface_mut(), "Background Color", DisclosureStyle::Header, true)?;
     let mut line = row(ui)?;
     let mut controls = column(ui)?;

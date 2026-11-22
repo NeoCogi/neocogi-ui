@@ -10,6 +10,13 @@
 - Font sizes are selected by choosing another baked font variant, not by scaling one bitmap font at runtime.
 - `examples/full` uses this directly: `NORMAL.ttf` for control/body text, `BOLD.ttf` for window titles, and `CONSOLE.ttf` for the log window’s input/output text.
 
+`IRichTextArea` selects a baked theme font role per style span. A wrapped
+line uses a shared baseline and includes the ascent, descent, and visible ink
+of its fonts. The prototype uses the same scalar lookup and missing-glyph
+rules as other text widgets. Live font faces are a separate atlas development
+step. The current painter uses signed 32-bit local coordinates and clips text
+to the editor viewport.
+
 ## Text encoding and glyph coverage
 
 Facade text uses Rust str/String values. Direct COM callers supply explicit byte buffers,
