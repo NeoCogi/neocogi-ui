@@ -66,3 +66,29 @@ records that historical registry build, deployment size and all repeated timings
 
 The [November 20 FPS baseline](../../docs/project/BACKEND_FPS_BASELINE_2026-11-20.md)
 records the pre-upgrade full demo on Glow, Vulkan, WGPU and WebGL2.
+
+## Runtime atlas experiment
+
+The native test fixture submits the same text, icon and glyph scene through
+ordinary external textures, CPU composition and GPU offscreen composition.
+Compile it with one backend feature at a time. The fixture requires the
+private GFX test support. Application interfaces need no atlas settings.
+
+```sh
+SDL_VIDEODRIVER=x11 NEOCOGI_ATLAS_PATH=gpu NEOCOGI_ATLAS_TRACE=churn \
+  cargo test --locked --profile min-size -p neocogi-ui-platform-tests \
+  --no-default-features --features vulkan native::atlas::atlas_timing -- \
+  --exact --ignored --nocapture
+```
+
+Use `external`, `cpu` or `gpu` for the path and `warm` or `churn` for the
+trace. Warm reuses 16 assets for 600 measured frames. Churn adds one new
+visible icon on each of 64 measured frames. Setup includes retained bitmap
+registration. First-frame latency includes atlas preparation and submission
+after setup. The reported CPU upload counter covers authored pixel bytes,
+while offscreen draw counts expose the GPU composition work separately.
+
+The fixture keeps both composition paths for measurement. The GPU path uses
+existing immutable texture creation and import. It composes one quad per
+selected entry, including entries from the same sheet. The full page is a
+fresh allocation on each changed frame.

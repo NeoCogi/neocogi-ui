@@ -6,6 +6,7 @@ use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_MEMORY, NC_E
 use neocogi_platform_contracts::render::abi::{Rect, Size, rgba_bytes};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod composition;
 pub(in crate::gfx) mod probe;
 
 /// Bounded decoded payload retained independently of its main atlas residence.
@@ -29,7 +30,6 @@ pub(crate) enum EntryKey {
 
 /// A sheet pool never mixes face or raster-size lifetimes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg(test)]
 pub(super) enum Pool {
     /// Shared decoded icon sheets.
     Icons,
@@ -37,7 +37,6 @@ pub(super) enum Pool {
     Font(u32, u16),
 }
 
-#[cfg(test)]
 impl EntryKey {
     /// Selects the stage-one sheet pool.
     pub(super) fn pool(self) -> Pool {
@@ -446,10 +445,16 @@ impl Residency {
 }
 
 /// Tries source-sheet placements without allocating pixels at intermediate sizes.
-#[cfg(test)]
-pub(super) fn grow_sheet(current: Option<&Layout>, sources: &Sources, additions: &[EntryKey], max_side: i32) -> Result<Option<Layout>, NcStatus> {
+pub(super) fn grow_sheet(
+    current: Option<&Layout>,
+    sources: &Sources,
+    additions: &[EntryKey],
+    max_side: i32,
+    max_bytes: usize,
+) -> Result<Option<Layout>, NcStatus> {
     let mut size = current.map_or(Size { width: 64, height: 64 }, |layout| layout.size);
-    if size.width > max_side || size.height > max_side {
+    let admitted = |size: Size| size.width <= max_side && size.height <= max_side && rgba_bytes(size).is_ok_and(|bytes| bytes <= max_bytes);
+    if !admitted(size) {
         return Ok(None);
     }
     let mut trial = current.cloned().map_or_else(|| Layout::empty(size), Ok)?;
@@ -476,7 +481,7 @@ pub(super) fn grow_sheet(current: Option<&Layout>, sources: &Sources, additions:
         } else {
             size.height = size.height.checked_mul(2).ok_or(NC_E_OUT_OF_RANGE)?;
         }
-        if size.width > max_side || size.height > max_side || rgba_bytes(size).is_err() {
+        if !admitted(size) {
             return Ok(None);
         }
         trial = Layout::empty(size)?;
@@ -503,7 +508,7 @@ mod tests {
         for (i, expect) in [(64, 64), (128, 64), (128, 128), (128, 128), (256, 128)].into_iter().enumerate() {
             let key = add(&mut sources, 40, 40, i as u8 + 1);
             let previous = sheet.take();
-            let candidate = grow_sheet(previous.as_ref(), &sources, &[key], 256).unwrap().unwrap();
+            let candidate = grow_sheet(previous.as_ref(), &sources, &[key], 256, SOURCE_BYTES).unwrap().unwrap();
             assert_eq!(candidate.size, Size { width: expect.0, height: expect.1 });
             let pixels = candidate.compose(&sources, None).unwrap();
             for (&entry, &rect) in &candidate.rects {
@@ -511,7 +516,7 @@ mod tests {
                 assert_eq!(&pixels[offset..offset + 4], &sources.get(entry).unwrap().rgba().unwrap()[..4]);
             }
             if i == 4 {
-                assert!(grow_sheet(previous.as_ref(), &sources, &[key], 128).unwrap().is_none());
+                assert!(grow_sheet(previous.as_ref(), &sources, &[key], 128, SOURCE_BYTES).unwrap().is_none());
             }
             sheet = Some(candidate);
         }
@@ -567,7 +572,7 @@ mod tests {
         let key = sources
             .icon(Size { width: 2, height: 2 }, vec![1, 2, 3, 0, 4, 5, 6, 128, 7, 8, 9, 255, 10, 11, 12, 16])
             .unwrap();
-        let layout = grow_sheet(None, &sources, &[key], 64).unwrap().unwrap();
+        let layout = grow_sheet(None, &sources, &[key], 64, SOURCE_BYTES).unwrap().unwrap();
         let bytes = layout.compose(&sources, None).unwrap();
         let rect = layout.rects[&key];
         let sample = |x, y| {
@@ -593,8 +598,8 @@ mod tests {
         let key = visible.key.unwrap();
         assert_eq!(sources.rasterizations, 0);
         sources.retain_glyph(&visible).unwrap();
-        assert!(grow_sheet(None, &sources, &[key], 32).unwrap().is_none());
-        let sheet = grow_sheet(None, &sources, &[key], 128).unwrap().unwrap();
+        assert!(grow_sheet(None, &sources, &[key], 32, SOURCE_BYTES).unwrap().is_none());
+        let sheet = grow_sheet(None, &sources, &[key], 128, SOURCE_BYTES).unwrap().unwrap();
         assert_eq!(sheet.rects.len(), 1);
         let repeated = sources.glyph(face, 19, 'é').unwrap();
         assert_eq!(repeated.key, visible.key);
@@ -603,5 +608,35 @@ mod tests {
         assert_eq!(sources.rasterizations, 1);
         assert_eq!(key.pool(), Pool::Font(face, 19));
         assert!(uv(content(sheet.rects[&key]), sheet.size)[0] > 0.0);
+    }
+
+    /// A font pool's growing sheets and main-atlas eviction use the same retained coverage.
+    #[test]
+    fn font_sheet_growth_and_readmission_reuse_coverage() {
+        let mut sources = Sources::default();
+        let face = sources.face(include_bytes!("../../../tests/package-inputs/assets/NORMAL.ttf")).unwrap();
+        let mut sheet = None;
+        for scalar in 'A'..='Z' {
+            let measured = sources.glyph(face, 48, scalar).unwrap();
+            sources.retain_glyph(&measured).unwrap();
+            sheet = grow_sheet(sheet.as_ref(), &sources, &[measured.key.unwrap()], 512, SOURCE_BYTES).unwrap();
+            assert!(sheet.is_some());
+        }
+        let sheet = sheet.unwrap();
+        assert_eq!(sheet.rects.len(), 26);
+        assert!(sheet.size.width >= 128 && sheet.size.height >= 128);
+
+        let measured = sources.glyph(face, 19, 'é').unwrap();
+        let key = measured.key.unwrap();
+        sources.retain_glyph(&measured).unwrap();
+        let mut residency = Residency::new(Size { width: 32, height: 32 }, Size { width: 2, height: 2 }).unwrap();
+        residency.publish(residency.plan(&sources, &[key]).unwrap().unwrap());
+        let competing = add(&mut sources, 23, 23, 42);
+        residency.publish(residency.plan(&sources, &[competing]).unwrap().unwrap());
+        assert!(!residency.current.as_ref().unwrap().rects.contains_key(&key));
+        sources.retain_glyph(&measured).unwrap();
+        let readmitted = residency.plan(&sources, &[key]).unwrap().unwrap();
+        assert!(readmitted.rects.contains_key(&key));
+        assert_eq!(sources.rasterizations, 27);
     }
 }

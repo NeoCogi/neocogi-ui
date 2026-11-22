@@ -70,6 +70,40 @@ impl Graphics {
     /// The host authenticates the selected surface; the resource group retains its target
     /// after the caller releases the public surface capability.
     pub(super) fn new(host: ComRef<'_, IRenderHostAbi>, surface: ComRef<'_, IRenderSurfaceAbi>, image: ComRef<'_, IRgbaImageAbi>) -> Result<Self, RenderError> {
+        Self::with_blend(
+            host,
+            surface,
+            image,
+            GpuBlendState::Blend {
+                color: GpuBlendEquation::Add {
+                    src: GpuBlendFactor::SrcAlpha,
+                    dst: GpuBlendFactor::OneMinusSrcAlpha,
+                },
+                alpha: GpuBlendEquation::Add {
+                    src: GpuBlendFactor::One,
+                    dst: GpuBlendFactor::OneMinusSrcAlpha,
+                },
+            },
+        )
+    }
+
+    /// Image copies preserve straight RGBA, including RGB beneath alpha zero.
+    #[cfg(all(feature = "test-support", feature = "builder"))]
+    pub(super) fn new_copy(
+        host: ComRef<'_, IRenderHostAbi>,
+        surface: ComRef<'_, IRenderSurfaceAbi>,
+        image: ComRef<'_, IRgbaImageAbi>,
+    ) -> Result<Self, RenderError> {
+        Self::with_blend(host, surface, image, GpuBlendState::Replace)
+    }
+
+    /// Uses the same shaders and geometry for window composition and exact image replacement.
+    fn with_blend(
+        host: ComRef<'_, IRenderHostAbi>,
+        surface: ComRef<'_, IRenderSurfaceAbi>,
+        image: ComRef<'_, IRgbaImageAbi>,
+        blend: GpuBlendState,
+    ) -> Result<Self, RenderError> {
         let host = host.try_add_ref()?;
         let clients = host.query::<IRenderResourceGroupFactoryAbi>()?;
         let domain = clients.create_group(
@@ -91,19 +125,7 @@ impl Graphics {
         let vertex = resources.create_shader(GpuShaderStage::Vertex, code.as_com_ref(), NcCopyFromBufferOffset::new(0, b"vs"))?;
         let fragment = resources.create_shader(GpuShaderStage::Fragment, code.as_com_ref(), NcCopyFromBufferOffset::new(0, b"fs"))?;
         let desc = PipelineDesc {
-            state: GpuPipelineInfo {
-                blend: GpuBlendState::Blend {
-                    color: GpuBlendEquation::Add {
-                        src: GpuBlendFactor::SrcAlpha,
-                        dst: GpuBlendFactor::OneMinusSrcAlpha,
-                    },
-                    alpha: GpuBlendEquation::Add {
-                        src: GpuBlendFactor::One,
-                        dst: GpuBlendFactor::OneMinusSrcAlpha,
-                    },
-                },
-                ..Default::default()
-            },
+            state: GpuPipelineInfo { blend, ..Default::default() },
             vertex_buffers: vec![GpuVertexBufferLayout {
                 slot: 0,
                 stride: STRIDE as u32,
@@ -180,6 +202,14 @@ impl Graphics {
     #[cfg(all(feature = "test-support", feature = "builder"))]
     pub(super) fn candidate_rgba(&self, size: Size, bytes: Vec<u8>) -> Result<ComBox<IGpuBufferAbi>, RenderError> {
         Self::upload_texture(self.host.as_com_ref(), self.resources.as_com_ref(), size, Bytes::source(bytes).as_com_ref())
+    }
+
+    /// Imports the exact offscreen output and verifies native readiness before selection.
+    #[cfg(all(feature = "test-support", feature = "builder"))]
+    pub(super) fn candidate_image(&self, image: ComRef<'_, ITextureAbi>) -> Result<ComBox<IGpuBufferAbi>, RenderError> {
+        let texture = self.host.import_texture(self.resources.as_com_ref(), image)?;
+        self.host.prepare_texture(self.resources.as_com_ref(), texture.as_com_ref())?;
+        Ok(texture)
     }
 
     /// A bounded source forwards immutable CPU image reads without copying the entire atlas twice.

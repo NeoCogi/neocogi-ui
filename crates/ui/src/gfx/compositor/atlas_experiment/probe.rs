@@ -1,9 +1,10 @@
 //! Native experiment facade. The shared atlas and its placement remain GFX-owned.
 
 use super::{Bitmap, EntryKey, Layout, Pixels, Residency, Sources, content, uv};
+use super::composition::Offscreen;
 use crate::gfx::abi::{DrawPoint, GfxCompositor, IAssetBundleAbi};
 use crate::gfx::compositor::{GfxCompositorObject, clipped_quad, intersection, triangulate_quad};
-use neocogi_com_sdk::{ComPtr, ComRef, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NcCopyFromBufferOffset, NcOutputBuffer, NcStatus};
+use neocogi_com_sdk::{ComBox, ComPtr, ComRef, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NcCopyFromBufferOffset, NcOutputBuffer, NcStatus};
 use neocogi_platform_contracts::render::{abi::*, source::initial_bytes};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +15,8 @@ pub enum AtlasPath {
     External,
     /// Complete CPU composition followed by the existing static atlas upload.
     Cpu,
+    /// Complete offscreen composition from immutable growing source sheets.
+    Gpu,
 }
 
 /// Identifies decoded experiment input without exposing its placement.
@@ -53,9 +56,13 @@ pub struct AtlasCounters {
     pub rasterizations: usize,
     /// Prepared texture bytes from CPU and source-sheet uploads.
     pub uploaded_bytes: usize,
+    /// Offscreen copy batches, including the baked source.
+    pub offscreen_batches: usize,
+    /// Candidate requests rejected by the source-sheet size or memory policy.
+    pub source_pressure: usize,
     /// Frames falling back after composition returned Busy.
     pub backpressure: usize,
-    /// Visible requests that sampled the baked placeholder.
+    /// Visible fallback quads recorded, including any rejected window frames.
     pub misses: usize,
     /// Ordered window batches, each a draw for the fixture's small geometry.
     pub screen_batches: usize,
@@ -71,6 +78,8 @@ pub struct AtlasProbe {
     resident: Residency,
     /// CPU bake materialized only on the CPU atlas path.
     bake: Option<Bitmap>,
+    /// Separate same-device image target for the GPU path.
+    offscreen: Option<Offscreen>,
     /// Existing window image factory used by external controls.
     textures: ComPtr<ITextureFactoryAbi>,
     /// Standalone control textures are retained across all fitting draws.
@@ -95,11 +104,17 @@ impl AtlasProbe {
         let result = compositor.bind_render_host_result(host, surface)?;
         check_outcome(&result, "bind atlas fixture")?;
         let resident = Residency::new(size, compositor.resources.tables.size)?;
+        let offscreen = if path == AtlasPath::Gpu {
+            Some(Offscreen::new(assets, host, size)?)
+        } else {
+            None
+        };
         Ok(Self {
             compositor,
             sources: Sources::default(),
             resident,
             bake: None,
+            offscreen,
             textures,
             external: BTreeMap::new(),
             path,
@@ -148,17 +163,24 @@ impl AtlasProbe {
         };
         let mut distinct = BTreeSet::new();
         let mut wanted = Vec::new();
+        let mut source_blocked = false;
         for draw in draws {
             if let AtlasDraw::Asset { asset, rect, rgba } = draw {
                 if rect.width < 0 || rect.height < 0 {
                     return Err(NC_E_INVALID_ARG.into());
                 }
-                self.sources.get(asset.0)?;
+                let source = self.sources.get(asset.0)?;
                 if rgba.to_le_bytes()[3] != 0 && intersection(*rect, bounds).is_some() && distinct.insert(asset.0) {
+                    let resident = self.resident.current.as_ref().is_some_and(|layout| layout.rects.contains_key(&asset.0));
+                    if self.path == AtlasPath::Gpu && !resident && !Offscreen::fits_source(source.size) {
+                        source_blocked = true;
+                        continue;
+                    }
                     wanted.push(asset.0);
                 }
             }
         }
+        self.counters.source_pressure += usize::from(source_blocked);
 
         let mut draft = None;
         let mut replacement = None;
@@ -175,11 +197,12 @@ impl AtlasProbe {
                 self.counters.uploaded_bytes += byte_len;
             }
         } else if let Some(layout) = self.resident.plan(&self.sources, &wanted)? {
-            match self.prepare(&layout) {
-                Ok(buffer) => {
+            match self.prepare(layout, &wanted) {
+                Ok(Some((layout, buffer))) => {
                     replacement = Some(buffer);
                     draft = Some(layout);
                 }
+                Ok(None) => {}
                 Err(error) if error.status == RENDER_E_BUSY => self.counters.backpressure += 1,
                 Err(error) => return Err(error),
             }
@@ -256,10 +279,25 @@ impl AtlasProbe {
         result
     }
 
-    /// Copies retained pixels into a GPU-prepared static candidate.
-    fn prepare(&mut self, layout: &Layout) -> Result<neocogi_com_sdk::ComBox<IGpuBufferAbi>, RenderError> {
+    /// Prepares both layout and texture, filtering pressure-blocked sources before lowering.
+    fn prepare(&mut self, mut layout: Layout, wanted: &[EntryKey]) -> Result<Option<(Layout, ComBox<IGpuBufferAbi>)>, RenderError> {
         let graphics = self.compositor.graphics.as_ref().ok_or(NC_E_INVALID_ARG)?;
         graphics.maintain()?;
+        if let Some(offscreen) = &mut self.offscreen {
+            if !offscreen.prepare_sheets(&layout, &self.sources, &self.textures, &mut self.counters.uploaded_bytes)? {
+                self.counters.source_pressure += 1;
+                let available: Vec<_> = wanted.iter().copied().filter(|&key| offscreen.contains(key)).collect();
+                let Some(available) = self.resident.plan(&self.sources, &available)? else {
+                    return Ok(None);
+                };
+                layout = available;
+            }
+            let (image, draws) = offscreen.compose(&layout)?;
+            self.counters.offscreen_batches += draws;
+            let texture = graphics.candidate_image(image.as_com_ref())?;
+            self.counters.compositions += 1;
+            return Ok(Some((layout, texture)));
+        }
         if self.bake.is_none() {
             let image = &self.compositor.resources.image;
             let size = image.size()?;
@@ -279,6 +317,6 @@ impl AtlasProbe {
         let texture = graphics.candidate_rgba(layout.size, bytes)?;
         self.counters.uploaded_bytes += count;
         self.counters.compositions += 1;
-        Ok(texture)
+        Ok(Some((layout, texture)))
     }
 }
