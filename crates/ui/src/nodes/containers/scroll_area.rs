@@ -195,13 +195,13 @@ bitflags! {
 
 /// Geometry retained only to describe the latest committed scroll surface.
 #[derive(Copy, Clone, Debug, Default)]
-struct ScrollAreaGeometry {
+pub(crate) struct ScrollAreaGeometry {
     /// Complete widget-local surface, excluding an optional generic frame.
     surface: Recti,
     /// Clamped content translation represented as positive scroll coordinates.
     offset: Vec2i,
-    /// Content-local viewport extent used to resolve scroll-into-view requests.
-    viewport: Dimensioni,
+    /// Widget-local text or child viewport, used for clipping and scroll reveal.
+    pub(crate) viewport: Recti,
     /// Parent-local allocation of the vertical scrollbar child.
     vertical: Option<Recti>,
     /// Parent-local allocation of the horizontal scrollbar child.
@@ -261,6 +261,25 @@ impl ScrollModel {
             geometry: std::cell::Cell::default(),
             dirty: std::cell::Cell::new(false),
         })
+    }
+    /// Constructs the actual scrollbar widgets and their shared axis model.
+    pub(crate) fn create_bars(
+        host: &ComPtr<IWidgetHostAbi>,
+        enabled: bool,
+        resources: Option<&crate::nodes::widget_object::SharedAssets>,
+    ) -> Result<(Rc<Self>, [neocogi_com_sdk::ComBox<IWidgetAbi>; 2]), NcStatus> {
+        let horizontal_parameters = ScrollbarParameters::new(ScrollbarAxis::Horizontal);
+        let horizontal_options = horizontal_parameters.opt;
+        let horizontal_runtime = WidgetRuntime::for_resources(host.clone(), horizontal_options, resources)?;
+        let horizontal = Scrollbar::from_runtime(horizontal_runtime, horizontal_parameters);
+        let vertical_parameters = ScrollbarParameters::new(ScrollbarAxis::Vertical);
+        let vertical_options = vertical_parameters.opt;
+        let vertical_runtime = WidgetRuntime::for_resources(host.clone(), vertical_options, resources)?;
+        let vertical = Scrollbar::from_runtime(vertical_runtime, vertical_parameters);
+        let model = ScrollModel::new(horizontal.axis_state.clone(), vertical.axis_state.clone(), enabled);
+        let horizontal = horizontal.into_com().query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;
+        let vertical = vertical.into_com().query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;
+        Ok((model, [horizontal, vertical]))
     }
     /// Reads the actual axis requests, not a cached copy of their last placement.
     pub(crate) fn offset(&self) -> Vec2i {
@@ -356,6 +375,134 @@ impl ScrollModel {
         ));
         true
     }
+    /// Paints the scroll panel and its noninteractive corner under both bars.
+    pub(crate) fn paint_panel(&self, ctx: &mut WidgetPaintCtx<'_>) {
+        let fallback = ctx.local_rect();
+        let geometry = self.geometry.get();
+        // Before first placement the summary is empty; direct widget tests use the supplied local
+        // rectangle while ordinary traversal always paints committed geometry.
+        let surface = if geometry.surface.width > 0 || geometry.surface.height > 0 {
+            geometry.surface
+        } else {
+            fallback
+        };
+        ctx.draw_surface_center_state(SurfaceRole::Panel, crate::nodes::SurfaceState::Normal, surface);
+        if let Some(corner) = geometry.corner {
+            ctx.draw_surface_center_state(SurfaceRole::Panel, crate::nodes::SurfaceState::Normal, corner);
+        }
+    }
+
+    /// Resolves the actual viewport by measuring content at each candidate width.
+    /// Candidate measurements must leave child placement and axis requests untouched.
+    pub(crate) fn measure_viewport(
+        &self,
+        rect: Recti,
+        padding: crate::nodes::SliceInsets,
+        bar_size: i32,
+        reserve_corner: bool,
+        mut measure: impl FnMut(i32) -> Result<Dimensioni, NcStatus>,
+    ) -> Result<(ScrollAreaGeometry, Dimensioni), NcStatus> {
+        // All committed summary geometry is parent-local; child scrollbar geometry passed to each
+        // widget is normalized to that child's own local track by configure_bar.
+        let surface = Recti::new(0, 0, rect.width.max(0), rect.height.max(0));
+        let enabled = self.enabled.get();
+        let bars_usable = enabled && bar_size > 0 && surface.width > 0 && surface.height > 0;
+        let initial = BarPresence::axes(
+            bars_usable && self.geometry.get().horizontal.is_some(),
+            bars_usable && self.geometry.get().vertical.is_some(),
+        );
+        // Measurement preserves the runtime's exact-key cache and has no placement effects.
+        let (presence, BarLayout { body, view, extent }) = resolve_bars(initial, |presence| {
+            let vertical_width = if presence.vertical() { bar_size.min(surface.width) } else { 0 };
+            let horizontal_height = if presence.horizontal() { bar_size.min(surface.height) } else { 0 };
+            let body = Recti::new(
+                0,
+                0,
+                surface.width.saturating_sub(vertical_width).max(0),
+                surface.height.saturating_sub(horizontal_height).max(0),
+            );
+            let view = crate::support::frame::frame_geometry_with_insets(body, padding).content_or_empty();
+            let preferred = measure(view.width)?;
+            let extent = Dimensioni::new(view.width.max(preferred.width).max(0), view.height.max(preferred.height).max(0));
+            let required = BarPresence::axes(bars_usable && extent.width > view.width, bars_usable && extent.height > view.height);
+            Ok((required, BarLayout { body, view, extent }))
+        })?;
+        let has_horizontal = presence.horizontal();
+        let has_vertical = presence.vertical();
+        let vertical_width = if has_vertical { bar_size.min(surface.width) } else { 0 };
+        let horizontal_height = if has_horizontal { bar_size.min(surface.height) } else { 0 };
+        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, reserve_corner);
+        let vertical_visible = has_vertical && vertical_track.width > 0 && vertical_track.height > 0;
+        let horizontal_visible = has_horizontal && horizontal_track.width > 0 && horizontal_track.height > 0;
+
+        Ok((
+            ScrollAreaGeometry {
+                surface,
+                offset: Vec2i::default(),
+                viewport: view,
+                vertical: vertical_visible.then_some(vertical_track),
+                horizontal: horizontal_visible.then_some(horizontal_track),
+                corner,
+            },
+            extent,
+        ))
+    }
+
+    /// Installs ranges and places the two independently interactive children.
+    pub(crate) fn place_bars(
+        &self,
+        ctx: &mut ContainerLayoutCtx<'_>,
+        rect: Recti,
+        [horizontal_index, vertical_index]: [usize; 2],
+        geometry: ScrollAreaGeometry,
+        extent: Dimensioni,
+        requested: Vec2i,
+    ) -> Result<(), NcStatus> {
+        if let Some(vertical_track) = geometry.vertical {
+            // The scrollbar remains a real independently targetable child when active.
+            self.vertical.install(geometry.viewport.height, extent.height, requested.y);
+            ctx.set_child_participation(vertical_index, ChildParticipation::Active)?;
+            ctx.layout_child(
+                vertical_index,
+                Recti::new(
+                    rect.x + vertical_track.x,
+                    rect.y + vertical_track.y,
+                    vertical_track.width,
+                    vertical_track.height,
+                ),
+            )?;
+        } else {
+            // Hidden participation removes the retained bar from all ordinary runtime phases.
+            self.vertical.deactivate();
+            ctx.set_child_participation(vertical_index, ChildParticipation::Hidden)?;
+        }
+
+        if let Some(horizontal_track) = geometry.horizontal {
+            self.horizontal.install(geometry.viewport.width, extent.width, requested.x);
+            ctx.set_child_participation(horizontal_index, ChildParticipation::Active)?;
+            ctx.layout_child(
+                horizontal_index,
+                Recti::new(
+                    rect.x + horizontal_track.x,
+                    rect.y + horizontal_track.y,
+                    horizontal_track.width,
+                    horizontal_track.height,
+                ),
+            )?;
+        } else {
+            self.horizontal.deactivate();
+            ctx.set_child_participation(horizontal_index, ChildParticipation::Hidden)?;
+        }
+
+        Ok(())
+    }
+
+    /// Publishes the viewport and clamped offsets after child placement succeeds.
+    pub(crate) fn commit_geometry(&self, mut geometry: ScrollAreaGeometry) {
+        geometry.offset = self.offset();
+        self.geometry.set(geometry);
+    }
+
     /// Drains every shared semantic marker; layout range installation does not create a new request.
     fn take_change(&self) -> bool {
         self.dirty.replace(false) | self.horizontal.take_change() | self.vertical.take_change()
@@ -529,19 +676,7 @@ pub(crate) trait ScrollComposition: Widget {
 
     /// Paints the noninteractive panel and any corner left between visible scrollbar children.
     fn paint_scroll(&self, ctx: &mut WidgetPaintCtx<'_>) {
-        let fallback = ctx.local_rect();
-        let geometry = self.scroll_model().geometry.get();
-        // Before first placement the summary is empty; direct widget tests use the supplied local
-        // rectangle while ordinary traversal always paints committed geometry.
-        let surface = if geometry.surface.width > 0 || geometry.surface.height > 0 {
-            geometry.surface
-        } else {
-            fallback
-        };
-        ctx.draw_surface_center_state(SurfaceRole::Panel, crate::nodes::SurfaceState::Normal, surface);
-        if let Some(corner) = geometry.corner {
-            ctx.draw_surface_center_state(SurfaceRole::Panel, crate::nodes::SurfaceState::Normal, corner);
-        }
+        self.scroll_model().paint_panel(ctx);
     }
 
     /// Adds dynamic wheel routing without duplicating the caller-authored common options.
@@ -576,103 +711,31 @@ impl<T: ScrollComposition> ContainerWidget for T {
     /// Places Skin-padded content and any required scrollbars inside the local surface.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
         let model = self.scroll_model();
-        // All committed summary geometry is parent-local; child scrollbar geometry passed to each
-        // widget is normalized to that child's own local track by configure_bar.
-        let surface = Recti::new(0, 0, rect.width.max(0), rect.height.max(0));
         let padding = self.viewport_insets(ctx.skin());
         let bar_size = ctx.skin().metrics().scrollbar_size.max(0);
-        let enabled = model.enabled.get();
         let requested = model.offset();
-        let bars_usable = enabled && bar_size > 0 && surface.width > 0 && surface.height > 0;
-        let initial = BarPresence::axes(
-            bars_usable && model.geometry.get().horizontal.is_some(),
-            bars_usable && model.geometry.get().vertical.is_some(),
-        );
-        // Measurement preserves the runtime's exact-key cache and has no placement effects.
-        let (presence, BarLayout { body, view, extent }) = resolve_bars(initial, |presence| {
-            let vertical_width = if presence.vertical() { bar_size.min(surface.width) } else { 0 };
-            let horizontal_height = if presence.horizontal() { bar_size.min(surface.height) } else { 0 };
-            let body = Recti::new(
-                0,
-                0,
-                surface.width.saturating_sub(vertical_width).max(0),
-                surface.height.saturating_sub(horizontal_height).max(0),
-            );
-            let view = crate::support::frame::frame_geometry_with_insets(body, padding).content_or_empty();
-            let preferred = ctx.measure_child(
+        let (geometry, extent) = model.measure_viewport(rect, padding, bar_size, self.reserve_corner(), |width| {
+            ctx.measure_child(
                 Self::SURFACE,
-                crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(view.width), crate::nodes::AvailableSpace::Unbounded),
-            )?;
-            let extent = Dimensioni::new(view.width.max(preferred.width).max(0), view.height.max(preferred.height).max(0));
-            let required = BarPresence::axes(bars_usable && extent.width > view.width, bars_usable && extent.height > view.height);
-            Ok((required, BarLayout { body, view, extent }))
+                crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(width), crate::nodes::AvailableSpace::Unbounded),
+            )
         })?;
-        let has_horizontal = presence.horizontal();
-        let has_vertical = presence.vertical();
-        let vertical_width = if has_vertical { bar_size.min(surface.width) } else { 0 };
-        let horizontal_height = if has_horizontal { bar_size.min(surface.height) } else { 0 };
-        let (vertical_track, horizontal_track, corner) = scrollbar_tracks(body, vertical_width, horizontal_height, self.reserve_corner());
-        let vertical_visible = has_vertical && vertical_track.width > 0 && vertical_track.height > 0;
-        let horizontal_visible = has_horizontal && horizontal_track.width > 0 && horizontal_track.height > 0;
-
-        if vertical_visible {
-            // The scrollbar remains a real independently targetable child when active.
-            model.vertical.install(view.height, extent.height, requested.y);
-            ctx.set_child_participation(Self::VERTICAL, ChildParticipation::Active)?;
-            ctx.layout_child(
-                Self::VERTICAL,
-                Recti::new(
-                    rect.x + vertical_track.x,
-                    rect.y + vertical_track.y,
-                    vertical_track.width,
-                    vertical_track.height,
-                ),
-            )?;
-        } else {
-            // Hidden participation removes the retained bar from all ordinary runtime phases.
-            model.vertical.deactivate();
-            ctx.set_child_participation(Self::VERTICAL, ChildParticipation::Hidden)?;
-        }
-
-        if horizontal_visible {
-            model.horizontal.install(view.width, extent.width, requested.x);
-            ctx.set_child_participation(Self::HORIZONTAL, ChildParticipation::Active)?;
-            ctx.layout_child(
-                Self::HORIZONTAL,
-                Recti::new(
-                    rect.x + horizontal_track.x,
-                    rect.y + horizontal_track.y,
-                    horizontal_track.width,
-                    horizontal_track.height,
-                ),
-            )?;
-        } else {
-            model.horizontal.deactivate();
-            ctx.set_child_participation(Self::HORIZONTAL, ChildParticipation::Hidden)?;
-        }
+        let view = geometry.viewport;
+        model.place_bars(ctx, rect, [Self::HORIZONTAL, Self::VERTICAL], geometry, extent, requested)?;
 
         let offset = model.offset();
-        // The surface reads the clamped scrollbar offsets while assigning its content. Mark only a
-        // changed translation dirty so an unchanged exact allocation may still use the retained
-        // layout fast path.
+        // The child reads the clamped offset when assigning its content. Invalidate unchanged
+        // child rectangles when only the translation changes.
         if offset.x != model.geometry.get().offset.x || offset.y != model.geometry.get().offset.y {
             ctx.child_placement_changed(Self::SURFACE)?;
         }
         let child_rect = Recti::new(rect.x + view.x, rect.y + view.y, view.width, view.height);
         ctx.layout_child(Self::SURFACE, child_rect)?;
-
-        model.geometry.set(ScrollAreaGeometry {
-            surface,
-            offset,
-            viewport: Dimensioni::new(view.width, view.height),
-            vertical: vertical_visible.then_some(vertical_track),
-            horizontal: horizontal_visible.then_some(horizontal_track),
-            corner,
-        });
+        model.commit_geometry(geometry);
         // The parent clips the three structural children to its surface. Scrolling translation is
         // owned exclusively by the nested scroll surface.
         ctx.set_children_viewport(rect, Vec2i::default());
-        ctx.set_content_size(Dimensioni::new(surface.width, surface.height));
+        ctx.set_content_size(Dimensioni::new(geometry.surface.width, geometry.surface.height));
         ctx.set_child_overflow_propagation(false);
         Ok(())
     }
@@ -766,17 +829,7 @@ impl ScrollParts {
         resources: Option<&crate::nodes::widget_object::SharedAssets>,
     ) -> Result<Self, NcStatus> {
         host.check_mutation()?;
-        let horizontal_parameters = ScrollbarParameters::new(ScrollbarAxis::Horizontal);
-        let horizontal_options = horizontal_parameters.opt;
-        let horizontal_runtime = WidgetRuntime::for_resources(host.clone(), horizontal_options, resources)?;
-        let horizontal = Scrollbar::from_runtime(horizontal_runtime, horizontal_parameters);
-        let vertical_parameters = ScrollbarParameters::new(ScrollbarAxis::Vertical);
-        let vertical_options = vertical_parameters.opt;
-        let vertical_runtime = WidgetRuntime::for_resources(host.clone(), vertical_options, resources)?;
-        let vertical = Scrollbar::from_runtime(vertical_runtime, vertical_parameters);
-        let model = ScrollModel::new(horizontal.axis_state.clone(), vertical.axis_state.clone(), enabled);
-        let horizontal = horizontal.into_com();
-        let vertical = vertical.into_com();
+        let (model, [horizontal, vertical]) = ScrollModel::create_bars(&host, enabled, resources)?;
         let content = host.create_children()?;
         let surface_runtime = WidgetRuntime::for_resources(host.clone(), crate::nodes::WidgetOption::NO_INTERACT, resources)?;
         let content_view = content.downgrade();
@@ -786,12 +839,8 @@ impl ScrollParts {
             .expect("ScrollSurface declares its widget and container-layout capabilities");
         let editor = host.create_children()?;
         editor.insert(0, surface).map_err(|(status, _unpublished)| status)?;
-        editor
-            .insert(1, horizontal.query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?)
-            .map_err(|(status, _unpublished)| status)?;
-        editor
-            .insert(2, vertical.query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?)
-            .map_err(|(status, _unpublished)| status)?;
+        editor.insert(1, horizontal).map_err(|(status, _unpublished)| status)?;
+        editor.insert(2, vertical).map_err(|(status, _unpublished)| status)?;
         Ok(Self { editor, content: content_view, model })
     }
 }
