@@ -6,6 +6,8 @@ use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_MEMORY, NC_E
 use neocogi_platform_contracts::render::abi::{Rect, Size, rgba_bytes};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(in crate::gfx) mod probe;
+
 /// Bounded decoded payload retained independently of its main atlas residence.
 const SOURCE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -27,6 +29,7 @@ pub(crate) enum EntryKey {
 
 /// A sheet pool never mixes face or raster-size lifetimes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg(test)]
 pub(super) enum Pool {
     /// Shared decoded icon sheets.
     Icons,
@@ -34,6 +37,7 @@ pub(super) enum Pool {
     Font(u32, u16),
 }
 
+#[cfg(test)]
 impl EntryKey {
     /// Selects the stage-one sheet pool.
     pub(super) fn pool(self) -> Pool {
@@ -442,6 +446,7 @@ impl Residency {
 }
 
 /// Tries source-sheet placements without allocating pixels at intermediate sizes.
+#[cfg(test)]
 pub(super) fn grow_sheet(current: Option<&Layout>, sources: &Sources, additions: &[EntryKey], max_side: i32) -> Result<Option<Layout>, NcStatus> {
     let mut size = current.map_or(Size { width: 64, height: 64 }, |layout| layout.size);
     if size.width > max_side || size.height > max_side {

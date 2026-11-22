@@ -19,8 +19,8 @@ use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
-#[cfg(all(test, feature = "builder"))]
-mod atlas_experiment;
+#[cfg(all(feature = "test-support", feature = "builder"))]
+pub(super) mod atlas_experiment;
 mod gpu;
 
 /// One immutable resource projection installed atomically after complete bundle validation.
@@ -283,12 +283,17 @@ pub struct GfxCompositorObject {
 impl GfxCompositorObject {
     /// Imports the initial bundle before publishing a compositor capability.
     pub fn create(source: ComRef<'_, IAssetBundleAbi>) -> Result<ComPtr<GfxCompositorAbi>, NcStatus> {
+        Self::from_value(Self::new(source)?).query()
+    }
+
+    /// Constructs the shared implementation before assigning it a COM owner.
+    fn new(source: ComRef<'_, IAssetBundleAbi>) -> Result<Self, NcStatus> {
         let resources = Resources::read(source)?;
         let storage = Rc::new(Storage::default());
         let stream = Stream::from_value(Stream { storage: storage.clone() })
             .query()
             .expect("Stream declares IRenderStream");
-        Self::from_value(Self {
+        Ok(Self {
             resources,
             storage,
             stream,
@@ -299,7 +304,6 @@ impl GfxCompositorObject {
             clip_output: Vec::with_capacity(10),
             diagnostic: Diagnostic::default(),
         })
-        .query()
     }
 
     /// Reserves work before reading caller memory or retaining resources, even for clipped draws.
@@ -749,6 +753,25 @@ impl GfxCompositor for GfxCompositorObject {
 
     /// Performs the frame's only renderer call and expires all retained resource capabilities.
     fn submit_result(&mut self, renderer: ComRef<'_, IRendererAbi>) -> Result<ComPtr<IRenderOutcomeAbi>, NcStatus> {
+        Ok(operation_result(self.submit_frame(renderer, &mut None)))
+    }
+
+    /// Abandons a frame and releases its retained capabilities while preserving allocations.
+    fn cancel(&mut self) -> Result<(), NcStatus> {
+        self.frame = None;
+        self.storage.clear();
+        Ok(())
+    }
+}
+
+impl GfxCompositorObject {
+    /// An optional prepared replacement commits after complete lowering and before submission.
+    /// On earlier failure the caller still owns it and its proposed layout.
+    fn submit_frame(
+        &mut self,
+        renderer: ComRef<'_, IRendererAbi>,
+        replacement: &mut Option<ComBox<neocogi_platform_contracts::render::abi::IGpuBufferAbi>>,
+    ) -> Result<(), RenderError> {
         // Native/foreign work runs over owned geometry, never while a storage cell is borrowed.
         let mut vertices = std::mem::take(&mut *self.storage.vertices.borrow_mut());
         let mut batches = std::mem::take(&mut *self.storage.batches.borrow_mut());
@@ -756,8 +779,12 @@ impl GfxCompositor for GfxCompositorObject {
             let frame = self.frame.take().ok_or(NC_E_INVALID_ARG)?;
             let invocation = self.next_invocation.checked_add(1).ok_or(NC_E_OUT_OF_RANGE)?;
             self.next_invocation = invocation;
-            let blocks = self.graphics.as_mut().ok_or(NC_E_INVALID_ARG)?.lower(frame, &vertices, &batches)?;
+            let graphics = self.graphics.as_mut().ok_or(NC_E_INVALID_ARG)?;
+            let blocks = graphics.lower(frame, &vertices, &batches, replacement.as_ref().map(ComBox::as_com_ref))?;
             let block_count = u32::try_from(blocks.len()).map_err(|_| NC_E_OUT_OF_RANGE)?;
+            if let Some(atlas) = replacement.take() {
+                graphics.replace_atlas(atlas);
+            }
             *self.storage.blocks.borrow_mut() = blocks;
             self.storage.active.set(invocation);
             let _scope = ReadScope { storage: &self.storage };
@@ -776,17 +803,9 @@ impl GfxCompositor for GfxCompositorObject {
         batches.clear();
         *self.storage.vertices.borrow_mut() = vertices;
         *self.storage.batches.borrow_mut() = batches;
-        let result = result.inspect_err(|error| {
+        result.inspect_err(|error| {
             self.diagnostic.failure(error);
-        });
-        Ok(operation_result(result))
-    }
-
-    /// Abandons a frame and releases its retained capabilities while preserving allocations.
-    fn cancel(&mut self) -> Result<(), NcStatus> {
-        self.frame = None;
-        self.storage.clear();
-        Ok(())
+        })
     }
 }
 

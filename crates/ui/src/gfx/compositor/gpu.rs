@@ -170,6 +170,18 @@ impl Graphics {
         self.atlas = atlas;
     }
 
+    /// Retires native owners before the experimental compositor can allocate replacement images.
+    #[cfg(all(feature = "test-support", feature = "builder"))]
+    pub(super) fn maintain(&self) -> Result<(), RenderError> {
+        self.host.maintain()
+    }
+
+    /// Prepares an owned CPU composition using the same resource path as the baked atlas.
+    #[cfg(all(feature = "test-support", feature = "builder"))]
+    pub(super) fn candidate_rgba(&self, size: Size, bytes: Vec<u8>) -> Result<ComBox<IGpuBufferAbi>, RenderError> {
+        Self::upload_texture(self.host.as_com_ref(), self.resources.as_com_ref(), size, Bytes::source(bytes).as_com_ref())
+    }
+
     /// A bounded source forwards immutable CPU image reads without copying the entire atlas twice.
     fn upload_atlas(
         host: ComRef<'_, IRenderHostAbi>,
@@ -178,13 +190,23 @@ impl Graphics {
     ) -> Result<ComBox<IGpuBufferAbi>, RenderError> {
         let size = image.size()?;
         let source: ComPtr<IGpuDataSourceAbi> = ImageBytes::from_value(ImageBytes { image: image.try_add_ref()?, size }).query()?;
+        Self::upload_texture(host, resources, size, source.as_com_ref())
+    }
+
+    /// Completes static texture upload before the caller can publish its layout.
+    fn upload_texture(
+        host: ComRef<'_, IRenderHostAbi>,
+        resources: ComRef<'_, IRenderResourcesAbi>,
+        size: Size,
+        source: ComRef<'_, IGpuDataSourceAbi>,
+    ) -> Result<ComBox<IGpuBufferAbi>, RenderError> {
         let atlas = resources.create_static_buffer(
             GpuBufferDesc::Texture {
                 size,
                 format: GpuTextureFormat::Rgba8Unorm,
                 mip_count: 1,
             },
-            source.as_com_ref(),
+            source,
         )?;
         host.prepare_texture(resources, atlas.as_com_ref())?;
         Ok(atlas)
@@ -196,6 +218,7 @@ impl Graphics {
         frame: FrameState,
         vertices: &[RenderVertex],
         batches: &[Batch],
+        replacement: Option<ComRef<'_, IGpuBufferAbi>>,
     ) -> Result<Vec<Rc<ComBox<IRenderViewBlockAbi>>>, RenderError> {
         // Drain again before compositor uploads: standalone GFX callers own their client
         // preparation, and UI painting may have released additional resource owners.
@@ -211,6 +234,7 @@ impl Graphics {
         output.try_reserve(batches.len()).map_err(|_| NC_E_OUT_OF_MEMORY)?;
         let mut images = HashMap::<usize, ComBox<IGpuBufferAbi>>::new();
         let mut cursor = 0usize;
+        let atlas = replacement.unwrap_or_else(|| self.atlas.as_com_ref());
         for batch in batches {
             let (count, image) = match batch {
                 Batch::View(block) => {
@@ -218,7 +242,7 @@ impl Graphics {
                     output.push(block.clone());
                     continue;
                 }
-                Batch::Atlas { count, .. } => (*count as usize, self.atlas.as_com_ref()),
+                Batch::Atlas { count, .. } => (*count as usize, atlas),
                 Batch::Texture { texture, .. } => {
                     let key = texture.as_raw().object as usize;
                     if let std::collections::hash_map::Entry::Vacant(entry) = images.entry(key) {
@@ -429,13 +453,13 @@ mod tests {
         let mut held = Vec::new();
         for x in [1., 2., 3.] {
             let vertices = [RenderVertex { x, ..Default::default() }; 3];
-            held.push(graphics.lower(frame, &vertices, &batches).unwrap());
+            held.push(graphics.lower(frame, &vertices, &batches, None).unwrap());
         }
         let vertex_owner = graphics.vertices[0].buffer.as_raw().object;
         let uniform_owner = graphics.uniform.as_raw().object;
         assert_eq!(graphics.vertices[0].capacity, 64);
         let vertices = [RenderVertex { x: 4., ..Default::default() }; 3];
-        assert_eq!(graphics.lower(frame, &vertices, &batches).unwrap_err().status, RENDER_E_BUSY);
+        assert_eq!(graphics.lower(frame, &vertices, &batches, None).unwrap_err().status, RENDER_E_BUSY);
         assert_eq!(graphics.vertices[0].buffer.as_raw().object, vertex_owner);
         assert_eq!(graphics.uniform.as_raw().object, uniform_owner);
         assert_eq!(graphics.vertices.len(), 1);
@@ -449,7 +473,7 @@ mod tests {
             assert_eq!(draw.uniforms[0].data.bytes(), [80f32, 60., 0., 0.].map(f32::to_le_bytes).as_flattened());
         }
         drop(held.remove(0));
-        let blocks = graphics.lower(frame, &vertices, &batches).unwrap();
+        let blocks = graphics.lower(frame, &vertices, &batches, None).unwrap();
         assert_eq!(graphics.vertices[0].buffer.as_raw().object, vertex_owner);
         assert_eq!(graphics.uniform.as_raw().object, uniform_owner);
         let block = neocogi_ui::gfx::testing::snapshot(blocks[0].as_ref().as_com_ref()).unwrap();
@@ -475,14 +499,14 @@ mod tests {
             budget: FrameBudget::default(),
         };
         let mut vertices = [RenderVertex { x: 1., ..Default::default() }; 6];
-        let first = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }]).unwrap();
+        let first = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }], None).unwrap();
         let original = graphics.vertices[0].buffer.as_raw().object;
-        let grown = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 6 }]).unwrap();
+        let grown = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 6 }], None).unwrap();
         assert_ne!(graphics.vertices[0].buffer.as_raw().object, original);
         assert_eq!(graphics.vertices[0].capacity, 128);
         let replacement = graphics.vertices[0].buffer.as_raw().object;
         vertices.fill(RenderVertex { x: 2., ..Default::default() });
-        let shorter = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }]).unwrap();
+        let shorter = graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }], None).unwrap();
         assert_eq!(graphics.vertices[0].buffer.as_raw().object, replacement);
         let mut bytes = NcOutputBuffer::new();
         graphics.vertices[0].buffer.read(bytes.output(0, 128)).unwrap();
@@ -500,7 +524,7 @@ mod tests {
         }
         drop((first, grown, shorter));
         for _ in 0..12 {
-            drop(graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }]).unwrap());
+            drop(graphics.lower(frame, &vertices, &[Batch::Atlas { first: 0, count: 3 }], None).unwrap());
             assert_eq!(graphics.vertices[0].buffer.as_raw().object, replacement);
         }
     }

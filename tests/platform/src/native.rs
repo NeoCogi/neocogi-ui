@@ -14,6 +14,7 @@ use neocogi_platform::platform::testing::NativeBackend;
 #[cfg(feature = "glow")]
 use neocogi_platform::gpu::source::{Bytes, PipelineDesc};
 mod compiler_failure;
+mod atlas;
 #[cfg(feature = "glow")]
 mod costs;
 #[cfg(feature = "glow")]

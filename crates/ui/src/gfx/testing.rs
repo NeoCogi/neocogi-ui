@@ -5,6 +5,8 @@
 //! remain independent. Ordinary images must be explicitly registered with trusted fixture sizes;
 //! this is not a native image authenticator and must never accept untrusted application images.
 use crate::gfx::abi::RenderVertex;
+#[cfg(feature = "builder")]
+pub use super::compositor::atlas_experiment::probe::{AtlasAsset, AtlasCounters, AtlasDraw, AtlasPath, AtlasProbe};
 use neocogi_com_sdk::{com_object, ComBox, ComPtr, ComRef, NcStatus, NC_E_INVALID_ARG};
 use neocogi_platform_contracts::render::{abi::*};
 use neocogi_platform::gpu::{
