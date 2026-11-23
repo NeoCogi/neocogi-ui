@@ -77,6 +77,7 @@ mod clipboard;
 mod editing;
 mod slider;
 mod rich_text_area;
+mod rich_text_edit;
 mod text_area;
 mod text_block;
 mod text_edit;

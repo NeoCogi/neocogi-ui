@@ -1,6 +1,5 @@
 //! A focusable scrolling editor that owns its document, text layout and input.
 
-mod document;
 mod layout;
 
 use std::rc::Rc;
@@ -21,9 +20,9 @@ use crate::nodes::{
     WidgetPaintCtx, WidgetUpdateCtx,
 };
 
-use self::document::{Document, EditState, History, apply_change, byte_offset, selected};
 use self::layout::{Layout, Line};
 use super::clipboard::{self, Operation, Pending};
+use super::rich_text_edit::{Document, Editor, HistoryDirection, StyleOutcome, byte_offset, collapsed, selected};
 use super::text_edit::{move_left, move_right, normalize_multiline_text};
 
 /// One mounted control and focus identity, with normal independently targetable scrollbar children.
@@ -34,9 +33,7 @@ pub struct RichTextArea {
     /// Shared axis values and committed viewport geometry.
     model: Rc<ScrollModel>,
     /// Current text version, directed selection, typing style and wrap affinity.
-    edit: EditState,
-    /// Records document changes independently of viewport and selection motion.
-    history: History,
+    edit: Editor,
     /// Layout in the currently placed viewport, discarded when text or styles change.
     layout: Option<Layout>,
     /// Intrinsic size at the parent width, which can differ from the scrollbar viewport.
@@ -77,7 +74,7 @@ impl RichTextArea {
         scrolling: bool,
         queue: Option<ComPtr<IEventReceiverAbi>>,
     ) -> Result<ComBox<IRichTextAreaAbi>, NcStatus> {
-        let document = Document::read(text, spans)?;
+        let document = read_document(text, spans)?;
         let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
         let (model, [horizontal, vertical]) = ScrollModel::create_bars(&host, scrolling, Some(&resources))?;
         let editor = host.create_children()?;
@@ -88,8 +85,7 @@ impl RichTextArea {
         Self::into_box(Self {
             editor,
             model,
-            edit: initial_edit(document),
-            history: History::default(),
+            edit: Editor::new(document),
             layout: None,
             intrinsic: None,
             wrap,
@@ -118,16 +114,13 @@ impl RichTextArea {
         self.request_reveal();
     }
 
-    /// Records a replacement, preserving the pre-edit state for undo.
-    fn commit(&mut self, document: Document, selection: TextSelection, preserve_typing: bool) {
-        let edit = EditState {
-            document: Rc::new(document),
-            selection,
-            typing_style: if preserve_typing { self.edit.typing_style } else { None },
-            end_of_wrapped_line: !preserve_typing && self.edit.end_of_wrapped_line,
-        };
-        self.history.record(std::mem::replace(&mut self.edit, edit));
-        self.document_changed();
+    /// Routes a history step through the model and refreshes committed geometry on success.
+    fn restore_history(&mut self, direction: HistoryDirection) -> Result<bool, NcStatus> {
+        let restored = self.edit.restore(direction)?;
+        if restored {
+            self.document_changed();
+        }
+        Ok(restored)
     }
 
     /// Replaces selected bytes or a single caret-adjacent scalar with uniformly styled text.
@@ -135,19 +128,13 @@ impl RichTextArea {
         if range.is_empty() && text.is_empty() {
             return Ok(());
         }
-        let end = (range.start + text.len()) as u64;
-        let style = self.edit.typing_style.unwrap_or_else(|| self.edit.document.inherited_style(&range));
-        // Direct API edits report capacity errors. Routed input drops an over-budget
-        // insertion, retaining the selection and earlier edits in the update.
-        let candidate = match self.edit.document.replace(range, text, style) {
-            Ok(candidate) => candidate,
-            Err(error) if error == neocogi_com_sdk::NC_E_OUT_OF_RANGE => return Ok(()),
+        let end = range.start + text.len();
+        // A rejected routed insertion leaves the selection and the history available for retry.
+        match self.edit.replace(range, text) {
+            Ok(true) => self.document_changed(),
+            Ok(false) => self.set_caret(end, false, false, None),
+            Err(error) if error == neocogi_com_sdk::NC_E_OUT_OF_RANGE => {}
             Err(error) => return Err(error),
-        };
-        if *self.edit.document != candidate {
-            self.commit(candidate, collapsed(end), true);
-        } else {
-            self.set_caret(end as usize, false, false, None);
         }
         Ok(())
     }
@@ -156,12 +143,12 @@ impl RichTextArea {
     fn set_caret(&mut self, caret: usize, extend: bool, earlier: bool, preferred_x: Option<i32>) {
         let mut selection = collapsed(caret as u64);
         if extend {
-            selection.anchor_byte = self.edit.selection.anchor_byte;
+            selection.anchor_byte = self.edit.cursor.selection.anchor_byte;
         }
         self.pending = None;
-        self.edit.selection = selection;
-        self.edit.end_of_wrapped_line = earlier;
-        self.edit.typing_style = None;
+        self.edit.cursor.selection = selection;
+        self.edit.cursor.end_of_wrapped_line = earlier;
+        self.edit.cursor.typing_style = None;
         self.preferred_x = preferred_x;
         self.request_reveal();
     }
@@ -174,13 +161,13 @@ impl RichTextArea {
         };
         match operation {
             Operation::Copy => Ok(()),
-            Operation::Cut => self.replace(selected(self.edit.selection), ""),
+            Operation::Cut => self.replace(selected(self.edit.cursor.selection), ""),
             Operation::Paste => {
                 let text = normalize_multiline_text(text);
                 if text.is_empty() {
                     return Ok(());
                 }
-                self.replace(selected(self.edit.selection), &text)
+                self.replace(selected(self.edit.cursor.selection), &text)
             }
         }
     }
@@ -194,7 +181,7 @@ impl RichTextArea {
         if let Some(operation) = clipboard::shortcut(key)
             && self.pending.is_none()
         {
-            let range = selected(self.edit.selection);
+            let range = selected(self.edit.cursor.selection);
             if matches!(operation, Operation::Paste) || !range.is_empty() {
                 let text = if matches!(operation, Operation::Paste) {
                     ""
@@ -214,20 +201,23 @@ impl RichTextArea {
         let extend = event.modifiers.intersects(Modifiers::SHIFT);
         let command = event.modifiers.intersects(Modifiers::CTRL | Modifiers::SUPER) && !event.modifiers.intersects(Modifiers::ALT);
         let text = &self.edit.document.text;
-        let caret = self.edit.selection.caret_byte as usize;
-        let range = selected(self.edit.selection);
+        let caret = self.edit.cursor.selection.caret_byte as usize;
+        let range = selected(self.edit.cursor.selection);
         if command {
             match event.key {
                 Key::Character('a' | 'A') => {
-                    self.edit.selection.anchor_byte = 0;
+                    self.edit.cursor.selection.anchor_byte = 0;
                     self.set_caret(text.len(), true, false, None);
                     self.pending = None;
                     return Ok(());
                 }
                 Key::Character('z' | 'Z' | 'y' | 'Y') => {
-                    if self.history.restore(&mut self.edit, extend || matches!(event.key, Key::Character('y' | 'Y'))) {
-                        self.document_changed();
-                    }
+                    let direction = if extend || matches!(event.key, Key::Character('y' | 'Y')) {
+                        HistoryDirection::Redo
+                    } else {
+                        HistoryDirection::Undo
+                    };
+                    self.restore_history(direction)?;
                     return Ok(());
                 }
                 _ => {}
@@ -259,7 +249,7 @@ impl RichTextArea {
                 let (viewport, _) = self.model.committed_view();
                 self.ensure_layout(ctx.skin(), ctx.atlas(), Some(viewport.width));
                 let layout = self.layout.as_ref().expect("ensured layout");
-                let row = layout.line_for_byte(caret, self.edit.end_of_wrapped_line);
+                let row = layout.line_for_byte(caret, self.edit.cursor.end_of_wrapped_line);
                 let (target_row, byte, x) = match event.key {
                     Key::Home => (row, layout.lines[row].bytes.start, None),
                     Key::End => (row, layout.lines[row].bytes.end, None),
@@ -304,7 +294,7 @@ impl RichTextArea {
         let (view, _) = self.model.committed_view();
         match input {
             Some(UiInputEvent::Text { text }) if !text.is_empty() => {
-                let range = selected(self.edit.selection);
+                let range = selected(self.edit.cursor.selection);
                 self.replace(range, &normalize_multiline_text(text.as_str()))?;
             }
             Some(UiInputEvent::MouseDown { pos, button }) if button.intersects(MouseButton::LEFT) => {
@@ -343,7 +333,7 @@ impl RichTextArea {
     fn capture(&self) -> ComPtr<IRichTextSnapshotAbi> {
         Snapshot::from_value(Snapshot {
             document: self.edit.document.clone(),
-            selection: self.edit.selection,
+            selection: self.edit.cursor.selection,
         })
         .query()
         .expect("the snapshot declares this interface")
@@ -366,7 +356,7 @@ impl Widget for RichTextArea {
         if input.is_none() && self.pending.is_none() && !self.selecting {
             return Ok(Change::NoChange);
         }
-        let before = self.edit.document.clone();
+        let before = self.edit.revision();
         let key = match input {
             Some(UiInputEvent::Key { event }) if event.is_pressed() => Some(*event),
             _ => None,
@@ -376,7 +366,7 @@ impl Widget for RichTextArea {
             _ => false,
         };
         let result = self.edit_input(ctx, input, key);
-        if !Rc::ptr_eq(&before, &self.edit.document) {
+        if before != self.edit.revision() {
             // Capture and report the edit even if a later action in this update failed.
             let event = Changed::into_box(Changed { snapshot: self.capture() })
                 .query::<IEventAbi>()
@@ -408,7 +398,7 @@ impl Widget for RichTextArea {
             let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
             for (row, line) in layout.lines.iter().enumerate().skip(first).take_while(|(_, line)| line.top < bottom) {
                 paint_line(ctx, layout, line, &self.edit.document.text, shift, color, None);
-                let range = selected(self.edit.selection);
+                let range = selected(self.edit.cursor.selection);
                 let newline = usize::from(line.newline_width > 0);
                 let start = range.start.max(line.bytes.start);
                 let end = range.end.min(line.bytes.end + newline);
@@ -432,7 +422,7 @@ impl Widget for RichTextArea {
                 }
             }
             if ctx.focused() {
-                let mut caret = layout.caret(self.edit.selection.caret_byte as usize, self.edit.end_of_wrapped_line);
+                let mut caret = layout.caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
                 let at_document_edge = caret.x == layout.size.width;
                 caret.x = caret.x.saturating_add(shift.x);
                 // At maximum horizontal scroll the last stop can fall exactly on the exclusive
@@ -525,7 +515,7 @@ impl ContainerWidget for RichTextArea {
                 .layout
                 .as_ref()
                 .expect("placed layout")
-                .caret(self.edit.selection.caret_byte as usize, self.edit.end_of_wrapped_line);
+                .caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
             self.model.offset_for_reveal(geometry.viewport, caret)
         } else {
             self.model.offset()
@@ -550,20 +540,12 @@ impl ContainerWidget for RichTextArea {
     }
 }
 
-/// Creates a caret at a previously validated scalar boundary.
-fn collapsed(byte: u64) -> TextSelection {
-    TextSelection { anchor_byte: byte, caret_byte: byte }
-}
-
-/// Starts a document with a caret at the end and no explicit typing override.
-fn initial_edit(document: Document) -> EditState {
-    let selection = collapsed(document.text.len() as u64);
-    EditState {
-        document: Rc::new(document),
-        selection,
-        typing_style: None,
-        end_of_wrapped_line: false,
+/// Decodes the COM buffer shape before handing values to the editor.
+fn read_document(text: NcCopyFromBufferOffset<'_, u8>, spans: NcCopyFromBufferOffset<'_, TextStyleSpan>) -> Result<Document, NcStatus> {
+    if text.offset() != 0 || spans.offset() != 0 {
+        return Err(NC_E_INVALID_ARG);
     }
+    Document::read(text.as_slice(), spans.as_slice())
 }
 
 impl WidgetAlgorithm for RichTextArea {
@@ -599,24 +581,23 @@ impl IRichTextArea for RichTextArea {
 
     fn replace_document(&mut self, text: NcCopyFromBufferOffset<'_, u8>, style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
-        self.edit = initial_edit(Document::read(text, style_spans)?);
-        self.history = History::default();
+        self.edit.reset(read_document(text, style_spans)?)?;
         self.document_changed();
         Ok(())
     }
 
     fn selection(&self) -> Result<TextSelection, NcStatus> {
         self.runtime.state.readable()?;
-        Ok(self.edit.selection)
+        Ok(self.edit.cursor.selection)
     }
 
     fn set_selection(&mut self, selection: TextSelection) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
         byte_offset(&self.edit.document.text, selection.anchor_byte)?;
         let caret = byte_offset(&self.edit.document.text, selection.caret_byte)?;
-        if selection != self.edit.selection {
+        if selection != self.edit.cursor.selection {
             self.pending = None;
-            self.edit.selection = selection;
+            self.edit.cursor.selection = selection;
             self.set_caret(caret, true, false, None);
         }
         Ok(())
@@ -624,22 +605,10 @@ impl IRichTextArea for RichTextArea {
 
     fn apply_style_change(&mut self, change: TextStyleChange) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
-        if let TextStyleChange::SetFont(font) = change {
-            crate::nodes::widget_object::local_font_role(font)?;
-        }
-        let range = selected(self.edit.selection);
-        if range.is_empty() {
-            let current = self.edit.typing_style.unwrap_or_else(|| self.edit.document.inherited_style(&range));
-            let next = apply_change(current, change);
-            if next != current {
-                self.edit.typing_style = Some(next);
-                self.pending = None;
-            }
-        } else {
-            let document = self.edit.document.format(range, change)?;
-            if document != *self.edit.document {
-                self.commit(document, self.edit.selection, false);
-            }
+        match self.edit.format(change)? {
+            StyleOutcome::Unchanged => {}
+            StyleOutcome::Typing => self.pending = None,
+            StyleOutcome::Document => self.document_changed(),
         }
         Ok(())
     }
@@ -671,7 +640,7 @@ impl IRichTextArea for RichTextArea {
 #[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::nodes::IRichTextSnapshot))]
 struct Snapshot {
     /// The exact version retained by this snapshot.
-    document: Rc<Document>,
+    document: Document,
     /// Direction and position of the selection at capture.
     selection: TextSelection,
 }
@@ -689,7 +658,7 @@ impl IRichTextSnapshot for Snapshot {
         if output.offset() != 0 || output.capacity() != self.document.spans.len() {
             return Err(NC_E_INVALID_ARG);
         }
-        for &span in &self.document.spans {
+        for &span in self.document.spans.iter() {
             output.push(span)?;
         }
         Ok(())

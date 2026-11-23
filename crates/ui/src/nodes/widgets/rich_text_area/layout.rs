@@ -8,7 +8,7 @@ use crate::support::atlas::TextRun;
 use neocogi_ui::gfx::abi::AssetGlyph;
 use neocogi_ui::abi::nodes::TextStyle;
 
-use super::document::Document;
+use super::Document;
 
 /// Metadata for one scalar used only while building lines.
 struct Scalar {
@@ -302,9 +302,9 @@ mod tests {
             foreground: TextForeground::Theme,
             underline: false,
         };
-        let doc = Document {
-            text: "ab\n".into(),
-            spans: vec![
+        let doc = Document::read(
+            b"ab\n",
+            &[
                 TextStyleSpan { end_byte: 1, style: body },
                 TextStyleSpan {
                     end_byte: 3,
@@ -314,7 +314,8 @@ mod tests {
                     },
                 },
             ],
-        };
+        )
+        .unwrap();
         let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::WordOrCharacter, Some(40));
         assert_eq!(layout.lines.len(), 2);
         assert_eq!(layout.lines[0].baseline, 16);

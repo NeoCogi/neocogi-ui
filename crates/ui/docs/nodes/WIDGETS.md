@@ -182,8 +182,12 @@ Input-produced document changes post `IRichTextChangedEvent` under the
 editor's public identity. Direct formatting and replacement calls are silent.
 
 The widget owns its editor state and handles keyboard, committed IME text,
-and plain-text clipboard input. Undo and redo restore text, styles, and the
-directed selection. Scrolling can be disabled independently of editing.
+and plain-text clipboard input. The private Rust editing module stores
+the before and after fragments of each edit. Undo and redo restore text,
+styles, and the directed selection. Combined history holds up to 64 edits
+and 1 MiB of fragment data. Snapshots share text and style buffers
+independently. Edits copy a changed buffer only while a snapshot owns it.
+Scrolling can be disabled independently of editing.
 The full demo opens a separate **Rich Text** document window. Its icon toolbar
 offers font, foreground, and underline controls and stays at the top as the editor resizes.
 **Grid → Show Rich Text** reopens the same document after closing the window.

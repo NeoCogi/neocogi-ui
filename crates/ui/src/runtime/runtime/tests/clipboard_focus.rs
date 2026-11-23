@@ -400,3 +400,35 @@ fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
     ui.update(SIZE).unwrap();
     assert_eq!(editor.snapshot().unwrap().text().unwrap().to_string().unwrap(), "aΩ");
 }
+
+/// A received paste followed by Undo in the same update returns to the entry revision.
+#[test]
+fn rich_text_ready_paste_and_undo_publish_only_the_final_revision() {
+    let (ui, requests) = fixture();
+    let (events, messages) = neocogi_ui::events::channel();
+    let rich = ui
+        .widgets()
+        .rich_text_area("", &[], TextWrapping::Word, false, Some(events.as_com_ref()))
+        .unwrap();
+    let editor = rich.handle();
+    let _window = ui.window("Rich history", RECT, rich).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    shortcut(&ui, 'v');
+    ui.update(SIZE).unwrap();
+
+    let old = editor.as_interface().snapshot().unwrap();
+    complete(&read(&requests), "é").unwrap();
+    shortcut(&ui, 'z');
+    ui.update(SIZE).unwrap();
+    assert!(editor.as_interface().snapshot().unwrap().text().unwrap().is_empty().unwrap());
+    assert!(matches!(messages.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    shortcut(&ui, 'y');
+    ui.update(SIZE).unwrap();
+    let message = messages.try_recv().unwrap();
+    assert!(message.origin.widget::<IRichTextAreaAbi>().unwrap().unwrap().same_object(editor.as_interface()));
+    let change = message.query::<IRichTextChangedEventAbi>().unwrap().unwrap();
+    assert_eq!(change.snapshot().unwrap().text().unwrap().to_string().unwrap(), "é");
+    assert!(old.text().unwrap().is_empty().unwrap());
+    assert!(matches!(messages.try_recv(), Err(mpsc::TryRecvError::Empty)));
+}
