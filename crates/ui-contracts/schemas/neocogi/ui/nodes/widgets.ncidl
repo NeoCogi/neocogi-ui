@@ -1,5 +1,5 @@
-/// Constructible button interface with only its shared widget and leaf-layout protocols separated.
-interface Button: IWidget + ILeafLayout {
+/// Constructible button with shared widget, layout, and tooltip interfaces.
+interface Button: IWidget + ILeafLayout + ITooltip {
     /// Replaces the complete UTF-8 label; the logical input offset must be zero.
     fn set_label(&mut self, label: &[u8]) -> Result<()>;
 

@@ -141,6 +141,15 @@ fn framed(insets: Insets, border: Color, fill: Option<Color>) -> AssetVisual {
 
 /// Resolves one structural surface from the flat fallback palette.
 fn flat_surface_visual(frame_insets: Insets, palette: &FlatPalette, role: SurfaceRole, state: SurfaceState) -> AssetVisual {
+    if role == SurfaceRole::Tooltip {
+        // Use a light tint of the menu color as a fallback for themes without authored help colors.
+        let tint = |channel: u8| ((u16::from(channel) + 3 * u16::from(u8::MAX)) / 4) as u8;
+        let menu = palette.menu_background;
+        let background = Color { r: tint(menu.r), g: tint(menu.g), b: tint(menu.b), a: 255 };
+        let mut patch = framed(Insets { left: 1, top: 1, right: 1, bottom: 1 }, palette.border, Some(background));
+        patch.content_color = rgba(Color { r: 24, g: 24, b: 24, a: 255 });
+        return patch;
+    }
     // Surfaces react only to inherited availability. Window owns the root fill independently of
     // activation, GenericFrame remains hollow, and Panel combines its border with its own fill.
     let mut patch = match (role, state) {

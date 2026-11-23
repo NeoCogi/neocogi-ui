@@ -109,6 +109,14 @@ interface IFontStyle {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
+/// Optional plain-text help on the same exclusive allocation as the widget.
+interface ITooltip {
+    /// Returns an immutable tooltip string. Empty text hides the tip.
+    fn read_tooltip_text(&self) -> Result<ComPtr<INcString>>;
+    /// Retains a shared string. An exclusive string leaves the previous value intact.
+    fn set_tooltip_text(&mut self, text: &INcString) -> Result<()>;
+}
+
 /// Multiline editing and wrapping, implemented by the real editor and forwarded by its composed root.
 interface IMultilineEditor: ITextEditor {
     /// Returns the current explicit wrapping policy.

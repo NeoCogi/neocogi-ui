@@ -81,6 +81,16 @@ fn packaged_full_theme_loaders() {
             let font = tables.fonts.iter().find(|font| tables.name(font.name) == Ok(name)).unwrap();
             assert_eq!(font.font_size, size, "{} {name}", theme.label());
         }
+        use neocogi_ui_contracts::gfx::abi::{AssetPatch, SurfaceRole};
+        let tooltip = &tables.surfaces[SurfaceRole::Tooltip.raw() as usize].normal;
+        let AssetPatch::Flat { center, .. } = tooltip.patch else { panic!("expected a flat tooltip background") };
+        let expected = match theme {
+            Theme::Windows95 => [255, 255, 225, 255],
+            Theme::Windows311 => [255, 255, 255, 255],
+            Theme::MacOs9 => [243, 241, 237, 255],
+            Theme::Default => [203, 203, 203, 255],
+        };
+        assert_eq!(center.to_le_bytes(), expected, "{} tooltip", theme.label());
     }
 }
 

@@ -336,6 +336,15 @@
               }
             },
             "disabled": null
+          }], ["tooltip", {
+            "insets": {"$some": {"left": 1, "top": 1, "right": 1, "bottom": 1}},
+            "normal": {"$some": {
+              "content_color": {"$some": {"r": 24, "g": 24, "b": 24, "a": 255}},
+              "insets": null,
+              "center_visible": null,
+              "patch": {"$some": {"$case": "Framed", "$value": {"border": {"r": 0, "g": 0, "b": 0, "a": 255}, "center": {"r": 255, "g": 255, "b": 225, "a": 255}}}}
+            }},
+            "disabled": null
           }]]
     },
     "control": {

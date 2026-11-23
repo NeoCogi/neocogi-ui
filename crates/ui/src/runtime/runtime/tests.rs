@@ -43,6 +43,23 @@ fn button(runtime: &ComPtr<UiRuntimeAbi>) -> ComBox<ButtonAbi> {
         .unwrap()
 }
 
+/// A borrowed SDK string is retained independently of the caller's reference.
+#[test]
+fn button_tooltip_retains_shared_text() {
+    let runtime = runtime();
+    let button = button(&runtime);
+    let mut button = button.query_weak::<ITooltipAbi>().unwrap();
+    assert!(button.read_tooltip_text().unwrap().is_empty().unwrap());
+    let supplied = neocogi_com_sdk::NcString::from_utf8_str("Remove underline");
+    button.set_tooltip_text(supplied.as_com_ref()).unwrap();
+    drop(supplied);
+    let original = button.read_tooltip_text().unwrap();
+    let empty = neocogi_com_sdk::NcString::from_utf8_str("");
+    button.set_tooltip_text(empty.as_com_ref()).unwrap();
+    assert!(button.read_tooltip_text().unwrap().is_empty().unwrap());
+    assert_eq!(original.to_string().unwrap(), "Remove underline");
+}
+
 /// Oversized chrome titles fail before a widget is mounted or title text is retained.
 #[test]
 fn oversized_window_title_returns_the_unmounted_root_for_retry() {

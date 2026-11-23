@@ -112,6 +112,8 @@ pub struct Button {
     /// Base widget options.
     /// Initialization-only fill behavior.
     fill: WidgetFillOption,
+    /// Immutable shared help text. Absent until a caller supplies it.
+    tooltip: Option<ComPtr<INcStringAbi>>,
 }
 
 impl Button {
@@ -122,6 +124,7 @@ impl Button {
             content: parameters.content,
             font: parameters.font,
             fill: parameters.fill,
+            tooltip: None,
         }
     }
 
@@ -425,6 +428,19 @@ impl neocogi_ui::abi::nodes::Button for Button {
     }
 }
 
+impl ITooltip for Button {
+    fn read_tooltip_text(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
+        self.runtime().state.readable()?;
+        Ok(self.tooltip.clone().unwrap_or_else(|| NcString::from_utf8_str("")))
+    }
+
+    fn set_tooltip_text(&mut self, text: ComRef<'_, INcStringAbi>) -> Result<(), NcStatus> {
+        self.runtime().state.writable()?;
+        self.tooltip = Some(text.try_add_ref()?);
+        Ok(())
+    }
+}
+
 /// Ordinary leaves reserve no duplicate ancestors or per-instance descriptor tables.
 #[cfg(all(test, feature = "test-support", target_pointer_width = "64"))]
 #[test]
@@ -433,7 +449,7 @@ fn com_object_control_is_independent_of_interface_count() {
     // Box owns exactly this storage; there is no hidden Arc header to add.
     // No per-interface fields remain; handles carry their selected tables.
     // The constructor receiver is not an interface implemented by the widget.
-    assert_eq!(Button::COM_INTERFACE_COUNT, 4);
+    assert_eq!(Button::COM_INTERFACE_COUNT, 5);
     println!(
         "Button: state={}, allocation={}",
         core::mem::size_of::<Button>(),

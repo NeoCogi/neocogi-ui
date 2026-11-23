@@ -378,6 +378,12 @@ Skin Metrics exposes `Combo button width` (0–128), four `Combo text` edge slid
 Bulk asset schema 10 adds the two menu roles and the two padding records; old compiled asset tables
 must be rebuilt. Theme authoring emits schema version 3; omitted fields retain their defined defaults.
 
+Bulk asset schema 11 adds `surface.tooltip`. This appearance controls the background, border, and
+text color of plain-text tooltips independently of menu colors. Themes without an override use a
+light tint of their menu background with dark text. The bundled Windows 95 theme uses pale yellow,
+Windows 3.11 uses white, and Mac OS 9 uses a warm off-white. Rebuild compiled asset tables with the
+new surface role. Existing schema-version 3 theme recipes may omit the override.
+
 Window caption controls are enabled explicitly through `WindowOption::MINIMIZE_BUTTON` and
 `WindowOption::MAXIMIZE_BUTTON`. The close button remains enabled unless `WindowOption::NO_CLOSE`
 is present. Caption and resize controls receive nested enabled/hovered and enabled/pressed states

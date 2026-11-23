@@ -105,8 +105,8 @@ impl Default for Insets {
 
 /// Bulk asset semantic schema, including role order and structured appearance interpretation.
 /// Bump when role ordering, named appearance fields, or mandatory resource meaning changes.
-/// Schema 10 adds independent choice-list appearances and combo/row padding.
-pub const ASSET_SCHEMA_VERSION: u32 = 10;
+/// Schema 11 adds a tooltip surface appearance.
+pub const ASSET_SCHEMA_VERSION: u32 = 11;
 
 /// Maximum uncompressed RGBA storage accepted by all asset consumers.
 pub const MAX_ASSET_PIXELS_BYTES: usize = neocogi_platform_contracts::render::abi::MAX_IMAGE_BYTES;

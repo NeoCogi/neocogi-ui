@@ -70,6 +70,8 @@ enum SurfaceRole: u8 {
     GenericFrame = 1,
     /// Content panel or scroll-area viewport background.
     Panel = 2,
+    /// Passive tooltip background, border, and matching text color.
+    Tooltip = 3,
 }
 
 /// Interactive control part sharing pointer and keyboard-focus behavior.

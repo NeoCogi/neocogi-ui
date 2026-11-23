@@ -5,7 +5,7 @@ extern neocogi.gfx;
 use neocogi.ui.core::{
     EventBinding, IWindowContentLayout, IActivatedEvent, ITextChangedEvent, ITextSubmittedEvent,
     IChoiceChangedEvent, ChoiceMenuEntry, ChoiceSelection, IChildren, IConstructionHost, IContainerLayout,
-    IFileDialogs, ILeafLayout, IScrolling, ITextContent, IWidget, IWidgetDispatcher, IWidgetHost, IWindow,
+    IFileDialogs, ILeafLayout, IScrolling, ITextContent, ITooltip, IWidget, IWidgetDispatcher, IWidgetHost, IWindow,
     ScrollInfo, TextWrapping, UiRuntime,
 };
 use neocogi.renderer::{ITexture, Rect, Size};
