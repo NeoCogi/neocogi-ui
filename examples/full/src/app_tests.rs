@@ -948,30 +948,32 @@ fn border_only_resize_checks(host: &Host, size: Size) -> Result<(), HostError> {
     Ok(())
 }
 
-/// The editor accepts input on the opening screen, including where sibling windows overlap.
+/// The document window accepts input on startup, grows with resize and preserves edits on reopen.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 #[ignore = "requires the packaged native plugin graph and a native GPU window"]
 fn packaged_full_rich_text_is_editable_at_startup() {
     let (host, state, events) = create(crate::host_runtime()).unwrap();
-    let area = state.demo.snapshot().unwrap().rect;
+    let window = state.rich_text_window.clone();
+    let area = window.snapshot().unwrap().rect;
     let editor = state.rich_text.clone();
     let app = TestApp::new(state, events, State::update);
     let size = host.window.size().unwrap();
     app.update(&host.ui, size).unwrap();
     pollster::block_on(render_frame(&host, size)).unwrap();
 
-    // This part of the editor overlaps the Triangle and Suzanne window allocations.
-    // A click must reach the editor in the default arrangement without scrolling the sampler.
-    let point = Point { x: area.x + 245, y: area.y + 250 };
-    for event in [
-        UiInput::Pointer(point),
-        UiInput::Down { position: point, buttons: 1 },
-        UiInput::Up { position: point, buttons: 1 },
-    ] {
-        host.ui.input(event, "").unwrap();
-    }
-    app.update(&host.ui, size).unwrap();
+    let click = |point| {
+        for event in [
+            UiInput::Pointer(point),
+            UiInput::Down { position: point, buttons: 1 },
+            UiInput::Up { position: point, buttons: 1 },
+        ] {
+            host.ui.input(event, "").unwrap();
+        }
+        app.update(&host.ui, size).unwrap();
+    };
+    // Click inside the document where it covers another sample window.
+    click(Point { x: area.x + 60, y: area.y + 160 });
     let before = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
     assert_ne!(host.ui.text_input_area().unwrap(), TextInputArea::None);
     host.ui.input(UiInput::Text, "Ω").unwrap();
@@ -979,6 +981,20 @@ fn packaged_full_rich_text_is_editable_at_startup() {
     let after = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
     assert_eq!(after.len(), before.len() + 'Ω'.len_utf8());
     assert_eq!(after.replacen('Ω', "", 1), before);
+
+    let scrolling = editor.scrolling().unwrap();
+    let viewport = scrolling.info().unwrap().viewport;
+    window.set_rect(Rect { height: area.height + 64, ..area }).unwrap();
+    app.update(&host.ui, size).unwrap();
+    assert_eq!(scrolling.info().unwrap().viewport.height, viewport.height + 64);
+
+    click(Point { x: area.x + area.width - 13, y: area.y + 12 });
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
+    app.state().activate(Action::ShowRichText).unwrap();
+    app.update(&host.ui, size).unwrap();
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Visible);
+    assert_eq!(editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap(), after);
+    pollster::block_on(render_frame(&host, size)).unwrap();
 }
 
 /// Packaging supplies the actual adjacent libraries for the whole-app integration run.

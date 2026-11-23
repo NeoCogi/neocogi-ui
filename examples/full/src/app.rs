@@ -235,6 +235,8 @@ pub(super) struct State {
     log_scroll: ScrollAreaWidget,
     /// Enter and Submit edit and clear this actual single-line control.
     entry: TextboxWidget,
+    /// Document window kept alive when its close button hides it.
+    rich_text_window: ComPtr<IWindowAbi>,
     /// Mounted rich editor targeted by the sample formatting toolbar.
     rich_text: RichTextAreaWidget,
     /// User-owned policy for following new output.
@@ -363,6 +365,8 @@ pub(super) enum Action {
     MinorLines,
     /// Restore the existing hidden demo window.
     ShowDemo,
+    /// Show and raise the retained rich text document window.
+    ShowRichText,
     /// Apply one attribute to the rich editor selection or typing style.
     FormatRichText(TextStyleChange),
     /// Scroll the sampler to its actual image controls.
@@ -415,6 +419,10 @@ impl State {
             Action::ShowDemo => {
                 self.demo.set_visibility(Visibility::Visible)?;
                 self.demo.raise()
+            }
+            Action::ShowRichText => {
+                self.rich_text_window.set_visibility(Visibility::Visible)?;
+                self.rich_text_window.raise()
             }
             Action::FormatRichText(change) => self.rich_text.as_interface_mut().apply_style_change(change),
             Action::ShowTextures => self.sample_scroll.scroll_to_end(),
@@ -608,6 +616,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     minor_item.set_mark(MenuMark::Checked { checked: true })?;
     grid_menu.separator()?;
     menu_item(&grid_menu, &mut events_tx, "Show Demo Window", Action::ShowDemo)?;
+    menu_item(&grid_menu, &mut events_tx, "Show Rich Text", Action::ShowRichText)?;
     menu_item(&grid_menu, &mut events_tx, "About", Action::About)?;
     menus.attach_bar(desktop.as_com_ref(), &bar)?;
     let mut log = label(ui, "Welcome to neocogi-ui.")?;
@@ -634,6 +643,17 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     let file_dialog = None;
     open_item.set_enabled(file_dialog.is_some())?;
     let rich_text = sample_rich_text(ui)?;
+    let rich_text_handle = rich_text.handle();
+    let panel = rich_text_panel(ui, &mut events_tx, rich_text)?;
+    let rich_text_window = ui
+        .child_window_with_queue(
+            desktop.as_com_ref(),
+            "Rich Text",
+            rect(370, 120, 620, 440),
+            panel,
+            Some(events_tx.queue.as_com_ref()),
+        )
+        .map_err(|(status, _candidate)| status)?;
     let mut state = State {
         inputs: events_tx,
         gpu_domains: Vec::new(),
@@ -652,7 +672,8 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         log: log_handle,
         log_scroll: log_scroll.handle(),
         entry: entry.handle(),
-        rich_text: rich_text.handle(),
+        rich_text_window,
+        rich_text: rich_text_handle,
         auto_scroll: true,
         auto_item,
         minor_item,
@@ -667,10 +688,11 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         fps: 0.,
         next_fps: 0.,
     };
-    build_controls(&host, &mut state, &mut main_body, info, combo, background, rich_text)?;
+    build_controls(&host, &mut state, &mut main_body, info, combo, background)?;
     build_examples(&host, &mut state, log_scroll, entry)?;
-    // Keep the opening controls above the overlapping scene samples.
+    // Keep both opening windows above the overlapping scene samples.
     state.demo.raise()?;
+    state.rich_text_window.raise()?;
     Ok((host, state, events))
 }
 
@@ -725,41 +747,35 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     Ok(editor)
 }
 
-/// Attaches normal buttons to the public rich editor selection, including after focus moves.
-fn build_rich_text_panel(ui: &Ui, inputs: &mut Inputs, content: &mut LinearWidget, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<(), NcStatus> {
-    let mut panel = section(ui, content.as_interface_mut(), "Rich Text", DisclosureStyle::Header, true)?;
+/// Builds a document window with two fixed toolbar rows and a resizable editor.
+fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
+    let mut panel = column(ui)?;
     let mut fonts = row(ui)?;
-    for (label, role) in [
-        ("Body", FontRole::Body),
-        ("Title", FontRole::Title),
-        ("Heading", FontRole::Heading),
-        ("Mono", FontRole::Mono),
+    for (label, icon, role) in [
+        ("Body", "format-text-fields", FontRole::Body),
+        ("Title", "format-title", FontRole::Title),
+        ("Heading", "format-size", FontRole::Heading),
+        ("Mono", "format-code", FontRole::Mono),
     ] {
-        append(
-            &mut fonts,
-            button(ui, inputs, label, Action::FormatRichText(TextStyleChange::SetFont(role)))?,
-            FLEX,
-        )?;
+        let mut control = button(ui, inputs, label, Action::FormatRichText(TextStyleChange::SetFont(role)))?;
+        control.set_named_icon(icon)?;
+        append(&mut fonts, control, FLEX)?;
     }
     append(&mut panel, fonts, LayoutTrack::Content)?;
-    for controls in [
-        [
-            ("Blue", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
-            ("Theme color", TextStyleChange::SetForeground(TextForeground::Theme)),
-        ],
-        [
-            ("Underline", TextStyleChange::SetUnderline(true)),
-            ("No underline", TextStyleChange::SetUnderline(false)),
-        ],
+    let mut decoration = row(ui)?;
+    for (label, icon, change) in [
+        ("Blue", "format-color-text", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
+        ("Theme color", "format-color-reset", TextStyleChange::SetForeground(TextForeground::Theme)),
+        ("Underline", "format-underlined", TextStyleChange::SetUnderline(true)),
+        ("No underline", "format-underlined", TextStyleChange::SetUnderline(false)),
     ] {
-        let mut decoration = row(ui)?;
-        for (label, change) in controls {
-            append(&mut decoration, button(ui, inputs, label, Action::FormatRichText(change))?, FLEX)?;
-        }
-        append(&mut panel, decoration, LayoutTrack::Content)?;
+        let mut control = button(ui, inputs, label, Action::FormatRichText(change))?;
+        control.set_named_icon(icon)?;
+        append(&mut decoration, control, FLEX)?;
     }
-    append(&mut panel, rich_text, LayoutTrack::Fixed { extent: 160 })?;
-    Ok(())
+    append(&mut panel, decoration, LayoutTrack::Content)?;
+    append(&mut panel, rich_text, FLEX)?;
+    Ok(panel)
 }
 
 /// Builds the main scrolling control sampler without duplicating widget state or storing authoring closures.
@@ -770,7 +786,6 @@ fn build_controls(
     info_owners: [OwnedWidget<TextBlockAbi>; 3],
     combo_owner: OwnedWidget<ComboAbi>,
     background_owner: OwnedWidget<ColorSwatchAbi>,
-    rich_text: OwnedWidget<IRichTextAreaAbi>,
 ) -> Result<(), HostError> {
     let events_tx = &mut state.inputs;
     let ui = &state.ui;
@@ -781,7 +796,6 @@ fn build_controls(
         append(&mut line, value, FLEX)?;
         append(&mut info, line, LayoutTrack::Content)?;
     }
-    build_rich_text_panel(ui, events_tx, content, rich_text)?;
     let mut tests = section(ui, content.as_interface_mut(), "Test Buttons", DisclosureStyle::Header, true)?;
     for (name, a, b, action) in [
         ("Buttons", "Button 1", "Button 2", Action::Log),
@@ -1042,6 +1056,8 @@ impl State {
                     }
                 } else if origin.same_object(&self.demo.downgrade()?) {
                     self.window_changed(message)?;
+                } else if origin.same_object(&self.rich_text_window.downgrade()?) && message.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
+                    self.rich_text_window.set_visibility(Visibility::Hidden)?;
                 }
             }
             _ => {}
