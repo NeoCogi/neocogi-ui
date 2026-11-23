@@ -369,6 +369,12 @@ pub(super) enum Action {
     ShowRichText,
     /// Apply one attribute to the rich editor selection or typing style.
     FormatRichText(TextStyleChange),
+    /// Align the paragraph at the caret or all paragraphs touched by the selection.
+    AlignRichText(ParagraphAlignment),
+    /// Apply one previous edit in the document's history.
+    UndoRichText,
+    /// Reapply one undone edit in the document's history.
+    RedoRichText,
     /// Scroll the sampler to its actual image controls.
     ShowTextures,
     /// Describe the active demo in its log.
@@ -425,6 +431,9 @@ impl State {
                 self.rich_text_window.raise()
             }
             Action::FormatRichText(change) => self.rich_text.as_interface_mut().apply_style_change(change),
+            Action::AlignRichText(alignment) => self.rich_text.as_interface_mut().set_paragraph_alignment(alignment),
+            Action::UndoRichText => self.rich_text.as_interface_mut().undo().map(|_| ()),
+            Action::RedoRichText => self.rich_text.as_interface_mut().redo().map(|_| ()),
             Action::ShowTextures => self.sample_scroll.scroll_to_end(),
             Action::About => self.write_log("neocogi-ui COM demo: concrete widgets, typed events, shared layout, PNG images and client-owned 3D graphics."),
         }
@@ -747,11 +756,54 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     Ok(editor)
 }
 
+/// A noninteractive etched rule, sized by the toolbar's existing linear row.
+struct ToolbarSeparator;
+
+impl LeafContent for ToolbarSeparator {
+    /// Leaves row height to the buttons. The fixed track supplies the width.
+    fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+        Ok(Size { width: 0, height: 0 })
+    }
+
+    /// Draws two subdued pixel columns so the rule reads on light and dark surfaces.
+    fn paint(&mut self, state: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
+        let area = state.rect;
+        if area.width < 2 || area.height <= 6 {
+            return Ok(());
+        }
+        let x = area.x + (area.width - 2) / 2;
+        let y = area.y + 3;
+        let height = area.height - 6;
+        painter.fill(rect(x, y, 1, height), 0x6000_0000)?;
+        painter.fill(rect(x + 1, y, 1, height), 0x60ff_ffff)
+    }
+}
+
+/// Appends an icon-only command and attaches its help through the ordinary Button capability.
+fn append_writer_button(
+    ui: &Ui,
+    inputs: &mut Inputs,
+    toolbar: &mut OwnedWidget<LinearAbi>,
+    icon: &str,
+    help: &str,
+    action: Action,
+) -> Result<(), NcStatus> {
+    let mut control = button(ui, inputs, "", action)?;
+    control.set_named_icon(icon)?;
+    let text = neocogi_com_sdk::NcString::from_utf8_str(help);
+    control.as_interface().query_weak::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?.set_tooltip_text(text.as_com_ref())?;
+    append(toolbar, control, LayoutTrack::Content)
+}
+
 /// Builds a document window with a compact icon toolbar and a resizable editor.
 fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
     let mut panel = column(ui)?;
     let mut toolbar = row(ui)?;
-    for (icon, tooltip, change) in [
+    for (icon, help, action) in [("undo", "Undo", Action::UndoRichText), ("redo", "Redo", Action::RedoRichText)] {
+        append_writer_button(ui, inputs, &mut toolbar, icon, help, action)?;
+    }
+    append(&mut toolbar, ui.widgets().leaf(ToolbarSeparator, WidgetOptions::NO_INTERACT)?, LayoutTrack::Fixed { extent: 4 })?;
+    for (icon, help, change) in [
         ("format-text-fields", "Use body text", TextStyleChange::SetFont(FontRole::Body)),
         ("format-title", "Apply title style", TextStyleChange::SetFont(FontRole::DocumentTitle)),
         ("format-size", "Apply heading style", TextStyleChange::SetFont(FontRole::Heading)),
@@ -761,11 +813,15 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
         ("format-underlined", "Underline text", TextStyleChange::SetUnderline(true)),
         ("format-underlined-off", "Remove underline", TextStyleChange::SetUnderline(false)),
     ] {
-        let mut control = button(ui, inputs, "", Action::FormatRichText(change))?;
-        control.set_named_icon(icon)?;
-        let tooltip = neocogi_com_sdk::NcString::from_utf8_str(tooltip);
-        control.as_interface().query_weak::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?.set_tooltip_text(tooltip.as_com_ref())?;
-        append(&mut toolbar, control, LayoutTrack::Content)?;
+        append_writer_button(ui, inputs, &mut toolbar, icon, help, Action::FormatRichText(change))?;
+    }
+    append(&mut toolbar, ui.widgets().leaf(ToolbarSeparator, WidgetOptions::NO_INTERACT)?, LayoutTrack::Fixed { extent: 4 })?;
+    for (icon, help, alignment) in [
+        ("format-align-left", "Align left", ParagraphAlignment::Left),
+        ("format-align-center", "Center paragraph", ParagraphAlignment::Center),
+        ("format-align-right", "Align right", ParagraphAlignment::Right),
+    ] {
+        append_writer_button(ui, inputs, &mut toolbar, icon, help, Action::AlignRichText(alignment))?;
     }
     append(&mut panel, toolbar, LayoutTrack::Content)?;
     append(&mut panel, rich_text, FLEX)?;

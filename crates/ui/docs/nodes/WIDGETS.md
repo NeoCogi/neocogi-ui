@@ -198,7 +198,9 @@ ends of history and are silent. Combined history holds up to 64 edits and
 independently. An edit copies a shared buffer before changing it.
 Scrolling can be disabled independently of editing.
 The full demo opens a separate **Rich Text** document window. Its icon toolbar
-offers font, foreground, and underline controls and stays at the top as the editor resizes.
+starts with Undo and Redo, followed by a separator, the font, foreground, and
+underline controls, and another separator before the paragraph alignment group.
+It stays at the top as the editor resizes.
 **Grid → Show Rich Text** reopens the same document after closing the window.
 
 Hover over an icon or move focus to it with Tab to see its tooltip after

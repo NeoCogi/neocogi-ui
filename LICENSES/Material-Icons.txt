@@ -4,7 +4,7 @@ Licensed under the Apache License, Version 2.0 (see Apache-2.0.txt).
 
 Source: https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src
 
-The demo's FORMAT_*.png files render the upstream filled 24 px icons as
+The demo's FORMAT_*.png, UNDO.png, and REDO.png files render the upstream filled 24 px icons as
 18 px white alpha masks for tinting by the UI theme.
 
   FORMAT_TEXT_FIELDS.png   editor/text_fields
@@ -15,5 +15,10 @@ The demo's FORMAT_*.png files render the upstream filled 24 px icons as
   FORMAT_COLOR_RESET.png   editor/format_color_reset
   FORMAT_UNDERLINED.png    editor/format_underlined
   FORMAT_UNDERLINED_OFF.png  editor/format_underlined (added a diagonal slash)
+  FORMAT_ALIGN_LEFT.png     editor/format_align_left
+  FORMAT_ALIGN_CENTER.png   editor/format_align_center
+  FORMAT_ALIGN_RIGHT.png    editor/format_align_right
+  UNDO.png                  content/undo
+  REDO.png                  content/redo
 
 Each source icon is the materialicons/24px.svg file in the listed directory.

@@ -22,6 +22,11 @@ pub const ICONS: &[(&str, &str)] = &[
     ("format-color-reset", "assets/FORMAT_COLOR_RESET.png"),
     ("format-underlined", "assets/FORMAT_UNDERLINED.png"),
     ("format-underlined-off", "assets/FORMAT_UNDERLINED_OFF.png"),
+    ("format-align-left", "assets/FORMAT_ALIGN_LEFT.png"),
+    ("format-align-center", "assets/FORMAT_ALIGN_CENTER.png"),
+    ("format-align-right", "assets/FORMAT_ALIGN_RIGHT.png"),
+    ("undo", "assets/UNDO.png"),
+    ("redo", "assets/REDO.png"),
 ];
 /// Semantic font name, relative TrueType path and pixel size, in catalog order.
 pub const FONTS: &[(&str, &str, u32)] = &[

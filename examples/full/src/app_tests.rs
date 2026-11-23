@@ -752,13 +752,18 @@ fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowA
 
 /// Sends the actual toolbar identity through the application's event handler.
 fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
+    let mut help = Vec::new();
     for (button, action) in &state.inputs.buttons {
-        if matches!(action, Action::FormatRichText(_)) {
-            assert!(button.label()?.to_string()?.is_empty(), "formatting buttons are icon-only");
+        if matches!(action, Action::FormatRichText(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
+            assert!(button.label()?.to_string()?.is_empty(), "Writer commands are icon-only");
             let tooltip = button.query::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?;
-            assert!(!tooltip.read_tooltip_text()?.to_string()?.is_empty(), "formatting buttons have help text");
+            help.push(tooltip.read_tooltip_text()?.to_string()?);
         }
     }
+    assert_eq!(help.len(), 13);
+    assert_eq!(&help[..2], ["Undo", "Redo"]);
+    assert!(help.iter().all(|label| !label.is_empty()));
+    assert_eq!(&help[10..], ["Align left", "Center paragraph", "Align right"]);
     let button = state
         .inputs
         .buttons
@@ -994,8 +999,23 @@ fn packaged_full_rich_text_is_editable_at_startup() {
         }
         app.update(&host.ui, size).unwrap();
     };
+    let press = |key, modifiers| {
+        for action in [KeyAction::Pressed { repeat: false }, KeyAction::Released] {
+            host.ui.input(UiInput::Key(KeyStroke { key, action, modifiers }), "").unwrap();
+        }
+        app.update(&host.ui, size).unwrap();
+    };
+    let document = Point { x: area.x + 60, y: area.y + 160 };
+    let undo = Point { x: area.x + 21, y: area.y + 43 };
+    let contents = || editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
+    let initial = contents();
+    click(undo);
+    press(KeyCode::Tab, 0);
+    press(KeyCode::Enter, 0);
+    assert_eq!(contents(), initial, "empty Undo and Redo preserve the document");
+
     // Click inside the document where it covers another sample window.
-    click(Point { x: area.x + 60, y: area.y + 160 });
+    click(document);
     let before = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
     assert_ne!(host.ui.text_input_area().unwrap(), TextInputArea::None);
     host.ui.input(UiInput::Text, "Ω").unwrap();
@@ -1003,6 +1023,35 @@ fn packaged_full_rich_text_is_editable_at_startup() {
     let after = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
     assert_eq!(after.len(), before.len() + 'Ω'.len_utf8());
     assert_eq!(after.replacen('Ω', "", 1), before);
+    click(undo);
+    assert_eq!(contents(), before);
+    press(KeyCode::Tab, 0);
+    press(KeyCode::Space, 0);
+    assert_eq!(contents(), after);
+
+    click(document);
+    let mut command = editor.as_interface().clone();
+    let selection = TextSelection { anchor_byte: 4, caret_byte: 0 };
+    command.set_selection(selection).unwrap();
+    let paragraph = || {
+        let snapshot = editor.as_interface().snapshot().unwrap();
+        let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+        snapshot.paragraph_alignments(output.output(0, snapshot.paragraph_alignment_count().unwrap() as usize)).unwrap();
+        output.into_vec()[0]
+    };
+    // Reverse traversal walks from the editor through Right, Center, and Left.
+    for expected in [ParagraphAlignment::Right, ParagraphAlignment::Center, ParagraphAlignment::Left] {
+        press(KeyCode::Tab, 4);
+        press(KeyCode::Enter, 0);
+        assert_eq!(paragraph(), expected);
+        assert_eq!(command.selection(), Ok(selection));
+    }
+    click(undo);
+    assert_eq!(paragraph(), ParagraphAlignment::Center);
+    press(KeyCode::Tab, 0);
+    press(KeyCode::Enter, 0);
+    assert_eq!(paragraph(), ParagraphAlignment::Left);
+
 
     let scrolling = editor.scrolling().unwrap();
     let viewport = scrolling.info().unwrap().viewport;
