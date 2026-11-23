@@ -29,7 +29,7 @@ complete cache can select `CARGO_NET_OFFLINE=true`.
 
 ## Platform dependencies
 
-The three published Platform packages use exact `=0.4.0-alpha.1` registry requirements.
+The three published Platform packages use exact `=0.4.0-alpha.2` registry requirements.
 Math uses `rs-math3d = "=0.21.0"`. Update all three packages together:
 
 - `neocogi-platform-contracts` owns renderer, shader, audio and platform contracts,

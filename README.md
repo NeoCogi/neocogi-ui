@@ -7,7 +7,7 @@ static implementation and one thin UI shared library; Platform has its own servi
 
 [NeoCogi Platform](https://github.com/NeoCogi/neocogi-platform) supplies native/browser
 platform services, generic graphics resources, shader compilation and renderer
-backends through the published `0.4.0-alpha.1` prerelease.
+backends through the published `0.4.0-alpha.2` prerelease.
 
 The coordinated UI release is `0.2.0`. See the
 [release guide](docs/project/RELEASING.md) for archive qualification and publishing.
@@ -58,7 +58,7 @@ SDL2 and the libraries for their selected graphics backend; see
 The checked-in lockfile fixes the standalone dependency graph. Rebuild the host
 and all providers together for COM ABI v3.
 
-Platform packages use exact `=0.4.0-alpha.1` requirements, COM/IDL use
+Platform packages use exact `=0.4.0-alpha.2` requirements, COM/IDL use
 `=0.4.0-alpha.2`, and `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
 use the exact UI release `=0.2.0`. All release tests are package-contained;
 normalized archives need no restored dependency declarations.
