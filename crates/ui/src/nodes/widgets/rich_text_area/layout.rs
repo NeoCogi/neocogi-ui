@@ -6,7 +6,7 @@ use crate::nodes::{AtlasHandle, Dimensioni, FontId, FontRole, Recti, Skin};
 use crate::support::TextWrap;
 use crate::support::atlas::TextRun;
 use neocogi_ui::gfx::abi::AssetGlyph;
-use neocogi_ui::abi::nodes::{ParagraphAlignment, TextStyle};
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextStyle};
 
 use super::Document;
 
@@ -79,6 +79,8 @@ pub(super) struct Layout {
     pub stops: Vec<CaretStop>,
     /// Styled paint spans grouped by row.
     pub text: Vec<PositionedText>,
+    /// Allows default documents to skip the inline fill pass entirely.
+    pub has_background: bool,
 }
 
 impl Layout {
@@ -91,6 +93,7 @@ impl Layout {
             lines: Vec::new(),
             stops: Vec::new(),
             text: Vec::new(),
+            has_background: doc.spans.iter().any(|span| matches!(span.style.background, TextBackground::Rgba(rgba) if rgba >> 24 != 0)),
         };
         let fonts: Vec<_> = doc
             .spans
@@ -307,7 +310,7 @@ fn measure(mut metrics: TextRun, scalars: &[Scalar]) -> TextRun {
 #[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
-    use neocogi_ui::{TextForeground, TextStyleSpan};
+    use neocogi_ui::{TextBackground, TextForeground, TextStyleSpan};
 
     /// Keeps mixed sizes on one baseline and the same source geometry at odd midpoints.
     #[test]
@@ -319,6 +322,7 @@ mod tests {
         let body = TextStyle {
             font: neocogi_ui::FontRole::Body,
             foreground: TextForeground::Theme,
+            background: TextBackground::None,
             underline: false,
         };
         let doc = Document::read(
@@ -365,6 +369,7 @@ mod tests {
         let body = TextStyle {
             font: neocogi_ui::FontRole::Body,
             foreground: TextForeground::Theme,
+            background: TextBackground::None,
             underline: true,
         };
         let spans = [TextStyleSpan { end_byte: text.len() as u64, style: body }];

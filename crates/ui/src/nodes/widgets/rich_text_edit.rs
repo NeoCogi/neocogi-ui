@@ -4,7 +4,7 @@ use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
 use neocogi_ui::FontRole;
-use neocogi_ui::abi::nodes::{ParagraphAlignment, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
 use crate::support::boundary::local_font_role;
 
 /// Maximum stored UTF-8 bytes, independent of the history budget.
@@ -73,6 +73,7 @@ impl Document {
             TextStyle {
                 font: FontRole::Body,
                 foreground: TextForeground::Theme,
+                background: TextBackground::None,
                 underline: false,
             },
             |span| span.style,
@@ -287,6 +288,7 @@ fn apply_change(mut style: TextStyle, change: TextStyleChange) -> TextStyle {
         TextStyleChange::SetFont(font) => style.font = font,
         TextStyleChange::SetForeground(foreground) => style.foreground = foreground,
         TextStyleChange::SetUnderline(underline) => style.underline = underline,
+        TextStyleChange::SetBackground(background) => style.background = background,
     }
     style
 }

@@ -21,7 +21,7 @@ pub mod nodes {
 }
 pub use neocogi_ui_contracts::abi::nodes::{
     IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextChangedEventAbi, IRichTextSnapshot, IRichTextSnapshotAbi,
-    ParagraphAlignment, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
+    ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
     Button, ButtonAbi, Checkbox, CheckboxAbi, ChildCrossSize, ColorSwatch, ColorSwatchAbi, Combo, ComboAbi, ContentIcon, CrossSize, Disclosure, DisclosureAbi,
     DisclosureStyle, FillStates, FlowDirection, Grid, GridAbi, GridExtent, GridLimits, LayoutTrack, Linear, LinearAbi, LinearEdge, ListBox, ListBoxAbi,
     ListItem, ListItemAbi, Number, NumberAbi, NumberOptions, ScrollArea, ScrollAreaAbi, WindowScrollArea, WindowScrollAreaAbi, ScrollAxis, ScrollRange,

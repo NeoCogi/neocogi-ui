@@ -5,6 +5,7 @@ fn style(font: FontRole) -> TextStyle {
     TextStyle {
         font,
         foreground: TextForeground::Theme,
+        background: TextBackground::None,
         underline: false,
     }
 }

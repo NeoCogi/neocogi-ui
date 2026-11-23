@@ -1,12 +1,13 @@
 //! Retained runtime coverage for generated rich text interfaces.
 use super::*;
-use neocogi_ui::{FontRole, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+use neocogi_ui::{FontRole, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
 
 /// Resolves a test style independently of colors and layout.
 fn style(font: FontRole) -> TextStyle {
     TextStyle {
         font,
         foreground: TextForeground::Theme,
+        background: TextBackground::None,
         underline: false,
     }
 }
@@ -167,6 +168,65 @@ fn rich_text_highlight_stays_inside_the_selection() {
     ui.input(UiInput::Up { position: end, buttons: 1 }, "").unwrap();
     ui.update(SIZE).unwrap();
     assert_selection();
+}
+
+/// Translucent selection covers its own cells without any authored fill or ink underneath.
+#[test]
+fn rich_text_background_uses_style_history_and_respects_translucent_selection() {
+    const INK: u32 = u32::from_le_bytes([13, 79, 191, 255]);
+    const BACKGROUND: u32 = u32::from_le_bytes([241, 183, 30, 181]);
+    let mut skin = crate::runtime::Skin::from_atlas(crate::runtime::test_support::test_atlas());
+    let palette = crate::runtime::FlatPalette {
+        selection_background: crate::runtime::color(17, 199, 130, 127),
+        ..crate::runtime::FlatPalette::default()
+    };
+    skin.apply_flat_palette(palette);
+    let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()).unwrap();
+    let style = TextStyle { foreground: TextForeground::Rgba(INK), underline: true, ..style(FontRole::Body) };
+    let spans = [TextStyleSpan { end_byte: 3, style }];
+    let area = ui.widgets().rich_text_area("aba", &spans, &[], TextWrapping::None, false, None).unwrap();
+    let mut editor = area.handle().as_interface().clone();
+    let window = ui.window("Background", RECT, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    let initial = editor.snapshot().unwrap();
+    let all = TextSelection { anchor_byte: 3, caret_byte: 0 };
+    editor.set_selection(all).unwrap();
+    editor.apply_style_change(TextStyleChange::SetBackground(TextBackground::Rgba(BACKGROUND))).unwrap();
+    let read = |snapshot: &ComPtr<IRichTextSnapshotAbi>| {
+        let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
+        snapshot.style_spans(spans.output(0, 1)).unwrap();
+        spans.into_vec()[0].style
+    };
+    assert_eq!(editor.undo(), Ok(true));
+    assert_eq!(read(&editor.snapshot().unwrap()), style);
+    assert_eq!(editor.redo(), Ok(true));
+    assert_eq!(editor.selection(), Ok(all));
+    assert_eq!(read(&initial), style);
+    assert_eq!(read(&editor.snapshot().unwrap()), TextStyle { background: TextBackground::Rgba(BACKGROUND), ..style });
+
+    editor.set_selection(TextSelection { anchor_byte: 2, caret_byte: 1 }).unwrap();
+    ui.update(SIZE).unwrap();
+    let (renderer, probe) = renderer();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let vertices = probe.vertices.borrow();
+    let accent = u32::from_le_bytes([17, 199, 130, 127]);
+    let mut selected = vertices.iter().filter(|v| v.rgba == accent).map(|v| v.x);
+    let left = selected.clone().reduce(f32::min).unwrap();
+    let right = selected.reduce(f32::max).unwrap();
+    assert_eq!(right - left, 8.0);
+    for color in [BACKGROUND, INK] {
+        let mut left_ink = false;
+        let mut right_ink = false;
+        for triangle in vertices.chunks_exact(3).filter(|triangle| triangle.iter().all(|v| v.rgba == color)) {
+            let lo = triangle.iter().map(|v| v.x).reduce(f32::min).unwrap();
+            let hi = triangle.iter().map(|v| v.x).reduce(f32::max).unwrap();
+            assert!(hi <= left || lo >= right, "one triangle spans the selection");
+            left_ink |= lo < left;
+            right_ink |= hi > right;
+        }
+        assert!(left_ink && right_ink);
+    }
 }
 
 /// Reads the exact alignment table through the generated bounded output writer.

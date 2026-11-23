@@ -8,12 +8,22 @@ enum TextForeground: u8 {
     Rgba(u32),
 }
 
+/// Inline background painted behind visible text cells.
+enum TextBackground: u8 {
+    /// Leave the editor surface visible.
+    None,
+    /// Straight RGBA with red in the least significant byte.
+    Rgba(u32),
+}
+
 /// Inline formatting applied to one contiguous source range.
 struct TextStyle {
     /// Baked font selected by its theme role.
     font: FontRole,
     /// Foreground outside the selection highlight.
     foreground: TextForeground,
+    /// Background outside the selection highlight.
+    background: TextBackground,
     /// Draw a one-pixel line below the shared baseline.
     underline: bool,
 }
@@ -52,6 +62,8 @@ enum TextStyleChange: u8 {
     SetForeground(TextForeground),
     /// Set underline on or off.
     SetUnderline(bool),
+    /// Set or clear the inline text background.
+    SetBackground(TextBackground),
 }
 
 /// Immutable capture of one document and selection.

@@ -174,8 +174,11 @@ The prototype accepts up to 256 KiB of text and 4,096 input style spans.
 Construction and whole-document replacement require LF-normalized text so
 caller-supplied offsets keep their meaning.
 
-Each style specifies a baked theme font role, a foreground color, and
-underline. Use `TextStyleChange` to apply one attribute to a selection or to
+Each style specifies a baked theme font role, a foreground color, an optional
+inline background, and underline. `TextBackground::None` exposes the themed
+editor surface. An RGBA background colors visible character and space cells.
+Selection uses the theme's own fill and ink within the selected cells. Use
+`TextStyleChange` to apply one attribute to a selection or to
 the text subsequently typed at a collapsed caret. The editor preserves
 selection across focus moves so a toolbar can format it. A retained
 `IRichTextSnapshot` captures text, style spans, paragraph alignment, and selection

@@ -357,7 +357,7 @@ fn same_root_menu_revokes_clipboard_authority_of_numeric_editor() {
 /// Denied or stale platform requests never suppress typed text or delete the rich selection.
 #[test]
 fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
-    use neocogi_ui::{FontRole, TextForeground, TextSelection, TextStyle, TextStyleSpan};
+    use neocogi_ui::{FontRole, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleSpan};
 
     let (ui, requests) = fixture();
     let spans = [TextStyleSpan {
@@ -365,6 +365,7 @@ fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
         style: TextStyle {
             font: FontRole::Title,
             foreground: TextForeground::Theme,
+            background: TextBackground::None,
             underline: false,
         },
     }];

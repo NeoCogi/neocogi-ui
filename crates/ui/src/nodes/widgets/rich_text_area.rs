@@ -7,7 +7,7 @@ use std::rc::Rc;
 use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
 use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, IWidgetHostAbi, TextWrapping};
 use neocogi_ui::abi::nodes::{
-    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextForeground, TextSelection, TextStyleChange,
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyleChange,
     TextStyleSpan,
 };
 
@@ -19,6 +19,8 @@ use crate::nodes::{
     MeasureCtx, Modifiers, MouseButton, PointerState, Recti, ScrollModel, Skin, SliceInsets, TextWrap, UiInputEvent, Vec2i, Widget, WidgetOption,
     WidgetPaintCtx, WidgetUpdateCtx,
 };
+
+use crate::support::{math::RectExt, render::contract_color};
 
 use self::layout::{Layout, Line};
 use super::clipboard::{self, Operation, Pending};
@@ -398,37 +400,49 @@ impl Widget for RichTextArea {
                 .lines
                 .partition_point(|line| line.top.saturating_add(line.height) <= clip.y.saturating_sub(shift.y));
             let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
+            let range = selected(self.edit.cursor.selection);
+            let state = ControlState::Focused(PointerState::Normal);
+            let source = &self.edit.document.text;
+            let edge = view.x.saturating_add(view.width);
             for (row, line) in layout.lines.iter().enumerate().skip(first).take_while(|(_, line)| line.top < bottom) {
-                let range = selected(self.edit.cursor.selection);
-                let selected_right_edge_lf = line.newline_width > 0
+                let row_y = shift.y.saturating_add(line.top);
+                let right_edge_lf = line.newline_width > 0
                     && range.contains(&line.bytes.end)
-                    && shift.x.saturating_add(layout.x_for_byte(row, line.bytes.end)) == view.x.saturating_add(view.width);
-                if selected_right_edge_lf {
-                    // Keep a selected LF visible at the exclusive edge without coloring its neighbor's ink.
-                    let marker = Recti::new(view.x.saturating_add(view.width).saturating_sub(1), shift.y.saturating_add(line.top), 1, line.height);
-                    ctx.draw_control_center_state(ControlRole::Item, ControlState::Focused(PointerState::Normal), marker);
-                }
-                paint_line(ctx, layout, line, &self.edit.document.text, shift, color, None);
-                let newline = usize::from(line.newline_width > 0 && !selected_right_edge_lf);
+                    && shift.x.saturating_add(layout.x_for_byte(row, line.bytes.end)) == edge;
+                let newline = usize::from(line.newline_width > 0 && !right_edge_lf);
                 let start = range.start.max(line.bytes.start);
                 let end = range.end.min(line.bytes.end + newline);
-                if start < end {
+                let highlight = (start < end).then(|| {
                     let left = layout.x_for_byte(row, start);
-                    let right = layout
-                        .x_for_byte(row, end.min(line.bytes.end))
+                    let right = layout.x_for_byte(row, end.min(line.bytes.end))
                         .saturating_add(if end > line.bytes.end { line.newline_width } else { 0 });
-                    let highlight = Recti::new(
-                        shift.x.saturating_add(left),
-                        shift.y.saturating_add(line.top),
-                        right.saturating_sub(left).max(1),
-                        line.height,
-                    );
-                    let state = ControlState::Focused(PointerState::Normal);
+                    Recti::new(shift.x.saturating_add(left), row_y, right.saturating_sub(left).max(1), line.height)
+                });
+                let selected_clip = highlight.and_then(|rect| rect.positive_intersection(clip));
+                // A selection extending to the edge already colors the final pixel. An LF-only
+                // marker stays behind any overhanging ink and does not select that ink.
+                let edge_marker = (right_edge_lf && selected_clip.is_none())
+                    .then(|| Recti::new(edge.saturating_sub(1), row_y, 1, line.height))
+                    .and_then(|rect| rect.positive_intersection(clip));
+                if layout.has_background {
+                    paint_backgrounds(ctx, layout, row, shift, selected_clip.or(edge_marker));
+                }
+                if let Some(marker) = edge_marker {
+                    ctx.draw_control_center_state(ControlRole::Item, state, marker);
+                }
+                if let (Some(highlight), Some(selected_clip)) = (highlight, selected_clip) {
                     let selected_color = ctx.skin().control(ControlRole::Item, state).content_color;
-                    ctx.with_clip(highlight, |ctx| {
-                        ctx.draw_control_center_state(ControlRole::Item, state, highlight);
-                        paint_line(ctx, layout, line, &self.edit.document.text, shift, color, Some(selected_color));
-                    });
+                    // The selected surface may be translucent. Keep ordinary glyphs and authored
+                    // fills out of these cells before painting the selected ink exactly once.
+                    ctx.draw_control_center_state(ControlRole::Item, state, highlight);
+                    for ordinary in outside_horizontal(clip, selected_clip) {
+                        if ordinary.has_positive_area() {
+                            ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, source, shift, color, None));
+                        }
+                    }
+                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, color, Some(selected_color)));
+                } else {
+                    paint_line(ctx, layout, line, source, shift, color, None);
                 }
             }
             if ctx.focused() {
@@ -448,6 +462,42 @@ impl Widget for RichTextArea {
     }
 }
 
+/// Retains both horizontal portions of a rectangle outside a selection cut.
+fn outside_horizontal(rect: Recti, cut: Recti) -> [Recti; 2] {
+    let right = rect.x.saturating_add(rect.width);
+    let left_end = cut.x.clamp(rect.x, right);
+    let right_start = cut.x.saturating_add(cut.width).clamp(rect.x, right);
+    [
+        Recti::new(rect.x, rect.y, left_end - rect.x, rect.height),
+        Recti::new(right_start, rect.y, right - right_start, rect.height),
+    ]
+}
+
+/// Fills visible styled cells, using caret extents rather than signed glyph pen positions.
+fn paint_backgrounds(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, row: usize, shift: Vec2i, selection: Option<Recti>) {
+    let line = &layout.lines[row];
+    for positioned in &layout.text[line.text.clone()] {
+        let TextBackground::Rgba(rgba) = positioned.style.background else { continue };
+        if rgba >> 24 == 0 {
+            continue;
+        }
+        let left = layout.x_for_byte(row, positioned.bytes.start);
+        let right = layout.x_for_byte(row, positioned.bytes.end);
+        let cells = Recti::new(shift.x.saturating_add(left), shift.y.saturating_add(line.top), right.saturating_sub(left), line.height);
+        let Some(cells) = cells.positive_intersection(ctx.local_clip()) else { continue };
+        let color = contract_color(rgba);
+        if let Some(selection) = selection {
+            for ordinary in outside_horizontal(cells, selection) {
+                if ordinary.has_positive_area() {
+                    ctx.draw_rect(ordinary, color);
+                }
+            }
+        } else {
+            ctx.draw_rect(cells, color);
+        }
+    }
+}
+
 /// Draws a row with the existing atlas painter and optionally overrides color under the selection clip.
 fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, theme: Color, selection: Option<Color>) {
     let origin = i64::from(line.origin_x) + i64::from(shift.x);
@@ -460,10 +510,7 @@ fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source
         };
         let color = selection.unwrap_or_else(|| match positioned.style.foreground {
             TextForeground::Theme => theme,
-            TextForeground::Rgba(rgba) => {
-                let [r, g, b, a] = rgba.to_le_bytes();
-                Color { r, g, b, a }
-            }
+            TextForeground::Rgba(rgba) => contract_color(rgba),
         });
         ctx.draw_text(positioned.font, &source[positioned.bytes.clone()], Vec2i::new(x, y), color);
         if positioned.style.underline {

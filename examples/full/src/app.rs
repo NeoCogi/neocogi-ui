@@ -719,6 +719,7 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     let body = TextStyle {
         font: FontRole::Body,
         foreground: TextForeground::Theme,
+        background: TextBackground::None,
         underline: false,
     };
     let mut text = String::new();
