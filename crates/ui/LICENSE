@@ -407,6 +407,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
+----- Material-Icons.txt -----
+
+Google Material Icons
+Copyright Google LLC and the Material Icons contributors.
+Licensed under the Apache License, Version 2.0 (see Apache-2.0.txt).
+
+Source: https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src
+
+The demo's FORMAT_*.png files render the upstream filled 24 px icons as
+18 px white alpha masks for tinting by the UI theme.
+
+  FORMAT_TEXT_FIELDS.png   editor/text_fields
+  FORMAT_TITLE.png         editor/title
+  FORMAT_SIZE.png          editor/format_size
+  FORMAT_CODE.png          action/code
+  FORMAT_COLOR_TEXT.png    editor/format_color_text
+  FORMAT_COLOR_RESET.png   editor/format_color_reset
+  FORMAT_UNDERLINED.png    editor/format_underlined
+
+Each source icon is the materialicons/24px.svg file in the listed directory.
+
+
 ----- OFL-1.1.txt -----
 
 Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)

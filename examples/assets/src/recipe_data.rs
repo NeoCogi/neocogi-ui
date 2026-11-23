@@ -4,7 +4,7 @@
 pub const SIZE: (u32, u32) = (512, 256);
 /// Opaque white tile used for solid geometry.
 pub const WHITE: &str = "assets/WHITE.png";
-/// Semantic icon name and relative PNG path, in catalog order.
+/// Icon name and relative PNG path, in catalog order.
 pub const ICONS: &[(&str, &str)] = &[
     ("close", "assets/CLOSE.png"),
     ("expand", "assets/PLUS.png"),
@@ -14,6 +14,13 @@ pub const ICONS: &[(&str, &str)] = &[
     ("open_folder", "assets/OPEN_FOLDER_16.png"),
     ("closed_folder", "assets/CLOSED_FOLDER_16.png"),
     ("file", "assets/FILE_16.png"),
+    ("format-text-fields", "assets/FORMAT_TEXT_FIELDS.png"),
+    ("format-title", "assets/FORMAT_TITLE.png"),
+    ("format-size", "assets/FORMAT_SIZE.png"),
+    ("format-code", "assets/FORMAT_CODE.png"),
+    ("format-color-text", "assets/FORMAT_COLOR_TEXT.png"),
+    ("format-color-reset", "assets/FORMAT_COLOR_RESET.png"),
+    ("format-underlined", "assets/FORMAT_UNDERLINED.png"),
 ];
 /// Semantic font name, relative TrueType path and pixel size, in catalog order.
 pub const FONTS: &[(&str, &str, u32)] = &[

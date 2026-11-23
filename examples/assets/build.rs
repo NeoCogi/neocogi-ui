@@ -100,6 +100,8 @@ fn stage_recipe() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=src/recipe_data.rs");
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize()?;
     let mut files = BTreeMap::<String, PathBuf>::new();
+    // The synchronized SDK license carries the notices for the shared atlas artwork.
+    files.insert("LICENSE".into(), root.join("crates/ui/LICENSE"));
     if !cfg!(feature = "embed-assets") && env::var("CARGO_CFG_TARGET_ARCH")? != "wasm32" {
         for path in std::iter::once(recipe_data::WHITE)
             .chain(recipe_data::ICONS.iter().map(|(_, path)| *path))

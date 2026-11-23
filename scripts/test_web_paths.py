@@ -104,6 +104,9 @@ class BrowserPathTests(unittest.TestCase):
             path = self.workspace / file
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('<html></html>')
+        license_path = self.workspace / 'crates/ui/LICENSE'
+        license_path.parent.mkdir(parents=True)
+        license_path.write_text('demo asset notices')
         self.bin = self.base / 'bin'
         self.bin.mkdir()
         self.trace = self.base / 'calls.jsonl'
@@ -160,6 +163,7 @@ class BrowserPathTests(unittest.TestCase):
                 selected = self.tool(target / 'web-tools/bin/wasm-bindgen')
                 result = self.run_script('web-demo.sh', 'build')
                 self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual((target / 'web-demo/LICENSE').read_text(), 'demo asset notices')
                 self.assert_consumers(selected)
                 self.assertFalse(any(call['command'] == 'cargo' and call['args'][0] == 'install' for call in self.calls()))
 

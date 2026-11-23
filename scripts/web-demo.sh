@@ -64,6 +64,7 @@ build() {
     --out-name "$artifact_name" \
     "$session_dir/export/${artifact##*/}"
   install -m 0644 "$workspace_root/$template" "$session_dir/site/index.html"
+  install -m 0644 "$workspace_root/crates/ui/LICENSE" "$session_dir/site/LICENSE"
   touch "$session_dir/site/.nojekyll"
   rm -rf -- "$site_dir"
   mv -- "$session_dir/site" "$site_dir"
