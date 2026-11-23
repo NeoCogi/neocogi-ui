@@ -948,7 +948,40 @@ fn border_only_resize_checks(host: &Host, size: Size) -> Result<(), HostError> {
     Ok(())
 }
 
-/// Packaging supplies the actual adjacent libraries; ordinary unit runs explicitly report this as ignored.
+/// The editor accepts input on the opening screen, including where sibling windows overlap.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "requires the packaged native plugin graph and a native GPU window"]
+fn packaged_full_rich_text_is_editable_at_startup() {
+    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let area = state.demo.snapshot().unwrap().rect;
+    let editor = state.rich_text.clone();
+    let app = TestApp::new(state, events, State::update);
+    let size = host.window.size().unwrap();
+    app.update(&host.ui, size).unwrap();
+    pollster::block_on(render_frame(&host, size)).unwrap();
+
+    // This part of the editor overlaps the Triangle and Suzanne window allocations.
+    // A click must reach the editor in the default arrangement without scrolling the sampler.
+    let point = Point { x: area.x + 245, y: area.y + 250 };
+    for event in [
+        UiInput::Pointer(point),
+        UiInput::Down { position: point, buttons: 1 },
+        UiInput::Up { position: point, buttons: 1 },
+    ] {
+        host.ui.input(event, "").unwrap();
+    }
+    app.update(&host.ui, size).unwrap();
+    let before = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
+    assert_ne!(host.ui.text_input_area().unwrap(), TextInputArea::None);
+    host.ui.input(UiInput::Text, "Ω").unwrap();
+    app.update(&host.ui, size).unwrap();
+    let after = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
+    assert_eq!(after.len(), before.len() + 'Ω'.len_utf8());
+    assert_eq!(after.replacen('Ω', "", 1), before);
+}
+
+/// Packaging supplies the actual adjacent libraries for the whole-app integration run.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 #[ignore = "run scripts/test-demo.sh to stage the independently built native plugins"]

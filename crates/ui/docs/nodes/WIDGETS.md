@@ -184,8 +184,8 @@ editor's public identity. Direct formatting and replacement calls are silent.
 The widget owns its editor state and handles keyboard, committed IME text,
 and plain-text clipboard input. Undo and redo restore text, styles, and the
 directed selection. Scrolling can be disabled independently of editing.
-In the full demo, the **Rich Text** panel follows **TextArea** and provides
-font, foreground, and underline controls.
+In the full demo, the **Rich Text** panel opens below **Window Info** in the
+Demo Window. It provides font, foreground, and underline controls.
 
 ## Geometry and external state
 

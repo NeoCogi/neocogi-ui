@@ -669,6 +669,8 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     };
     build_controls(&host, &mut state, &mut main_body, info, combo, background, rich_text)?;
     build_examples(&host, &mut state, log_scroll, entry)?;
+    // Keep the opening controls above the overlapping scene samples.
+    state.demo.raise()?;
     Ok((host, state, events))
 }
 
@@ -779,6 +781,7 @@ fn build_controls(
         append(&mut line, value, FLEX)?;
         append(&mut info, line, LayoutTrack::Content)?;
     }
+    build_rich_text_panel(ui, events_tx, content, rich_text)?;
     let mut tests = section(ui, content.as_interface_mut(), "Test Buttons", DisclosureStyle::Header, true)?;
     for (name, a, b, action) in [
         ("Buttons", "Button 1", "Button 2", Action::Log),
@@ -830,7 +833,6 @@ fn build_controls(
         true,
     )?;
     append(&mut text, editor, LayoutTrack::Fixed { extent: 120 })?;
-    build_rich_text_panel(ui, events_tx, content, rich_text)?;
     let mut background = section(ui, content.as_interface_mut(), "Background Color", DisclosureStyle::Header, true)?;
     let mut line = row(ui)?;
     let mut controls = column(ui)?;
