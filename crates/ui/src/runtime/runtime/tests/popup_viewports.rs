@@ -208,6 +208,53 @@ fn combo_forwards_visible_limit_without_duplicating_semantic_state() {
     assert_eq!(combo.selection().unwrap(), ChoiceSelection::Selected(2));
 }
 
+/// A stretched combo keeps the same measured width and visible button clearance.
+#[test]
+fn combo_indicator_spacing_survives_a_tall_row() {
+    use neocogi_ui_contracts::gfx::abi::{AssetPatch, ControlRole};
+    const FIELD: u32 = u32::from_le_bytes([31, 63, 91, 255]);
+    const BUTTON: u32 = u32::from_le_bytes([47, 83, 93, 255]);
+    for row_height in [16, 50] {
+        let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+        data.tables.metrics.combo_indicator_width = 12;
+        for (role, color) in [(ControlRole::Combo, FIELD), (ControlRole::ComboIndicator, BUTTON)] {
+            let patch = &mut data.tables.controls.to_mut()[role.raw() as usize].enabled.normal.patch;
+            let AssetPatch::Flat { center, .. } = patch else { panic!("fixture uses a flat face") };
+            *center = color;
+        }
+        let fixture = PopupFixture::from_data(data);
+        let column = fixture.ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+        let row = fixture.ui.widgets().linear(FlowDirection::LeftToRight, CrossSize::Stretch).unwrap();
+        let mut column_handle = column.handle();
+        let mut row_handle = row.handle();
+        let window = fixture.ui.window("Combo spacing", RECT, column).unwrap();
+        window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+        let mut combo = fixture.ui.combo_box_unobserved(window.as_com_ref(), &["a", "aaa"], ChoiceSelection::Selected(0)).unwrap();
+        combo.set_placeholder("a").unwrap();
+        row_handle.insert(0, combo, LinearEdge::new(LayoutTrack::Content)).unwrap();
+        column_handle.insert(0, row, LinearEdge::new(LayoutTrack::Fixed { extent: row_height })).unwrap();
+        fixture.ui.update(SIZE).unwrap();
+        let (renderer, probe) = renderer();
+        fixture.ui.render(SIZE, renderer.as_com_ref()).unwrap();
+        let vertices = probe.vertices.borrow();
+        let bounds = |rgba| {
+            let points = vertices.iter().filter(|vertex| vertex.rgba == rgba);
+            let left = points.clone().map(|vertex| vertex.x).reduce(f32::min).unwrap();
+            let right = points.clone().map(|vertex| vertex.x).reduce(f32::max).unwrap();
+            let top = points.clone().map(|vertex| vertex.y).reduce(f32::min).unwrap();
+            let bottom = points.map(|vertex| vertex.y).reduce(f32::max).unwrap();
+            (left, right, top, bottom)
+        };
+        let (left, right, top, bottom) = bounds(FIELD);
+        let (button_left, button_right, button_top, button_bottom) = bounds(BUTTON);
+        // Each fixture frame is one pixel thick. The field center is the reference rectangle.
+        assert_eq!(right - left, 24. + 10. + 12. + 2.);
+        assert_eq!(bottom - top, row_height as f32 - 2.);
+        assert_eq!(button_right - button_left, 10.);
+        assert_eq!((button_top - 1. - top, bottom - button_bottom - 1., right - button_right - 1.), (2., 2., 2.));
+    }
+}
+
 /// General popup content keeps a fixed header/footer while only its authored body scrolls.
 #[test]
 fn general_anchored_popup_constrains_an_authored_scroll_area_and_validates_atomically() {

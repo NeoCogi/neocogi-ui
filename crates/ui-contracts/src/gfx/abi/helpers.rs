@@ -89,6 +89,7 @@ impl Default for AssetMetrics {
             scrollbar_mode: ScrollbarMode::Plain,
             thumb_size: 8,
             combo_indicator_width: 0,
+            combo_indicator_spacing: 2,
             combo_padding: Insets { left: 5, top: 2, right: 5, bottom: 2 },
             combo_row_padding: Insets { left: 5, top: 2, right: 5, bottom: 2 },
             resize_grip_frame_overlap: 0,
@@ -105,8 +106,8 @@ impl Default for Insets {
 
 /// Bulk asset semantic schema, including role order and structured appearance interpretation.
 /// Bump when role ordering, named appearance fields, or mandatory resource meaning changes.
-/// Schema 12 adds a text selection surface appearance.
-pub const ASSET_SCHEMA_VERSION: u32 = 12;
+/// Schema 13 adds independent combo indicator spacing.
+pub const ASSET_SCHEMA_VERSION: u32 = 13;
 
 /// Maximum uncompressed RGBA storage accepted by all asset consumers.
 pub const MAX_ASSET_PIXELS_BYTES: usize = neocogi_platform_contracts::render::abi::MAX_IMAGE_BYTES;

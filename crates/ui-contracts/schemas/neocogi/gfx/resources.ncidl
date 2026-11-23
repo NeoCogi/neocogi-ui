@@ -251,6 +251,8 @@ struct AssetMetrics {
     thumb_size: i32,
     /// Combo indicator width; zero uses the theme's dropdown icon width.
     combo_indicator_width: i32,
+    /// Equal pixel clearance above, below, and to the right of the combo indicator inside the field.
+    combo_indicator_spacing: i32,
     /// Header text padding inside the combo frame, excluding its indicator button.
     combo_padding: Insets,
     /// Text padding inside each choice-list row; independent of command menus.

@@ -157,9 +157,12 @@ impl Combo {
         }
         let indicator = atlas.get_icon_size(style.resolve_icon_role(atlas, crate::nodes::IconRole::ExpandDown));
         let indicator_width = combo_indicator_width(style, indicator.width);
-        let width = padding.horizontal_extent().saturating_add(text_w).saturating_add(indicator_width);
         let font_height = atlas.get_font_height(style.resolve_font(atlas, &self.font)) as i32;
-        let height = font_height.max(indicator.height).max(0).saturating_add(padding.vertical_extent());
+        let spacing = style.metrics().combo_indicator_spacing;
+        let label_height = font_height.max(0).saturating_add(padding.vertical_extent());
+        let button_height = indicator.height.max(0).saturating_add(spacing.saturating_mul(2));
+        let height = label_height.max(button_height);
+        let width = padding.horizontal_extent().saturating_add(text_w).saturating_add(indicator_width).saturating_add(spacing);
         Dimensioni::new(width, height)
     }
 
@@ -187,24 +190,11 @@ impl Combo {
     fn paint_widget(&self, ctx: &mut WidgetPaintCtx<'_>) {
         let header = ctx.local_rect();
         let indicator_id = ctx.skin().resolve_icon_role(ctx.atlas(), crate::nodes::IconRole::ExpandDown);
-        let indicator_size = ctx.atlas().get_icon_size(indicator_id);
-        let authored_width = ctx.skin().metrics().combo_indicator_width;
-        let indicator_width = combo_indicator_width(ctx.skin(), indicator_size.width).min(header.width.max(0));
-        let indicator_height = if authored_width > 0 {
-            header.height
-        } else {
-            indicator_size.height.max(0).min(header.height.max(0))
-        };
-        let indicator_y = header.y.saturating_add(((header.height - indicator_height) / 2).max(0));
-        let indicator = rect(
-            header.x.saturating_add(header.width.saturating_sub(indicator_width)),
-            indicator_y,
-            indicator_width,
-            indicator_height,
-        );
+        let icon_width = ctx.atlas().get_icon_size(indicator_id).width;
+        let indicator = combo_indicator_rect(ctx.skin(), header, icon_width);
 
         let mut text_rect = header;
-        text_rect.width = (text_rect.width - indicator_width).max(0);
+        text_rect.width = indicator.x.saturating_sub(header.x);
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         let display_text = self.paint_label();
         let color = ctx.control_content_color(ControlRole::Combo);
@@ -213,7 +203,8 @@ impl Combo {
         let indicator_content = ctx.draw_control(ControlRole::ComboIndicator, indicator);
         let icon_color = ctx.control_content_color(ControlRole::ComboIndicator);
         if icon_color.a != 0 && let Some(indicator_content) = indicator_content {
-            ctx.draw_icon(indicator_id, indicator_content, icon_color);
+            // Native-size artwork must stay inside its face even in a narrow or short field.
+            ctx.with_clip(indicator, |ctx| ctx.draw_icon(indicator_id, indicator_content, icon_color));
         }
     }
 }
@@ -222,6 +213,21 @@ impl Combo {
 fn combo_indicator_width(style: &Skin, icon_width: i32) -> i32 {
     let authored = style.metrics().combo_indicator_width;
     if authored > 0 { authored } else { icon_width.max(0) }
+}
+
+/// Places the button inside the field with equal top, bottom, and trailing clearance.
+fn combo_indicator_rect(style: &Skin, header: Recti, icon_width: i32) -> Recti {
+    let width = header.width.max(0);
+    let height = header.height.max(0);
+    let button_width = combo_indicator_width(style, icon_width).min(width);
+    // Release spacing before reducing the face width or collapsing its height.
+    let gap = style.metrics().combo_indicator_spacing.min(width - button_width).min((height - 1).max(0) / 2);
+    rect(
+        header.x.saturating_add(width - gap - button_width),
+        header.y.saturating_add(gap),
+        button_width,
+        height - 2 * gap,
+    )
 }
 
 impl Widget for Combo {
@@ -416,6 +422,26 @@ mod provider_tests {
         assert_eq!(combo_indicator_width(&style, 9), 21);
     }
 
+    /// Equal clearance is stable across heights and width modes, and yields in a small field.
+    #[test]
+    fn combo_indicator_shares_one_gap_on_three_edges() {
+        let atlas = crate::support::test_support::test_atlas();
+        let mut style = crate::support::test_support::test_skin(&atlas);
+        let placed = |style: &Skin, width, height| {
+            let button = combo_indicator_rect(style, rect(11, 17, width, height), 24);
+            (button.x, button.y, button.width, button.height)
+        };
+        assert_eq!(placed(&style, 64, 29), (49, 19, 24, 25));
+        assert_eq!(placed(&style, 64, 70), (49, 19, 24, 66));
+        assert_eq!(placed(&style, 2, 28), (11, 17, 2, 28));
+        assert_eq!(placed(&style, 64, 2), (51, 17, 24, 2));
+        style.metrics_mut().combo_indicator_width = 24;
+        assert_eq!(placed(&style, 64, 29), (49, 19, 24, 25));
+        style.metrics_mut().combo_indicator_width = 16;
+        style.metrics_mut().combo_indicator_spacing = 0;
+        assert_eq!(placed(&style, 64, 29), (59, 17, 16, 29));
+    }
+
     /// The header measures with its own insets and leaves ordinary control padding unrelated.
     #[test]
     fn header_measurement_uses_independent_padding_and_indicator_width() {
@@ -433,11 +459,18 @@ mod provider_tests {
         let mut style = crate::support::test_support::test_skin(&atlas);
         style.metrics_mut().padding = 14;
         style.metrics_mut().combo_indicator_width = 16;
+        style.metrics_mut().combo_indicator_spacing = 2;
         style.metrics_mut().combo_padding = crate::support::SliceInsets { left: 2, top: 1, right: 3, bottom: 4 };
         let size = combo.preferred_size_widget(&style, &atlas, Constraints::unbounded());
         let font = style.resolve_font(&atlas, &FontRef::Role(FontRole::Body));
-        assert_eq!(size.width, atlas.get_text_size(font, "aa").width + 21);
+        assert_eq!(size.width, atlas.get_text_size(font, "aa").width + 23);
         assert_eq!(size.height, atlas.get_font_height(font) as i32 + 5);
+
+        style.metrics_mut().combo_indicator_width = 0;
+        let size = combo.preferred_size_widget(&style, &atlas, Constraints::unbounded());
+        // The fixture uses a 1×1 arrow and reserves the same spacing in either width mode.
+        assert_eq!(size.width, atlas.get_text_size(font, "aa").width + 5 + 1 + 2);
+        assert_eq!(size.height, 15);
     }
 
     #[neocogi_com_sdk::com_object(interfaces(IChoiceMenu))]

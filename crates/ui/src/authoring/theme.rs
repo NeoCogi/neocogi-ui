@@ -718,11 +718,13 @@ impl ThemeDocument {
         validate_non_negative("window_frame", "skin.metrics.window_border", metrics.window_border)?;
         validate_non_negative("combo", "skin.metrics.combo_padding", metrics.combo_padding)?;
         validate_non_negative("choice_item", "skin.metrics.combo_row_padding", metrics.combo_row_padding)?;
-        if metrics.combo_indicator_width < 0 {
-            return Err(ThemeLoadError::InvalidValue {
-                location: "skin.metrics.combo_indicator_width",
-                message: "must be zero or positive".to_owned(),
-            });
+        for (location, value) in [
+            ("skin.metrics.combo_indicator_width", metrics.combo_indicator_width),
+            ("skin.metrics.combo_indicator_spacing", metrics.combo_indicator_spacing),
+        ] {
+            if value < 0 {
+                return Err(ThemeLoadError::InvalidValue { location, message: "must be zero or positive".to_owned() });
+            }
         }
         if metrics.resize_grip_frame_overlap < 0
             || metrics.resize_grip_frame_overlap > metrics.window_border.right

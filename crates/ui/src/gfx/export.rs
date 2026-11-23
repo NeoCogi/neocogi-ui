@@ -243,6 +243,7 @@ fn write_metrics(out: &mut impl io::Write, value: AssetMetrics) -> io::Result<()
     )?;
     write!(out, "thumb_size: {},", value.thumb_size)?;
     write!(out, "combo_indicator_width: {},", value.combo_indicator_width)?;
+    write!(out, "combo_indicator_spacing: {},", value.combo_indicator_spacing)?;
     out.write_all(b"combo_padding: ")?;
     write_insets(out, value.combo_padding)?;
     out.write_all(b",combo_row_padding: ")?;

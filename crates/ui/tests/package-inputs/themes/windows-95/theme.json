@@ -85,6 +85,7 @@
       "scrollbar_mode": 2,
       "thumb_size": 16,
       "combo_indicator_width": 16,
+      "combo_indicator_spacing": 0,
       "combo_padding": {
         "left": 2,
         "top": 1,

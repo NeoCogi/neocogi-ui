@@ -186,6 +186,7 @@ The optional `skin.metrics` object compiles into the generated `AssetMetrics` re
 - `scrollbar_mode` (`plain`, `end_buttons_fixed`, or `end_buttons_proportional`; end buttons are square and use `scrollbar_size`)
 - `thumb_size`
 - `combo_indicator_width` (zero uses the dropdown icon width)
+- `combo_indicator_spacing` (equal clearance above, below, and to the right of the button)
 - `combo_padding` (`left`, `top`, `right`, `bottom` around header text inside its frame)
 - `combo_row_padding` (`left`, `top`, `right`, `bottom` around choice-row text)
 
@@ -365,9 +366,14 @@ appearance. Command menus continue to use `menu.popup` and `menu.item`. Neither 
 window L-corners or `skin.window_border` for its popup outline.
 
 `combo_padding` and `combo_row_padding` are independent of global `padding`. Both default to
-`{ left: 5, top: 2, right: 5, bottom: 2 }`; their nonnegative values participate in measurement and
-baseline alignment using the same four-edge record. Header text excludes the indicator button;
-its padding never shrinks the button face. Choice-row padding also controls intrinsic width, row
+`{ left: 5, top: 2, right: 5, bottom: 2 }`. Their nonnegative values participate in measurement and
+baseline alignment using the same four-edge record. Header text excludes the indicator button
+and its trailing clearance. `combo_indicator_spacing` defaults to two pixels between the button
+and the inner field edges above, below, and on its right. Each bundled classic theme uses zero
+for its full-height button artwork. Measurement reserves the trailing clearance and the taller
+of the padded label and the icon with its vertical clearance. In a constrained field, the three
+gaps shrink together to keep the face inside the field. The width setting only controls the
+button width. Choice-row padding also controls intrinsic width, row
 height, visible-row fitting, and the matching pointer geometry. Bundled Mac OS 9 and Windows 3.11
 explicitly retain their previous four/two-pixel text spacing and popup artwork. Windows 95 uses
 header insets `2/1/2/1`, row insets `1/0/1/0`, a white one-pixel black-bordered choice shell and navy
@@ -392,6 +398,9 @@ their respective blues with white ink. Omitted
 appearances and spans with explicit visible colors use the displayed colors in
 reverse. Theme JSON remains at schema version 3. Rebuild compiled asset tables
 for the new role.
+
+Bulk asset schema 13 adds `skin.metrics.combo_indicator_spacing`. Rebuild compiled asset tables
+for the new metric. Theme JSON stays at schema version 3.
 
 Window caption controls are enabled explicitly through `WindowOption::MINIMIZE_BUTTON` and
 `WindowOption::MAXIMIZE_BUTTON`. The close button remains enabled unless `WindowOption::NO_CLOSE`

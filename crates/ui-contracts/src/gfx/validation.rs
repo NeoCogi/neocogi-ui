@@ -270,6 +270,7 @@ impl AssetMetrics {
             self.scrollbar_size,
             self.thumb_size,
             self.combo_indicator_width,
+            self.combo_indicator_spacing,
             self.resize_grip_frame_overlap,
         ]
         .iter()

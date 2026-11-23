@@ -615,6 +615,11 @@ fn asset_style_derivation_shares_flat_rules_and_preserves_the_installed_revision
         compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
         NC_E_INVALID_ARG
     );
+    let invalid = AssetMetrics { combo_indicator_spacing: -1, ..metrics };
+    assert_eq!(
+        compiler.derive_style(source.as_com_ref(), invalid, PaletteEdit::Preserve).unwrap_err(),
+        NC_E_INVALID_ARG
+    );
     for row in [false, true] {
         for edge in 0..4 {
             let mut invalid = metrics;
