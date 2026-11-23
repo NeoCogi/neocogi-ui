@@ -21,7 +21,7 @@ pub mod nodes {
 }
 pub use neocogi_ui_contracts::abi::nodes::{
     IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextChangedEventAbi, IRichTextSnapshot, IRichTextSnapshotAbi,
-    ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
+    ColorPicker, ColorPickerAbi, ColorPickerValue, ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
     Button, ButtonAbi, Checkbox, CheckboxAbi, ChildCrossSize, ColorSwatch, ColorSwatchAbi, Combo, ComboAbi, ContentIcon, CrossSize, Disclosure, DisclosureAbi,
     DisclosureStyle, FillStates, FlowDirection, Grid, GridAbi, GridExtent, GridLimits, LayoutTrack, Linear, LinearAbi, LinearEdge, ListBox, ListBoxAbi,
     ListItem, ListItemAbi, Number, NumberAbi, NumberOptions, ScrollArea, ScrollAreaAbi, WindowScrollArea, WindowScrollAreaAbi, ScrollAxis, ScrollRange,
@@ -485,6 +485,12 @@ impl WidgetFactory {
             neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,
         )?))
     }
+    /// Constructs a window-independent color picker with its optional user-change receiver.
+    pub fn color_picker(&self, rgba: u32, queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>) -> Result<OwnedWidget<nodes::ColorPickerAbi>, NcStatus> {
+        let binding = crate::events::EventBinding::from_queue(queue)?;
+        Ok(OwnedWidget::from_interface(self.interface.create_color_picker(rgba, neocogi_com_sdk::NcValueRef::new(&binding)?)?))
+    }
+
     /// Constructs an initialized, unmounted color swatch in this runtime.
     pub fn color_swatch(&self, rgba: u32, label: &str) -> Result<OwnedWidget<ColorSwatchAbi>, NcStatus> {
         Ok(OwnedWidget::from_interface(

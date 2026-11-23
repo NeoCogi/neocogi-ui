@@ -72,3 +72,9 @@ interface IFileAcceptedEvent: IEvent {
 
 /// Cancellation fact with no path payload; distinct from an accepted empty path.
 interface IFileCancelledEvent: IEvent {}
+
+/// Snapshot of a changed user-selected color under the picker's identity.
+interface IColorChangedEvent: IEvent {
+    /// Straight sRGB RGBA with red in the least significant byte.
+    fn rgba(&self) -> Result<u32>;
+}

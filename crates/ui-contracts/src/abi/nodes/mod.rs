@@ -24,6 +24,7 @@ neocogi_ui_contracts::abi::core::ui_event_sources! {
     ListBoxAbi => [neocogi_ui_contracts::abi::core::IActivatedEventAbi];
     ScrollbarAbi => [IScrollbarChangedEventAbi];
     TextAreaAbi => [neocogi_ui_contracts::abi::core::ITextChangedEventAbi, neocogi_ui_contracts::abi::core::ITextSubmittedEventAbi];
+    ColorPickerAbi => [neocogi_ui_contracts::abi::core::IColorChangedEventAbi];
     IRichTextAreaAbi => [IRichTextChangedEventAbi];
     ComboAbi => [neocogi_ui_contracts::abi::core::IChoiceChangedEventAbi];
 }

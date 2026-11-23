@@ -1,0 +1,27 @@
+extern neocogi.ui.core;
+use neocogi.ui.core::IEvent;
+
+/// Which part of a mounted color selector owns an input gesture.
+enum PickerPart: u8 {
+    Plane = 0,
+    Hue = 1,
+    Opacity = 2,
+}
+
+/// Either an absolute unit point or a signed unit delta for one selector part.
+struct PickerCoordinates {
+    part: PickerPart,
+    x: f32,
+    y: f32,
+}
+
+/// Private intent ordered alongside ordinary Textbox events in the picker inbox.
+enum PickerIntent: u8 {
+    Point(PickerCoordinates),
+    Nudge(PickerCoordinates),
+}
+
+/// Captures an admitted gesture without exposing the selector's private child state.
+interface IPickerIntentEvent: IEvent {
+    fn intent(&self) -> Result<PickerIntent>;
+}

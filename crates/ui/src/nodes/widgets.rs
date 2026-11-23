@@ -63,6 +63,7 @@ use crate::nodes::*;
 
 mod button;
 mod checkbox;
+pub(crate) mod color_picker;
 mod color_swatch;
 mod combo;
 pub(crate) use combo::DEFAULT_COMBO_PLACEHOLDER;

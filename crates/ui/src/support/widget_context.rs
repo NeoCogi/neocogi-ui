@@ -596,6 +596,16 @@ impl<'a> WidgetPaintCtx<'a> {
         self.common.atlas
     }
 
+    /// Records colored triangles through the current built-in paint path and preserves its first failure.
+    pub fn draw_colored_triangles(&mut self, vertices: &[neocogi_ui::abi::core::ColoredVertex]) {
+        let result = if let Some((scope, mut painter)) = self.scoped_paint() {
+            painter.colored_triangles(scope, neocogi_com_sdk::NcCopyFromBufferOffset::new(0, vertices))
+        } else {
+            self.painter().colored_triangles(vertices)
+        };
+        self.record(result);
+    }
+
     /// Draws a filled rectangle through a widget-local painter.
     pub fn draw_rect(&mut self, rect: Recti, color: Color) {
         if let Some((scope, mut painter)) = self.scoped_paint() {

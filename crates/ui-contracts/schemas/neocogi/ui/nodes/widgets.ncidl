@@ -131,6 +131,22 @@ interface Number: IWidget + ILeafLayout {
     fn set_named_font(&mut self, name: &[u8]) -> Result<()>;
 }
 
+/// Current selected color or a pending invalid hex draft.
+enum ColorPickerValue: u8 {
+    /// Straight sRGB RGBA packed with red in the least significant byte.
+    Rgba(u32),
+    /// Apply must wait for valid hex or an explicit visual change.
+    InvalidHex,
+}
+
+/// A window-independent selector with HSV plane, hue, opacity and hex input.
+interface ColorPicker: IWidget + IContainerLayout {
+    /// Reads the current draft, returning invalid hex as a typed value.
+    fn value(&self) -> Result<ColorPickerValue>;
+    /// Replaces the color and resets hex input silently, including a same-value set.
+    fn set_rgba(&mut self, rgba: u32) -> Result<()>;
+}
+
 /// Constructible RGBA preview whose optional label is part of the concrete class API.
 interface ColorSwatch: IWidget + ILeafLayout {
     /// Returns an independently owned immutable UTF-8 label snapshot.

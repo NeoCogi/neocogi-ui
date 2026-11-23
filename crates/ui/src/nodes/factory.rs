@@ -239,6 +239,11 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         )
     }
 
+    /// Binds the window-independent selector to the same host and resources as its children.
+    fn create_color_picker(&self, rgba: u32, events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>) -> Result<neocogi_com_sdk::ComBox<ColorPickerAbi>, NcStatus> {
+        crate::nodes::widgets::color_picker::Picker::create(self.services.host.clone(), self.services.resources.clone(), rgba, events.to_owned()?.into_queue())
+    }
+
     /// Validates the label before allocating a color swatch with copied RGBA state.
     fn create_color_swatch(&self, rgba: u32, label: NcCopyFromBufferOffset<'_, u8>) -> Result<neocogi_com_sdk::ComBox<ColorSwatchAbi>, NcStatus> {
         self.services.host.check_mutation()?;

@@ -55,6 +55,8 @@ interface UiFactory: IConstructionHost + IFileDialogs {
     fn create_slider(&self, options: SliderOptions, events: &EventBinding) -> Result<ComBox<Slider>>;
     /// Constructs standalone numeric entry after validating arithmetic inputs.
     fn create_number(&self, options: NumberOptions, events: &EventBinding) -> Result<ComBox<Number>>;
+    /// Constructs a draft color selector with its final optional user-change receiver.
+    fn create_color_picker(&self, rgba: u32, events: &EventBinding) -> Result<ComBox<ColorPicker>>;
     /// Constructs an RGBA swatch with an optional label.
     fn create_color_swatch(&self, rgba: u32, label: &[u8]) -> Result<ComBox<ColorSwatch>>;
     /// Constructs one list row; application data is attached in its static adapter.

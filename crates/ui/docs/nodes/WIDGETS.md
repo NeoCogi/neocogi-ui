@@ -162,6 +162,21 @@ shared menu surfaces. The composition manager above `WindowManager` owns the ass
 generic popup handle. The surface forest contains menu values and popup ownership, never a second
 combo widget, parent backpointer, or type-erased payload.
 
+## Color picker
+
+`WidgetFactory::color_picker` constructs a normal container with the saturation
+and value square, hue and opacity strips, and an editable hex field. It uses
+straight sRGB RGBA with red in the least significant byte. Hex accepts six
+RGB digits or eight RGBA digits and an optional `#`. Six digits mean opaque.
+Tab moves between the controls. Arrow keys adjust the focussed track and Shift
+multiplies the step by ten.
+
+Read `ColorPickerValue` on Apply. `InvalidHex` leaves the preview at the last
+valid color until the user enters valid hex or uses a visual control.
+`set_rgba` is silent and resets the hex draft even when the color is unchanged.
+An observed picker sends `IColorChangedEvent` only for changed user RGBA bytes.
+The enclosing application owns popup placement, Apply, Cancel and reset.
+
 ## Rich text prototype
 
 Construct the editor with `WidgetFactory::rich_text_area` and an ordered list of
