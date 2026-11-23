@@ -26,6 +26,16 @@ struct TextStyleSpan {
     style: TextStyle,
 }
 
+/// Horizontal placement of every visual row in one LF-delimited paragraph.
+enum ParagraphAlignment: u8 {
+    /// Start at the left edge of the text viewport.
+    Left = 0,
+    /// Center each row in the text viewport.
+    Center = 1,
+    /// End each row at the right edge of the text viewport.
+    Right = 2,
+}
+
 /// Directed selection with two UTF-8 scalar boundary offsets.
 struct TextSelection {
     /// Byte offset of the fixed end.
@@ -52,6 +62,10 @@ interface IRichTextSnapshot {
     fn style_span_count(&self) -> Result<u32>;
     /// Copy all ordered spans to a zero-offset, exactly sized destination.
     fn style_spans(&self, output: &mut [TextStyleSpan]) -> Result<()>;
+    /// Return the number of alignment records, including the last paragraph.
+    fn paragraph_alignment_count(&self) -> Result<u32>;
+    /// Copy one alignment per paragraph to a zero-offset, exactly sized destination.
+    fn paragraph_alignments(&self, output: &mut [ParagraphAlignment]) -> Result<()>;
     /// Return the selection captured with the text.
     fn selection(&self) -> Result<TextSelection>;
 }
@@ -62,8 +76,9 @@ interface IRichTextArea: IWidget + IContainerLayout + IScrolling {
     /// Retain the current document and selection independently of the widget.
     fn snapshot(&self) -> Result<ComPtr<IRichTextSnapshot>>;
     /// Validate full ordered span coverage of LF-normalized UTF-8, then replace the document.
+    /// Supply one alignment per LF-delimited paragraph, or an empty list for all Left.
     /// Offsets are zero. The selection moves to the end and history is cleared.
-    fn replace_document(&mut self, text: &[u8], style_spans: &[TextStyleSpan]) -> Result<()>;
+    fn replace_document(&mut self, text: &[u8], style_spans: &[TextStyleSpan], paragraph_alignments: &[ParagraphAlignment]) -> Result<()>;
     /// Return the live selection without taking a snapshot.
     fn selection(&self) -> Result<TextSelection>;
     /// Set either selection direction after validating both offsets.
@@ -71,6 +86,13 @@ interface IRichTextArea: IWidget + IContainerLayout + IScrolling {
     /// Format the selection, or change the typing style when the selection is collapsed.
     /// Like direct document replacement, programmatic formatting is silent.
     fn apply_style_change(&mut self, change: TextStyleChange) -> Result<()>;
+    /// Aligns the caret's paragraph or every paragraph containing a selected byte.
+    /// Changes the entire affected paragraph and records one silent undo step.
+    fn set_paragraph_alignment(&mut self, alignment: ParagraphAlignment) -> Result<()>;
+    /// Restores one previous edit, or returns false if history is empty. This command is silent.
+    fn undo(&mut self) -> Result<bool>;
+    /// Restores one undone edit, or returns false if the redo direction is empty. This command is silent.
+    fn redo(&mut self) -> Result<bool>;
     /// Return the current wrapping policy.
     fn wrapping(&self) -> Result<TextWrapping>;
     /// Apply wrapping and schedule placement at the new content extent.

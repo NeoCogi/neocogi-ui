@@ -40,7 +40,7 @@ fn direct_rich_text_posts_and_keeps_snapshots_after_undo_and_drop() {
     ];
     let area = ui
         .widgets()
-        .rich_text_area("aé", &spans, TextWrapping::WordOrCharacter, false, Some(queue.as_com_ref()))
+        .rich_text_area("aé", &spans, &[], TextWrapping::WordOrCharacter, false, Some(queue.as_com_ref()))
         .unwrap();
     let handle = area.handle();
     let mut editor = handle.as_interface().clone();
@@ -96,7 +96,7 @@ fn rich_text_reveals_the_last_line_with_real_scrollbars() {
         end_byte: body.len() as u64,
         style: style(FontRole::Body),
     }];
-    let area = ui.widgets().rich_text_area(&body, &spans, TextWrapping::WordOrCharacter, true, None).unwrap();
+    let area = ui.widgets().rich_text_area(&body, &spans, &[], TextWrapping::WordOrCharacter, true, None).unwrap();
     let mut area_scroll = area.handle().scrolling().unwrap();
     let mut editor = area.handle().as_interface().clone();
     let window = ui.window("Rich text", RECT, area).unwrap();
@@ -128,7 +128,7 @@ fn rich_text_reveals_the_last_line_with_real_scrollbars() {
 fn rich_text_highlight_stays_inside_the_selection() {
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
     let spans = [TextStyleSpan { end_byte: 3, style: style(FontRole::Body) }];
-    let area = ui.widgets().rich_text_area("aba", &spans, TextWrapping::None, false, None).unwrap();
+    let area = ui.widgets().rich_text_area("aba", &spans, &[], TextWrapping::None, false, None).unwrap();
     let editor = area.handle();
     let window = ui.window("Rich text", RECT, area).unwrap();
     window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
@@ -167,4 +167,123 @@ fn rich_text_highlight_stays_inside_the_selection() {
     ui.input(UiInput::Up { position: end, buttons: 1 }, "").unwrap();
     ui.update(SIZE).unwrap();
     assert_selection();
+}
+
+/// Reads the exact alignment table through the generated bounded output writer.
+fn paragraph_alignments(snapshot: &ComPtr<IRichTextSnapshotAbi>) -> Vec<ParagraphAlignment> {
+    use neocogi_com_sdk::NcOutputBuffer;
+    let count = snapshot.paragraph_alignment_count().unwrap() as usize;
+    let mut output = NcOutputBuffer::new();
+    snapshot.paragraph_alignments(output.output(0, count)).unwrap();
+    output.into_vec()
+}
+
+/// Direct commands and routed shortcuts act on the same history and retain exact old snapshots.
+#[test]
+fn rich_text_alignment_and_history_use_real_generated_interfaces() {
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let (queue, inbox) = neocogi_ui::events::channel();
+    let source = "é\nb\n";
+    let spans = [TextStyleSpan { end_byte: source.len() as u64, style: style(FontRole::Body) }];
+    let area = ui.widgets().rich_text_area(source, &spans, &[ParagraphAlignment::Left, ParagraphAlignment::Right, ParagraphAlignment::Center], TextWrapping::Word, true, Some(queue.as_com_ref())).unwrap();
+    let mut editor = area.handle().as_interface().clone();
+    let window = ui.window("Aligned", RECT, area).unwrap();
+    let before = editor.snapshot().unwrap();
+    assert_eq!(editor.undo(), Ok(false));
+    assert_eq!(editor.redo(), Ok(false));
+    let selection = TextSelection { anchor_byte: 3, caret_byte: 0 };
+    editor.set_selection(selection).unwrap();
+    editor.set_paragraph_alignment(ParagraphAlignment::Center).unwrap();
+    assert_eq!(editor.selection(), Ok(selection));
+    assert_eq!(paragraph_alignments(&editor.snapshot().unwrap()), [ParagraphAlignment::Center, ParagraphAlignment::Right, ParagraphAlignment::Center]);
+    assert_eq!(editor.undo(), Ok(true));
+    editor.set_paragraph_alignment(ParagraphAlignment::Left).unwrap();
+    assert_eq!(editor.redo(), Ok(true));
+    assert!(inbox.try_recv().is_err());
+
+    key(&ui, KeyCode::Tab, 0);
+    key(&ui, KeyCode::Character('z' as u32), 2);
+    ui.update(SIZE).unwrap();
+    let event = inbox.try_recv().unwrap();
+    assert!(event.origin.widget::<IRichTextAreaAbi>().unwrap().unwrap().same_object(&editor));
+    let undone = event.query::<IRichTextChangedEventAbi>().unwrap().unwrap().snapshot().unwrap();
+    assert_eq!(text(&undone), source);
+    assert_eq!(paragraph_alignments(&undone), [ParagraphAlignment::Left, ParagraphAlignment::Right, ParagraphAlignment::Center]);
+    assert_eq!(undone.selection(), Ok(selection));
+
+    let replace = |editor: &mut neocogi_com_sdk::WeakComBox<IRichTextAreaAbi>, offset, values: &[ParagraphAlignment]| {
+        editor.replace_document(
+            NcCopyFromBufferOffset::new(0, source.as_bytes()),
+            NcCopyFromBufferOffset::new(0, &spans),
+            NcCopyFromBufferOffset::new(offset, values),
+        )
+    };
+    assert_eq!(replace(&mut editor, 1, &[ParagraphAlignment::Left, ParagraphAlignment::Right, ParagraphAlignment::Center]), Err(NC_E_INVALID_ARG));
+    assert_eq!(replace(&mut editor, 0, &[ParagraphAlignment::Right]), Err(NC_E_INVALID_ARG));
+    let bad_alignment = ParagraphAlignment::from_raw(u8::MAX);
+    assert_eq!(replace(&mut editor, 0, &[ParagraphAlignment::Left, bad_alignment, ParagraphAlignment::Center]), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
+    assert_eq!(editor.set_paragraph_alignment(bad_alignment), Err(neocogi_com_sdk::NC_E_INVALID_TAG));
+    assert_eq!(editor.redo(), Ok(true));
+
+    replace(&mut editor, 0, &[]).unwrap();
+    assert_eq!(editor.undo(), Ok(false));
+    assert_eq!(paragraph_alignments(&editor.snapshot().unwrap()), [ParagraphAlignment::Left; 3]);
+    window.close().unwrap();
+    assert_eq!(editor.undo(), Err(neocogi_com_sdk::NC_E_DROPPED));
+    assert_eq!(paragraph_alignments(&before), [ParagraphAlignment::Left, ParagraphAlignment::Right, ParagraphAlignment::Center]);
+}
+
+/// Generated snapshot buffers admit the largest alignment table without mounting the editor.
+#[test]
+fn rich_text_snapshot_round_trips_maximum_and_empty_paragraphs() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let body = "\n".repeat(256 * 1024);
+    let spans = [TextStyleSpan { end_byte: body.len() as u64, style: style(FontRole::Body) }];
+    let mut initial = vec![ParagraphAlignment::Center; body.len() + 1];
+    *initial.last_mut().unwrap() = ParagraphAlignment::Right;
+    let area = ui.widgets().rich_text_area(&body, &spans, &initial, TextWrapping::None, true, None).unwrap();
+    let snapshot = area.as_interface().snapshot().unwrap();
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+    assert_eq!(snapshot.paragraph_alignments(output.output(1, initial.len())), Err(NC_E_INVALID_ARG));
+    assert_eq!(snapshot.paragraph_alignments(output.output(0, initial.len() - 1)), Err(NC_E_INVALID_ARG));
+    assert_eq!(output.len(), 0);
+    drop(area);
+    assert_eq!(paragraph_alignments(&snapshot), initial);
+    let empty = ui.widgets().rich_text_area("", &[], &[ParagraphAlignment::Right], TextWrapping::None, false, None).unwrap();
+    assert_eq!(paragraph_alignments(&empty.as_interface().snapshot().unwrap()), [ParagraphAlignment::Right]);
+}
+
+/// A fitting flush-right row reveals its caret and LF without scrolling an overflowing neighbor.
+#[test]
+fn rich_text_right_alignment_keeps_edge_caret_and_highlight_visible() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let source = format!("a\n{}", "b".repeat(100));
+    let spans = [TextStyleSpan { end_byte: source.len() as u64, style: style(FontRole::Body) }];
+    let area = ui
+        .widgets()
+        .rich_text_area(&source, &spans, &[ParagraphAlignment::Right, ParagraphAlignment::Left], TextWrapping::None, true, None)
+        .unwrap();
+    let handle = area.handle();
+    let scroll = handle.scrolling().unwrap();
+    let mut editor = handle.as_interface().clone();
+    let window = ui.window("Aligned body", RECT, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    let selection = TextSelection { anchor_byte: 2, caret_byte: 1 };
+    editor.set_selection(selection).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    ui.update(SIZE).unwrap();
+    let info = scroll.as_interface().info().unwrap();
+    assert!(info.maximum.x > 0);
+    assert_eq!(info.requested.x, 0);
+
+    let palette = crate::support::FlatPalette::default();
+    let rgba = |color: crate::support::Color| u32::from_le_bytes([color.r, color.g, color.b, color.a]);
+    let (renderer, probe) = renderer();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let vertices = probe.vertices.borrow();
+    let right = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.input)).map(|vertex| vertex.x).reduce(f32::max).unwrap();
+    let accent: Vec<_> = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.selection_background)).map(|vertex| vertex.x).collect();
+    assert_eq!(accent.iter().copied().reduce(f32::min), Some(right - 1.0));
+    assert_eq!(accent.into_iter().reduce(f32::max), Some(right));
+    drop(vertices);
 }

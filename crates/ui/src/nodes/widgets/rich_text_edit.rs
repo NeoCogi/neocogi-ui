@@ -4,7 +4,7 @@ use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
 use neocogi_ui::FontRole;
-use neocogi_ui::abi::nodes::{TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
 use crate::support::boundary::local_font_role;
 
 /// Maximum stored UTF-8 bytes, independent of the history budget.
@@ -23,16 +23,22 @@ pub(super) struct Document {
     pub(super) text: Rc<String>,
     /// Canonical inline styles, covering all bytes including LF.
     pub(super) spans: Rc<Vec<TextStyleSpan>>,
+    /// One value per LF-delimited paragraph, including a final empty paragraph.
+    pub(super) alignments: Rc<Vec<ParagraphAlignment>>,
 }
 
 impl Document {
     /// Validates complete coverage and coalesces adjacent identical styles.
-    pub(super) fn read(text: &[u8], spans: &[TextStyleSpan]) -> Result<Self, NcStatus> {
+    pub(super) fn read(text: &[u8], spans: &[TextStyleSpan], alignments: &[ParagraphAlignment]) -> Result<Self, NcStatus> {
         if text.len() > MAX_TEXT_BYTES || spans.len() > MAX_SPANS {
             return Err(NC_E_OUT_OF_RANGE);
         }
         let text = std::str::from_utf8(text).map_err(|_| NC_E_INVALID_ARG)?;
         if text.contains('\r') {
+            return Err(NC_E_INVALID_ARG);
+        }
+        let paragraph_count = count_lf(text.as_bytes()) + 1;
+        if !alignments.is_empty() && (alignments.len() != paragraph_count || alignments.iter().any(|alignment| !alignment.is_known())) {
             return Err(NC_E_INVALID_ARG);
         }
         let mut normalized = Vec::with_capacity(spans.len());
@@ -52,6 +58,11 @@ impl Document {
         Ok(Self {
             text: Rc::new(text.to_owned()),
             spans: Rc::new(normalized),
+            alignments: Rc::new(if alignments.is_empty() {
+                vec![ParagraphAlignment::Left; paragraph_count]
+            } else {
+                alignments.to_vec()
+            }),
         })
     }
 
@@ -92,6 +103,35 @@ impl Document {
         let mut output = Vec::new();
         self.append_styles(&mut output, range, 0);
         output.into_boxed_slice()
+    }
+
+    /// Counts the LF boundaries before a source byte. The byte may be inside a UTF-8 scalar.
+    fn paragraph_at(&self, byte: usize) -> usize {
+        count_lf(&self.text.as_bytes()[..byte])
+    }
+
+    /// Captures the alignment slice when replacement changes paragraph boundaries or inheritance.
+    fn replacement_alignments(&self, range: Range<usize>, text: &str) -> Option<ParagraphChange> {
+        let removed = count_lf(&self.text.as_bytes()[range.clone()]);
+        let inserted = count_lf(text.as_bytes());
+        if removed == 0 && inserted == 0 {
+            return None;
+        }
+        let first = self.paragraph_at(range.start);
+        self.alignment_change(first, removed + 1, inserted + 1, self.alignments[first])
+    }
+
+    /// Builds a paragraph splice only when its resulting values differ.
+    fn alignment_change(&self, first: usize, remove: usize, insert: usize, alignment: ParagraphAlignment) -> Option<ParagraphChange> {
+        let before = &self.alignments[first..first + remove];
+        if remove == insert && before.iter().all(|value| *value == alignment) {
+            return None;
+        }
+        Some(ParagraphChange {
+            first,
+            before: before.into(),
+            after: vec![alignment; insert].into_boxed_slice(),
+        })
     }
 
     /// Validates source and destination limits before copying affected fragments.
@@ -155,8 +195,19 @@ impl Document {
         })
     }
 
+    /// Applies the inline data before the infallible alignment splice at the same revision.
+    fn apply(&mut self, edit: &DocumentEdit, direction: HistoryDirection) -> Result<(), NcStatus> {
+        if let Some(inline) = &edit.inline {
+            self.apply_inline(inline.parts(direction))?;
+        }
+        if let Some(paragraphs) = &edit.paragraphs {
+            paragraphs.apply(Rc::make_mut(&mut self.alignments), direction);
+        }
+        Ok(())
+    }
+
     /// Checks the resulting style count before mutating and only makes changed storage writable.
-    fn apply(&mut self, parts: EditParts<'_>) -> Result<(), NcStatus> {
+    fn apply_inline(&mut self, parts: EditParts<'_>) -> Result<(), NcStatus> {
         let end = parts.range.start + parts.after.last().map_or(0, |span| span.end_byte as usize);
         let spans = if parts.before != parts.after {
             Some(self.prepare_spans(parts.range.clone(), parts.after, end)?)
@@ -192,6 +243,11 @@ impl SpanSplice {
             }
         }
     }
+}
+
+/// UTF-8 LF never appears in a multibyte scalar.
+fn count_lf(bytes: &[u8]) -> usize {
+    bytes.iter().filter(|&&byte| byte == b'\n').count()
 }
 
 /// Checks a caller-supplied scalar boundary without clamping it.
@@ -253,6 +309,46 @@ enum InlineChange {
         before: Box<[TextStyleSpan]>,
         after: Box<[TextStyleSpan]>,
     },
+}
+
+/// Before and after values for the consecutive paragraphs touched by one edit.
+struct ParagraphChange {
+    /// Ordinal of the first touched paragraph in both versions.
+    first: usize,
+    /// Original alignments, including any paragraphs removed by a join.
+    before: Box<[ParagraphAlignment]>,
+    /// Replacement alignments, including any empty paragraphs created by a split.
+    after: Box<[ParagraphAlignment]>,
+}
+
+impl ParagraphChange {
+    /// Replays admitted values directly in either direction, without recalculating inheritance.
+    fn apply(&self, alignments: &mut Vec<ParagraphAlignment>, direction: HistoryDirection) {
+        let (before, after) = match direction {
+            HistoryDirection::Undo => (&self.after, &self.before),
+            HistoryDirection::Redo => (&self.before, &self.after),
+        };
+        alignments.splice(self.first..self.first + before.len(), after.iter().copied());
+    }
+}
+
+/// One committed change. Paste can change both inline data and paragraph alignments.
+struct DocumentEdit {
+    /// Text replacement or formatting over the affected bytes.
+    inline: Option<InlineChange>,
+    /// Alignment changes over the affected paragraph ordinals.
+    paragraphs: Option<ParagraphChange>,
+}
+
+impl DocumentEdit {
+    /// Charges the exact retained fragment payload of both directions.
+    fn payload_bytes(&self) -> usize {
+        self.inline.as_ref().map_or(0, InlineChange::payload_bytes)
+            + self
+                .paragraphs
+                .as_ref()
+                .map_or(0, |change| size_of_val(&*change.before) + size_of_val(&*change.after))
+    }
 }
 
 /// Selects the new or prior side of the same already-admitted edit.
@@ -334,7 +430,7 @@ impl CursorState {
 
 /// One edge between two logical document revisions.
 struct HistoryEntry {
-    change: InlineChange,
+    change: DocumentEdit,
     before: u64,
     after: u64,
     /// State at the opposite side of the history cursor, swapped on each step.
@@ -410,13 +506,14 @@ impl Editor {
     /// Replaces a validated range with LF-normalized input using the current typing style.
     pub(super) fn replace(&mut self, range: Range<usize>, text: &str) -> Result<bool, NcStatus> {
         let style = self.cursor.typing_style.unwrap_or_else(|| self.document.inherited_style(&range));
-        let start = range.start;
-        let Some(change) = self.document.replacement(range, text, style)? else {
+        let inline = self.document.replacement(range.clone(), text, style)?;
+        let end = range.start + text.len();
+        let paragraphs = self.document.replacement_alignments(range, text);
+        if inline.is_none() && paragraphs.is_none() {
             return Ok(false);
-        };
-        let end = start + text.len();
+        }
         self.commit(
-            change,
+            DocumentEdit { inline, paragraphs },
             CursorState {
                 selection: collapsed(end as u64),
                 end_of_wrapped_line: false,
@@ -444,14 +541,33 @@ impl Editor {
         let Some(change) = self.document.formatting(range, change) else {
             return Ok(StyleOutcome::Unchanged);
         };
-        self.commit(change, CursorState { typing_style: None, ..self.cursor })?;
+        self.commit(
+            DocumentEdit { inline: Some(change), paragraphs: None },
+            CursorState { typing_style: None, ..self.cursor },
+        )?;
         Ok(StyleOutcome::Document)
     }
 
+    /// Formats all paragraphs touched by the directed selection as a single history entry.
+    pub(super) fn align(&mut self, alignment: ParagraphAlignment) -> Result<bool, NcStatus> {
+        if !alignment.is_known() {
+            return Err(NC_E_INVALID_ARG);
+        }
+        let range = selected(self.cursor.selection);
+        let first = self.document.paragraph_at(range.start);
+        let last = self.document.paragraph_at(if range.is_empty() { range.start } else { range.end - 1 });
+        let count = last - first + 1;
+        let Some(change) = self.document.alignment_change(first, count, count, alignment) else {
+            return Ok(false);
+        };
+        self.commit(DocumentEdit { inline: None, paragraphs: Some(change) }, self.cursor)?;
+        Ok(true)
+    }
+
     /// Validates and installs one edit before publishing its new history edge.
-    fn commit(&mut self, change: InlineChange, cursor: CursorState) -> Result<(), NcStatus> {
+    fn commit(&mut self, change: DocumentEdit, cursor: CursorState) -> Result<(), NcStatus> {
         let next = self.latest.checked_add(1).ok_or(NC_E_OUT_OF_RANGE)?;
-        self.document.apply(change.parts(HistoryDirection::Redo))?;
+        self.document.apply(&change, HistoryDirection::Redo)?;
         self.history.record(HistoryEntry {
             change,
             before: self.revision,
@@ -478,7 +594,7 @@ impl Editor {
             HistoryDirection::Redo => (entry.before, entry.after, index + 1),
         };
         debug_assert_eq!(self.revision, source);
-        self.document.apply(entry.change.parts(direction))?;
+        self.document.apply(&entry.change, direction)?;
         std::mem::swap(&mut self.cursor, &mut entry.other_cursor);
         self.revision = target;
         self.history.applied = applied;

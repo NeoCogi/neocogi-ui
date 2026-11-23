@@ -6,7 +6,7 @@ use crate::nodes::{AtlasHandle, Dimensioni, FontId, FontRole, Recti, Skin};
 use crate::support::TextWrap;
 use crate::support::atlas::TextRun;
 use neocogi_ui::gfx::abi::AssetGlyph;
-use neocogi_ui::abi::nodes::TextStyle;
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextStyle};
 
 use super::Document;
 
@@ -49,6 +49,8 @@ pub(super) struct CaretStop {
 pub(super) struct Line {
     /// Source bytes covered by the row, excluding newline.
     pub bytes: Range<usize>,
+    /// Horizontal origin in the final unscrolled text viewport.
+    pub origin_x: i32,
     /// Space advance used for an explicitly selected LF, or zero at a soft break.
     pub newline_width: i32,
     /// Top in unscrolled document pixels.
@@ -105,7 +107,7 @@ impl Layout {
         let mut scalars = Vec::new();
         let mut byte = 0;
         let mut style = 0;
-        for paragraph in doc.text.split('\n') {
+        for (paragraph, &alignment) in doc.text.split('\n').zip(doc.alignments.iter()) {
             scalars.clear();
             for (offset, scalar) in paragraph.char_indices() {
                 while doc.spans[style].end_byte <= (byte + offset) as u64 {
@@ -118,7 +120,17 @@ impl Layout {
                     space: scalar == ' ',
                 });
             }
+            let start_row = layout.lines.len();
             layout.wrap_paragraph(byte, &scalars, doc, &fonts, body, atlas, wrap);
+            if let Some(width) = width
+                && alignment != ParagraphAlignment::Left
+            {
+                for line in &mut layout.lines[start_row..] {
+                    let row_width = layout.stops[line.stops.end - 1].x;
+                    let slack = width.saturating_sub(row_width).max(0);
+                    line.origin_x = if alignment == ParagraphAlignment::Center { slack / 2 } else { slack };
+                }
+            }
             byte += paragraph.len() + 1;
         }
         layout
@@ -223,6 +235,7 @@ impl Layout {
         };
         self.lines.push(Line {
             bytes: start..byte,
+            origin_x: 0,
             newline_width,
             top,
             baseline: i64::from(top) + above,
@@ -251,7 +264,9 @@ impl Layout {
 
     /// Return the nearest scalar boundary on a row, breaking ties toward the following one.
     pub fn byte_at_x(&self, row: usize, x: i32) -> usize {
-        let stops = &self.stops[self.lines[row].stops.clone()];
+        let line = &self.lines[row];
+        let stops = &self.stops[line.stops.clone()];
+        let x = x.saturating_sub(line.origin_x);
         if x <= 0 {
             return stops[0].byte;
         }
@@ -264,16 +279,20 @@ impl Layout {
 
     /// Return the x coordinate of a previously validated byte offset on this row.
     pub fn x_for_byte(&self, row: usize, byte: usize) -> i32 {
-        let stops = &self.stops[self.lines[row].stops.clone()];
+        let line = &self.lines[row];
+        let stops = &self.stops[line.stops.clone()];
         let index = stops.partition_point(|stop| stop.byte < byte).min(stops.len() - 1);
-        stops[index].x
+        line.origin_x.saturating_add(stops[index].x)
     }
 
-    /// Return the document-local caret rectangle after selecting the correct wrap side.
+    /// Returns the reveal interval for the correct wrap side.
+    /// A fitting row at the right edge reveals a boundary. Paint draws it one pixel inward.
     pub fn caret(&self, byte: usize, earlier: bool) -> Recti {
         let row = self.line_for_byte(byte, earlier);
         let line = &self.lines[row];
-        Recti::new(self.x_for_byte(row, byte), line.top, 1, line.height)
+        let x = self.x_for_byte(row, byte);
+        let right_margin = x > 0 && self.width == Some(x) && self.stops[line.stops.end - 1].x <= x;
+        Recti::new(x, line.top, i32::from(!right_margin), line.height)
     }
 }
 
@@ -314,6 +333,7 @@ mod tests {
                     },
                 },
             ],
+            &[],
         )
         .unwrap();
         let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::WordOrCharacter, Some(40));
@@ -334,5 +354,53 @@ mod tests {
         assert_eq!(layout.lines[1].bytes, 1..2);
         assert_eq!(layout.line_for_byte(1, true), 0);
         assert_eq!(layout.line_for_byte(1, false), 1);
+    }
+
+    /// Applies paragraph alignment to each wrapped row and to an empty, right-aligned final row.
+    #[test]
+    fn rich_text_alignment_places_rows_and_hit_tests_in_the_same_space() {
+        let atlas = crate::support::test_support::test_atlas();
+        let bundle = crate::support::SkinBundle::from_atlas(atlas);
+        let text = b"ab\nab\nab ab ab\n";
+        let body = TextStyle {
+            font: neocogi_ui::FontRole::Body,
+            foreground: TextForeground::Theme,
+            underline: true,
+        };
+        let spans = [TextStyleSpan { end_byte: text.len() as u64, style: body }];
+        let doc = Document::read(
+            text,
+            &spans,
+            &[
+                ParagraphAlignment::Left,
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Right,
+                ParagraphAlignment::Right,
+            ],
+        )
+        .unwrap();
+        let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::WordOrCharacter, Some(40));
+        assert_eq!(layout.lines[0].origin_x, 0);
+        let width = layout.x_for_byte(0, 2);
+        assert!(width > 0 && width < 40);
+        assert_eq!(layout.lines[1].origin_x, (40 - width) / 2);
+        assert_eq!(layout.byte_at_x(1, 0), 3);
+        assert_eq!(layout.byte_at_x(1, 40), 5);
+
+        assert!(layout.lines.len() > 4);
+        for row in 2..layout.lines.len() {
+            let line = &layout.lines[row];
+            assert_eq!(layout.x_for_byte(row, line.bytes.end), 40);
+            assert_eq!(layout.byte_at_x(row, 0), line.bytes.start);
+            assert_eq!(layout.byte_at_x(row, 40), line.bytes.end);
+        }
+        let caret = layout.caret(text.len(), false);
+        assert_eq!((caret.x, caret.width), (40, 0));
+
+        let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::None, Some(40));
+        assert_eq!(layout.lines[2].origin_x, 0, "the wide row keeps a scrollable start");
+        assert!(layout.size.width > 40);
+        let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::None, None);
+        assert!(layout.lines.iter().all(|line| line.origin_x == 0));
     }
 }

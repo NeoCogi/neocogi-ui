@@ -7,7 +7,7 @@ use std::rc::Rc;
 use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
 use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, IWidgetHostAbi, TextWrapping};
 use neocogi_ui::abi::nodes::{
-    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, TextForeground, TextSelection, TextStyleChange,
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextForeground, TextSelection, TextStyleChange,
     TextStyleSpan,
 };
 
@@ -70,11 +70,12 @@ impl RichTextArea {
         resources: SharedAssets,
         text: NcCopyFromBufferOffset<'_, u8>,
         spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+        alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
         wrapping: TextWrapping,
         scrolling: bool,
         queue: Option<ComPtr<IEventReceiverAbi>>,
     ) -> Result<ComBox<IRichTextAreaAbi>, NcStatus> {
-        let document = read_document(text, spans)?;
+        let document = read_document(text, spans, alignments)?;
         let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
         let (model, [horizontal, vertical]) = ScrollModel::create_bars(&host, scrolling, Some(&resources))?;
         let editor = host.create_children()?;
@@ -318,6 +319,7 @@ impl RichTextArea {
     /// Reuses placed geometry or builds it from one document and one exact width.
     fn ensure_layout(&mut self, skin: &Skin, atlas: &AtlasHandle, width: Option<i32>) {
         if !self.layout_matches(skin, width) {
+            self.preferred_x = None;
             self.layout = Some(Layout::new(&self.edit.document, skin, atlas, self.wrap, width));
         }
     }
@@ -397,9 +399,17 @@ impl Widget for RichTextArea {
                 .partition_point(|line| line.top.saturating_add(line.height) <= clip.y.saturating_sub(shift.y));
             let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
             for (row, line) in layout.lines.iter().enumerate().skip(first).take_while(|(_, line)| line.top < bottom) {
-                paint_line(ctx, layout, line, &self.edit.document.text, shift, color, None);
                 let range = selected(self.edit.cursor.selection);
-                let newline = usize::from(line.newline_width > 0);
+                let selected_right_edge_lf = line.newline_width > 0
+                    && range.contains(&line.bytes.end)
+                    && shift.x.saturating_add(layout.x_for_byte(row, line.bytes.end)) == view.x.saturating_add(view.width);
+                if selected_right_edge_lf {
+                    // Keep a selected LF visible at the exclusive edge without coloring its neighbor's ink.
+                    let marker = Recti::new(view.x.saturating_add(view.width).saturating_sub(1), shift.y.saturating_add(line.top), 1, line.height);
+                    ctx.draw_control_center_state(ControlRole::Item, ControlState::Focused(PointerState::Normal), marker);
+                }
+                paint_line(ctx, layout, line, &self.edit.document.text, shift, color, None);
+                let newline = usize::from(line.newline_width > 0 && !selected_right_edge_lf);
                 let start = range.start.max(line.bytes.start);
                 let end = range.end.min(line.bytes.end + newline);
                 if start < end {
@@ -423,7 +433,8 @@ impl Widget for RichTextArea {
             }
             if ctx.focused() {
                 let mut caret = layout.caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
-                let at_document_edge = caret.x == layout.size.width;
+                let at_document_edge = caret.x == layout.size.width || caret.width == 0;
+                caret.width = 1;
                 caret.x = caret.x.saturating_add(shift.x);
                 // At maximum horizontal scroll the last stop can fall exactly on the exclusive
                 // right edge. Keep it visible without forcing horizontal overflow on that pixel.
@@ -439,9 +450,10 @@ impl Widget for RichTextArea {
 
 /// Draws a row with the existing atlas painter and optionally overrides color under the selection clip.
 fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, theme: Color, selection: Option<Color>) {
+    let origin = i64::from(line.origin_x) + i64::from(shift.x);
     for positioned in &layout.text[line.text.clone()] {
         let (Ok(x), Ok(y)) = (
-            i32::try_from(positioned.x + i64::from(shift.x)),
+            i32::try_from(positioned.x + origin),
             i32::try_from(line.baseline - i64::from(positioned.font_baseline) + i64::from(shift.y)),
         ) else {
             continue;
@@ -507,6 +519,7 @@ impl ContainerWidget for RichTextArea {
         )?;
         let width = Some(geometry.viewport.width);
         if !self.layout_matches(skin, width) {
+            self.preferred_x = None;
             self.layout = candidate.filter(|layout| layout.width == width);
             self.ensure_layout(skin, atlas, width);
         }
@@ -541,11 +554,15 @@ impl ContainerWidget for RichTextArea {
 }
 
 /// Decodes the COM buffer shape before handing values to the editor.
-fn read_document(text: NcCopyFromBufferOffset<'_, u8>, spans: NcCopyFromBufferOffset<'_, TextStyleSpan>) -> Result<Document, NcStatus> {
-    if text.offset() != 0 || spans.offset() != 0 {
+fn read_document(
+    text: NcCopyFromBufferOffset<'_, u8>,
+    spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+    alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
+) -> Result<Document, NcStatus> {
+    if text.offset() != 0 || spans.offset() != 0 || alignments.offset() != 0 {
         return Err(NC_E_INVALID_ARG);
     }
-    Document::read(text.as_slice(), spans.as_slice())
+    Document::read(text.as_slice(), spans.as_slice(), alignments.as_slice())
 }
 
 impl WidgetAlgorithm for RichTextArea {
@@ -579,9 +596,14 @@ impl IRichTextArea for RichTextArea {
         Ok(self.capture())
     }
 
-    fn replace_document(&mut self, text: NcCopyFromBufferOffset<'_, u8>, style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>) -> Result<(), NcStatus> {
+    fn replace_document(
+        &mut self,
+        text: NcCopyFromBufferOffset<'_, u8>,
+        style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+        paragraph_alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
+    ) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
-        self.edit.reset(read_document(text, style_spans)?)?;
+        self.edit.reset(read_document(text, style_spans, paragraph_alignments)?)?;
         self.document_changed();
         Ok(())
     }
@@ -611,6 +633,24 @@ impl IRichTextArea for RichTextArea {
             StyleOutcome::Document => self.document_changed(),
         }
         Ok(())
+    }
+
+    fn set_paragraph_alignment(&mut self, alignment: ParagraphAlignment) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        if self.edit.align(alignment)? {
+            self.document_changed();
+        }
+        Ok(())
+    }
+
+    fn undo(&mut self) -> Result<bool, NcStatus> {
+        self.runtime.state.writable()?;
+        self.restore_history(HistoryDirection::Undo)
+    }
+
+    fn redo(&mut self) -> Result<bool, NcStatus> {
+        self.runtime.state.writable()?;
+        self.restore_history(HistoryDirection::Redo)
     }
 
     fn wrapping(&self) -> Result<TextWrapping, NcStatus> {
@@ -660,6 +700,20 @@ impl IRichTextSnapshot for Snapshot {
         }
         for &span in self.document.spans.iter() {
             output.push(span)?;
+        }
+        Ok(())
+    }
+
+    fn paragraph_alignment_count(&self) -> Result<u32, NcStatus> {
+        Ok(self.document.alignments.len() as u32)
+    }
+
+    fn paragraph_alignments(&self, mut output: NcOutputWriter<'_, ParagraphAlignment>) -> Result<(), NcStatus> {
+        if output.offset() != 0 || output.capacity() != self.document.alignments.len() {
+            return Err(NC_E_INVALID_ARG);
+        }
+        for &alignment in self.document.alignments.iter() {
+            output.push(alignment)?;
         }
         Ok(())
     }

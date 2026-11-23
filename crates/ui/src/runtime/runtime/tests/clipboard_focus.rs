@@ -368,7 +368,7 @@ fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
             underline: false,
         },
     }];
-    let rich = ui.widgets().rich_text_area("aé", &spans, TextWrapping::Word, false, None).unwrap();
+    let rich = ui.widgets().rich_text_area("aé", &spans, &[], TextWrapping::Word, false, None).unwrap();
     let handle = rich.handle();
     let mut editor = handle.as_interface().clone();
     let window = ui.window("Rich", RECT, rich).unwrap();
@@ -408,7 +408,7 @@ fn rich_text_ready_paste_and_undo_publish_only_the_final_revision() {
     let (events, messages) = neocogi_ui::events::channel();
     let rich = ui
         .widgets()
-        .rich_text_area("", &[], TextWrapping::Word, false, Some(events.as_com_ref()))
+        .rich_text_area("", &[], &[], TextWrapping::Word, false, Some(events.as_com_ref()))
         .unwrap();
     let editor = rich.handle();
     let _window = ui.window("Rich history", RECT, rich).unwrap();

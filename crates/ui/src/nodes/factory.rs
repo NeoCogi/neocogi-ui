@@ -93,6 +93,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         &self,
         text: NcCopyFromBufferOffset<'_, u8>,
         style_spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
+        paragraph_alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
         wrapping: TextWrapping,
         scrolling: bool,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventBinding>,
@@ -100,7 +101,7 @@ impl neocogi_ui::abi::nodes::UiFactory for UiFactory {
         crate::nodes::widgets::RichTextArea::create_com(
             self.services.host.clone(),
             self.services.resources.clone(),
-            text, style_spans, wrapping, scrolling, events.to_owned()?.into_queue(),
+            text, style_spans, paragraph_alignments, wrapping, scrolling, events.to_owned()?.into_queue(),
         )
     }
 

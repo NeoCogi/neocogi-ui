@@ -15,7 +15,7 @@ fn uniform(text: &str) -> Document {
         end_byte: text.len() as u64,
         style: style(FontRole::Body),
     }];
-    Document::read(text.as_bytes(), &spans[..usize::from(!text.is_empty())]).unwrap()
+    Document::read(text.as_bytes(), &spans[..usize::from(!text.is_empty())], &[]).unwrap()
 }
 
 /// A deletion coalesces joined neighbors and restores both sides of the original span boundaries.
@@ -29,7 +29,7 @@ fn rich_text_splice_round_trips_utf8_and_canonical_spans() {
         TextStyleSpan { end_byte: 5, style: body },
         TextStyleSpan { end_byte: 7, style: title },
     ];
-    let mut editor = Editor::new(Document::read("aébcΩ".as_bytes(), &spans).unwrap());
+    let mut editor = Editor::new(Document::read("aébcΩ".as_bytes(), &spans, &[]).unwrap());
     let initial = editor.document.clone();
     let selection = TextSelection { anchor_byte: 3, caret_byte: 1 };
     editor.cursor.selection = selection;
@@ -85,7 +85,7 @@ fn rich_text_style_edits_leave_captured_text_shared() {
 
     editor.cursor.typing_style = Some(style(FontRole::Heading));
     assert_eq!(editor.replace(1..3, "é"), Ok(true));
-    assert!(matches!(editor.history.entries[1].change, InlineChange::Style { .. }));
+    assert!(matches!(editor.history.entries[1].change.inline, Some(InlineChange::Style { .. })));
     assert!(Rc::ptr_eq(&editor.document.text, &captured.text));
     assert_eq!(editor.document.spans[1].style.font, FontRole::Heading);
     assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
@@ -104,7 +104,7 @@ fn rich_text_span_limit_rejects_without_consuming_history() {
             style: style(if i % 2 == 0 { FontRole::Body } else { FontRole::Heading }),
         })
         .collect();
-    let mut editor = Editor::new(Document::read(source.as_bytes(), &spans).unwrap());
+    let mut editor = Editor::new(Document::read(source.as_bytes(), &spans, &[]).unwrap());
     assert_eq!(editor.replace(0..1, "b"), Ok(true));
     assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
     editor.cursor.selection = TextSelection { anchor_byte: 2, caret_byte: 1 };
@@ -140,4 +140,119 @@ fn rich_text_history_eviction_preserves_replay_continuity() {
     assert_eq!(editor.restore(HistoryDirection::Undo), Ok(false));
     assert_eq!(editor.restore(HistoryDirection::Redo), Ok(true));
     assert!(editor.document.text.starts_with('c'));
+}
+
+/// Reversed, LF-only, and empty selections address exact paragraphs and share untouched buffers.
+#[test]
+fn rich_text_alignment_targets_paragraph_boundaries() {
+    let mut editor = Editor::new(uniform("a\n\né\n"));
+    let original = editor.document.clone();
+    for (selection, expected) in [
+        (
+            TextSelection { anchor_byte: 2, caret_byte: 0 },
+            [
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Left,
+                ParagraphAlignment::Left,
+                ParagraphAlignment::Left,
+            ],
+        ),
+        (
+            TextSelection { anchor_byte: 2, caret_byte: 3 },
+            [
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Left,
+                ParagraphAlignment::Left,
+            ],
+        ),
+        (
+            collapsed(6),
+            [
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Center,
+                ParagraphAlignment::Left,
+                ParagraphAlignment::Center,
+            ],
+        ),
+    ] {
+        editor.cursor.selection = selection;
+        assert_eq!(editor.align(ParagraphAlignment::Center), Ok(true));
+        assert_eq!(editor.document.alignments.as_slice(), expected);
+        assert_eq!(editor.cursor.selection, selection);
+    }
+    assert!(Rc::ptr_eq(&editor.document.text, &original.text));
+    assert!(Rc::ptr_eq(&editor.document.spans, &original.spans));
+    assert_eq!(original.alignments.as_slice(), [ParagraphAlignment::Left; 4]);
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
+    assert_eq!(editor.align(ParagraphAlignment::Left), Ok(false));
+    assert_eq!(editor.restore(HistoryDirection::Redo), Ok(true));
+    editor.cursor.selection = TextSelection { anchor_byte: 5, caret_byte: 3 };
+    assert_eq!(editor.align(ParagraphAlignment::Right), Ok(true));
+    assert_eq!(
+        editor.document.alignments.as_slice(),
+        [
+            ParagraphAlignment::Center,
+            ParagraphAlignment::Center,
+            ParagraphAlignment::Right,
+            ParagraphAlignment::Center
+        ]
+    );
+}
+
+/// Joining and recreating a line break preserves the original alignment on Undo.
+#[test]
+fn rich_text_alignment_splices_restore_exact_lists() {
+    let original = uniform("a\nb");
+    let mut editor = Editor::new(Document::read(b"a\nb", original.spans.as_slice(), &[ParagraphAlignment::Center, ParagraphAlignment::Right]).unwrap());
+    assert_eq!(editor.replace(1..2, ""), Ok(true));
+    assert_eq!(editor.document.text.as_str(), "ab");
+    assert_eq!(editor.document.alignments.as_slice(), [ParagraphAlignment::Center]);
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
+    assert_eq!(editor.document.alignments.as_slice(), [ParagraphAlignment::Center, ParagraphAlignment::Right]);
+    assert_eq!(editor.replace(0..3, "a\nb"), Ok(true));
+    assert!(editor.history.entries[0].change.inline.is_none());
+    assert_eq!(editor.document.alignments.as_slice(), [ParagraphAlignment::Center, ParagraphAlignment::Center]);
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
+    assert_eq!(editor.document.alignments.as_slice(), [ParagraphAlignment::Center, ParagraphAlignment::Right]);
+    assert_eq!(editor.replace(3..3, "\n\n"), Ok(true));
+    assert_eq!(
+        editor.document.alignments.as_slice(),
+        [
+            ParagraphAlignment::Center,
+            ParagraphAlignment::Right,
+            ParagraphAlignment::Right,
+            ParagraphAlignment::Right
+        ]
+    );
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
+    assert_eq!(editor.document.alignments.as_slice(), [ParagraphAlignment::Center, ParagraphAlignment::Right]);
+}
+
+/// A legal edit too large for history closes the old timeline while committing its data.
+#[test]
+fn rich_text_oversized_paragraph_history_does_not_cross_a_gap() {
+    let original = uniform(&"\n".repeat(MAX_TEXT_BYTES));
+    let mut editor = Editor::new(
+        Document::read(
+            original.text.as_bytes(),
+            original.spans.as_slice(),
+            &vec![ParagraphAlignment::Center; MAX_TEXT_BYTES + 1],
+        )
+        .unwrap(),
+    );
+    editor.cursor.selection = collapsed(0);
+    assert_eq!(editor.align(ParagraphAlignment::Right), Ok(true));
+    let mut replacement = "\n".repeat(MAX_TEXT_BYTES - 1);
+    replacement.push('x');
+    assert_eq!(editor.replace(0..MAX_TEXT_BYTES, &replacement), Ok(true));
+    assert_eq!(editor.document.text.as_str(), replacement);
+    assert_eq!(editor.document.alignments.len(), MAX_TEXT_BYTES);
+    assert!(editor.document.alignments.iter().all(|value| *value == ParagraphAlignment::Right));
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(false));
+    assert_eq!(editor.restore(HistoryDirection::Redo), Ok(false));
+    editor.cursor.selection = collapsed(0);
+    assert_eq!(editor.align(ParagraphAlignment::Left), Ok(true));
+    assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
+    assert_eq!(editor.document.alignments[0], ParagraphAlignment::Right);
 }

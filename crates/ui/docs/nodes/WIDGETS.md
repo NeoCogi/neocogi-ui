@@ -168,6 +168,8 @@ Construct the editor with `WidgetFactory::rich_text_area` and an ordered list of
 `TextStyleSpan` records. Each record ends at an exclusive UTF-8 byte offset.
 Its start comes from the preceding span or byte zero. Cover all bytes,
 including LF, with scalar-aligned spans. Supply empty spans for empty text.
+Pass an empty paragraph alignment list for all left, or one `ParagraphAlignment`
+per LF-delimited paragraph including the final paragraph.
 The prototype accepts up to 256 KiB of text and 4,096 input style spans.
 Construction and whole-document replacement require LF-normalized text so
 caller-supplied offsets keep their meaning.
@@ -176,17 +178,24 @@ Each style specifies a baked theme font role, a foreground color, and
 underline. Use `TextStyleChange` to apply one attribute to a selection or to
 the text subsequently typed at a collapsed caret. The editor preserves
 selection across focus moves so a toolbar can format it. A retained
-`IRichTextSnapshot` captures text, style spans, and selection together.
-Read the span count before allocating an exact-size output buffer.
+`IRichTextSnapshot` captures text, style spans, paragraph alignment, and selection
+together. Read each record count before allocating its exact-size output buffer.
+`set_paragraph_alignment` applies Left, Center, or Right to the caret paragraph or
+every paragraph containing a selected byte. An explicit LF belongs to the
+preceding paragraph. Each wrapped row uses the final text viewport width.
+Insertions inherit the starting paragraph's alignment. Joining paragraphs also
+uses that paragraph's alignment.
 Input-produced document changes post `IRichTextChangedEvent` under the
 editor's public identity. Direct formatting and replacement calls are silent.
 
 The widget owns its editor state and handles keyboard, committed IME text,
 and plain-text clipboard input. The private Rust editing module stores
 the before and after fragments of each edit. Undo and redo restore text,
-styles, and the directed selection. Combined history holds up to 64 edits
-and 1 MiB of fragment data. Snapshots share text and style buffers
-independently. Edits copy a changed buffer only while a snapshot owns it.
+styles, paragraph alignment, and the directed selection. Use `undo()` and
+`redo()` on `IRichTextArea` for direct commands. They return false at the
+ends of history and are silent. Combined history holds up to 64 edits and
+1 MiB of fragment data. Snapshots share the three document buffers
+independently. An edit copies a shared buffer before changing it.
 Scrolling can be disabled independently of editing.
 The full demo opens a separate **Rich Text** document window. Its icon toolbar
 offers font, foreground, and underline controls and stays at the top as the editor resizes.

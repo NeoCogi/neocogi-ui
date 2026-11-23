@@ -742,7 +742,7 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
         text.push_str(part);
         spans.push(TextStyleSpan { end_byte: text.len() as u64, style });
     }
-    let mut editor = ui.widgets().rich_text_area(&text, &spans, TextWrapping::WordOrCharacter, true, None)?;
+    let mut editor = ui.widgets().rich_text_area(&text, &spans, &[], TextWrapping::WordOrCharacter, true, None)?;
     editor.as_interface_mut().set_selection(TextSelection { anchor_byte: 0, caret_byte: 0 })?;
     Ok(editor)
 }

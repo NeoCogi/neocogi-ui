@@ -21,7 +21,7 @@ pub mod nodes {
 }
 pub use neocogi_ui_contracts::abi::nodes::{
     IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextChangedEventAbi, IRichTextSnapshot, IRichTextSnapshotAbi,
-    TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
+    ParagraphAlignment, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
     Button, ButtonAbi, Checkbox, CheckboxAbi, ChildCrossSize, ColorSwatch, ColorSwatchAbi, Combo, ComboAbi, ContentIcon, CrossSize, Disclosure, DisclosureAbi,
     DisclosureStyle, FillStates, FlowDirection, Grid, GridAbi, GridExtent, GridLimits, LayoutTrack, Linear, LinearAbi, LinearEdge, ListBox, ListBoxAbi,
     ListItem, ListItemAbi, Number, NumberAbi, NumberOptions, ScrollArea, ScrollAreaAbi, WindowScrollArea, WindowScrollAreaAbi, ScrollAxis, ScrollRange,
@@ -417,10 +417,12 @@ impl WidgetFactory {
         )?))
     }
     /// Creates an unmounted rich editor with a complete styled document and optional event destination.
+    /// An empty alignment list assigns Left to every paragraph.
     pub fn rich_text_area(
         &self,
         text: &str,
         style_spans: &[TextStyleSpan],
+        paragraph_alignments: &[ParagraphAlignment],
         wrapping: TextWrapping,
         scrolling: bool,
         queue: Option<ComRef<'_, crate::events::IEventReceiverAbi>>,
@@ -428,6 +430,7 @@ impl WidgetFactory {
         Ok(OwnedWidget::from_interface(self.interface.create_rich_text_area(
             NcCopyFromBufferOffset::new(0, text.as_bytes()),
             NcCopyFromBufferOffset::new(0, style_spans),
+            NcCopyFromBufferOffset::new(0, paragraph_alignments),
             wrapping,
             scrolling,
             neocogi_com_sdk::NcValueRef::new(&crate::events::EventBinding::from_queue(queue)?)?,

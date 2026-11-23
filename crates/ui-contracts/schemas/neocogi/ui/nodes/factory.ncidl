@@ -8,9 +8,10 @@ interface UiFactory: IConstructionHost + IFileDialogs {
         scrolling: bool,
         events: &EventBinding
     ) -> Result<ComBox<TextArea>>;
-    /// Creates a rich editor after validating LF-normalized UTF-8 and complete style coverage.
+    /// Creates a rich editor from LF-normalized text, complete inline styles, and paragraph alignments.
+    /// Supply one alignment per paragraph, or an empty list for all Left.
     fn create_rich_text_area(&self, text: &[u8], style_spans: &[TextStyleSpan],
-        wrapping: TextWrapping, scrolling: bool, events: &EventBinding
+        paragraph_alignments: &[ParagraphAlignment], wrapping: TextWrapping, scrolling: bool, events: &EventBinding
     ) -> Result<ComBox<IRichTextArea>>;
     /// Creates an empty disclosure with a real text header and editable vertical Linear body.
     fn create_disclosure(
