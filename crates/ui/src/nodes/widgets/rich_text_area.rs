@@ -393,8 +393,10 @@ impl Widget for RichTextArea {
         let Some(layout) = &self.layout else { return };
         let (view, offset) = self.model.committed_view();
         let shift = Vec2i::new(view.x.saturating_sub(offset.x), view.y.saturating_sub(offset.y));
-        ctx.draw_control_center(ControlRole::TextInput, view);
-        let color = ctx.control_content_color(ControlRole::TextInput);
+        // The document keeps its input colors while focused. Only selected cells use the accent.
+        let document_state = if ctx.enabled() { ControlState::Enabled(PointerState::Normal) } else { ControlState::Disabled };
+        ctx.draw_control_center_state(ControlRole::TextInput, document_state, view);
+        let color = ctx.skin().control(ControlRole::TextInput, document_state).content_color;
         ctx.with_clip(view, |ctx| {
             let clip = ctx.local_clip();
             if clip.width <= 0 || clip.height <= 0 {

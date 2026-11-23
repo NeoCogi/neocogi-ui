@@ -122,3 +122,49 @@ fn rich_text_reveals_the_last_line_with_real_scrollbars() {
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     window.close().unwrap();
 }
+
+/// A mouse selection highlights one caret cell before and after release.
+#[test]
+fn rich_text_highlight_stays_inside_the_selection() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let spans = [TextStyleSpan { end_byte: 3, style: style(FontRole::Body) }];
+    let area = ui.widgets().rich_text_area("aba", &spans, TextWrapping::None, false, None).unwrap();
+    let editor = area.handle();
+    let window = ui.window("Rich text", RECT, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    ui.update(SIZE).unwrap();
+    assert_ne!(ui.text_input_area().unwrap(), TextInputArea::None);
+
+    let palette = crate::support::FlatPalette::default();
+    let rgba = |color: crate::support::Color| u32::from_le_bytes([color.r, color.g, color.b, color.a]);
+    let (renderer, probe) = renderer();
+    let paint = || {
+        ui.render(SIZE, renderer.as_com_ref()).unwrap();
+        let vertices = probe.vertices.borrow();
+        let document = vertices.iter().find(|vertex| vertex.rgba == rgba(palette.input)).expect("the document keeps its input fill");
+        let origin = Point { x: document.x as i32, y: document.y as i32 };
+        let highlight = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.selection_background)).map(|vertex| vertex.x).collect::<Vec<_>>();
+        (origin, highlight)
+    };
+    let (origin, highlight) = paint();
+    assert!(highlight.is_empty(), "a focused caret alone does not paint the accent");
+    let start = Point { x: origin.x + 8, y: origin.y + 4 };
+    let end = Point { x: origin.x + 16, y: start.y };
+    ui.input(UiInput::Down { position: start, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Pointer(end), "").unwrap();
+    ui.update(SIZE).unwrap();
+
+    let assert_selection = || {
+        assert_eq!(editor.as_interface().selection().unwrap(), TextSelection { anchor_byte: 1, caret_byte: 2 });
+        let (_, highlight) = paint();
+        let left = highlight.iter().copied().reduce(f32::min).expect("the selection must paint");
+        let right = highlight.iter().copied().reduce(f32::max).unwrap();
+        assert_eq!((left, right), (start.x as f32, end.x as f32), "only the second caret cell takes the accent");
+    };
+    assert_selection();
+    ui.input(UiInput::Up { position: end, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_selection();
+}
