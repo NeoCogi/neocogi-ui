@@ -7,8 +7,8 @@ use std::rc::Rc;
 use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
 use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, IWidgetHostAbi, TextWrapping};
 use neocogi_ui::abi::nodes::{
-    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyleChange,
-    TextStyleSpan,
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextBackground, TextForeground,
+    TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
 };
 
 use crate::nodes::widget_object::{
@@ -20,7 +20,7 @@ use crate::nodes::{
     WidgetPaintCtx, WidgetUpdateCtx,
 };
 
-use crate::support::{math::RectExt, render::contract_color};
+use crate::support::{math::RectExt, render::contract_color, theme::text_input::{fallback_backdrop, over_opaque}};
 
 use self::layout::{Layout, Line};
 use super::clipboard::{self, Operation, Pending};
@@ -387,12 +387,11 @@ impl Widget for RichTextArea {
         let Some(layout) = &self.layout else { return };
         let (view, offset) = self.model.committed_view();
         let shift = Vec2i::new(view.x.saturating_sub(offset.x), view.y.saturating_sub(offset.y));
-        // The document keeps its input colors while focused. Only selected cells use the accent.
+        // Focus alone leaves the document colors intact.
         let document_state = if ctx.enabled() { ControlState::Enabled(PointerState::Normal) } else { ControlState::Disabled };
         ctx.draw_control_center_state(ControlRole::TextInput, document_state, view);
         let color = ctx.skin().control(ControlRole::TextInput, document_state).content_color;
-        let backdrop = if layout.has_background { ctx.skin().text_input_backdrop(ctx.enabled()) } else { None };
-        let ordinary_ink = RowInk::Document { theme: color, backdrop };
+        let ordinary_ink = RowInk::Document(color);
         ctx.with_clip(view, |ctx| {
             let clip = ctx.local_clip();
             if clip.width <= 0 || clip.height <= 0 {
@@ -403,9 +402,25 @@ impl Widget for RichTextArea {
                 .partition_point(|line| line.top.saturating_add(line.height) <= clip.y.saturating_sub(shift.y));
             let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
             let range = selected(self.edit.cursor.selection);
-            let state = ControlState::Focused(PointerState::Normal);
-            let source = &self.edit.document.text;
+            let document = &self.edit.document;
+            let source = &document.text;
             let edge = view.x.saturating_add(view.width);
+            let selection_colors = (!range.is_empty()).then(|| SelectionColors {
+                theme_ink: color,
+                backdrop: ctx.skin().text_input_backdrop(ctx.enabled()).unwrap_or_else(|| fallback_backdrop(color)),
+            });
+            let mut caret = ctx.focused().then(|| {
+                let mut bounds = layout.caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
+                let at_document_edge = bounds.x == layout.size.width || bounds.width == 0;
+                bounds.width = 1;
+                bounds.x = bounds.x.saturating_add(shift.x);
+                // A caret at the exclusive right edge stays visible on the final pixel.
+                if at_document_edge && bounds.x == edge {
+                    bounds.x -= 1;
+                }
+                bounds.y = bounds.y.saturating_add(shift.y);
+                Caret { bounds, ink: color }
+            });
             for (row, line) in layout.lines.iter().enumerate().skip(first).take_while(|(_, line)| line.top < bottom) {
                 let row_y = shift.y.saturating_add(line.top);
                 let right_edge_lf = line.newline_width > 0
@@ -429,36 +444,46 @@ impl Widget for RichTextArea {
                 if layout.has_background {
                     paint_backgrounds(ctx, layout, row, shift, selected_clip.or(edge_marker));
                 }
-                if let Some(marker) = edge_marker {
-                    ctx.draw_control_center_state(ControlRole::Item, state, marker);
+                if let (Some(marker), Some(colors)) = (edge_marker, selection_colors) {
+                    colors.paint_cells(ctx, marker, newline_style(document, line), &mut caret);
                 }
-                if let (Some(highlight), Some(selected_clip)) = (highlight, selected_clip) {
-                    let selected_color = ctx.skin().control(ControlRole::Item, state).content_color;
-                    // The selected surface may be translucent. Keep ordinary glyphs and authored
-                    // fills out of these cells before painting the selected ink exactly once.
-                    ctx.draw_control_center_state(ControlRole::Item, state, highlight);
+                if let (Some(selected_clip), Some(colors)) = (selected_clip, selection_colors) {
+                    let mut x = selected_clip.x;
+                    let right = x.saturating_add(selected_clip.width);
+                    // Partition the same clipped selection used by the glyph pass. The last
+                    // span takes the remaining pixel when the selection has no advance.
+                    for positioned in &layout.text[line.text.clone()] {
+                        if positioned.bytes.end <= start {
+                            continue;
+                        }
+                        if positioned.bytes.start >= end || x == right {
+                            break;
+                        }
+                        let next = if positioned.bytes.end >= end {
+                            right
+                        } else {
+                            shift.x.saturating_add(layout.x_for_byte(row, positioned.bytes.end)).clamp(x, right)
+                        };
+                        if next > x {
+                            colors.paint_cells(ctx, Recti::new(x, selected_clip.y, next - x, selected_clip.height), positioned.style, &mut caret);
+                            x = next;
+                        }
+                    }
+                    if end > line.bytes.end && x < right {
+                        colors.paint_cells(ctx, Recti::new(x, selected_clip.y, right - x, selected_clip.height), newline_style(document, line), &mut caret);
+                    }
                     for ordinary in outside_horizontal(clip, selected_clip) {
                         if ordinary.has_positive_area() {
                             ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, source, shift, ordinary_ink));
                         }
                     }
-                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, RowInk::Selection(selected_color)));
+                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, RowInk::Selection(colors)));
                 } else {
                     paint_line(ctx, layout, line, source, shift, ordinary_ink);
                 }
             }
-            if ctx.focused() {
-                let mut caret = layout.caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
-                let at_document_edge = caret.x == layout.size.width || caret.width == 0;
-                caret.width = 1;
-                caret.x = caret.x.saturating_add(shift.x);
-                // At maximum horizontal scroll the last stop can fall exactly on the exclusive
-                // right edge. Keep it visible without forcing horizontal overflow on that pixel.
-                if at_document_edge && caret.x == view.x.saturating_add(view.width) {
-                    caret.x -= 1;
-                }
-                caret.y = caret.y.saturating_add(shift.y);
-                ctx.draw_rect(caret, color);
+            if let Some(caret) = caret {
+                ctx.draw_rect(caret.bounds, caret.ink);
             }
         });
     }
@@ -500,13 +525,70 @@ fn paint_backgrounds(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, row: usize, 
     }
 }
 
+/// Reads the style of the selected LF itself, including on empty lines.
+fn newline_style(document: &Document, line: &Line) -> TextStyle {
+    document.spans[document.spans.partition_point(|span| span.end_byte <= line.bytes.end as u64)].style
+}
+
+/// The focused caret and the ink readable against its final cell.
+struct Caret {
+    /// The one-pixel caret after scrolling and right-edge adjustment.
+    bounds: Recti,
+    /// Theme ink outside selected cells and reversed ink inside them.
+    ink: Color,
+}
+
+/// Resolves the opaque colors seen at full glyph coverage before exchanging them.
+#[derive(Clone, Copy)]
+struct SelectionColors {
+    /// Theme foreground for spans without an explicit color.
+    theme_ink: Color,
+    /// Representative opaque editor fill beneath inline backgrounds.
+    backdrop: Color,
+}
+
+impl SelectionColors {
+    /// The original background becomes the selected glyph and underline ink.
+    fn ink(self, style: TextStyle) -> Color {
+        match style.background {
+            TextBackground::None => self.backdrop,
+            TextBackground::Rgba(rgba) => over_opaque(contract_color(rgba), self.backdrop),
+        }
+    }
+
+    /// The original ink at full coverage becomes the fill of these selected cells.
+    fn paint_cells(self, ctx: &mut WidgetPaintCtx<'_>, cells: Recti, style: TextStyle, caret: &mut Option<Caret>) {
+        let ink = self.ink(style);
+        let fill = over_opaque(foreground(style.foreground, self.theme_ink), ink);
+        ctx.draw_rect(cells, fill);
+        if let Some(cursor) = caret
+            && cells.positive_intersection(cursor.bounds).is_some()
+        {
+            if cells.width == 1 {
+                // An overlapping caret would cover the only visible pixel of this selection.
+                *caret = None;
+            } else {
+                cursor.ink = ink;
+            }
+        }
+    }
+}
+
+/// Resolves the document's foreground without changing authored RGBA.
+fn foreground(foreground: TextForeground, theme: Color) -> Color {
+    match foreground {
+        TextForeground::Theme => theme,
+        TextForeground::Rgba(rgba) => contract_color(rgba),
+    }
+}
+
 /// Ink policy for one clip of the row.
 #[derive(Clone, Copy)]
 enum RowInk {
-    /// Authored style or automatic ink from the ordinary themed drawing surface.
-    Document { theme: Color, backdrop: Option<Color> },
-    /// Selected cells use exactly the theme's selection ink.
-    Selection(Color),
+    /// Original foreground for ordinary document ink.
+    Document(Color),
+    /// Reversed foreground for the selection clip.
+    Selection(SelectionColors),
 }
 
 /// Draws a row with the existing atlas painter and applies the same ink to its underline.
@@ -520,16 +602,8 @@ fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source
             continue;
         };
         let color = match ink {
-            RowInk::Selection(color) => color,
-            RowInk::Document { theme, backdrop } => match positioned.style.foreground {
-                TextForeground::Rgba(rgba) => contract_color(rgba),
-                TextForeground::Theme => match positioned.style.background {
-                    TextBackground::Rgba(rgba) if rgba >> 24 != 0 => {
-                        crate::support::theme::contrast::highlight_ink(theme, contract_color(rgba), backdrop)
-                    }
-                    _ => theme,
-                },
-            },
+            RowInk::Document(theme) => foreground(positioned.style.foreground, theme),
+            RowInk::Selection(colors) => colors.ink(positioned.style),
         };
         ctx.draw_text(positioned.font, &source[positioned.bytes.clone()], Vec2i::new(x, y), color);
         if positioned.style.underline {

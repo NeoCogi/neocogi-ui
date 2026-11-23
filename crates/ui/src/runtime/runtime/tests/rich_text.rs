@@ -12,6 +12,19 @@ fn style(font: FontRole) -> TextStyle {
     }
 }
 
+/// Returns full-height body-row fill bounds, excluding fixture glyphs, underlines and frames.
+fn body_fill_bounds(vertices: &[RenderVertex], color: u32) -> impl Iterator<Item = (f32, f32)> + '_ {
+    vertices.chunks_exact(3).filter(move |triangle| triangle.iter().all(|vertex| vertex.rgba == color)).filter_map(|triangle| {
+        let min_y = triangle.iter().map(|vertex| vertex.y).reduce(f32::min).unwrap();
+        let max_y = triangle.iter().map(|vertex| vertex.y).reduce(f32::max).unwrap();
+        (max_y - min_y == 10.).then(|| {
+            let left = triangle.iter().map(|vertex| vertex.x).reduce(f32::min).unwrap();
+            let right = triangle.iter().map(|vertex| vertex.x).reduce(f32::max).unwrap();
+            (left, right)
+        })
+    })
+}
+
 /// Reads through the immutable public snapshot and checks its dynamic string representation.
 fn text(snapshot: &ComPtr<IRichTextSnapshotAbi>) -> String {
     snapshot.text().unwrap().to_string().unwrap()
@@ -126,7 +139,7 @@ fn rich_text_reveals_the_last_line_with_real_scrollbars() {
 
 /// A mouse selection highlights one caret cell before and after release.
 #[test]
-fn rich_text_highlight_stays_inside_the_selection() {
+fn rich_text_reverse_video_stays_inside_the_selection() {
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
     let spans = [TextStyleSpan { end_byte: 3, style: style(FontRole::Body) }];
     let area = ui.widgets().rich_text_area("aba", &spans, &[], TextWrapping::None, false, None).unwrap();
@@ -145,11 +158,11 @@ fn rich_text_highlight_stays_inside_the_selection() {
         let vertices = probe.vertices.borrow();
         let document = vertices.iter().find(|vertex| vertex.rgba == rgba(palette.input)).expect("the document keeps its input fill");
         let origin = Point { x: document.x as i32, y: document.y as i32 };
-        let highlight = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.selection_background)).map(|vertex| vertex.x).collect::<Vec<_>>();
+        let highlight = body_fill_bounds(&vertices, rgba(palette.text)).filter(|(left, right)| right - left > 1.).collect::<Vec<_>>();
         (origin, highlight)
     };
     let (origin, highlight) = paint();
-    assert!(highlight.is_empty(), "a focused caret alone does not paint the accent");
+    assert!(highlight.is_empty(), "a focused caret alone does not paint reversed cells");
     let start = Point { x: origin.x + 8, y: origin.y + 4 };
     let end = Point { x: origin.x + 16, y: start.y };
     ui.input(UiInput::Down { position: start, buttons: 1 }, "").unwrap();
@@ -160,9 +173,7 @@ fn rich_text_highlight_stays_inside_the_selection() {
     let assert_selection = || {
         assert_eq!(editor.as_interface().selection().unwrap(), TextSelection { anchor_byte: 1, caret_byte: 2 });
         let (_, highlight) = paint();
-        let left = highlight.iter().copied().reduce(f32::min).expect("the selection must paint");
-        let right = highlight.iter().copied().reduce(f32::max).unwrap();
-        assert_eq!((left, right), (start.x as f32, end.x as f32), "only the second caret cell takes the accent");
+        assert_eq!(highlight, vec![(start.x as f32, end.x as f32); 2], "only the second cell reverses");
     };
     assert_selection();
     ui.input(UiInput::Up { position: end, buttons: 1 }, "").unwrap();
@@ -170,19 +181,12 @@ fn rich_text_highlight_stays_inside_the_selection() {
     assert_selection();
 }
 
-/// Translucent selection covers its own cells without any authored fill or ink underneath.
+/// Reversing translucent highlights changes only painting and preserves style history.
 #[test]
-fn rich_text_background_uses_style_history_and_respects_translucent_selection() {
+fn rich_text_background_uses_style_history_with_reversed_selection() {
     const INK: u32 = u32::from_le_bytes([13, 79, 191, 255]);
     const BACKGROUND: u32 = u32::from_le_bytes([241, 183, 30, 181]);
-    let mut skin = crate::runtime::Skin::from_atlas(crate::runtime::test_support::test_atlas());
-    let palette = crate::runtime::FlatPalette {
-        selection_background: crate::runtime::color(17, 199, 130, 127),
-        ..crate::runtime::FlatPalette::default()
-    };
-    skin.apply_flat_palette(palette);
-    let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
-    let ui = neocogi_ui::nodes::bind_builtin_nodes(crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
     let style = TextStyle { foreground: TextForeground::Rgba(INK), underline: true, ..style(FontRole::Body) };
     let spans = [TextStyleSpan { end_byte: 3, style }];
     let area = ui.widgets().rich_text_area("aba", &spans, &[], TextWrapping::None, false, None).unwrap();
@@ -210,68 +214,66 @@ fn rich_text_background_uses_style_history_and_respects_translucent_selection() 
     let (renderer, probe) = renderer();
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     let vertices = probe.vertices.borrow();
-    let accent = u32::from_le_bytes([17, 199, 130, 127]);
-    let selected = vertices.iter().filter(|v| v.rgba == accent).map(|v| v.x);
-    let left = selected.clone().reduce(f32::min).unwrap();
-    let right = selected.reduce(f32::max).unwrap();
-    assert_eq!(right - left, 8.0);
-    for color in [BACKGROUND, INK] {
-        let mut left_ink = false;
-        let mut right_ink = false;
-        for triangle in vertices.chunks_exact(3).filter(|triangle| triangle.iter().all(|v| v.rgba == color)) {
-            let lo = triangle.iter().map(|v| v.x).reduce(f32::min).unwrap();
-            let hi = triangle.iter().map(|v| v.x).reduce(f32::max).unwrap();
-            assert!(hi <= left || lo >= right, "one triangle spans the selection");
-            left_ink |= lo < left;
-            right_ink |= hi > right;
-        }
-        assert!(left_ink && right_ink);
-    }
+    let (left, right) = body_fill_bounds(&vertices, INK).next().expect("selected fill uses original ink");
+    assert_eq!(right - left, 8.);
+    assert_eq!(body_fill_bounds(&vertices, BACKGROUND).collect::<Vec<_>>(), vec![(left - 8., left), (left - 8., left), (right, right + 8.), (right, right + 8.)]);
+    let selected_ink = u32::from_le_bytes([180, 139, 30, 255]);
+    assert!(vertices.chunks_exact(3).any(|triangle| {
+        triangle.iter().all(|vertex| vertex.rgba == selected_ink && vertex.x >= left && vertex.x <= right)
+    }), "selected glyph uses the highlight composited over the editor");
 }
 
-/// Translucent auto ink uses the image-backed center tint and leaves explicit ink intact.
+/// Mixed selection swaps each displayed pair using the image-backed center and preserves stored RGBA.
 #[test]
-fn rich_text_auto_highlight_uses_the_painted_image_backdrop() {
+fn rich_text_reverse_video_uses_image_backdrop_and_keeps_highlight_ink() {
     use crate::runtime::{ControlRole, ControlState, FlatPalette, NinePatch, NinePatchImage, PointerState, Skin, SliceInsets, Visual, color};
-    const CUSTOM_INK: u32 = u32::from_le_bytes([32, 110, 206, 255]);
+    const INK: u32 = u32::from_le_bytes([230, 230, 230, 255]);
+    const CUSTOM_INK: u32 = u32::from_le_bytes([32, 110, 206, 128]);
+    const DARK: u32 = u32::from_le_bytes([8, 8, 8, 255]);
+    const YELLOW: u32 = u32::from_le_bytes([255, 227, 140, 255]);
+    const TRANSLUCENT_YELLOW: u32 = u32::from_le_bytes([255, 227, 140, 64]);
     let atlas = crate::runtime::test_support::test_atlas();
     let mut skin = Skin::from_atlas(atlas.clone());
     skin.apply_flat_palette(FlatPalette { panel_background: color(255, 255, 255, 255), ..FlatPalette::default() });
-    let white = atlas.white_icon();
-    let patch = NinePatch::image(SliceInsets::ZERO, NinePatchImage::new(white, SliceInsets::ZERO, color(8, 8, 8, 255)));
+    let patch = NinePatch::image(SliceInsets::ZERO, NinePatchImage::new(atlas.white_icon(), SliceInsets::ZERO, color(8, 8, 8, 255)));
     let ordinary = ControlState::Enabled(PointerState::Normal);
-    // Both the panel and the fallback for dark theme ink give a light backdrop if the image is skipped.
-    skin.set_control(ControlRole::TextInput, ordinary, Visual::new(patch, color(30, 30, 30, 255)));
+    skin.set_control(ControlRole::TextInput, ordinary, Visual::new(patch, color(230, 230, 230, 255)));
     let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
     let ui = neocogi_ui::nodes::bind_builtin_nodes(crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()).unwrap();
-    let yellow = u32::from_le_bytes([255, 227, 140, 64]);
-    let automatic = TextStyle { background: TextBackground::Rgba(yellow), underline: true, ..style(FontRole::Body) };
+    let body = TextStyle { underline: true, ..style(FontRole::Body) };
     let spans = [
-        TextStyleSpan { end_byte: 1, style: automatic },
-        TextStyleSpan { end_byte: 2, style: TextStyle { foreground: TextForeground::Rgba(CUSTOM_INK), ..automatic } },
+        TextStyleSpan { end_byte: 1, style: TextStyle { background: TextBackground::Rgba(YELLOW), ..body } },
+        TextStyleSpan { end_byte: 2, style: TextStyle { background: TextBackground::Rgba(TRANSLUCENT_YELLOW), ..body } },
+        TextStyleSpan { end_byte: 3, style: TextStyle { foreground: TextForeground::Rgba(CUSTOM_INK), ..body } },
     ];
-    let area = ui.widgets().rich_text_area("ab", &spans, &[], TextWrapping::None, false, None).unwrap();
-    let editor = area.handle();
-    let window = ui.window("Auto ink", RECT, area).unwrap();
+    let area = ui.widgets().rich_text_area("aba", &spans, &[], TextWrapping::None, false, None).unwrap();
+    let mut editor = area.handle().as_interface().clone();
+    let window = ui.window("Reverse video", RECT, area).unwrap();
     window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    editor.set_selection(TextSelection { anchor_byte: 3, caret_byte: 1 }).unwrap();
     ui.update(SIZE).unwrap();
     let (renderer, probe) = renderer();
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     let vertices = probe.vertices.borrow();
-    let left = vertices.iter().filter(|vertex| vertex.rgba == yellow).map(|vertex| vertex.x).reduce(f32::min).unwrap();
-    let cell_has_ink = |cell: usize, rgba| {
+    let (left, _) = body_fill_bounds(&vertices, YELLOW).next().expect("ordinary authored highlight");
+    assert_eq!(body_fill_bounds(&vertices, INK).collect::<Vec<_>>(), vec![(left + 8., left + 16.); 2]);
+    assert_eq!(body_fill_bounds(&vertices, u32::from_le_bytes([20, 59, 107, 255])).collect::<Vec<_>>(), vec![(left + 16., left + 24.); 2]);
+    let cell_has_glyph = |cell: usize, rgba| {
         let x = left + cell as f32 * 8.;
         vertices.chunks_exact(3).any(|triangle| {
-            triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= x && vertex.x <= x + 8.)
-                && triangle.iter().any(|vertex| vertex.x > x && vertex.x < x + 8.)
+            triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= x && vertex.x <= x + 1.)
+                && triangle.iter().map(|vertex| vertex.y).reduce(f32::max).unwrap()
+                    - triangle.iter().map(|vertex| vertex.y).reduce(f32::min).unwrap() == 1.
         })
     };
-    assert!(cell_has_ink(0, u32::MAX), "translucent yellow over a dark image keeps the cell dark");
-    assert!(cell_has_ink(1, CUSTOM_INK));
-    let snapshot = editor.as_interface().snapshot().unwrap();
+    assert!(cell_has_glyph(0, INK), "authored highlights keep even light theme ink");
+    assert!(cell_has_glyph(1, u32::from_le_bytes([70, 63, 41, 255])));
+    assert!(cell_has_glyph(2, DARK));
+    let snapshot = editor.snapshot().unwrap();
     let mut output = neocogi_com_sdk::NcOutputBuffer::new();
-    snapshot.style_spans(output.output(0, 2)).unwrap();
-    assert_eq!(output.into_vec(), spans, "paint leaves both stored foregrounds intact");
+    snapshot.style_spans(output.output(0, 3)).unwrap();
+    assert_eq!(output.into_vec(), spans, "paint leaves the stored styles intact");
 }
 
 /// Reads the exact alignment table through the generated bounded output writer.
@@ -363,7 +365,13 @@ fn rich_text_snapshot_round_trips_maximum_and_empty_paragraphs() {
 fn rich_text_right_alignment_keeps_edge_caret_and_highlight_visible() {
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
     let source = format!("a\n{}", "b".repeat(100));
-    let spans = [TextStyleSpan { end_byte: source.len() as u64, style: style(FontRole::Body) }];
+    const LF_INK: u32 = u32::from_le_bytes([85, 203, 41, 255]);
+    let body = style(FontRole::Body);
+    let spans = [
+        TextStyleSpan { end_byte: 1, style: body },
+        TextStyleSpan { end_byte: 2, style: TextStyle { foreground: TextForeground::Rgba(LF_INK), ..body } },
+        TextStyleSpan { end_byte: source.len() as u64, style: body },
+    ];
     let area = ui
         .widgets()
         .rich_text_area(&source, &spans, &[ParagraphAlignment::Right, ParagraphAlignment::Left], TextWrapping::None, true, None)
@@ -387,8 +395,6 @@ fn rich_text_right_alignment_keeps_edge_caret_and_highlight_visible() {
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     let vertices = probe.vertices.borrow();
     let right = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.input)).map(|vertex| vertex.x).reduce(f32::max).unwrap();
-    let accent: Vec<_> = vertices.iter().filter(|vertex| vertex.rgba == rgba(palette.selection_background)).map(|vertex| vertex.x).collect();
-    assert_eq!(accent.iter().copied().reduce(f32::min), Some(right - 1.0));
-    assert_eq!(accent.into_iter().reduce(f32::max), Some(right));
-    drop(vertices);
+    assert_eq!(body_fill_bounds(&vertices, LF_INK).collect::<Vec<_>>(), vec![(right - 1., right); 2]);
+    assert!(!body_fill_bounds(&vertices, rgba(palette.input)).any(|bounds| bounds == (right - 1., right)), "caret yields the final pixel to the selected LF");
 }

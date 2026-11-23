@@ -41,7 +41,7 @@ pub struct Skin {
     revision: SkinRevision,
     /// Canonical tables together with catalog-scoped identities and sorted lookup indices.
     atlas: AtlasHandle,
-    /// Derived center colors for automatic ink on translucent text highlights.
+    /// Derived editor backdrops for reversing text selection colors.
     text_input_backdrops: Option<[Color; 2]>,
 }
 
@@ -59,7 +59,7 @@ impl Skin {
 
     /// Samples the exact source revision before the new snapshot is shared with any widget.
     pub(crate) fn with_text_input_backdrops(mut self, source: neocogi_com_sdk::ComRef<'_, IAssetBundleAbi>) -> Self {
-        self.text_input_backdrops = Some(super::contrast::text_input_backdrops(&self, source));
+        self.text_input_backdrops = Some(super::text_input::text_input_backdrops(&self, source));
         self
     }
 
