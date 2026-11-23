@@ -748,6 +748,29 @@ impl WindowManager {
 
     /// Requests anchored fitting while retaining the popup's own fixed-axis size intent.
     pub fn show_popup_anchored(&mut self, popup: &PopupHandle, anchor: Recti, side: neocogi_ui::abi::core::PopupSide) -> Result<(), SurfaceMutationError> {
+        self.show_anchored_request(popup, anchor, side, false)
+    }
+
+    /// Resolves an owning tree's committed outer bounds without retaining the borrowed widget.
+    pub(crate) fn show_popup_anchored_to(
+        &mut self,
+        popup: &PopupHandle,
+        trigger: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>,
+        side: neocogi_ui::abi::core::PopupSide,
+    ) -> Result<(), SurfaceMutationError> {
+        let id = self.popup_id(popup)?;
+        let owner = self.surfaces.owning_root(SurfaceKey::Popup(id)).ok_or(SurfaceMutationError::UnknownPopup)?;
+        let SurfaceBody::Widgets { runtime, root, .. } = &self.root_node(owner)?.surface.body else {
+            return Err(SurfaceMutationError::IneligibleWidget);
+        };
+        let anchor = runtime.widget_anchor(root, trigger).ok_or(SurfaceMutationError::IneligibleWidget)?;
+        self.show_anchored_request(popup, anchor, side, true)
+    }
+
+    /// Preserves independent popup size intent for both rectangle and widget requests.
+    fn show_anchored_request(
+        &mut self, popup: &PopupHandle, anchor: Recti, side: neocogi_ui::abi::core::PopupSide, pointer: bool,
+    ) -> Result<(), SurfaceMutationError> {
         let id = self.popup_id(popup)?;
         let node = self.surfaces.popup_node(id).ok_or(SurfaceMutationError::UnknownPopup)?;
         let Some(PopupState::Application { placement, .. }) = node.popup() else {
@@ -763,6 +786,7 @@ impl WindowManager {
                 anchor,
                 side,
                 preferred: Dimensioni::new(preferred.width, preferred.height),
+                pointer: pointer && matches!(&node.surface.body, SurfaceBody::Widgets { .. }),
             },
         )
     }

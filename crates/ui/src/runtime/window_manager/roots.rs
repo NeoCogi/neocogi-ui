@@ -77,6 +77,8 @@ pub enum SurfaceMutationError {
     ManagedLayer,
     /// A popup owner is hidden, blocked by a modal, or missing from the active parent path.
     InvalidPopupParent,
+    /// A widget is absent from the owning eligible surface or its visible placement.
+    IneligibleWidget,
     /// A menu exceeds the shared entry or nesting budget before forest mutation.
     MenuLimit,
 }
@@ -97,6 +99,7 @@ impl fmt::Display for SurfaceMutationError {
             }
             Self::ManagedLayer => f.write_str("this surface's layer is controlled by its structural owner"),
             Self::InvalidPopupParent => f.write_str("the popup owner is not in the active visible surface path"),
+            Self::IneligibleWidget => f.write_str("the widget is not eligible in the owning surface"),
             Self::MenuLimit => write!(
                 f,
                 "the menu exceeds {} entries or {} levels",
@@ -723,6 +726,9 @@ impl RootState {
     }
 }
 
+/// Depth of a widget popup pointer measured outwards from the fitted edge.
+pub(super) const POPUP_POINTER: i32 = 6;
+
 /// Original application placement, retained separately from the fitted screen rectangle.
 #[derive(Clone, Copy)]
 enum PopupPlacement {
@@ -736,6 +742,8 @@ enum PopupPlacement {
         side: neocogi_ui::abi::core::PopupSide,
         /// Requested fixed-axis size, distinct from trigger dimensions and last fitted size.
         preferred: Dimensioni,
+        /// Widget-relative requests leave room for a decorative pointer.
+        pointer: bool,
     },
 }
 

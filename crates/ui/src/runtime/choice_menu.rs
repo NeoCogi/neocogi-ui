@@ -587,6 +587,7 @@ fn surface_status(error: SurfaceMutationError) -> NcStatus {
         SurfaceMutationError::InvalidDialogOwner
         | SurfaceMutationError::InvalidChildWindowParent
         | SurfaceMutationError::ManagedLayer
+        | SurfaceMutationError::IneligibleWidget
         | SurfaceMutationError::InvalidPopupParent => neocogi_ui::abi::core::UI_E_POLICY,
     }
 }

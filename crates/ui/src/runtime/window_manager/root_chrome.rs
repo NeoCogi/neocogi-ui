@@ -828,6 +828,53 @@ pub(super) fn record_root_background(
     Ok(())
 }
 
+/// Records the noninteractive pointer in the gap reserved for a widget-anchored popup.
+/// The fitted side can differ from the request. Tiny or overlapping placements omit the pointer.
+pub(super) fn record_popup_pointer(
+    list: &mut crate::runtime::render::DisplayList, clip: Recti, popup: Recti, anchor: Recti,
+    preferred: neocogi_ui::abi::core::PopupSide, style: &Skin, enabled: bool,
+) -> Result<(), neocogi_com_sdk::NcStatus> {
+    use crate::runtime::{NinePatchCell, NinePatchContent};
+    use neocogi_ui::abi::core::{Point, PopupSide};
+    let depth = super::roots::POPUP_POINTER;
+    let horizontal = matches!(preferred, PopupSide::Left | PopupSide::Right);
+    // Work in cross/forward coordinates so flipping and edge clearance share one calculation.
+    let (across, forward, breadth, length, trigger_across, trigger_length, trigger_forward, trigger_depth) = if horizontal {
+        (popup.y, popup.x, popup.height, popup.width, anchor.y, anchor.height, anchor.x, anchor.width)
+    } else {
+        (popup.x, popup.y, popup.width, popup.height, anchor.x, anchor.width, anchor.y, anchor.height)
+    };
+    if breadth < 2 * depth + 2 || length <= 0 {
+        return Ok(());
+    }
+    let end = forward.saturating_add(length);
+    let trigger_end = trigger_forward.saturating_add(trigger_depth);
+    let (tip, base) = if forward.saturating_sub(trigger_end) >= depth {
+        (forward.saturating_sub(depth), forward.saturating_add(1))
+    } else if trigger_forward.saturating_sub(end) >= depth {
+        (end.saturating_add(depth), end.saturating_sub(1))
+    } else {
+        return Ok(());
+    };
+    let center = trigger_across.saturating_add(trigger_length / 2).clamp(across.saturating_add(depth), across.saturating_add(breadth.saturating_sub(depth)));
+    let point = |a, f| if horizontal { Point { x: f, y: a } } else { Point { x: a, y: f } };
+    let points = [point(center - depth, base), point(center, tip), point(center + depth, base)];
+    let visual = style.menu(MenuRole::Popup, if enabled { MenuState::Normal } else { MenuState::Disabled });
+    let (fill, border) = match visual.patch.content {
+        NinePatchContent::Flat { cells } => {
+            let color = |cell| match cell { NinePatchCell::Color { color } => color, NinePatchCell::Empty => visual.content_color };
+            (color(cells.center), color(cells.top))
+        }
+        // Image-backed themes have no sampled CPU pixels. Their popup foreground provides a visible cue.
+        NinePatchContent::Image { .. } => (visual.content_color, visual.content_color),
+    };
+    let mut painter = Painter::screen_space(list, clip);
+    painter.fill_integer_polygon(&points, fill)?;
+    let vector = |p: Point| rs_math3d::Vec2f::new(p.x as f32, p.y as f32);
+    painter.stroke_line(vector(points[0]), vector(points[1]), 1., border)?;
+    painter.stroke_line(vector(points[1]), vector(points[2]), 1., border)
+}
+
 /// Records the frame border, title, and resize visuals that must appear above child content.
 pub(super) fn record_root_overlay(
     display_list: &mut crate::runtime::render::DisplayList,

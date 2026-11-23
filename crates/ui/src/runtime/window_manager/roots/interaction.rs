@@ -169,6 +169,7 @@ impl WindowManager {
                         neocogi_ui::abi::core::PopupSide::Right
                     },
                     preferred: Dimensioni::default(),
+                    pointer: false,
                 };
                 // A horizontal cascade belongs to the forest. Explicit application popup
                 // requests and menu-bar Below/Above placement keep their existing fit policy.
@@ -793,13 +794,15 @@ pub(super) fn fit_popup_rect(
     let mut height = i64::from(desired.height.max(0));
     let (x, y, side) = match request {
         PopupPlacement::At(rect) => (i64::from(rect.x), i64::from(rect.y), None),
-        PopupPlacement::Anchored { anchor, side, .. } => {
+        PopupPlacement::Anchored { anchor, side, pointer, .. } => {
             let ax = i64::from(anchor.x);
             let ay = i64::from(anchor.y);
+            let pointer = if pointer { i64::from(POPUP_POINTER) } else { 0 };
             let ar = ax + i64::from(anchor.width.max(0));
             let ab = ay + i64::from(anchor.height.max(0));
             match side {
                 PopupSide::Below | PopupSide::Above => {
+                    let (ay, ab) = (ay - pointer, ab + pointer);
                     let mut below = (high - ab).max(0);
                     let mut above = (ay - low).max(0);
                     // Clearances must not make a usable one-row side disappear.
@@ -834,6 +837,7 @@ pub(super) fn fit_popup_rect(
                     )
                 }
                 PopupSide::Right | PopupSide::Left => {
+                    let (ax, ar) = (ax - pointer, ar + pointer);
                     let space_right = (right - ar).max(0);
                     let space_left = (ax - left).max(0);
                     let prefer_right = side == PopupSide::Right;
@@ -872,6 +876,7 @@ mod popup_fitting_tests {
             anchor: Recti::new(100, y, 120, 24),
             side,
             preferred: Dimensioni::default(),
+            pointer: false,
         }
     }
 
@@ -897,6 +902,7 @@ mod popup_fitting_tests {
             anchor: Recti::new(560, 200, 30, 24),
             side: PopupSide::Right,
             preferred: Dimensioni::default(),
+            pointer: false,
         };
         let (rect, side) = fit_popup_rect(trigger, Recti::new(0, 0, 600, 300), Dimensioni::new(120, 200), 16, 12);
         assert_eq!(side, Some(PopupSide::Left));

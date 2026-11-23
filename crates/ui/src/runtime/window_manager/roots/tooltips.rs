@@ -186,6 +186,7 @@ impl TooltipPaint {
             anchor,
             side: PopupSide::Below,
             preferred,
+            pointer: false,
         };
         let (bounds, _) = interaction::fit_popup_rect(request, clip, preferred, 0, preferred.height);
         if bounds.width < preferred.width || bounds.height < preferred.height || bounds.positive_intersection(anchor).is_some() {

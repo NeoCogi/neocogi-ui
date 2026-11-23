@@ -859,6 +859,10 @@ impl IWindow for RefusingWindow {
     fn set_layer(&self, layer: u8) -> Result<(), NcStatus> {
         self.window.set_layer(layer)
     }
+    /// Delegates normal focus assignment to the mounted window.
+    fn focus_widget(&self, widget: ComRef<'_, IWidgetAbi>) -> Result<(), NcStatus> {
+        self.window.focus_widget(widget)
+    }
     /// Preserves normal stacking behavior.
     fn raise(&self) -> Result<(), NcStatus> {
         self.window.raise()

@@ -97,6 +97,9 @@ interface IWindow {
     /// Publishes Destroyed while this runtime continues; delivery errors do not undo removal.
     /// Whole-runtime shutdown instead drops the context without lifecycle notifications.
     fn close(&self) -> Result<()>;
+    /// Focuses a visible, focusable widget in this active window without moving its edit state.
+    /// Rejects targets outside the window or its last committed visible placement.
+    fn focus_widget(&self, widget: &IWidget) -> Result<()>;
 }
 
 /// Window policy and topology are owned by the UI runtime object.
@@ -238,4 +241,7 @@ interface IPopup {
     fn set_options(&mut self, options: WindowOptions) -> Result<()>;
     /// Permanently removes this popup subtree and drops its widget owners.
     fn close(&mut self) -> Result<()>;
+    /// Opens beside the trigger's committed outer box in the popup's owning window.
+    /// Requires a visible interactive trigger. A widget popup shows a pointer where it fits.
+    fn show_anchored_to(&mut self, trigger: &IWidget, side: PopupSide) -> Result<()>;
 }

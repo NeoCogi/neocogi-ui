@@ -271,6 +271,49 @@ fn general_anchored_popup_constrains_an_authored_scroll_area_and_validates_atomi
     );
 }
 
+/// Exact widget anchoring and explicit focus work through the generated capabilities.
+#[test]
+fn widget_anchored_popup_rejects_foreign_targets_and_restores_editor_focus() {
+    let fixture = PopupFixture::new(10);
+    let ui = &fixture.ui;
+    let foreign = ui.widgets().button_unobserved("Foreign").unwrap();
+    let foreign_ref = foreign.node_interface().unwrap();
+    let other = ui.window("Other", RECT, foreign).unwrap();
+    let column = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    let mut content = column.handle();
+    let trigger = ui.widgets().button_unobserved("Options").unwrap();
+    let trigger_ref = trigger.node_interface().unwrap();
+    let editor = ui.widgets().textbox_with_queue("", None).unwrap();
+    let editor_ref = editor.node_interface().unwrap();
+    let editor_handle = editor.handle();
+    content.insert(0, trigger, LinearEdge::new(LayoutTrack::Fixed { extent: 24 })).unwrap();
+    content.insert(1, editor, LinearEdge::new(LayoutTrack::Fixed { extent: 24 })).unwrap();
+    let owner = ui.window("Owner", RECT, column).unwrap();
+    owner.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    owner.raise().unwrap();
+    let pop_content = ui.widgets().button_unobserved("Apply").unwrap();
+    let mut popup = ui.popup(owner.as_com_ref(), "Picker", pop_content).unwrap();
+    ui.input(UiInput::Pointer(Point { x: SIZE.width - 1, y: SIZE.height - 1 }), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(popup.show_anchored_to(foreign_ref.as_com_ref(), PopupSide::Below).is_err());
+    assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+    assert!(owner.focus_widget(foreign_ref.as_com_ref()).is_err());
+    owner.focus_widget(trigger_ref.as_com_ref()).unwrap();
+    popup.show_anchored_to(trigger_ref.as_com_ref(), PopupSide::Below).unwrap();
+    ui.update(SIZE).unwrap();
+    let bounds = fixture.popups()[0];
+    assert_eq!(bounds.y, RECT.y + 24 + 6);
+    assert_eq!(bounds.x, RECT.x);
+    assert!(owner.focus_widget(editor_ref.as_com_ref()).is_err());
+    popup.close().unwrap();
+    owner.focus_widget(editor_ref.as_com_ref()).unwrap();
+    ui.input(UiInput::Text, "Ω").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor_handle.text().unwrap(), "Ω");
+    owner.close().unwrap();
+    other.close().unwrap();
+}
+
 /// Child-owned popups respect ancestor clipping; a finite tiny/zero frame never becomes unbounded.
 #[test]
 fn inherited_clips_tiny_frames_and_resize_keep_popup_geometry_finite() {

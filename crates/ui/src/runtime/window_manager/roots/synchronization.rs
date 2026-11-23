@@ -42,6 +42,21 @@ impl WindowManager {
         })
     }
 
+    /// Resolves direct focus against the last placed owner tree, even after a popup close invalidates rendering.
+    pub(crate) fn focus_widget(&mut self, window: &WindowHandle, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<(), SurfaceMutationError> {
+        let owner = self.window_id(window)?;
+        if self.effective_widget_surface() != Some(SurfaceKey::Root(owner)) {
+            return Err(SurfaceMutationError::IneligibleWidget);
+        }
+        let SurfaceBody::Widgets { runtime, root, .. } = &mut self.root_node_mut(owner)?.surface.body else {
+            return Err(SurfaceMutationError::IneligibleWidget);
+        };
+        if runtime.focus_widget(root, widget).ok_or(SurfaceMutationError::IneligibleWidget)? {
+            self.invalidate_ui_commit();
+        }
+        Ok(())
+    }
+
     /// Borrows the title only within the implementation's exclusive context transaction.
     pub(crate) fn window_title(&self, window: &WindowHandle) -> Result<&str, SurfaceMutationError> {
         let id = self.window_id(window)?;

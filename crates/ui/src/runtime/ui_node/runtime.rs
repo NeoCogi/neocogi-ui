@@ -102,7 +102,23 @@ impl UiRuntime {
     /// Observes one eligible anchor while its child store is borrowed. The caller can
     /// copy geometry or acquire a weak projection, then invoke its methods outside the walk.
     pub(crate) fn inspect_tooltip_anchor<T>(&self, root: &Node, id: RuntimeNodeId, inspect: impl Fn(&Node, Recti) -> T) -> Option<T> {
-        inspect_tooltip_anchor(root, id, self.root_transform, &inspect)
+        inspect_placed_widget(root, self.root_transform, &|node| node.id() == id, &|node, _, clipped| inspect(node, clipped))
+    }
+
+    /// Reads the complete outer bounds of a visible interactive widget in this tree.
+    pub(crate) fn widget_anchor(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<Recti> {
+        inspect_placed_widget(root, self.root_transform, &|node| node.data.widget.as_com_ref().same_object(widget), &|_, outer, _| outer)
+    }
+
+    /// Assigns only an eligible placed identity and reports whether remembered focus changed.
+    pub(crate) fn focus_widget(&mut self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<bool> {
+        let id = inspect_placed_widget(
+            root,
+            self.root_transform,
+            &|node| node.data.widget.as_com_ref().same_object(widget) && node_interaction_config(node).1.is_focusable(),
+            &|node, _, _| node.id(),
+        )?;
+        Some(self.input_router.assign_focus(id))
     }
 
     /// Reports whether the current eligible focus owns a nested keyboard scope.
@@ -273,23 +289,24 @@ impl UiRuntime {
     }
 }
 
-/// Finds the current visible outer allocation of one selected tooltip target.
-fn inspect_tooltip_anchor<T>(node: &Node, id: RuntimeNodeId, parent: Transform, inspect: &impl Fn(&Node, Recti) -> T) -> Option<T> {
+/// Resolves one visible placement, copying complete and clipped bounds under the same tree borrow.
+fn inspect_placed_widget<T>(node: &Node, parent: Transform, matches: &impl Fn(&Node) -> bool, inspect: &impl Fn(&Node, Recti, Recti) -> T) -> Option<T> {
     if !node_accepts_input(node) || !node.intersects_clip(parent) {
         return None;
     }
-    if node.id() == id {
+    if matches(node) {
         if node.data.policy().0.intersects(WidgetOption::NO_INTERACT) {
             return None;
         }
-        let bounds = parent.resolve(node.state.layout.allocation).positive_intersection(parent.clip)?;
-        return Some(inspect(node, bounds));
+        let outer = parent.resolve(node.state.layout.allocation);
+        let clip = outer.positive_intersection(parent.clip)?;
+        return Some(inspect(node, outer, clip));
     }
     if !node_children_visible(node) {
         return None;
     }
     let transform = parent.push(node.state.layout);
-    node.with_children(|children| children.iter().find_map(|child| inspect_tooltip_anchor(child, id, transform, inspect)))
+    node.with_children(|children| children.iter().find_map(|child| inspect_placed_widget(child, transform, matches, inspect)))
 }
 
 /// Returns whether a node participates in traversal through every ancestor visibility gate.

@@ -369,6 +369,11 @@ impl InputRouter {
         self.route_input_event_to_target(roots, focus, root_transform, style, event).is_consumed()
     }
 
+    /// Installs an already validated node as the remembered keyboard target.
+    pub(super) fn assign_focus(&mut self, id: RuntimeNodeId) -> bool {
+        self.focus.replace(id) != Some(id)
+    }
+
     /// Advances persistent keyboard focus through eligible Tab stops in retained tree order.
     pub(super) fn advance_focus(&mut self, roots: &mut [Node], root_transform: Transform, reverse: bool) -> bool {
         self.sanitize_transient_targets(roots, root_transform);

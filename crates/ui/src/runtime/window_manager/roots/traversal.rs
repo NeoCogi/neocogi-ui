@@ -640,6 +640,9 @@ impl WindowManager {
                     popup_enabled,
                     RootChromeVisualState::idle(),
                 )?;
+                if let Some(PopupState::Application { placement: PopupPlacement::Anchored { anchor, side, pointer: true, .. }, .. }) = node.popup() {
+                    super::super::root_chrome::record_popup_pointer(&mut self.display_list, node.surface.clip, node.surface.rect, *anchor, *side, style, popup_enabled)?;
+                }
             }
         }
         Ok(())

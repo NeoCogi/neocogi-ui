@@ -243,7 +243,7 @@ impl IWindowManager for Runtime {
 }
 
 /// Explicit data for a window edit; no closure hides the data or operation being applied.
-enum WindowEdit {
+enum WindowEdit<'a> {
     /// Replaces screen allocation and exits manager-owned minimize/maximize modes.
     Rect(Rect),
     /// Replaces UTF-8 title text.
@@ -258,6 +258,8 @@ enum WindowEdit {
     Raise,
     /// Changes clipping of complete structural child surfaces.
     ChildClip(ChildWindowClip),
+    /// Assigns focus to a validated widget in the current active owner.
+    Focus(ComRef<'a, IWidgetAbi>),
 }
 
 #[com_object(interfaces(IWindow))]
@@ -316,7 +318,7 @@ impl LogicalWindow {
         Ok(runtime)
     }
     /// Applies one fully specified edit under the common phase/reentry checks.
-    fn edit(&self, edit: WindowEdit) -> Result<(), NcStatus> {
+    fn edit(&self, edit: WindowEdit<'_>) -> Result<(), NcStatus> {
         let runtime = self.owner()?;
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
@@ -327,6 +329,7 @@ impl LogicalWindow {
             WindowEdit::Visibility(visible) => manager.set_window_visible(&self.window, visible),
             WindowEdit::Options(options) => manager.set_window_options(&self.window, options),
             WindowEdit::Layer(layer) => manager.set_window_layer(&self.window, layer),
+            WindowEdit::Focus(widget) => manager.focus_widget(&self.window, widget),
             WindowEdit::Raise => manager.bring_window_to_front(&self.window),
             WindowEdit::ChildClip(clip) => manager.set_child_window_clip(&self.window, clip),
         }
@@ -379,6 +382,10 @@ impl IWindow for LogicalWindow {
     fn raise(&self) -> Result<(), NcStatus> {
         self.edit(WindowEdit::Raise)
     }
+    /// Changes the remembered keyboard target without routing a widget event.
+    fn focus_widget(&self, widget: ComRef<'_, IWidgetAbi>) -> Result<(), NcStatus> {
+        self.edit(WindowEdit::Focus(widget))
+    }
     /// Changes parent-owned child clipping without altering child-local state.
     fn set_child_clip(&self, clip: ChildClip) -> Result<(), NcStatus> {
         let clip = match clip {
@@ -427,7 +434,7 @@ pub(super) struct LogicalPopup {
 }
 
 /// Explicit popup mutation payloads use the same concrete dispatch pattern as window edits.
-enum PopupEdit {
+enum PopupEdit<'a> {
     /// Read the manager's latest consumed pointer and activate the transient input scope there.
     Show,
     /// Replace the anchor with an exact screen rectangle and activate the transient input scope atomically.
@@ -442,6 +449,8 @@ enum PopupEdit {
         /// Known generated side tag validated before active-path mutation.
         side: neocogi_ui::abi::core::PopupSide,
     },
+    /// Borrowed trigger resolved under the same manager transaction as opening.
+    AnchoredTo(ComRef<'a, IWidgetAbi>, PopupSide),
     /// Dismiss this active branch while retaining its definition.
     Hide,
     /// Replace popup appearance and automatic sizing.
@@ -485,7 +494,7 @@ impl LogicalPopup {
         Ok(runtime)
     }
     /// Shares phase/reentry checks while keeping each mutation's data explicit.
-    fn edit(&mut self, edit: PopupEdit) -> Result<(), NcStatus> {
+    fn edit(&mut self, edit: PopupEdit<'_>) -> Result<(), NcStatus> {
         let runtime = self.owner()?;
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
@@ -494,6 +503,7 @@ impl LogicalPopup {
             // activates the popup, so application code cannot observe an intermediate anchor.
             PopupEdit::Show => context.window_manager.show_popup(&self.popup),
             // Explicit placement keeps the caller's copied screen rectangle authoritative.
+            PopupEdit::AnchoredTo(trigger, side) => context.window_manager.show_popup_anchored_to(&self.popup, trigger, side),
             PopupEdit::ShowAt { anchor } => context.window_manager.show_popup_at(&self.popup, local_rect(anchor)),
             PopupEdit::Anchored { anchor, side } => context.window_manager.show_popup_anchored(&self.popup, local_rect(anchor), side),
             // Hiding truncates the active popup branch without destroying its retained definition.
@@ -530,6 +540,13 @@ impl IPopup for LogicalPopup {
             return Err(NC_E_INVALID_ARG);
         }
         self.edit(PopupEdit::Anchored { anchor, side })
+    }
+    /// Resolves a committed anchor before changing the popup path.
+    fn show_anchored_to(&mut self, trigger: ComRef<'_, IWidgetAbi>, side: PopupSide) -> Result<(), NcStatus> {
+        if !side.is_known() {
+            return Err(NC_E_INVALID_ARG);
+        }
+        self.edit(PopupEdit::AnchoredTo(trigger, side))
     }
     /// Dismisses active descendants through existing manager policy.
     fn hide(&mut self) -> Result<(), NcStatus> {

@@ -211,7 +211,7 @@ fn rich_text_background_uses_style_history_and_respects_translucent_selection() 
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     let vertices = probe.vertices.borrow();
     let accent = u32::from_le_bytes([17, 199, 130, 127]);
-    let mut selected = vertices.iter().filter(|v| v.rgba == accent).map(|v| v.x);
+    let selected = vertices.iter().filter(|v| v.rgba == accent).map(|v| v.x);
     let left = selected.clone().reduce(f32::min).unwrap();
     let right = selected.reduce(f32::max).unwrap();
     assert_eq!(right - left, 8.0);
