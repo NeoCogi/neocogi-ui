@@ -16,7 +16,7 @@ use crate::nodes::widget_object::{
 };
 use crate::nodes::{
     AtlasHandle, Change, Color, Constraints, ContainerLayoutCtx, ContainerWidget, ControlRole, ControlState, Dimensioni, Key, KeyEvent, KeyboardBehavior,
-    MeasureCtx, Modifiers, MouseButton, PointerState, Recti, ScrollModel, Skin, SliceInsets, TextWrap, UiInputEvent, Vec2i, Widget, WidgetOption,
+    MeasureCtx, Modifiers, MouseButton, PointerState, Recti, ScrollModel, Skin, SliceInsets, SurfaceRole, SurfaceState, TextWrap, UiInputEvent, Vec2i, Widget, WidgetOption,
     WidgetPaintCtx, WidgetUpdateCtx,
 };
 
@@ -405,9 +405,14 @@ impl Widget for RichTextArea {
             let document = &self.edit.document;
             let source = &document.text;
             let edge = view.x.saturating_add(view.width);
-            let selection_colors = (!range.is_empty()).then(|| SelectionColors {
-                theme_ink: color,
-                backdrop: ctx.skin().text_input_backdrop(ctx.enabled()).unwrap_or_else(|| fallback_backdrop(color)),
+            let selection_colors = (!range.is_empty()).then(|| {
+                let state = SurfaceState::from_enabled(ctx.enabled());
+                let visual = ctx.skin().surface(SurfaceRole::TextSelection, state);
+                SelectionColors {
+                    theme_ink: color,
+                    backdrop: ctx.skin().text_input_backdrop(ctx.enabled()).unwrap_or_else(|| fallback_backdrop(color)),
+                    theme_selection: visual.patch.center_visible.then_some((state, visual.content_color)),
+                }
             });
             let mut caret = ctx.focused().then(|| {
                 let mut bounds = layout.caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
@@ -538,29 +543,51 @@ struct Caret {
     ink: Color,
 }
 
-/// Resolves the opaque colors seen at full glyph coverage before exchanging them.
+/// Colors for selected spans, including any theme override for default text colors.
 #[derive(Clone, Copy)]
 struct SelectionColors {
     /// Theme foreground for spans without an explicit color.
     theme_ink: Color,
     /// Representative opaque editor fill beneath inline backgrounds.
     backdrop: Color,
+    /// Optional selection surface and its matching ink for text in default colors.
+    theme_selection: Option<(SurfaceState, Color)>,
 }
 
 impl SelectionColors {
-    /// The original background becomes the selected glyph and underline ink.
+    /// Selects the authored theme appearance only when the span uses default colors.
+    fn theme_selection(self, style: TextStyle) -> Option<(SurfaceState, Color)> {
+        let selection = self.theme_selection?;
+        let default_background = match style.background {
+            TextBackground::None => true,
+            TextBackground::Rgba(rgba) => rgba >> 24 == 0,
+        };
+        (style.foreground == TextForeground::Theme && default_background).then_some(selection)
+    }
+
+    /// Uses the theme override or swaps the original background into the glyphs and underline.
     fn ink(self, style: TextStyle) -> Color {
+        self.theme_selection(style).map_or_else(|| self.reversed_ink(style), |(_, ink)| ink)
+    }
+
+    /// The original composited background becomes the selected ink for reversed spans.
+    fn reversed_ink(self, style: TextStyle) -> Color {
         match style.background {
             TextBackground::None => self.backdrop,
             TextBackground::Rgba(rgba) => over_opaque(contract_color(rgba), self.backdrop),
         }
     }
 
-    /// The original ink at full coverage becomes the fill of these selected cells.
+    /// Paints the themed selection or swaps the original text ink into the cell fill.
     fn paint_cells(self, ctx: &mut WidgetPaintCtx<'_>, cells: Recti, style: TextStyle, caret: &mut Option<Caret>) {
-        let ink = self.ink(style);
-        let fill = over_opaque(foreground(style.foreground, self.theme_ink), ink);
-        ctx.draw_rect(cells, fill);
+        let ink = if let Some((state, ink)) = self.theme_selection(style) {
+            ctx.draw_surface_center_state(SurfaceRole::TextSelection, state, cells);
+            ink
+        } else {
+            let ink = self.reversed_ink(style);
+            ctx.draw_rect(cells, over_opaque(foreground(style.foreground, self.theme_ink), ink));
+            ink
+        };
         if let Some(cursor) = caret
             && cells.positive_intersection(cursor.bounds).is_some()
         {
@@ -587,7 +614,7 @@ fn foreground(foreground: TextForeground, theme: Color) -> Color {
 enum RowInk {
     /// Original foreground for ordinary document ink.
     Document(Color),
-    /// Reversed foreground for the selection clip.
+    /// Selection foreground for the selection clip.
     Selection(SelectionColors),
 }
 

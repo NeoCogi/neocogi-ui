@@ -72,6 +72,8 @@ enum SurfaceRole: u8 {
     Panel = 2,
     /// Passive tooltip background, border, and matching text color.
     Tooltip = 3,
+    /// Optional selection appearance for text that uses the editor's default colors.
+    TextSelection = 4,
 }
 
 /// Interactive control part sharing pointer and keyboard-focus behavior.

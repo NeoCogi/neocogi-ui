@@ -56,6 +56,8 @@ enum WidgetFrame: u8 {
     ComboIndicator = 18,
     /// Tooltip appearance in the runtime theme.
     Tooltip = 19,
+    /// Selection appearance for text in the editor's default colors.
+    TextSelection = 20,
 }
 
 /// Current common widget policy, cached only within a synchronized runtime transaction.

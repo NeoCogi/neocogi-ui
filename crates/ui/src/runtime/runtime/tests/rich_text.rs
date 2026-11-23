@@ -181,6 +181,47 @@ fn rich_text_reverse_video_stays_inside_the_selection() {
     assert_selection();
 }
 
+/// A themed selection colors default spans and reverses spans with either authored color.
+#[test]
+fn rich_text_themed_selection_uses_default_colors_only() {
+    use crate::runtime::{NinePatch, Skin, SurfaceRole, SurfaceState, Visual, color};
+    const BLUE: u32 = u32::from_le_bytes([0, 0, 128, 255]);
+    const CUSTOM_INK: u32 = u32::from_le_bytes([53, 89, 124, 255]);
+    const YELLOW: u32 = u32::from_le_bytes([255, 227, 140, 255]);
+    const THEME_INK: u32 = u32::from_le_bytes([230, 230, 230, 255]);
+    let mut skin = Skin::from_atlas(crate::runtime::test_support::test_atlas());
+    skin.set_surface(SurfaceRole::TextSelection, SurfaceState::Normal, Visual::new(NinePatch::solid(color(0, 0, 128, 255)), color(255, 255, 255, 255)));
+    let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()).unwrap();
+    let body = TextStyle { underline: true, ..style(FontRole::Body) };
+    let spans = [
+        TextStyleSpan { end_byte: 1, style: body },
+        TextStyleSpan { end_byte: 2, style: TextStyle { foreground: TextForeground::Rgba(CUSTOM_INK), ..body } },
+        TextStyleSpan { end_byte: 3, style: TextStyle { background: TextBackground::Rgba(YELLOW), ..body } },
+        TextStyleSpan { end_byte: 4, style: TextStyle { background: TextBackground::Rgba(57), ..body } },
+    ];
+    let area = ui.widgets().rich_text_area("abab", &spans, &[], TextWrapping::None, false, None).unwrap();
+    let mut editor = area.handle().as_interface().clone();
+    let window = ui.window("Theme selection", RECT, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    editor.set_selection(TextSelection { anchor_byte: 0, caret_byte: 4 }).unwrap();
+    ui.update(SIZE).unwrap();
+    let (renderer, probe) = renderer();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let vertices = probe.vertices.borrow();
+    let blue = body_fill_bounds(&vertices, BLUE).collect::<Vec<_>>();
+    let left = blue[0].0;
+    assert_eq!(blue, [(left, left + 8.), (left, left + 8.), (left + 24., left + 32.), (left + 24., left + 32.)]);
+    assert_eq!(body_fill_bounds(&vertices, CUSTOM_INK).collect::<Vec<_>>(), [(left + 8., left + 16.); 2]);
+    assert_eq!(body_fill_bounds(&vertices, THEME_INK).collect::<Vec<_>>(), [(left + 16., left + 24.); 2]);
+    let has_ink = |start, rgba| vertices.chunks_exact(3).any(|triangle| {
+        triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= start && vertex.x <= start + 8.)
+    });
+    assert!(has_ink(left, u32::MAX));
+    assert!(has_ink(left + 24., u32::MAX));
+    assert!(has_ink(left + 16., YELLOW));
+}
+
 /// Reversing translucent highlights changes only painting and preserves style history.
 #[test]
 fn rich_text_background_uses_style_history_with_reversed_selection() {

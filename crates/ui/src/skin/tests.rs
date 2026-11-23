@@ -72,12 +72,22 @@ fn bundled_themes_cross_only_typed_gfx_capabilities() {
             .query()
             .unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs");
-    for theme_name in ["windows-3.11", "windows-95", "mac-os-9"] {
+    for (theme_name, selection_blue) in [("windows-3.11", Some(170)), ("windows-95", Some(128)), ("mac-os-9", None)] {
         let path = NativePath::new(&root.join("themes").join(theme_name).join("theme.json"));
         let source = loader.load_theme(path.as_interface(), base.as_com_ref()).unwrap();
         let loaded = ImportedAssets::read(source.as_com_ref(), Some(&imported.catalog())).unwrap();
         assert_eq!(loaded.bundle().atlas().font_id("body"), imported.original().font_id("body"));
         assert_ne!(source.as_raw().object, base.as_raw().object);
+        let selection = loaded.bundle().skin().surface(SurfaceRole::TextSelection, neocogi_ui::support::SurfaceState::Normal);
+        if let Some(blue) = selection_blue {
+            use neocogi_ui::support::{NinePatchCell, NinePatchContent, color};
+            assert!(selection.patch.center_visible);
+            assert!(matches!(selection.patch.content, NinePatchContent::Flat { cells }
+                if matches!(cells.center, NinePatchCell::Color { color: fill } if fill == color(0, 0, blue, 255))));
+            assert_eq!(selection.content_color, color(255, 255, 255, 255));
+        } else {
+            assert!(!selection.patch.center_visible);
+        }
     }
 
     // Diagnostic storage belongs to Skin even when a filesystem operation fails before GFX.

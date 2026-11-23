@@ -199,7 +199,8 @@ those rules requires a schema bump even when the C record layout is unchanged. T
 ordinary neocogi-com interface signatures separately validate the actual
 pointer/vtable/record ABI.
 
-The current bulk asset schema is **6**. Schema 6 adds a dedicated combo-indicator
+The current bulk asset schema is **12**. Schema 12 adds the text selection surface
+to the dense appearance table. Schema 11 adds the tooltip surface. Schema 6 adds a dedicated combo-indicator
 appearance and an optional indicator width. A zero width uses the dropdown icon's
 width; a theme without a dedicated indicator appearance uses its ordinary button
 artwork. A transparent indicator content color suppresses the generic dropdown glyph

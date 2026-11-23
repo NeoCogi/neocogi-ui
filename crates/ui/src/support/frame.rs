@@ -261,6 +261,10 @@ pub(crate) const FRAME_ROLES: &[(neocogi_ui::abi::core::WidgetFrame, crate::supp
         neocogi_ui::abi::core::WidgetFrame::Tooltip,
         crate::support::FrameRole::Surface(crate::support::SurfaceRole::Tooltip),
     ),
+    (
+        neocogi_ui::abi::core::WidgetFrame::TextSelection,
+        crate::support::FrameRole::Surface(crate::support::SurfaceRole::TextSelection),
+    ),
 ];
 
 /// Encodes the exact built-in frame family without collapsing input or item roles.

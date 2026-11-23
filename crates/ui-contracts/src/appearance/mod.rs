@@ -150,6 +150,13 @@ fn flat_surface_visual(frame_insets: Insets, palette: &FlatPalette, role: Surfac
         patch.content_color = rgba(Color { r: 24, g: 24, b: 24, a: 255 });
         return patch;
     }
+    if role == SurfaceRole::TextSelection {
+        // Themes opt in by showing the center. They can keep the palette pair or override it.
+        let mut visual = solid(palette.selection_background);
+        visual.center_visible = 0;
+        visual.content_color = rgba(palette.selection_foreground);
+        return visual;
+    }
     // Surfaces react only to inherited availability. Window owns the root fill independently of
     // activation, GenericFrame remains hollow, and Panel combines its border with its own fill.
     let mut patch = match (role, state) {

@@ -345,6 +345,8 @@
               "patch": {"$some": {"$case": "Framed", "$value": {"border": {"r": 0, "g": 0, "b": 0, "a": 255}, "center": {"r": 255, "g": 255, "b": 225, "a": 255}}}}
             }},
             "disabled": null
+          }], ["text_selection", {
+            "normal": {"$some": {"center_visible": {"$some": true}}}
           }]]
     },
     "control": {

@@ -197,6 +197,8 @@ selection exchanges the displayed foreground and background within each styled
 span, including its underline. Translucent colors are composited against the
 editor backdrop before the exchange. Image-backed theme fills use a
 representative center sample. The selection never changes stored colors.
+Themes can supply a selection appearance for spans that use the editor's
+default colors. Windows 3.11 and Windows 95 use their blue fill and white ink.
 Use `TextStyleChange` to apply one attribute to a selection or to
 the text subsequently typed at a collapsed caret. The editor preserves
 selection across focus moves so a toolbar can format it. A retained

@@ -273,7 +273,7 @@ metric editing; multicolor image pixels are not inferred to be named palette fie
 The `appearances` object accepts four exact family objects, each with its own closed role-key
 vocabulary:
 
-- `surface`: `window`, `generic_frame`, `panel`
+- `surface`: `window`, `generic_frame`, `panel`, `tooltip`, `text_selection`
 - `control`: `button`, `checkbox`, `text_input`, `item`, `combo`, `slider_track`,
   `slider_thumb`, `scrollbar_track`, `scrollbar_thumb`, `close_button`, `minimize_button`,
   `maximize_button`, `restore_button`, `resize_grip`
@@ -383,6 +383,15 @@ text color of plain-text tooltips independently of menu colors. Themes without a
 light tint of their menu background with dark text. The bundled Windows 95 theme uses pale yellow,
 Windows 3.11 uses white, and Mac OS 9 uses a warm off-white. Rebuild compiled asset tables with the
 new surface role. Existing schema-version 3 theme recipes may omit the override.
+
+Bulk asset schema 12 adds `surface.text_selection` for rich text that uses the
+editor's default colors. Set `center_visible` to true to use the palette's
+selection background and foreground. Themes can also supply a center fill and
+matching `content_color`. The bundled Windows 3.11 and Windows 95 themes use
+their respective blues with white ink. Omitted
+appearances and spans with explicit visible colors use the displayed colors in
+reverse. Theme JSON remains at schema version 3. Rebuild compiled asset tables
+for the new role.
 
 Window caption controls are enabled explicitly through `WindowOption::MINIMIZE_BUTTON` and
 `WindowOption::MAXIMIZE_BUTTON`. The close button remains enabled unless `WindowOption::NO_CLOSE`
