@@ -742,6 +742,11 @@ fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowA
 
 /// Sends the actual toolbar identity through the application's event handler.
 fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
+    for (button, action) in &state.inputs.buttons {
+        if matches!(action, Action::FormatRichText(_)) {
+            assert!(button.label()?.to_string()?.is_empty(), "formatting buttons are icon-only");
+        }
+    }
     let button = state
         .inputs
         .buttons

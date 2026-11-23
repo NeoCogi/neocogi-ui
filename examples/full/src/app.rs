@@ -747,33 +747,25 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     Ok(editor)
 }
 
-/// Builds a document window with two fixed toolbar rows and a resizable editor.
+/// Builds a document window with a compact icon toolbar and a resizable editor.
 fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
     let mut panel = column(ui)?;
-    let mut fonts = row(ui)?;
-    for (label, icon, role) in [
-        ("Body", "format-text-fields", FontRole::Body),
-        ("Title", "format-title", FontRole::DocumentTitle),
-        ("Heading", "format-size", FontRole::Heading),
-        ("Mono", "format-code", FontRole::Mono),
+    let mut toolbar = row(ui)?;
+    for (icon, change) in [
+        ("format-text-fields", TextStyleChange::SetFont(FontRole::Body)),
+        ("format-title", TextStyleChange::SetFont(FontRole::DocumentTitle)),
+        ("format-size", TextStyleChange::SetFont(FontRole::Heading)),
+        ("format-code", TextStyleChange::SetFont(FontRole::Mono)),
+        ("format-color-text", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
+        ("format-color-reset", TextStyleChange::SetForeground(TextForeground::Theme)),
+        ("format-underlined", TextStyleChange::SetUnderline(true)),
+        ("format-underlined-off", TextStyleChange::SetUnderline(false)),
     ] {
-        let mut control = button(ui, inputs, label, Action::FormatRichText(TextStyleChange::SetFont(role)))?;
+        let mut control = button(ui, inputs, "", Action::FormatRichText(change))?;
         control.set_named_icon(icon)?;
-        append(&mut fonts, control, FLEX)?;
+        append(&mut toolbar, control, LayoutTrack::Content)?;
     }
-    append(&mut panel, fonts, LayoutTrack::Content)?;
-    let mut decoration = row(ui)?;
-    for (label, icon, change) in [
-        ("Blue", "format-color-text", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
-        ("Theme color", "format-color-reset", TextStyleChange::SetForeground(TextForeground::Theme)),
-        ("Underline", "format-underlined", TextStyleChange::SetUnderline(true)),
-        ("No underline", "format-underlined-off", TextStyleChange::SetUnderline(false)),
-    ] {
-        let mut control = button(ui, inputs, label, Action::FormatRichText(change))?;
-        control.set_named_icon(icon)?;
-        append(&mut decoration, control, FLEX)?;
-    }
-    append(&mut panel, decoration, LayoutTrack::Content)?;
+    append(&mut panel, toolbar, LayoutTrack::Content)?;
     append(&mut panel, rich_text, FLEX)?;
     Ok(panel)
 }
