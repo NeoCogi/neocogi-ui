@@ -185,7 +185,7 @@ impl ContainerWidget for Picker {
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
         let row = row_height(ctx.skin(), ctx.atlas());
         let width = constraints.width.bound().unwrap_or(SIDE + HUE + GAP).min(SIDE + HUE + GAP);
-        let fixed = 3 * row + 2 * GAP;
+        let fixed = 3 * row - 8 + 2 * GAP;
         let side = (width - HUE - GAP).clamp(0, SIDE);
         let height = constraints.height.bound().unwrap_or(fixed + side).min(fixed + side);
         Ok(Dimensioni::new(width, height))
@@ -199,7 +199,7 @@ impl ContainerWidget for Picker {
         let width = rect.width.min(SIDE + HUE + GAP);
         let font = skin.resolve_font_role(atlas, crate::nodes::FontRole::Body);
         let caption = |text| atlas.get_text_size(font, text).width.max(0);
-        let side = (width - HUE - GAP).min(rect.height - (3 * row + 2 * GAP)).clamp(0, SIDE);
+        let side = (width - HUE - GAP).min(rect.height - (3 * row - 8 + 2 * GAP)).clamp(0, SIDE);
         let y = side + GAP;
         let hex_y = y + row + GAP;
         let opacity_left = caption("Opacity").saturating_add(GAP).min(width);

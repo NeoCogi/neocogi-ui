@@ -21,11 +21,14 @@ pub(super) fn picker(ctx: &mut WidgetPaintCtx<'_>, geometry: &PickerGeometry, dr
         triangles[..6].copy_from_slice(&rectangle(plane, [WHITE, color, color, WHITE]));
         triangles[6..].copy_from_slice(&rectangle(plane, [0, 0, BLACK, BLACK]));
         ctx.draw_colored_triangles(&triangles);
-        let center = Vec2i::new(mark(plane.x, plane.width, draft.saturation), mark(plane.y, plane.height, 1. - draft.value));
-        ctx.with_clip(plane, |ctx| {
+        if plane.width > 10 && plane.height > 10 {
+            // Keep the whole cursor visible at the extrema while clicks still reach the exact endpoints.
+            let x = mark(plane.x, plane.width, draft.saturation).clamp(plane.x + 5, plane.x + plane.width - 5);
+            let y = mark(plane.y, plane.height, 1. - draft.value).clamp(plane.y + 5, plane.y + plane.height - 5);
+            let center = Vec2i::new(x, y);
             ring(ctx, center, 5., 2.5, BLACK);
             ring(ctx, center, 4., 3., WHITE);
-        });
+        }
     }
     if hue.has_positive_area() {
         let mut triangles = [vertex(0., 0., 0); 36];

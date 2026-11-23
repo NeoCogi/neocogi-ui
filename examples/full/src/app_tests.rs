@@ -750,11 +750,11 @@ fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowA
     Ok(())
 }
 
-/// Sends the actual toolbar identity through the application's event handler.
+/// Checks the complete order and accessible help of the icon-only Writer commands.
 fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     let mut help = Vec::new();
     for (button, action) in &state.inputs.buttons {
-        if matches!(action, Action::FormatRichText(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
+        if matches!(action, Action::FormatRichText(_) | Action::ChooseRichTextColor(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
             assert!(button.label()?.to_string()?.is_empty(), "Writer commands are icon-only");
             let tooltip = button.query::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?;
             help.push(tooltip.read_tooltip_text()?.to_string()?);
@@ -762,40 +762,9 @@ fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     }
     assert_eq!(help.len(), 13);
     assert_eq!(&help[..2], ["Undo", "Redo"]);
+    assert_eq!(&help[6..8], ["Text Color", "Text Highlight Color"]);
     assert!(help.iter().all(|label| !label.is_empty()));
     assert_eq!(&help[10..], ["Align left", "Center paragraph", "Align right"]);
-    let button = state
-        .inputs
-        .buttons
-        .iter()
-        .find_map(|(button, action)| {
-            matches!(
-                action,
-                Action::FormatRichText(TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE)))
-            )
-            .then(|| button.clone())
-        })
-        .expect("the mounted Rich Text panel registers its blue button");
-    let selection = TextSelection { anchor_byte: 14, caret_byte: 0 };
-    let mut editor = state.rich_text.as_interface().clone();
-    editor.set_selection(selection)?;
-    let before = editor.snapshot()?;
-    let event = EventMessage {
-        origin: EventOrigin::Widget(button.into_unknown()),
-        event: neocogi_ui_contracts::abi::core::events::activated()?,
-    };
-    state.update(event)?;
-    let after = editor.snapshot()?;
-    assert_eq!(after.selection()?, selection);
-    let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
-    after.style_spans(spans.output(0, after.style_span_count()? as usize))?;
-    let spans = spans.into_vec();
-    assert_eq!(spans[0].style.font, FontRole::DocumentTitle);
-    assert_eq!(spans[1].style.font, FontRole::Body);
-    assert_eq!(spans[0].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));
-    assert_eq!(spans[1].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));
-    assert_eq!(spans[1].end_byte, 14);
-    assert_eq!(after.text()?.to_string()?, before.text()?.to_string()?);
     Ok(())
 }
 
@@ -975,7 +944,85 @@ fn border_only_resize_checks(host: &Host, size: Size) -> Result<(), HostError> {
     Ok(())
 }
 
-/// The document window accepts input on startup, grows with resize and preserves edits on reopen.
+/// Drives both picker modes through actual popup Tab routing and queued writer input.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "requires the packaged native plugin graph and a native GPU window"]
+fn packaged_full_writer_applies_picker_color_and_restores_typing() {
+    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let mut editor = state.rich_text.as_interface().clone();
+    let writer = state.rich_text_window.clone();
+    let editor_focus = state.rich_text.node_interface().unwrap();
+    let app = TestApp::new(state, events, State::update);
+    let size = host.window.size().unwrap();
+    app.update(&host.ui, size).unwrap();
+    writer.raise().unwrap();
+    writer.focus_widget(editor_focus.as_com_ref()).unwrap();
+    let key = |key, modifiers| {
+        for action in [KeyAction::Pressed { repeat: false }, KeyAction::Released] {
+            host.ui.input(UiInput::Key(KeyStroke { key, action, modifiers }), "").unwrap();
+        }
+    };
+    let update = || app.update(&host.ui, size).unwrap();
+    let open = |steps| {
+        for _ in 0..steps { key(KeyCode::Tab, 4); }
+        key(KeyCode::Enter, 0);
+        update();
+    };
+    let text = |value| {
+        key(KeyCode::Character('a' as u32), 2);
+        host.ui.input(UiInput::Text, value).unwrap();
+    };
+    let tab = |steps, modifiers| { for _ in 0..steps { key(KeyCode::Tab, modifiers); } };
+    let style = |editor: &neocogi_com_sdk::WeakComBox<IRichTextAreaAbi>| {
+        let snapshot = editor.snapshot().unwrap();
+        let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+        snapshot.style_spans(output.output(0, snapshot.style_span_count().unwrap() as usize)).unwrap();
+        output.into_vec()
+    };
+    let selection = TextSelection { anchor_byte: 4, caret_byte: 0 };
+    editor.set_selection(selection).unwrap();
+    open(6);
+    tab(3, 0);
+    text("#GG");
+    tab(3, 0);
+    key(KeyCode::Enter, 0);
+    update();
+    assert_eq!(editor.undo(), Ok(false), "invalid Apply leaves the draft open and history empty");
+    tab(3, 4);
+    text("#FEDCBA80");
+    tab(3, 0);
+    key(KeyCode::Enter, 0);
+    update();
+    assert_eq!(editor.selection(), Ok(selection));
+    assert_eq!(style(&editor)[0].style.background, TextBackground::Rgba(0x80ba_dcfe));
+    assert_eq!(editor.undo(), Ok(true));
+    assert_eq!(style(&editor)[0].style.background, TextBackground::None);
+    assert_eq!(editor.redo(), Ok(true));
+    assert_eq!(style(&editor)[0].style.background, TextBackground::Rgba(0x80ba_dcfe));
+
+    editor.set_selection(TextSelection { anchor_byte: 0, caret_byte: 0 }).unwrap();
+    open(7);
+    tab(3, 0);
+    text("#43D9B8");
+    tab(3, 0);
+    key(KeyCode::Enter, 0);
+    host.ui.input(UiInput::Text, "Ω").unwrap();
+    update();
+    assert!(editor.snapshot().unwrap().text().unwrap().to_string().unwrap().starts_with('Ω'));
+    assert_eq!(style(&editor)[0].style.foreground, TextForeground::Rgba(0xffb8_d943));
+    assert_eq!(style(&editor)[0].style.background, TextBackground::Rgba(0x80ba_dcfe));
+    editor.set_selection(TextSelection { anchor_byte: 2, caret_byte: 0 }).unwrap();
+    open(6);
+    tab(4, 0);
+    key(KeyCode::Enter, 0);
+    update();
+    assert_eq!(style(&editor)[0].style.background, TextBackground::None);
+    assert_eq!(style(&editor)[0].style.foreground, TextForeground::Rgba(0xffb8_d943));
+    pollster::block_on(render_frame(&host, size)).unwrap();
+}
+
+/// Exercises the real packaged Writer controls, selection, history and window lifecycle.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 #[ignore = "requires the packaged native plugin graph and a native GPU window"]

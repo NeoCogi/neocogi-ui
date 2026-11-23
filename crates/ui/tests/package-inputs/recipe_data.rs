@@ -19,7 +19,7 @@ pub const ICONS: &[(&str, &str)] = &[
     ("format-size", "assets/FORMAT_SIZE.png"),
     ("format-code", "assets/FORMAT_CODE.png"),
     ("format-color-text", "assets/FORMAT_COLOR_TEXT.png"),
-    ("format-color-reset", "assets/FORMAT_COLOR_RESET.png"),
+    ("format-highlight", "assets/FORMAT_HIGHLIGHT.png"),
     ("format-underlined", "assets/FORMAT_UNDERLINED.png"),
     ("format-underlined-off", "assets/FORMAT_UNDERLINED_OFF.png"),
     ("format-align-left", "assets/FORMAT_ALIGN_LEFT.png"),

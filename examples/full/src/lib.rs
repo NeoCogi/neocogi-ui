@@ -9,6 +9,7 @@ mod obj_loader;
 mod painter_demo;
 mod style_editor;
 mod view3d;
+mod writer_colors;
 
 #[cfg(test)]
 mod viewport_test_support;

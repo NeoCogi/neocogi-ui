@@ -60,6 +60,7 @@ use super::{
 };
 use neocogi_ui_contracts::{events::*, *};
 use neocogi_demo_assets::themes::Theme;
+use super::writer_colors::{ColorTarget, DEFAULT_COLORS, WriterColors};
 use neocogi_demo_host::{AppState, Host, HostError};
 use neocogi_com_sdk::{ComBox, ComInterface, ComPtr, ComRef, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcStatus};
 use std::{cell::RefCell, rc::Rc};
@@ -239,6 +240,8 @@ pub(super) struct State {
     rich_text_window: ComPtr<IWindowAbi>,
     /// Mounted rich editor targeted by the sample formatting toolbar.
     rich_text: RichTextAreaWidget,
+    /// Application-owned color popup tied to the two Writer toolbar commands.
+    writer_colors: WriterColors,
     /// User-owned policy for following new output.
     auto_scroll: bool,
     /// Concrete check item displays the same auto-scroll policy.
@@ -369,6 +372,8 @@ pub(super) enum Action {
     ShowRichText,
     /// Apply one attribute to the rich editor selection or typing style.
     FormatRichText(TextStyleChange),
+    /// Opens the reusable picker for one inline color attribute.
+    ChooseRichTextColor(ColorTarget),
     /// Align the paragraph at the caret or all paragraphs touched by the selection.
     AlignRichText(ParagraphAlignment),
     /// Apply one previous edit in the document's history.
@@ -431,6 +436,7 @@ impl State {
                 self.rich_text_window.raise()
             }
             Action::FormatRichText(change) => self.rich_text.as_interface_mut().apply_style_change(change),
+            Action::ChooseRichTextColor(target) => self.writer_colors.open(&self.ui, &self.rich_text_window, self.inputs.queue.as_com_ref(), target),
             Action::AlignRichText(alignment) => self.rich_text.as_interface_mut().set_paragraph_alignment(alignment),
             Action::UndoRichText => self.rich_text.as_interface_mut().undo().map(|_| ()),
             Action::RedoRichText => self.rich_text.as_interface_mut().redo().map(|_| ()),
@@ -653,7 +659,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     open_item.set_enabled(file_dialog.is_some())?;
     let rich_text = sample_rich_text(ui)?;
     let rich_text_handle = rich_text.handle();
-    let panel = rich_text_panel(ui, &mut events_tx, rich_text)?;
+    let (panel, writer_colors) = rich_text_panel(ui, &mut events_tx, rich_text)?;
     let rich_text_window = ui
         .child_window_with_queue(
             desktop.as_com_ref(),
@@ -683,6 +689,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         entry: entry.handle(),
         rich_text_window,
         rich_text: rich_text_handle,
+        writer_colors,
         auto_scroll: true,
         auto_item,
         minor_item,
@@ -788,16 +795,18 @@ fn append_writer_button(
     icon: &str,
     help: &str,
     action: Action,
-) -> Result<(), NcStatus> {
+) -> Result<ButtonWidget, NcStatus> {
     let mut control = button(ui, inputs, "", action)?;
     control.set_named_icon(icon)?;
     let text = neocogi_com_sdk::NcString::from_utf8_str(help);
     control.as_interface().query_weak::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?.set_tooltip_text(text.as_com_ref())?;
-    append(toolbar, control, LayoutTrack::Content)
+    let handle = control.handle();
+    append(toolbar, control, LayoutTrack::Content)?;
+    Ok(handle)
 }
 
 /// Builds a document window with a compact icon toolbar and a resizable editor.
-fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
+fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<(OwnedWidget<LinearAbi>, WriterColors), NcStatus> {
     let mut panel = column(ui)?;
     let mut toolbar = row(ui)?;
     for (icon, help, action) in [("undo", "Undo", Action::UndoRichText), ("redo", "Redo", Action::RedoRichText)] {
@@ -809,12 +818,15 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
         ("format-title", "Apply title style", TextStyleChange::SetFont(FontRole::DocumentTitle)),
         ("format-size", "Apply heading style", TextStyleChange::SetFont(FontRole::Heading)),
         ("format-code", "Use monospace font", TextStyleChange::SetFont(FontRole::Mono)),
-        ("format-color-text", "Set text color to blue", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
-        ("format-color-reset", "Use theme text color", TextStyleChange::SetForeground(TextForeground::Theme)),
-        ("format-underlined", "Underline text", TextStyleChange::SetUnderline(true)),
-        ("format-underlined-off", "Remove underline", TextStyleChange::SetUnderline(false)),
     ] {
         append_writer_button(ui, inputs, &mut toolbar, icon, help, Action::FormatRichText(change))?;
+    }
+    let mut foreground = append_writer_button(ui, inputs, &mut toolbar, "format-color-text", "Text Color", Action::ChooseRichTextColor(ColorTarget::Foreground))?;
+    let mut background = append_writer_button(ui, inputs, &mut toolbar, "format-highlight", "Text Highlight Color", Action::ChooseRichTextColor(ColorTarget::Background))?;
+    foreground.as_interface_mut().set_color_indicator(DEFAULT_COLORS[0])?;
+    background.as_interface_mut().set_color_indicator(DEFAULT_COLORS[1])?;
+    for (icon, help, enabled) in [("format-underlined", "Underline text", true), ("format-underlined-off", "Remove underline", false)] {
+        append_writer_button(ui, inputs, &mut toolbar, icon, help, Action::FormatRichText(TextStyleChange::SetUnderline(enabled)))?;
     }
     append(&mut toolbar, ui.widgets().leaf(ToolbarSeparator, WidgetOptions::NO_INTERACT)?, LayoutTrack::Fixed { extent: 4 })?;
     for (icon, help, alignment) in [
@@ -826,7 +838,7 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
     }
     append(&mut panel, toolbar, LayoutTrack::Content)?;
     append(&mut panel, rich_text, FLEX)?;
-    Ok(panel)
+    Ok((panel, WriterColors::new([foreground, background])))
 }
 
 /// Builds the main scrolling control sampler without duplicating widget state or storing authoring closures.
@@ -1048,6 +1060,9 @@ impl State {
     /// Authenticate installed controls before reading their immutable COM snapshots.
     fn handle_event(&mut self, message: &neocogi_ui_contracts::events::EventMessage) -> Result<(), NcStatus> {
         use neocogi_ui_contracts::events::EventOrigin;
+        if self.writer_colors.handle(&self.rich_text_window, &mut self.rich_text, message)? {
+            return Ok(());
+        }
         match &message.origin {
             EventOrigin::Widget(origin) if origin.is_alive() => {
                 if let Some(action) = self
@@ -1107,8 +1122,13 @@ impl State {
                     }
                 } else if origin.same_object(&self.demo.downgrade()?) {
                     self.window_changed(message)?;
-                } else if origin.same_object(&self.rich_text_window.downgrade()?) && message.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
-                    self.rich_text_window.set_visibility(Visibility::Hidden)?;
+                } else if origin.same_object(&self.rich_text_window.downgrade()?) {
+                    if message.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
+                        self.writer_colors.close()?;
+                        self.rich_text_window.set_visibility(Visibility::Hidden)?;
+                    } else if message.query::<IWindowGeometryChangedEventAbi>()?.is_some() || message.query::<IWindowHiddenEventAbi>()?.is_some() {
+                        self.writer_colors.close()?;
+                    }
                 }
             }
             _ => {}

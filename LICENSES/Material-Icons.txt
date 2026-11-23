@@ -11,8 +11,8 @@ The demo's FORMAT_*.png, UNDO.png, and REDO.png files render the upstream filled
   FORMAT_TITLE.png         editor/title
   FORMAT_SIZE.png          editor/format_size
   FORMAT_CODE.png          action/code
-  FORMAT_COLOR_TEXT.png    editor/format_color_text
-  FORMAT_COLOR_RESET.png   editor/format_color_reset
+  FORMAT_COLOR_TEXT.png    editor/format_color_text (removed the static color bar)
+  FORMAT_HIGHLIGHT.png     editor/border_color (removed the static color bar)
   FORMAT_UNDERLINED.png    editor/format_underlined
   FORMAT_UNDERLINED_OFF.png  editor/format_underlined (added a diagonal slash)
   FORMAT_ALIGN_LEFT.png     editor/format_align_left

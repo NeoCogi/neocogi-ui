@@ -29,6 +29,10 @@ interface Button: IWidget + ILeafLayout + ITooltip {
 
     /// Removes image content while retaining the current label and font.
     fn clear_image(&mut self) -> Result<()>;
+
+    /// Sets a paint-only stripe below the button content. Zero alpha hides it.
+    /// The packed straight RGBA uses red in the least significant byte.
+    fn set_color_indicator(&mut self, rgba: u32) -> Result<()>;
 }
 
 /// Constructible single-line editor whose complete concrete API is the class contract.

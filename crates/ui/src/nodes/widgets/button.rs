@@ -114,6 +114,8 @@ pub struct Button {
     fill: WidgetFillOption,
     /// Immutable shared help text. Absent until a caller supplies it.
     tooltip: Option<ComPtr<INcStringAbi>>,
+    /// Optional straight RGBA indicator, enabled when the stored alpha is nonzero.
+    indicator: u32,
 }
 
 impl Button {
@@ -125,6 +127,7 @@ impl Button {
             font: parameters.font,
             fill: parameters.fill,
             tooltip: None,
+            indicator: 0,
         }
     }
 
@@ -152,11 +155,20 @@ impl Button {
 
     /// Paints the button frame, text, and optional visual payload.
     fn paint_widget(&self, ctx: &mut WidgetPaintCtx<'_>) {
-        let rect = ctx.local_rect();
+        let bounds = ctx.local_rect();
+        let mut rect = bounds;
         if !ctx.options().intersects(WidgetOption::FRAME) && widget_fill_visible(ctx, self.fill) {
             // Framed buttons are painted once by retained traversal across their complete outer
             // allocation. An unframed button asks for only the role's stretchable center payload.
             ctx.draw_control_center(ControlRole::Button, rect);
+        }
+        if self.indicator >> 24 != 0 && bounds.height > 4 && bounds.width > 4 {
+            let width = (bounds.width - 4).min(16);
+            ctx.draw_rect(
+                Recti::new(bounds.x + (bounds.width - width) / 2, bounds.y + bounds.height - 3, width, 2),
+                crate::nodes::render::contract_color(self.indicator),
+            );
+            rect.height -= 3;
         }
         let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
         match &self.content {
@@ -415,6 +427,13 @@ impl neocogi_ui::abi::nodes::Button for Button {
         if ImageState::set_image(self, Some(image), fit_width) {
             self.runtime_mut().state.record_change(GeometryChange::Changed);
         }
+        Ok(())
+    }
+
+    /// Changes only the painted color cue, preserving the button's hit box and measured size.
+    fn set_color_indicator(&mut self, rgba: u32) -> Result<(), NcStatus> {
+        self.runtime.state.writable()?;
+        self.indicator = rgba;
         Ok(())
     }
 

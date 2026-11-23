@@ -218,7 +218,10 @@ Scrolling can be disabled independently of editing.
 The full demo opens a separate **Rich Text** document window. Its icon toolbar
 starts with Undo and Redo, followed by a separator, the font, foreground, and
 underline controls, and another separator before the paragraph alignment group.
-It stays at the top as the editor resizes.
+Text Color and Text Highlight Color show their next picker seed as a thin
+stripe. Both use the shared palette popup. Apply commits the selected color once
+and returns input to the editor. Reset restores themed foreground or clears the
+highlight. The toolbar stays at the top as the editor resizes.
 **Grid → Show Rich Text** reopens the same document after closing the window.
 
 Hover over an icon or move focus to it with Tab to see its tooltip after
