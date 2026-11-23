@@ -614,6 +614,16 @@ impl<'a> Painter<'a> {
         self.interface.text(self.scope, rect, NcCopyFromBufferOffset::new(0, text.as_bytes()))
     }
 
+    /// Draws resolved bundle text with explicitly selected ink and a font-local origin.
+    pub fn text_run(&mut self, font: PaintFont, origin: Point, rgba: u32, text: &str) -> Result<(), NcStatus> {
+        self.interface.text_run(self.scope, font, origin, rgba, NcCopyFromBufferOffset::new(0, text.as_bytes()))
+    }
+
+    /// Paints the stretchable center of one theme appearance over the supplied rectangle.
+    pub fn frame_center(&mut self, rect: Rect, role: WidgetFrame, state: WidgetVisualState) -> Result<(), NcStatus> {
+        self.interface.frame(self.scope, rect, role, state, true).map(|_| ())
+    }
+
     /// Records solid triangle geometry without exposing atlas packing to the application.
     pub fn colored_triangles(&mut self, vertices: &[ColoredVertex]) -> Result<(), NcStatus> {
         self.interface.colored_triangles(self.scope, NcCopyFromBufferOffset::new(0, vertices))

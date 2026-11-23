@@ -2,6 +2,7 @@
 mod app;
 mod camera;
 mod falloff;
+mod font_dialog;
 mod graphics;
 mod grid;
 mod mesh;

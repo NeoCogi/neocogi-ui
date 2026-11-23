@@ -389,16 +389,16 @@ impl StyleEditor {
         self.pending = Some(self.compiler.derive_style(current, self.metrics, palette)?);
         Ok(())
     }
-    /// Installs the latest candidate only after the active event-dispatch call has returned.
-    pub(super) fn install(&mut self, ui: &mut Ui) -> Result<(), NcStatus> {
+    /// Installs the latest candidate after dispatch and reports whether asset slots changed.
+    pub(super) fn install(&mut self, ui: &mut Ui) -> Result<bool, NcStatus> {
         let Some(candidate) = self.pending.take() else {
-            return Ok(());
+            return Ok(false);
         };
         if let Err(error) = ui.install_assets(candidate.as_com_ref()) {
             self.pending = Some(candidate);
             return Err(error.status);
         }
-        Ok(())
+        Ok(true)
     }
     /// Spacing menu actions share the editor's exact metric and candidate path.
     pub(super) fn spacing(&mut self, spacing: i32, ui: &Ui) -> Result<(), NcStatus> {

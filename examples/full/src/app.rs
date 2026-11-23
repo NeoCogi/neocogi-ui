@@ -53,6 +53,7 @@
 //! Demo composition keeps concrete application state and actions local to the host binary.
 use super::{
     falloff::FalloffEditor,
+    font_dialog::FontDialog,
     grid::{GridState, GridWidget as GridViewWidget},
     mesh::Suzanne,
     painter_demo::PainterDemo,
@@ -95,7 +96,7 @@ pub(super) fn rgba(color: Color) -> u32 {
     u32::from_le_bytes([color.r, color.g, color.b, color.a])
 }
 /// Small geometry constructor keeps the initial window arrangement readable.
-fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
+pub(super) fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
     Rect { x, y, width, height }
 }
 /// A vertical line owns exactly the children inserted through its COM editor.
@@ -242,6 +243,8 @@ pub(super) struct State {
     rich_text: RichTextAreaWidget,
     /// Application-owned color popup tied to the two Writer toolbar commands.
     writer_colors: WriterColors,
+    /// Application-owned modal for choosing an exact font face and size.
+    font_dialog: FontDialog,
     /// User-owned policy for following new output.
     auto_scroll: bool,
     /// Concrete check item displays the same auto-scroll policy.
@@ -320,10 +323,31 @@ impl AppState for State {
         self.handle_event(&event)
     }
 
+    /// Escape applies to the dialog that owned this input, even with pending text input.
+    fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
+        if let InputBoundary::Begin { event: WidgetEvent::Key(KeyStroke { key: KeyCode::Escape, action: KeyAction::Pressed { repeat: false }, .. }) } = boundary {
+            self.font_dialog.cancel();
+        }
+        Ok(())
+    }
+
+    /// Removes the dialog after its routed commands settle and consumes the result once.
+    fn apply_pending_changes(&mut self, _host: &Host, _size: Size) -> Result<ApplyOutcome, NcStatus> {
+        if !self.font_dialog.settle()? {
+            return Ok(ApplyOutcome::NothingPending);
+        }
+        if let Some(choice) = self.font_dialog.take_choice() {
+            self.write_log(&format!("Chosen font: {}", choice.description()))?;
+        }
+        Ok(ApplyOutcome::ChangesApplied)
+    }
+
     /// Publishes assets prepared by the previous frame's handlers before this frame's UI update.
     /// Geometry and FPS text join that same update, so rendering sees their committed layout.
     fn frame(&mut self, _host: &Host, size: Size, seconds: f64) -> Result<bool, NcStatus> {
-        self.style.install(&mut self.ui)?;
+        if self.style.install(&mut self.ui)? {
+            self.font_dialog.refresh_theme(&self.ui)?;
+        }
         let area = rect(0, 0, size.width, size.height);
         if self.desktop.snapshot()?.rect != area {
             self.desktop.set_rect(area)?;
@@ -374,6 +398,8 @@ pub(super) enum Action {
     FormatRichText(TextStyleChange),
     /// Opens the reusable picker for one inline color attribute.
     ChooseRichTextColor(ColorTarget),
+    /// Opens the font chooser over the Writer window.
+    ChooseFont,
     /// Align the paragraph at the caret or all paragraphs touched by the selection.
     AlignRichText(ParagraphAlignment),
     /// Apply one previous edit in the document's history.
@@ -437,6 +463,12 @@ impl State {
             }
             Action::FormatRichText(change) => self.rich_text.as_interface_mut().apply_style_change(change),
             Action::ChooseRichTextColor(target) => self.writer_colors.open(&self.ui, &self.rich_text_window, self.inputs.queue.as_com_ref(), target),
+            Action::ChooseFont => {
+                self.writer_colors.close()?;
+                self.rich_text_window.set_visibility(Visibility::Visible)?;
+                self.rich_text_window.raise()?;
+                self.font_dialog.open(&self.ui, &self.rich_text_window, &self.inputs.queue)
+            }
             Action::AlignRichText(alignment) => self.rich_text.as_interface_mut().set_paragraph_alignment(alignment),
             Action::UndoRichText => self.rich_text.as_interface_mut().undo().map(|_| ()),
             Action::RedoRichText => self.rich_text.as_interface_mut().redo().map(|_| ()),
@@ -632,6 +664,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     grid_menu.separator()?;
     menu_item(&grid_menu, &mut events_tx, "Show Demo Window", Action::ShowDemo)?;
     menu_item(&grid_menu, &mut events_tx, "Show Rich Text", Action::ShowRichText)?;
+    menu_item(&grid_menu, &mut events_tx, "Choose Font...", Action::ChooseFont)?;
     menu_item(&grid_menu, &mut events_tx, "About", Action::About)?;
     menus.attach_bar(desktop.as_com_ref(), &bar)?;
     let mut log = label(ui, "Welcome to neocogi-ui.")?;
@@ -690,6 +723,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         rich_text_window,
         rich_text: rich_text_handle,
         writer_colors,
+        font_dialog: FontDialog::default(),
         auto_scroll: true,
         auto_item,
         minor_item,
@@ -1063,6 +1097,9 @@ impl State {
         if self.writer_colors.handle(&self.rich_text_window, &mut self.rich_text, message)? {
             return Ok(());
         }
+        if self.font_dialog.handle(&self.ui, message)? {
+            return Ok(());
+        }
         match &message.origin {
             EventOrigin::Widget(origin) if origin.is_alive() => {
                 if let Some(action) = self
@@ -1124,9 +1161,13 @@ impl State {
                     self.window_changed(message)?;
                 } else if origin.same_object(&self.rich_text_window.downgrade()?) {
                     if message.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
+                        self.font_dialog.cancel();
                         self.writer_colors.close()?;
                         self.rich_text_window.set_visibility(Visibility::Hidden)?;
                     } else if message.query::<IWindowGeometryChangedEventAbi>()?.is_some() || message.query::<IWindowHiddenEventAbi>()?.is_some() {
+                        if message.query::<IWindowHiddenEventAbi>()?.is_some() {
+                            self.font_dialog.cancel();
+                        }
                         self.writer_colors.close()?;
                     }
                 }

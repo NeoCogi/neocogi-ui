@@ -2,6 +2,39 @@
 use super::*;
 use neocogi_ui_contracts::events::testing::TestApp;
 
+/// Exercises modal selector keyboard routing, single acceptance, and Escape after reopening.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "requires the packaged native plugin graph and a native GPU window"]
+fn packaged_full_font_dialog_accepts_and_cancels() {
+    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let host = Rc::new(host);
+    let size = host.window.size().unwrap();
+    let app = TestApp::with_context(state, events, State::update, (host.clone(), size), |state, (host, size)| {
+        state.apply_pending_changes(host, *size)
+    }).with_input_boundary(|state, boundary, _| state.input_boundary(boundary));
+    app.state().activate(Action::ChooseFont).unwrap();
+    app.update(&host.ui, size).unwrap();
+    pollster::block_on(render_frame(&host, size)).unwrap();
+    app.state().font_dialog.focus_family().unwrap();
+    let key = |key, repeat| host.ui.input(UiInput::Key(KeyStroke {
+        key, action: KeyAction::Pressed { repeat }, modifiers: 0,
+    }), "").unwrap();
+    key(KeyCode::Home, false);
+    key(KeyCode::Enter, false);
+    key(KeyCode::Enter, true);
+    app.update(&host.ui, size).unwrap();
+    let log = app.state().log.text().unwrap();
+    assert_eq!(log.matches("Chosen font: Fixedsys Excelsior 3.01 / Regular / 16 pt").count(), 1);
+
+    app.state().activate(Action::ChooseFont).unwrap();
+    app.update(&host.ui, size).unwrap();
+    key(KeyCode::Escape, false);
+    key(KeyCode::Enter, false);
+    app.update(&host.ui, size).unwrap();
+    assert_eq!(app.state().log.text().unwrap(), log);
+}
+
 /// Exercise the same leaf constructor used by both scene viewports through actual UI routing.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
