@@ -10,7 +10,7 @@
 use super::{ChromeRole, ChromeState, ControlRole, ControlState, FontRef, FontRole, IconRole, MenuRole, MenuState, PointerState, SurfaceRole, SurfaceState, Visual};
 use crate::support::atlas::{AtlasHandle, FontId};
 use crate::support::render::{Color, NinePatch, NinePatchCell, NinePatchCells, NinePatchImage, SliceInsets};
-use neocogi_ui::abi::core::{AssetChrome, AssetMetrics, AssetPatch, AssetVisual, Insets};
+use neocogi_ui::abi::core::{AssetChrome, AssetMetrics, AssetPatch, AssetVisual, IAssetBundleAbi, Insets};
 
 /// Opaque identity of one immutable skin snapshot installed through [`crate::support::SkinBundle`].
 ///
@@ -41,6 +41,8 @@ pub struct Skin {
     revision: SkinRevision,
     /// Canonical tables together with catalog-scoped identities and sorted lookup indices.
     atlas: AtlasHandle,
+    /// Derived center colors for automatic ink on translucent text highlights.
+    text_input_backdrops: Option<[Color; 2]>,
 }
 
 impl Skin {
@@ -51,7 +53,19 @@ impl Skin {
         Self {
             revision: SkinRevision::allocate(),
             atlas,
+            text_input_backdrops: None,
         }
+    }
+
+    /// Samples the exact source revision before the new snapshot is shared with any widget.
+    pub(crate) fn with_text_input_backdrops(mut self, source: neocogi_com_sdk::ComRef<'_, IAssetBundleAbi>) -> Self {
+        self.text_input_backdrops = Some(super::contrast::text_input_backdrops(&self, source));
+        self
+    }
+
+    /// Returns the representative backdrop chosen for the editor's current visual state.
+    pub(crate) fn text_input_backdrop(&self, enabled: bool) -> Option<Color> {
+        self.text_input_backdrops.map(|colors| colors[usize::from(!enabled)])
     }
 
     /// Returns the opaque generation associated with this complete snapshot.

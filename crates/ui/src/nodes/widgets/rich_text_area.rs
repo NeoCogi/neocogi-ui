@@ -391,6 +391,8 @@ impl Widget for RichTextArea {
         let document_state = if ctx.enabled() { ControlState::Enabled(PointerState::Normal) } else { ControlState::Disabled };
         ctx.draw_control_center_state(ControlRole::TextInput, document_state, view);
         let color = ctx.skin().control(ControlRole::TextInput, document_state).content_color;
+        let backdrop = if layout.has_background { ctx.skin().text_input_backdrop(ctx.enabled()) } else { None };
+        let ordinary_ink = RowInk::Document { theme: color, backdrop };
         ctx.with_clip(view, |ctx| {
             let clip = ctx.local_clip();
             if clip.width <= 0 || clip.height <= 0 {
@@ -437,12 +439,12 @@ impl Widget for RichTextArea {
                     ctx.draw_control_center_state(ControlRole::Item, state, highlight);
                     for ordinary in outside_horizontal(clip, selected_clip) {
                         if ordinary.has_positive_area() {
-                            ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, source, shift, color, None));
+                            ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, source, shift, ordinary_ink));
                         }
                     }
-                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, color, Some(selected_color)));
+                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, RowInk::Selection(selected_color)));
                 } else {
-                    paint_line(ctx, layout, line, source, shift, color, None);
+                    paint_line(ctx, layout, line, source, shift, ordinary_ink);
                 }
             }
             if ctx.focused() {
@@ -498,8 +500,17 @@ fn paint_backgrounds(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, row: usize, 
     }
 }
 
-/// Draws a row with the existing atlas painter and optionally overrides color under the selection clip.
-fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, theme: Color, selection: Option<Color>) {
+/// Ink policy for one clip of the row.
+#[derive(Clone, Copy)]
+enum RowInk {
+    /// Authored style or automatic ink from the ordinary themed drawing surface.
+    Document { theme: Color, backdrop: Option<Color> },
+    /// Selected cells use exactly the theme's selection ink.
+    Selection(Color),
+}
+
+/// Draws a row with the existing atlas painter and applies the same ink to its underline.
+fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, ink: RowInk) {
     let origin = i64::from(line.origin_x) + i64::from(shift.x);
     for positioned in &layout.text[line.text.clone()] {
         let (Ok(x), Ok(y)) = (
@@ -508,10 +519,18 @@ fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source
         ) else {
             continue;
         };
-        let color = selection.unwrap_or_else(|| match positioned.style.foreground {
-            TextForeground::Theme => theme,
-            TextForeground::Rgba(rgba) => contract_color(rgba),
-        });
+        let color = match ink {
+            RowInk::Selection(color) => color,
+            RowInk::Document { theme, backdrop } => match positioned.style.foreground {
+                TextForeground::Rgba(rgba) => contract_color(rgba),
+                TextForeground::Theme => match positioned.style.background {
+                    TextBackground::Rgba(rgba) if rgba >> 24 != 0 => {
+                        crate::support::theme::contrast::highlight_ink(theme, contract_color(rgba), backdrop)
+                    }
+                    _ => theme,
+                },
+            },
+        };
         ctx.draw_text(positioned.font, &source[positioned.bytes.clone()], Vec2i::new(x, y), color);
         if positioned.style.underline {
             let stops = &layout.stops[line.stops.clone()];

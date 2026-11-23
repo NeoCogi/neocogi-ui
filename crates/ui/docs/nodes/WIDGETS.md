@@ -192,8 +192,12 @@ caller-supplied offsets keep their meaning.
 Each style specifies a baked theme font role, a foreground color, an optional
 inline background, and underline. `TextBackground::None` exposes the themed
 editor surface. An RGBA background colors visible character and space cells.
-Selection uses the theme's own fill and ink within the selected cells. Use
-`TextStyleChange` to apply one attribute to a selection or to
+Theme foreground keeps its normal ink when the highlight provides enough
+contrast. Otherwise paint uses whichever of black or white is more readable.
+Translucent highlights use the composited theme backdrop, sampling the center
+of image-backed fills once per theme. Explicit foreground colors stay as
+authored. Selection uses the theme's own fill and ink within the selected cells.
+Use `TextStyleChange` to apply one attribute to a selection or to
 the text subsequently typed at a collapsed caret. The editor preserves
 selection across focus moves so a toolbar can format it. A retained
 `IRichTextSnapshot` captures text, style spans, paragraph alignment, and selection

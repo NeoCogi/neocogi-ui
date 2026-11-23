@@ -41,14 +41,14 @@ impl ImportedAssets {
         if previous.is_some_and(|previous| previous.identity.as_raw().object != identity.as_raw().object) {
             return Err(UI_E_OWNER);
         }
-        // UI imports lookup metadata and validates only the required white-tile rows. Full
-        // RGBA transfers belong to GFX and the renderer, including in test builds.
+        // UI imports lookup metadata and reads the required white-tile rows and small theme
+        // contrast samples. Full RGBA transfers belong to GFX and the renderer.
         let tables = AssetTables::read(source)?;
         // The canonical validator has already established every resource, geometry, and appearance
         // invariant. UI import retains that exact value and derives only local identities and
         // sorted lookup slots. The same ordered merge proves every original resource survives.
         let atlas = AtlasHandle::from_validated_tables(tables, previous.map(|previous| &previous.original))?;
-        let skin = Skin::from_atlas(atlas.clone());
+        let skin = Skin::from_atlas(atlas.clone()).with_text_input_backdrops(source);
         let bundle = SkinBundle::from_skin(skin);
         let catalog = previous.cloned().unwrap_or_else(|| ImportedCatalog {
             identity: Rc::new(identity),

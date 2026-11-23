@@ -229,6 +229,51 @@ fn rich_text_background_uses_style_history_and_respects_translucent_selection() 
     }
 }
 
+/// Translucent auto ink uses the image-backed center tint and leaves explicit ink intact.
+#[test]
+fn rich_text_auto_highlight_uses_the_painted_image_backdrop() {
+    use crate::runtime::{ControlRole, ControlState, FlatPalette, NinePatch, NinePatchImage, PointerState, Skin, SliceInsets, Visual, color};
+    const CUSTOM_INK: u32 = u32::from_le_bytes([32, 110, 206, 255]);
+    let atlas = crate::runtime::test_support::test_atlas();
+    let mut skin = Skin::from_atlas(atlas.clone());
+    skin.apply_flat_palette(FlatPalette { panel_background: color(255, 255, 255, 255), ..FlatPalette::default() });
+    let white = atlas.white_icon();
+    let patch = NinePatch::image(SliceInsets::ZERO, NinePatchImage::new(white, SliceInsets::ZERO, color(8, 8, 8, 255)));
+    let ordinary = ControlState::Enabled(PointerState::Normal);
+    // Both the panel and the fallback for dark theme ink give a light backdrop if the image is skipped.
+    skin.set_control(ControlRole::TextInput, ordinary, Visual::new(patch, color(30, 30, 30, 255)));
+    let assets = crate::runtime::test_support::assets::export_bundle(&crate::runtime::SkinBundle::from_skin(skin)).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()).unwrap();
+    let yellow = u32::from_le_bytes([255, 227, 140, 64]);
+    let automatic = TextStyle { background: TextBackground::Rgba(yellow), underline: true, ..style(FontRole::Body) };
+    let spans = [
+        TextStyleSpan { end_byte: 1, style: automatic },
+        TextStyleSpan { end_byte: 2, style: TextStyle { foreground: TextForeground::Rgba(CUSTOM_INK), ..automatic } },
+    ];
+    let area = ui.widgets().rich_text_area("ab", &spans, &[], TextWrapping::None, false, None).unwrap();
+    let editor = area.handle();
+    let window = ui.window("Auto ink", RECT, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    ui.update(SIZE).unwrap();
+    let (renderer, probe) = renderer();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+    let vertices = probe.vertices.borrow();
+    let left = vertices.iter().filter(|vertex| vertex.rgba == yellow).map(|vertex| vertex.x).reduce(f32::min).unwrap();
+    let cell_has_ink = |cell: usize, rgba| {
+        let x = left + cell as f32 * 8.;
+        vertices.chunks_exact(3).any(|triangle| {
+            triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= x && vertex.x <= x + 8.)
+                && triangle.iter().any(|vertex| vertex.x > x && vertex.x < x + 8.)
+        })
+    };
+    assert!(cell_has_ink(0, u32::MAX), "translucent yellow over a dark image keeps the cell dark");
+    assert!(cell_has_ink(1, CUSTOM_INK));
+    let snapshot = editor.as_interface().snapshot().unwrap();
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+    snapshot.style_spans(output.output(0, 2)).unwrap();
+    assert_eq!(output.into_vec(), spans, "paint leaves both stored foregrounds intact");
+}
+
 /// Reads the exact alignment table through the generated bounded output writer.
 fn paragraph_alignments(snapshot: &ComPtr<IRichTextSnapshotAbi>) -> Vec<ParagraphAlignment> {
     use neocogi_com_sdk::NcOutputBuffer;

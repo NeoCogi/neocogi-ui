@@ -33,6 +33,8 @@
 mod appearance;
 mod bundle;
 mod icons;
+/// Resolves editor backdrop and automatic highlight ink from the current theme.
+pub(crate) mod contrast;
 mod palette;
 mod resources;
 mod skin;
