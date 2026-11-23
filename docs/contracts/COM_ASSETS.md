@@ -184,8 +184,9 @@ Built-in named font/icon setters resolve against the **original application
 catalog**. Theme-private images remain revision-local appearance inputs. They are
 not additional permanent names exposed by those setters. This prevents a retained
 widget from carrying an image ID into a later sibling theme that lacks it. Semantic
-font roles resolve `body`, `small`, `title`, `heading`, `mono`; optional font names
-fall back to `body`. Required semantic icons are `close`, `expand`, `collapse`,
+font roles resolve `body`, `small`, `title`, `heading`, `mono`, and `document_title`.
+An absent `document_title` resolves through `heading`. Other absent optional
+fonts fall back to `body`. Required semantic icons are `close`, `expand`, `collapse`,
 `check`, `expand_down`, `open_folder`, `closed_folder`, and `file`. The separate
 `white` icon is the fully opaque white tile used for solid geometry.
 

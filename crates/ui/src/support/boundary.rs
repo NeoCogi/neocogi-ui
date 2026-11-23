@@ -37,6 +37,7 @@ pub fn local_font_role(role: neocogi_ui::abi::core::FontRole) -> Result<crate::s
         neocogi_ui::abi::core::FontRole::Title => Ok(crate::support::FontRole::Title),
         neocogi_ui::abi::core::FontRole::Heading => Ok(crate::support::FontRole::Heading),
         neocogi_ui::abi::core::FontRole::Mono => Ok(crate::support::FontRole::Mono),
+        neocogi_ui::abi::core::FontRole::DocumentTitle => Ok(crate::support::FontRole::DocumentTitle),
         _ => Err(NC_E_INVALID_ARG),
     }
 }

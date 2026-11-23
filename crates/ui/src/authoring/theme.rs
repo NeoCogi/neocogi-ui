@@ -53,6 +53,7 @@ use neocogi_ui_contracts::gfx::abi::*;
 use neocogi_ui_contracts::gfx::abi::Insets as SliceInsets;
 #[cfg(feature = "builder")]
 use neocogi_ui_contracts::gfx::AssetData;
+use neocogi_ui_contracts::gfx::AssetTables;
 use neocogi_ui_contracts::gfx::{ChromeState, ControlState, MenuState, PointerState, SurfaceState};
 
 /// Explicit byte source for a theme's referenced fonts and images.
@@ -523,7 +524,10 @@ impl ThemeDocument {
     /// reconstructing paths from compiled atlas slots or maintaining another schema copy.
     pub fn visit_resource_paths_mut(&mut self, mut visit: impl FnMut(&mut PathBuf)) {
         if let Some(fonts) = self.fonts_mut() {
-            for font in [&mut fonts.body, &mut fonts.small, &mut fonts.title, &mut fonts.heading, &mut fonts.mono] {
+            for font in [&mut fonts.body, &mut fonts.small, &mut fonts.title, &mut fonts.heading, &mut fonts.mono]
+                .into_iter()
+                .chain(&mut fonts.document_title)
+            {
                 visit(&mut font.path);
             }
         }
@@ -874,11 +878,21 @@ impl ResourceRecipe {
                 let replace_semantic_fonts = fonts.is_some();
                 let replace_semantic_icons = icons.is_some();
                 let fonts = match fonts {
-                    Some(fonts) => Vec::from(fonts.into_entries().map(|(role, font)| FontResourceRecipe {
-                        name: font_role_name(role),
-                        path: font.path,
-                        pixels: font.size,
-                    })),
+                    Some(mut fonts) => {
+                        if fonts.document_title.is_none() {
+                            // Older recipes must keep this catalog name if the application already supplied it.
+                            let tables = AssetTables::read(base).map_err(|status| gfx_failure("base font catalog", None, status, None))?;
+                            let title_name = font_role_name(FontRole::DocumentTitle);
+                            if tables.fonts.iter().any(|font| tables.name(font.name) == Ok(title_name)) {
+                                fonts.document_title = Some(fonts.heading.clone());
+                            }
+                        }
+                        fonts.into_entries().map(|(role, font)| FontResourceRecipe {
+                            name: font_role_name(role),
+                            path: font.path,
+                            pixels: font.size,
+                        }).collect()
+                    }
                     None => Vec::new(),
                 };
                 let mut images = match icons {
@@ -1205,8 +1219,8 @@ fn collect_image_path(visual: Option<&VisualOverrideDocument>, paths: &mut BTree
     }
 }
 
-/// Complete semantic font recipe for one rebuilt theme atlas.
-#[derive(Clone, Debug, PartialEq, ComDeserialize, ComSerialize)]
+/// Semantic font recipe for one rebuilt theme atlas.
+#[derive(Clone, Debug, PartialEq, ComSerialize)]
 pub struct FontCatalogDocument {
     /// Width in pixels of the rebuilt atlas texture.
     pub texture_width: i32,
@@ -1222,6 +1236,8 @@ pub struct FontCatalogDocument {
     pub heading: FontDocument,
     /// Fixed-width font used by console-oriented text.
     pub mono: FontDocument,
+    /// Larger document title face. An omitted recipe uses the heading font.
+    pub document_title: Option<FontDocument>,
 }
 
 impl FontCatalogDocument {
@@ -1241,7 +1257,10 @@ impl FontCatalogDocument {
             (FontRole::Title, &self.title),
             (FontRole::Heading, &self.heading),
             (FontRole::Mono, &self.mono),
-        ] {
+        ]
+        .into_iter()
+        .chain(self.document_title.as_ref().map(|font| (FontRole::DocumentTitle, font)))
+        {
             if !(1..=i32::MAX as u32).contains(&font.size) {
                 return Err(ThemeLoadError::InvalidValue {
                     location: "fonts",
@@ -1252,8 +1271,8 @@ impl FontCatalogDocument {
         Ok(())
     }
 
-    /// Consumes all semantic recipes in stable NCIDL role and atlas insertion order.
-    fn into_entries(self) -> [(FontRole, FontDocument); FontRole::COUNT] {
+    /// Consumes the declared font recipes in stable role and atlas insertion order.
+    fn into_entries(self) -> impl Iterator<Item = (FontRole, FontDocument)> {
         // The explicit table keeps COM JSON keys, public FontRole values, and atlas names aligned
         // without reflection, string-driven role dispatch, or cloned path storage.
         [
@@ -1263,6 +1282,8 @@ impl FontCatalogDocument {
             (FontRole::Heading, self.heading),
             (FontRole::Mono, self.mono),
         ]
+        .into_iter()
+        .chain(self.document_title.map(|font| (FontRole::DocumentTitle, font)))
     }
 
     /// Resolves every relative font filename against its declaring document directory.
@@ -1274,6 +1295,9 @@ impl FontCatalogDocument {
         self.title.resolve_path(directory);
         self.heading.resolve_path(directory);
         self.mono.resolve_path(directory);
+        if let Some(font) = &mut self.document_title {
+            font.resolve_path(directory);
+        }
     }
 }
 

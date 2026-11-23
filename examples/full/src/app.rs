@@ -715,7 +715,7 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     let mut text = String::new();
     let mut spans = Vec::new();
     for (part, style) in [
-        ("Rich text", TextStyle { font: FontRole::Title, ..body }),
+        ("Rich text", TextStyle { font: FontRole::DocumentTitle, ..body }),
         (" in one editable document\nSelect part of this sentence and change its ", body),
         (
             "font, color, or underline",
@@ -753,7 +753,7 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
     let mut fonts = row(ui)?;
     for (label, icon, role) in [
         ("Body", "format-text-fields", FontRole::Body),
-        ("Title", "format-title", FontRole::Title),
+        ("Title", "format-title", FontRole::DocumentTitle),
         ("Heading", "format-size", FontRole::Heading),
         ("Mono", "format-code", FontRole::Mono),
     ] {
@@ -767,7 +767,7 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
         ("Blue", "format-color-text", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
         ("Theme color", "format-color-reset", TextStyleChange::SetForeground(TextForeground::Theme)),
         ("Underline", "format-underlined", TextStyleChange::SetUnderline(true)),
-        ("No underline", "format-underlined", TextStyleChange::SetUnderline(false)),
+        ("No underline", "format-underlined-off", TextStyleChange::SetUnderline(false)),
     ] {
         let mut control = button(ui, inputs, label, Action::FormatRichText(change))?;
         control.set_named_icon(icon)?;

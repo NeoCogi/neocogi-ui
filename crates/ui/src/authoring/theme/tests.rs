@@ -458,7 +458,7 @@ fn unknown_appearance_role_key_is_rejected_during_decode() {
 /// Verifies a declared font catalog is complete rather than silently borrowing a missing role
 /// from whichever atlas happened to be active while the theme was loaded.
 #[test]
-fn font_catalog_requires_every_semantic_role() {
+fn font_catalog_requires_all_five_original_roles() {
     let error = match ThemeDocument::parse_for_test(
         r#"{"schema_version":3,"name":"Incomplete fonts","fonts":{"$some":{"texture_width":512,"texture_height":256,"body":{"path":"body.ttf","size":12},"small":{"path":"body.ttf","size":10},"title":{"path":"title.ttf","size":12},"heading":{"path":"body.ttf","size":18}}}}"#,
     ) {
@@ -466,6 +466,22 @@ fn font_catalog_requires_every_semantic_role() {
         Err(error) => error,
     };
     assert!(matches!(error, ThemeLoadError::DefinitionSyntax { source, .. } if source.path.contains("mono") && source.message.contains("missing field")));
+}
+
+/// An older catalog rebuild keeps the document title name required by a newer base bundle.
+#[test]
+fn old_font_recipe_preserves_a_base_document_title() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/package-inputs/themes/windows-95/theme.json");
+    let mut document = ThemeDocument::read(&crate::test_formats(), &path).unwrap();
+    document.fonts_mut().unwrap().document_title = None;
+    let base = crate::support::test_support::test_asset_data_with_font_sizes(&[("body", 12), ("document_title", 24)]);
+    let loaded = install_definition(document, &base);
+    let base = base.into_bundle().unwrap();
+    let original = crate::support::assets::ImportedAssets::read(base.as_com_ref(), None).unwrap();
+    let revision = loaded.data.into_revision(base.as_com_ref()).unwrap();
+    let imported = crate::support::assets::ImportedAssets::read(revision.as_com_ref(), Some(&original.catalog())).unwrap();
+    let atlas = imported.bundle().atlas();
+    assert_eq!(atlas.get_font_size(atlas.font_id("document_title").unwrap()), 18);
 }
 
 /// Verifies a theme-owned semantic icon set is complete rather than mixing unrelated base
@@ -587,8 +603,8 @@ fn bundled_windows_95_theme_reuses_shared_png_regions() {
     assert_eq!((atlas.width(), atlas.height()), (512, 256));
     assert_eq!(
         atlas.clone_font_table().len(),
-        5,
-        "the theme atlas must contain exactly its five semantic font roles"
+        FontRole::COUNT,
+        "the bundled theme supplies every semantic font role"
     );
     assert_eq!(atlas.get_font_size(atlas.font_id("heading").unwrap()), 18);
     let insets = loaded.bundle().skin().chrome(ChromeRole::WindowFrame, ChromeState::Base).patch.insets;
@@ -1010,6 +1026,7 @@ fn bundled_mac_os_9_theme_reuses_shared_png_regions() {
         (FontRole::Title, 12),
         (FontRole::Heading, 18),
         (FontRole::Mono, 13),
+        (FontRole::DocumentTitle, 24),
     ] {
         let font = loaded.bundle().skin().resolve_font_role(loaded.bundle().atlas(), role);
         assert_eq!(loaded.bundle().atlas().get_font_size(font), expected_size);

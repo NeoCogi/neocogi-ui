@@ -180,6 +180,8 @@ enum FontRole: u8 {
     Heading = 3,
     /// Monospace typography.
     Mono = 4,
+    /// Title of a document, distinct from the font used by window captions.
+    DocumentTitle = 5,
 }
 
 /// Four nonnegative pixel insets used by resolved theme geometry.

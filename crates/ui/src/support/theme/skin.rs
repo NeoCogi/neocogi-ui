@@ -370,6 +370,7 @@ mod tests {
 
         assert_eq!(skin.resolve_font_role(&atlas, FontRole::Heading), atlas.font_id("heading").unwrap());
         assert_eq!(skin.resolve_font_role(&atlas, FontRole::Mono), body);
+        assert_eq!(skin.resolve_font_role(&atlas, FontRole::DocumentTitle), atlas.font_id("heading").unwrap());
     }
 
     /// Verifies normalized frame geometry is derived from the canonical appearance record.

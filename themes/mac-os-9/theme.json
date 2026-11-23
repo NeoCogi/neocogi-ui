@@ -21,6 +21,12 @@
         "path": "../../assets/BOLD.ttf",
         "size": 18
       },
+      "document_title": {
+        "$some": {
+          "path": "../../assets/BOLD.ttf",
+          "size": 24
+        }
+      },
       "mono": {
         "path": "../../assets/CONSOLE.ttf",
         "size": 13

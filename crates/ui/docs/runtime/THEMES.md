@@ -116,8 +116,9 @@ borrows immutable sections and never clones the document before encoding.
 
 
 The optional `fonts` object is all-or-nothing. When present, it declares atlas texture dimensions
-and exact file/size recipes for the five semantic roles: `body`, `small`, `title`, `heading`, and
-`mono`. The optional `icons` object is likewise all-or-nothing and supplies the eight closed
+and requires file/size recipes for `body`, `small`, `title`, `heading`, and `mono`.
+An optional `document_title` recipe supplies the document title font. When omitted,
+the DocumentTitle role uses Heading. The optional `icons` object is all-or-nothing and supplies the eight closed
 `IconRole` recipes: `close`, `expand`, `collapse`, `check`, `expand_down`, `open_folder`,
 `closed_folder`, and `file`. All paths are relative to the JSON file. Loading copies application
 resources that are not being replaced into a fresh atlas, preserves their catalog

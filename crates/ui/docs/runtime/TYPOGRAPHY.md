@@ -1,7 +1,7 @@
 # Fonts and typography
 
 - Atlas building supports multiple baked fonts and sizes through `neocogi_ui::gfx::atlas::FontAsset`, and the same config can drive both runtime atlas construction and offline/prebuilt atlas export.
-- A compiled UI bundle resolves conventional `body`, `small`, `title`, `heading` and `mono`
+- A compiled UI bundle resolves conventional `body`, `small`, `title`, `heading`, `mono` and `document_title`
   font roles and the standard semantic icon roles. The GFX plugin creates the bundle;
   mutable `Ui` access lets `Ui::install_assets` install it transactionally with the renderer.
 - Text-bearing COM widgets expose typed font selection through the facade. Resolve named
@@ -134,8 +134,8 @@ fn add_heading(draft: ComRef<'_, IAssetBuilderAbi>, font: &Path) -> Result<(), N
 }
 ```
 
-Optional semantic roles that are absent resolve to the same bundle's required
-body font. See [asset construction](../../../../docs/contracts/COM_ASSETS.md) for complete
+An absent document title font uses the heading font. Other absent optional roles
+use the bundle's required body font. See [asset construction](../../../../docs/contracts/COM_ASSETS.md) for complete
 recipes and host-side source generation.
 
 After installing the compiled bundle, select a font on an actual COM widget:

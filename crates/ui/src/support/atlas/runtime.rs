@@ -112,9 +112,11 @@ impl AtlasHandle {
         let body = find_font_slot(&tables, &font_name_order, "body")
             .map(|slot| font_ids[slot])
             .expect("AssetTables::validate requires the body font");
+        let heading = find_font_slot(&tables, &font_name_order, "heading").map_or(body, |slot| font_ids[slot]);
         let font_roles = FontRole::ALL.map(|role| {
             let name = role.canonical_name().expect("FontRole::ALL contains only declared values");
-            find_font_slot(&tables, &font_name_order, name).map_or(body, |slot| font_ids[slot])
+            let fallback = if role == FontRole::DocumentTitle { heading } else { body };
+            find_font_slot(&tables, &font_name_order, name).map_or(fallback, |slot| font_ids[slot])
         });
         let icon_roles = IconRole::ALL.map(|role| {
             let name = role.canonical_name().expect("IconRole::ALL contains only declared values");

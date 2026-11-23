@@ -75,7 +75,12 @@ fn packaged_full_theme_loaders() {
         let loaded = theme
             .load(crate::host_runtime(), base.as_com_ref())
             .unwrap_or_else(|status| panic!("{} theme load failed: {status}", theme.label()));
-        loaded.metrics().unwrap();
+        let tables = neocogi_ui_contracts::gfx::AssetTables::read(loaded.as_com_ref()).unwrap();
+        for (role, size) in [(FontRole::Title, 12), (FontRole::Heading, 18), (FontRole::DocumentTitle, 24)] {
+            let name = role.canonical_name().unwrap();
+            let font = tables.fonts.iter().find(|font| tables.name(font.name) == Ok(name)).unwrap();
+            assert_eq!(font.font_size, size, "{} {name}", theme.label());
+        }
     }
 }
 
@@ -763,7 +768,7 @@ fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
     after.style_spans(spans.output(0, after.style_span_count()? as usize))?;
     let spans = spans.into_vec();
-    assert_eq!(spans[0].style.font, FontRole::Title);
+    assert_eq!(spans[0].style.font, FontRole::DocumentTitle);
     assert_eq!(spans[1].style.font, FontRole::Body);
     assert_eq!(spans[0].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));
     assert_eq!(spans[1].style.foreground, TextForeground::Rgba(RICH_TEXT_BLUE));

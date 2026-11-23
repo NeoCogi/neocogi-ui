@@ -425,6 +425,7 @@ The demo's FORMAT_*.png files render the upstream filled 24 px icons as
   FORMAT_COLOR_TEXT.png    editor/format_color_text
   FORMAT_COLOR_RESET.png   editor/format_color_reset
   FORMAT_UNDERLINED.png    editor/format_underlined
+  FORMAT_UNDERLINED_OFF.png  editor/format_underlined (added a diagonal slash)
 
 Each source icon is the materialicons/24px.svg file in the listed directory.
 

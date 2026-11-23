@@ -57,6 +57,24 @@ impl ComDeserialize for ThemeDocument {
     }
 }
 
+impl ComDeserialize for FontCatalogDocument {
+    /// Keeps the original catalog fields required while accepting older recipes without a document title.
+    fn com_deserialize(reader: &mut Deserializer<'_>) -> Result<Self, NcStatus> {
+        reader.record(8, |fields| {
+            Ok(Self {
+                texture_width: fields.read_field("texture_width")?.ok_or_else(|| fields.error("missing field"))?,
+                texture_height: fields.read_field("texture_height")?.ok_or_else(|| fields.error("missing field"))?,
+                body: fields.read_field("body")?.ok_or_else(|| fields.error("missing field"))?,
+                small: fields.read_field("small")?.ok_or_else(|| fields.error("missing field"))?,
+                title: fields.read_field("title")?.ok_or_else(|| fields.error("missing field"))?,
+                heading: fields.read_field("heading")?.ok_or_else(|| fields.error("missing field"))?,
+                mono: fields.read_field("mono")?.ok_or_else(|| fields.error("missing field"))?,
+                document_title: fields.read_field::<Option<FontDocument>>("document_title")?.flatten(),
+            })
+        })
+    }
+}
+
 impl ComSerialize for FontDocument {
     /// Uses the same named recipe fields without copying native path storage.
     fn com_serialize(&self, writer: &mut Serializer<'_>) -> Result<(), NcStatus> {
