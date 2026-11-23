@@ -19,6 +19,7 @@ mod recovery;
 mod resource_refresh;
 mod retention;
 mod rich_text;
+mod tooltips;
 mod shutdown;
 mod widget_flags;
 

@@ -1,0 +1,388 @@
+//! Delayed, paint-only help attached to a window's currently eligible widget.
+
+use super::*;
+use crate::support::render::Painter;
+use crate::support::text_layout::{TextLine, TextWrap, build_display_text_lines, text_block_size};
+use crate::support::{FontId, FontRole, SurfaceRole, SurfaceState, Visual};
+use neocogi_com_sdk::{ComStringExt, NcStatus, WeakComBox};
+use neocogi_ui::abi::core::{ITooltipAbi, PopupSide};
+use std::time::Duration;
+
+/// Delay for both pointer hover and keyboard navigation.
+const SHOW_DELAY: Duration = Duration::from_millis(500);
+/// Bounds the display copy from a potentially independent widget provider.
+const MAX_TEXT_BYTES: usize = 4096;
+
+/// Identifies the selected widget and how it became eligible.
+#[derive(Clone, Copy)]
+struct Trigger {
+    /// Owning logical window, including its clipping and stacking boundary.
+    surface: SurfaceKey,
+    /// The exact mounted widget, before any event bubbles to an ancestor.
+    widget: RuntimeNodeId,
+    /// Pointer location or uninterrupted effective keyboard focus.
+    source: Source,
+}
+
+/// The reason a target is eligible and the evidence used to revalidate it.
+#[derive(Clone, Copy)]
+enum Source {
+    /// Last point over the anchor, even while the pointer crosses onto the tip.
+    Pointer(Vec2i),
+    /// Existing runtime-local identity for uninterrupted keyboard focus.
+    Keyboard(NonZeroU64),
+}
+
+impl Trigger {
+    /// Moving within the same pointer target preserves the deadline.
+    fn same_target(self, other: Self) -> bool {
+        self.surface == other.surface
+            && self.widget == other.widget
+            && match (self.source, other.source) {
+                (Source::Pointer(_), Source::Pointer(_)) => true,
+                (Source::Keyboard(a), Source::Keyboard(b)) => a == b,
+                _ => false,
+            }
+    }
+}
+
+/// One trigger at a time. Only a visible tip retains a widget capability.
+#[derive(Default)]
+enum Phase {
+    /// No eligible trigger has been observed.
+    #[default]
+    Idle,
+    /// A qualifying target has been observed and the delay is running.
+    Waiting(Trigger, Duration),
+    /// Latest committed presentation and its sole provider observer.
+    Visible(Trigger, WeakComBox<ITooltipAbi>, TooltipPaint),
+    /// The last trigger was dismissed or had no help. Wait for a change.
+    Dismissed(Trigger),
+}
+
+impl Phase {
+    /// Borrows the active or dismissed trigger for ordered input updates.
+    fn trigger_mut(&mut self) -> Option<&mut Trigger> {
+        match self {
+            Self::Idle => None,
+            Self::Waiting(trigger, _) | Self::Visible(trigger, _, _) | Self::Dismissed(trigger) => Some(trigger),
+        }
+    }
+}
+
+/// Per-manager tooltip state, with an on-demand clock sample for each update.
+#[derive(Default)]
+pub(crate) struct Tooltips {
+    /// Input transition and committed presentation state.
+    phase: Phase,
+    /// Shared by any trigger changes and the final commit within this update.
+    now: Option<Duration>,
+    /// Deterministic clock sample for the next update in integration tests.
+    #[cfg(all(test, feature = "test-support"))]
+    test_now: Option<Duration>,
+}
+
+impl Tooltips {
+    /// Clears the clock sample without reading the clock on idle frames.
+    pub(super) fn begin_update(&mut self) {
+        self.now = None;
+        #[cfg(all(test, feature = "test-support"))]
+        {
+            self.now = self.test_now.take();
+        }
+    }
+
+    /// Returns the timestamp shared by this update's tooltip work.
+    fn now(&mut self) -> Duration {
+        *self.now.get_or_insert_with(monotonic_time)
+    }
+
+    /// Tracks ordered input, retaining the deadline for the same trigger.
+    fn consider(&mut self, trigger: Trigger) {
+        if let Some(current) = self.phase.trigger_mut()
+            && current.same_target(trigger)
+        {
+            *current = trigger;
+            return;
+        }
+        self.phase = Phase::Waiting(trigger, self.now() + SHOW_DELAY);
+    }
+
+    /// Clears both trigger sources without discarding this update's clock sample.
+    pub(super) fn clear(&mut self) {
+        self.phase = Phase::Idle;
+    }
+
+    /// Leaves a dismissed trigger dormant until the target changes.
+    pub(super) fn dismiss(&mut self) {
+        if let Some(trigger) = self.phase.trigger_mut().copied() {
+            self.phase = Phase::Dismissed(trigger);
+        }
+    }
+
+    /// Clears pointer-derived help without affecting a keyboard tooltip.
+    pub(super) fn leave_pointer(&mut self) {
+        if self.phase.trigger_mut().is_some_and(|trigger| matches!(trigger.source, Source::Pointer(_))) {
+            self.phase = Phase::Idle;
+        }
+    }
+
+    /// Supplies a frame's final validation only for waiting and visible tips.
+    pub(super) fn needs_update(&self) -> bool {
+        matches!(self.phase, Phase::Waiting(..) | Phase::Visible(..))
+    }
+
+    /// Paints the committed overlay in the owner's existing window pass.
+    pub(super) fn paint(&self, owner: SurfaceKey, list: &mut DisplayList) -> Result<(), NcStatus> {
+        if let Phase::Visible(trigger, _, tip) = &self.phase
+            && trigger.surface == owner
+        {
+            tip.paint(list)?;
+        }
+        Ok(())
+    }
+}
+
+/// Complete paint data from the latest successful layout and text read.
+struct TooltipPaint {
+    /// Fitted box and opaque input-pass-through region.
+    bounds: Recti,
+    /// Clipped inner text rectangle.
+    text_bounds: Recti,
+    /// Exact string corresponding to every line's byte offsets.
+    text: String,
+    /// Measured display lines in reading order.
+    lines: Vec<TextLine>,
+    /// Body font and spacing from the same committed theme.
+    font: FontId,
+    /// Vertical distance between consecutive display lines.
+    line_height: i32,
+    /// Theme-authored background, border, and foreground.
+    visual: Visual,
+}
+
+impl TooltipPaint {
+    /// Lays out plain text and fits it above or below the complete visible anchor.
+    fn fit(text: String, anchor: Recti, clip: Recti, style: &Skin, atlas: &crate::runtime::AtlasHandle) -> Option<Self> {
+        let visual = style.surface(SurfaceRole::Tooltip, SurfaceState::Normal);
+        let font = style.resolve_font_role(atlas, FontRole::Body);
+        let line_height = i32::try_from(atlas.get_font_height(font)).ok()?;
+        let insets = visual.patch.insets.normalized();
+        let padding = style.metrics().padding.max(0);
+        let left = insets.left.saturating_add(padding);
+        let right = insets.right.saturating_add(padding);
+        let top = insets.top.saturating_add(padding);
+        let bottom = insets.bottom.saturating_add(padding);
+        let horizontal = left.saturating_add(right);
+        let vertical = top.saturating_add(bottom);
+        let width = clip.width.saturating_sub(horizontal);
+        if width <= 0 || line_height <= 0 {
+            return None;
+        }
+        let lines = build_display_text_lines(&text, TextWrap::WordOrCharacter, width, font, atlas);
+        let measured = text_block_size(&lines, line_height);
+        let preferred = Dimensioni::new(measured.width.saturating_add(horizontal), measured.height.saturating_add(vertical));
+        let request = PopupPlacement::Anchored {
+            anchor,
+            side: PopupSide::Below,
+            preferred,
+        };
+        let (bounds, _) = interaction::fit_popup_rect(request, clip, preferred, 0, preferred.height);
+        if bounds.width < preferred.width || bounds.height < preferred.height || bounds.positive_intersection(anchor).is_some() {
+            return None;
+        }
+        let text_bounds = Recti::new(bounds.x.saturating_add(left), bounds.y.saturating_add(top), measured.width, measured.height);
+        Some(Self {
+            bounds,
+            text_bounds,
+            text,
+            lines,
+            font,
+            line_height,
+            visual,
+        })
+    }
+
+    /// Records the theme patch and measured text in the common display list.
+    fn paint(&self, list: &mut DisplayList) -> Result<(), NcStatus> {
+        Painter::screen_space(list, self.bounds).nine_patch(self.bounds, self.visual.patch)?;
+        let mut painter = Painter::screen_space(list, self.text_bounds);
+        let mut y = self.text_bounds.y;
+        for line in &self.lines {
+            painter.text(
+                self.font,
+                &self.text[line.start..line.end],
+                Vec2i::new(self.text_bounds.x, y),
+                self.visual.content_color,
+            )?;
+            y = y.saturating_add(self.line_height);
+        }
+        Ok(())
+    }
+}
+
+/// Reads the native or browser monotonic clock only while a tooltip is waiting.
+#[cfg(not(target_arch = "wasm32"))]
+fn monotonic_time() -> Duration {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed()
+}
+
+/// Browser time comes from the same time origin as its animation frame scheduler.
+#[cfg(target_arch = "wasm32")]
+fn monotonic_time() -> Duration {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .and_then(|clock| Duration::try_from_secs_f64(clock.now() / 1000.0).ok())
+        .unwrap_or_default()
+}
+
+impl WindowManager {
+    /// Advances a hover trigger from the ordinary route, preserving a visible tip
+    /// while its visible pixels are crossed. The input route itself always runs.
+    pub(super) fn observe_tooltip_hover(&mut self, surface: Option<SurfaceKey>, widget: Option<RuntimeNodeId>, point: Vec2i) {
+        if let Phase::Visible(trigger, _, tip) = &self.tooltips.phase
+            && tip.bounds.contains_point(point)
+            && self.tooltip_surface_covers_point(trigger.surface, surface)
+        {
+            return;
+        }
+        if let Some((surface, widget)) = surface.zip(widget) {
+            self.tooltips.consider(Trigger {
+                surface,
+                widget,
+                source: Source::Pointer(point),
+            });
+        } else {
+            self.tooltips.leave_pointer();
+        }
+    }
+
+    /// Starts keyboard help only after routing actually moves the effective focus.
+    pub(super) fn observe_tooltip_focus(&mut self) {
+        if let Some((surface, focus)) = self.effective_widget_surface().zip(self.effective_focus) {
+            self.tooltips.consider(Trigger {
+                surface,
+                widget: focus.node,
+                source: Source::Keyboard(focus.tenure),
+            });
+        }
+    }
+
+    /// Skips foreign reads and geometry traversal when no tooltip is pending.
+    pub(crate) fn tooltip_needs_update(&self) -> bool {
+        self.tooltips.needs_update()
+    }
+
+    /// Revalidates one trigger after layout and publishes only owned paint data.
+    pub(crate) fn commit_tooltip(&mut self) {
+        let phase = std::mem::take(&mut self.tooltips.phase);
+        let (trigger, deadline, capability) = match phase {
+            Phase::Waiting(trigger, deadline) => (trigger, Some(deadline), None),
+            Phase::Visible(trigger, capability, _) => (trigger, None, Some(capability)),
+            phase => {
+                self.tooltips.phase = phase;
+                return;
+            }
+        };
+        let Some((anchor, clip)) = self.tooltip_geometry(trigger) else {
+            return;
+        };
+        if let Some(deadline) = deadline
+            && self.tooltips.now() < deadline
+        {
+            self.tooltips.phase = Phase::Waiting(trigger, deadline);
+            return;
+        }
+        let capability = capability.or_else(|| self.inspect_tooltip_anchor(trigger, |node, _| node.tooltip_capability()).flatten());
+        self.tooltips.phase = capability
+            .and_then(|capability| {
+                let text = capability.read_tooltip_text().ok()?.to_string_bounded(MAX_TEXT_BYTES).ok()?;
+                if text.is_empty() {
+                    return None;
+                }
+                let tip = TooltipPaint::fit(text, anchor, clip, self.bundle.skin(), self.bundle.atlas())?;
+                if let Source::Pointer(anchor_point) = trigger.source {
+                    let pointer = self.input.snapshot().mouse_pos;
+                    let over_anchor = (pointer.x, pointer.y) == (anchor_point.x, anchor_point.y)
+                        || (anchor.contains_point(pointer) && self.pointer_hits_tooltip_anchor(trigger, pointer));
+                    if !over_anchor
+                        && !(tip.bounds.contains_point(pointer) && self.tooltip_surface_covers_point(trigger.surface, self.input_surface_at(pointer)))
+                    {
+                        return None;
+                    }
+                }
+                Some(Phase::Visible(trigger, capability, tip))
+            })
+            .unwrap_or(Phase::Dismissed(trigger));
+    }
+
+    /// Validates the authoritative widget, its owner, and its current clip.
+    fn tooltip_geometry(&self, trigger: Trigger) -> Option<(Recti, Recti)> {
+        if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
+            return None;
+        }
+        let modal = self.surfaces.active_modal_root();
+        if !self.surface_is_eligible(trigger.surface, modal) || !self.surface_accepts_input(trigger.surface) {
+            return None;
+        }
+        let node = self.surfaces.node(trigger.surface)?;
+        match trigger.source {
+            Source::Pointer(point) if !self.pointer_hits_tooltip_anchor(trigger, point) => return None,
+            Source::Keyboard(tenure) => {
+                if self.effective_widget_surface() != Some(trigger.surface)
+                    || self.effective_focus.is_none_or(|focus| focus.node != trigger.widget || focus.tenure != tenure)
+                {
+                    return None;
+                }
+            }
+            Source::Pointer(_) => {}
+        }
+        let clip = node.surface.rect.positive_intersection(node.surface.clip)?;
+        let anchor = self.inspect_tooltip_anchor(trigger, |_, bounds| bounds)?.positive_intersection(clip)?;
+        Some((anchor, clip))
+    }
+
+    /// Rechecks the real hover without accepting a point covered by a sibling or chrome.
+    fn pointer_hits_tooltip_anchor(&self, trigger: Trigger, point: Vec2i) -> bool {
+        if self.input_surface_at(point) != Some(trigger.surface) {
+            return false;
+        }
+        let Some(node) = self.surfaces.node(trigger.surface) else { return false };
+        if node.overlay_contains(point) {
+            return false;
+        }
+        let SurfaceBody::Widgets { runtime, root, .. } = &node.surface.body else {
+            return false;
+        };
+        runtime.hit_test(root, point) == Some(trigger.widget)
+    }
+
+    /// Copies geometry or a weak capability while the selected tree is borrowed.
+    fn inspect_tooltip_anchor<T>(&self, trigger: Trigger, inspect: impl Fn(&Node, Recti) -> T) -> Option<T> {
+        let SurfaceBody::Widgets { runtime, root, .. } = &self.surfaces.surface(trigger.surface)?.body else {
+            return None;
+        };
+        runtime.inspect_tooltip_anchor(root, trigger.widget, inspect)
+    }
+
+    /// A tooltip paints over its own child surfaces, but beneath front siblings and ancestor chrome.
+    fn tooltip_surface_covers_point(&self, owner: SurfaceKey, mut front: Option<SurfaceKey>) -> bool {
+        while let Some(key) = front {
+            if key == owner {
+                return true;
+            }
+            front = self.surfaces.node(key).and_then(|node| node.parent);
+        }
+        false
+    }
+
+    /// Schedules an elapsed time for the pending tooltip's next ordinary update.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn test_tooltip_time(&mut self, elapsed: Duration) {
+        let Phase::Waiting(_, deadline) = self.tooltips.phase else {
+            panic!("expected a waiting tooltip");
+        };
+        self.tooltips.test_now = Some(deadline - SHOW_DELAY + elapsed);
+    }
+}

@@ -22,6 +22,11 @@ FIFO and capture each command's group before consuming later markers. Eventless
 work has no scope. Each consumed scope with an application costs one unit of
 the shared update budget. See the [dispatch contract](../../../../docs/contracts/WIDGET_EVENT_DISPATCH.md).
 
+`WidgetEvent::PointerLeft` identifies an ordered drawable exit in the
+Begin/End bookkeeping. It clears pointer hover while preserving keyboard
+focus, held buttons, and active capture. Captured motion and release still
+follow the ordinary widget route. The exit itself has no widget recipient.
+
 The [complete Button walkthrough](../../../ui-contracts/docs/button_events.rs) is the exact
 source included in the facade's `events` rustdoc and compiled into the runtime
 regression. It mounts a real Button, routes Tab/Space input, dispatches its

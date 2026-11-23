@@ -44,6 +44,11 @@ fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     fixture.frame(VIEW).unwrap();
     pointer(&fixture.ui, Point { x: 30, y: 30 }, true);
     fixture.frame(VIEW).unwrap();
+    fixture.ui.input(UiInput::PointerLeft, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&a).active);
+    assert!(!update(&a).hovered);
+    assert!(!a.borrow().updates.iter().any(|(_, event)| matches!(event, WidgetEvent::PointerLeft)));
     fixture.ui.input(UiInput::Pointer(Point { x: 230, y: 30 }), "").unwrap();
     fixture.frame(VIEW).unwrap();
     assert!(update(&a).active);
@@ -51,6 +56,7 @@ fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     assert!(matches!(a.borrow().updates.last().unwrap().1, WidgetEvent::Drag { .. }));
     pointer(&fixture.ui, Point { x: 230, y: 30 }, false);
     fixture.frame(VIEW).unwrap();
+    assert!(matches!(a.borrow().updates.last().unwrap().1, WidgetEvent::Up { buttons: 1, .. }));
     assert!(!update(&a).active);
     assert!(update(&a).focused);
     pointer(&fixture.ui, Point { x: 230, y: 30 }, true);

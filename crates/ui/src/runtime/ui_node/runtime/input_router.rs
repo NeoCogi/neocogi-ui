@@ -126,7 +126,7 @@ impl InputRouter {
         // normalized event can become authoritative for this root.
         debug_assert!(self.routed_event.is_none(), "the previous routed event was not consumed by update");
         self.pointer_input_enabled = pointer_input_enabled;
-        self.pointer_event_active = event.is_pointer();
+        self.pointer_event_active = event.is_pointer() || matches!(event, UiInputEvent::PointerLeft);
         self.clicked = None;
         if self.pointer_event_active {
             // Pointer routing recomputes hover from current committed geometry for every event.
@@ -231,6 +231,11 @@ impl InputRouter {
     /// Returns the authoritative focused identity for host input queries and routing tests.
     pub(super) const fn focus_target(&self) -> Option<RuntimeNodeId> {
         self.focus
+    }
+
+    /// Returns the geometric hit before the event may bubble to an ancestor.
+    pub(super) const fn hover_target(&self) -> Option<RuntimeNodeId> {
+        self.hover
     }
 
     /// Returns whether generic widget options admit one event kind.
@@ -447,7 +452,7 @@ impl InputRouter {
     }
 
     /// Selects the deepest topmost node whose clipped allocation contains the pointer.
-    fn hit_test_pointer_node_ref(&self, node: &Node, parent_transform: Transform, pos: Vec2i) -> Option<RuntimeNodeId> {
+    pub(super) fn hit_test_pointer_node_ref(&self, node: &Node, parent_transform: Transform, pos: Vec2i) -> Option<RuntimeNodeId> {
         // Layout eligibility filters the whole branch before any geometry or widget policy is
         // considered. The router, not layout, remains responsible for target selection.
         if !node_accepts_input(node) {

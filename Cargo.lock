@@ -959,9 +959,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5e1e19a457d61b4f10050a5aaa753b46ef7055dbccbf8506f3f0639fdcf87a"
+checksum = "ab17db2066bf4bc761b8c89b2bc23cf82f91e5ebb8315dc7c65c97ca6f331d55"
 dependencies = [
  "ash",
  "ash-window",
@@ -985,9 +985,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-contracts"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5370278c27d9d2a90871a765c176d48e4d3db8bb95dcc65c05fc3ed8651039fe"
+checksum = "9b87fe463a250d5539c132bead790c5b636529828d156b3e8ff12e7d298e2558"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-idl",
@@ -1002,9 +1002,9 @@ dependencies = [
 
 [[package]]
 name = "neocogi-platform-dylib"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "007db25538fecbe1f8109ac3e634a52050cea5dcfff47970ecd0b9fbd3b80ada"
+checksum = "389d24d243a6deed13a813209ab84c2eccd81942d09eca1eac15b9ee29d80e04"
 dependencies = [
  "neocogi-com",
  "neocogi-platform",
@@ -1041,6 +1041,7 @@ dependencies = [
  "png",
  "rs-math3d",
  "tempfile",
+ "web-sys",
 ]
 
 [[package]]

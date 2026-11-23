@@ -32,6 +32,7 @@ pub fn event(input: Option<&UiInputEvent>) -> (WidgetEvent, &[u8]) {
     let (event, text): (WidgetEvent, &[u8]) = match input {
         None => (WidgetEvent::None, &[]),
         Some(UiInputEvent::Cancel) => (WidgetEvent::Cancel, &[]),
+        Some(UiInputEvent::PointerLeft) => (WidgetEvent::PointerLeft, &[]),
         Some(UiInputEvent::MouseMove { pos, delta }) => (
             WidgetEvent::Move {
                 position: point(*pos),
@@ -151,7 +152,7 @@ pub fn local_event(event: WidgetEvent, bytes: NcCopyFromBufferOffset<'_, u8>) ->
         crate::support::Vec2i::new(value.x, value.y)
     }
     Ok(Some(match event {
-        WidgetEvent::None => return Ok(None),
+        WidgetEvent::None | WidgetEvent::PointerLeft => return Ok(None),
         WidgetEvent::Cancel => UiInputEvent::Cancel,
         WidgetEvent::Move { position, delta } => UiInputEvent::MouseMove {
             pos: point(position),

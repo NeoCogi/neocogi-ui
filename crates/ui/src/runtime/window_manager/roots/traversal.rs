@@ -5,6 +5,7 @@ impl WindowManager {
     /// Begins one cycle and lays out every visible tree before either callbacks or input routing.
     pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.ui_commit = None;
+        self.tooltips.begin_update();
         for node in &mut self.surfaces.nodes {
             // Hidden surfaces retain coherent staged state without receiving ordinary updates.
             node.surface.body.begin_update();
@@ -192,10 +193,22 @@ impl WindowManager {
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Consuming input can change the keyboard surface, its fallback capture, or local focus.
         self.focus_tenure_dirty = true;
+        if matches!(event, UiInputEvent::PointerLeft) {
+            self.tooltips.leave_pointer();
+            self.clear_menu_pointer_hover();
+            self.update_chrome_hover(None, input.mouse_pos);
+            for node in &mut self.surfaces.nodes {
+                // Refresh hover snapshots with no recipient and preserve each capture owner.
+                node.surface.body.begin_input_event(false, event);
+            }
+            self.update_eligible_widget_trees(atlas, input)?;
+            return Ok(());
+        }
         if matches!(event, UiInputEvent::Cancel) {
             // Cancellation has no recipient and must never become a synthetic mouse release.
             // Editors still receive the ordinary update so they can finish their blur policy.
             self.finish_keyboard_menu(true);
+            self.tooltips.clear();
             self.pending_menu_alt = false;
             self.window_cycle_key_down = false;
             self.revoked_pointer_buttons = MouseButton::NONE;
@@ -204,6 +217,11 @@ impl WindowManager {
             }
             self.update_eligible_widget_trees(atlas, input)?;
             return Ok(());
+        }
+        match event {
+            UiInputEvent::MouseDown { .. } | UiInputEvent::MouseDrag { .. } | UiInputEvent::Scroll { .. } => self.tooltips.dismiss(),
+            UiInputEvent::Key { event } if event.key == crate::runtime::Key::Escape && event.is_pressed() => self.tooltips.dismiss(),
+            _ => {}
         }
         // Resolve event-wide dismissal and menu-toggle context before selecting a recipient. An
         // outside press may change the visible forest and must do so before hit testing below.
@@ -245,7 +263,8 @@ impl WindowManager {
         }
 
         // Select and activate the topmost eligible pointer surface from the newly visible order.
-        let hover = (event.is_pointer() && !discard_pointer)
+        let stale_scroll = matches!(event, UiInputEvent::Scroll { .. }) && self.input.pointer_has_left();
+        let hover = (event.is_pointer() && !discard_pointer && !stale_scroll)
             .then(|| self.input_surface_at(input.mouse_pos))
             .flatten();
         // Disabled surfaces remain in hit testing so they occlude lower windows, but they are not
@@ -337,6 +356,8 @@ impl WindowManager {
         // Captured gestures take priority; otherwise route exactly one pointer hit or keyboard
         // target. Menu policy is staged until its concrete surface borrow has been released.
         let mut staged_menu_action = None;
+        let mut tooltip_hover = None;
+        let mut tooltip_focus_changed = false;
         if event.is_pointer() && !discard_pointer {
             let mut handled = false;
             if let Some(surface) = captured {
@@ -394,6 +415,9 @@ impl WindowManager {
                     let body = &mut self.surfaces.surface_mut(surface).expect("pointer surface must remain retained").body;
                     if body.accepts_pointer_input() {
                         let _ = body.route_pointer(&style, event, input.mouse_buttons);
+                        if matches!(event, UiInputEvent::MouseMove { .. }) {
+                            tooltip_hover = body.hover_target();
+                        }
                     }
                 }
             }
@@ -405,11 +429,10 @@ impl WindowManager {
             // into a newly focused widget. Only the press advances; a held key may still advance
             // through ordinary repeated press events supplied by the platform.
             if let (Some(surface), Some(reverse)) = (keyboard, focus_traversal) {
-                self.surfaces
-                    .surface_mut(surface)
-                    .expect("keyboard surface must remain retained")
-                    .body
-                    .advance_focus(reverse);
+                let body = &mut self.surfaces.surface_mut(surface).expect("keyboard surface must remain retained").body;
+                let before = body.focus_target();
+                body.advance_focus(reverse);
+                tooltip_focus_changed = before != body.focus_target();
             }
         } else if event.is_focus_input()
             && let Some(surface) = keyboard
@@ -441,6 +464,16 @@ impl WindowManager {
             // Direct routing has ended its concrete surface borrow before forest visibility changes.
             self.apply_menu_action(surface, action, previous_top);
             self.focus_tenure_dirty = true;
+        }
+        if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
+            self.tooltips.dismiss();
+        } else {
+            if matches!(event, UiInputEvent::MouseMove { .. }) {
+                self.observe_tooltip_hover(hover, tooltip_hover, input.mouse_pos);
+            }
+            if tooltip_focus_changed && input.mouse_buttons.is_empty() {
+                self.observe_tooltip_focus();
+            }
         }
         Ok(())
     }
@@ -544,6 +577,7 @@ impl WindowManager {
                 visual,
             )?;
         }
+        self.tooltips.paint(SurfaceKey::Root(root), &mut self.display_list)?;
         Ok(())
     }
 
@@ -813,7 +847,7 @@ impl WindowManager {
     }
 
     /// Returns the surface eligible for widget keyboard routing, excluding active command menus.
-    fn effective_widget_surface(&self) -> Option<SurfaceKey> {
+    pub(super) fn effective_widget_surface(&self) -> Option<SurfaceKey> {
         if self.active_menu_root().is_some() {
             None
         } else {

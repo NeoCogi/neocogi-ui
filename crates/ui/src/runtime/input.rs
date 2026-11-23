@@ -8,6 +8,8 @@ use neocogi_ui::abi::core::{MAX_PENDING_INPUT_EVENTS, MAX_PENDING_INPUT_TEXT_BYT
 enum RawInputEvent {
     /// Revoke a gesture without synthesizing a release or activation.
     Cancel,
+    /// Clear pointer hover without revoking any held gesture.
+    PointerLeft,
     /// Pointer position before held-state normalization.
     MouseMove {
         /// Absolute framebuffer coordinates.
@@ -57,6 +59,8 @@ pub(crate) struct InputSnapshot {
 pub(crate) struct Input {
     /// Pointer position after the most recently consumed input event.
     mouse_pos: Vec2i,
+    /// True after an explicit exit, until the next position-bearing transition.
+    pointer_left: bool,
     /// Mouse buttons held after the most recently consumed input event.
     mouse_down: MouseButton,
     /// Modifier snapshot committed by the most recently consumed keyboard transition.
@@ -71,6 +75,7 @@ impl Default for Input {
     fn default() -> Self {
         Self {
             mouse_pos: Vec2i::default(),
+            pointer_left: false,
             mouse_down: MouseButton::NONE,
             modifiers: Modifiers::NONE,
             pending: VecDeque::new(),
@@ -102,6 +107,16 @@ impl Input {
     /// Queues loss of host focus or pointer capture alongside ordinary transitions.
     pub(crate) fn cancel(&mut self) {
         self.push(RawInputEvent::Cancel);
+    }
+
+    /// Queues a drawable exit without overwriting the last drag position.
+    pub(crate) fn pointer_left(&mut self) {
+        self.push(RawInputEvent::PointerLeft);
+    }
+
+    /// A wheel event following exit has no current pointer location for hit testing.
+    pub(crate) fn pointer_has_left(&self) -> bool {
+        self.pointer_left
     }
 
     /// Queues a mouse-pointer position update.
@@ -160,7 +175,12 @@ impl Input {
                 self.modifiers = Modifiers::NONE;
                 UiInputEvent::Cancel
             }
+            RawInputEvent::PointerLeft => {
+                self.pointer_left = true;
+                UiInputEvent::PointerLeft
+            }
             RawInputEvent::MouseMove { pos } => {
+                self.pointer_left = false;
                 // Raw coordinates come from the application and may jump across the complete i32
                 // domain. Preserve the direction and clamp only the unrepresentable magnitude so
                 // one hostile or synthetic input event cannot panic before retained routing.
@@ -173,11 +193,13 @@ impl Input {
                 }
             }
             RawInputEvent::MouseDown { pos, button } => {
+                self.pointer_left = false;
                 self.mouse_pos = pos;
                 self.mouse_down |= button;
                 UiInputEvent::MouseDown { pos, button }
             }
             RawInputEvent::MouseUp { pos, button } => {
+                self.pointer_left = false;
                 self.mouse_pos = pos;
                 self.mouse_down &= !button;
                 UiInputEvent::MouseUp { pos, button }
@@ -237,6 +259,35 @@ mod tests {
         ));
         assert_eq!(input.snapshot().mouse_buttons.bits(), MouseButton::NONE.bits());
         assert!(!input.has_pending());
+    }
+
+    /// Leaving preserves held input and the origin of the next captured drag.
+    #[test]
+    fn pointer_exit_preserves_held_input_for_capture() {
+        let mut input = Input::default();
+        input.mousedown(4, 5, MouseButton::LEFT);
+        input.key(KeyEvent::pressed(Key::Shift, Modifiers::SHIFT));
+        input.pointer_left();
+        input.scroll(0, 3);
+        input.mousemove(-2, 12);
+        input.mouseup(-2, 12, MouseButton::LEFT);
+
+        assert!(matches!(input.pop_event(), Some(UiInputEvent::MouseDown { .. })));
+        assert!(matches!(input.pop_event(), Some(UiInputEvent::Key { .. })));
+        assert!(matches!(input.pop_event(), Some(UiInputEvent::PointerLeft)));
+        assert!(input.pointer_has_left());
+        assert_eq!(input.snapshot().mouse_buttons.bits(), MouseButton::LEFT.bits());
+        assert_eq!(input.snapshot().modifiers, Modifiers::SHIFT);
+        assert!(matches!(input.pop_event(), Some(UiInputEvent::Scroll { .. })));
+        assert!(input.pointer_has_left());
+        assert!(matches!(
+            input.pop_event(),
+            Some(UiInputEvent::MouseDrag { pos, delta, buttons })
+                if (pos.x, pos.y, delta.x, delta.y) == (-2, 12, -6, 7) && buttons.bits() == MouseButton::LEFT.bits()
+        ));
+        assert!(!input.pointer_has_left());
+        assert!(matches!(input.pop_event(), Some(UiInputEvent::MouseUp { .. })));
+        assert!(input.snapshot().mouse_buttons.is_empty());
     }
 
     #[test]

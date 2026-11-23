@@ -63,7 +63,7 @@ use crate::runtime::menu::MenuBar;
 use crate::runtime::render::DisplayList;
 use crate::runtime::ui_node::{EffectiveFocus, RuntimeNodeId};
 use crate::runtime::{Dimensioni, MouseButton, Node, Recti, Skin, SkinBundle, UiRuntime};
-use roots::{SurfaceForest, SurfaceKey};
+use roots::{SurfaceForest, SurfaceKey, Tooltips};
 mod root_chrome;
 mod roots;
 
@@ -259,6 +259,8 @@ pub(crate) struct WindowManager {
     window_cycle_key_down: bool,
     /// Ordered input state owned and consumed directly by this window manager.
     input: Input,
+    /// One optional help overlay for the currently eligible pointer or keyboard target.
+    tooltips: Tooltips,
     /// Dimensions of the most recent complete update/layout commit.
     ui_commit: Option<Dimensioni>,
     /// Conservative surface mutation marker consumed by transient private dispatch selection.
@@ -283,6 +285,12 @@ impl WindowManager {
         self.invalidate_input_commit();
     }
 
+    /// Queues a drawable exit in input order and invalidates the old hover frame.
+    pub(crate) fn pointer_left(&mut self) {
+        self.input.pointer_left();
+        self.invalidate_input_commit();
+    }
+
     /// Creates an empty manager with a resolved skin and no committed UI frame.
     pub(crate) fn new(bundle: SkinBundle) -> Self {
         // Retained identities come from the process-wide allocator, so manager construction needs
@@ -300,6 +308,7 @@ impl WindowManager {
             pending_menu_alt: false,
             window_cycle_key_down: false,
             input: Input::default(),
+            tooltips: Tooltips::default(),
             ui_commit: None,
             dispatch_order_changed: true,
         }

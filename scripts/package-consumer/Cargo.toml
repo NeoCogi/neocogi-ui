@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 neocogi-com-sdk = { version = "=0.4.0-alpha.2", default-features = false, features = ["std", "macros", "runtime"] }
 neocogi-com-host = "=0.4.0-alpha.2"
-neocogi-platform = { version = "=0.4.0-alpha.2", default-features = false, features = ["glow"] }
+neocogi-platform = { version = "=0.4.0-alpha.3", default-features = false, features = ["glow"] }
 neocogi-ui-contracts = { version = "=0.2.0", default-features = false, features = ["test-support"] }
 neocogi-ui = { version = "=0.2.0", default-features = false, features = ["gfx", "skin", "test-support", "ui"] }
 

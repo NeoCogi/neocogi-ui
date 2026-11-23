@@ -45,6 +45,8 @@ enum WidgetEvent: u8 {
     Key(KeyStroke),
     /// The accompanying bounded UTF-8 argument carries the complete committed text.
     Text,
+    /// Drawable exit, observed in the input boundary; never delivered to a widget.
+    PointerLeft,
 }
 
 /// Effective keyboard ownership for a single widget within its UI runtime.

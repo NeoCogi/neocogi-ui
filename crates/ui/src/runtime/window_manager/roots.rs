@@ -39,6 +39,9 @@ mod interaction;
 mod lifecycle;
 mod synchronization;
 mod traversal;
+mod tooltips;
+
+pub(super) use tooltips::Tooltips;
 
 use super::*;
 use crate::runtime::menu::{MenuAction, MenuEntry, MenuSlot, MenuSurface};
@@ -600,6 +603,14 @@ impl SurfaceBody {
     fn focus_target(&self) -> Option<RuntimeNodeId> {
         match self {
             Self::Widgets { runtime, .. } => runtime.focus_target(),
+            Self::Menu(_) => None,
+        }
+    }
+
+    /// Returns the geometric pointer hit from this widget tree's router.
+    fn hover_target(&self) -> Option<RuntimeNodeId> {
+        match self {
+            Self::Widgets { runtime, .. } => runtime.hover_target(),
             Self::Menu(_) => None,
         }
     }

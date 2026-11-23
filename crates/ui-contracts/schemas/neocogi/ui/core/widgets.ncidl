@@ -54,6 +54,8 @@ enum WidgetFrame: u8 {
     ScrollbarArrow = 17,
     /// Combo dropdown indicator appearance in the runtime theme.
     ComboIndicator = 18,
+    /// Tooltip appearance in the runtime theme.
+    Tooltip = 19,
 }
 
 /// Current common widget policy, cached only within a synchronized runtime transaction.

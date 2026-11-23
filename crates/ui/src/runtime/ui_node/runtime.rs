@@ -89,6 +89,22 @@ impl UiRuntime {
         self.input_router.focus_target()
     }
 
+    /// Returns the deepest hit selected by the last routed pointer event.
+    pub(crate) fn hover_target(&self) -> Option<RuntimeNodeId> {
+        self.input_router.hover_target()
+    }
+
+    /// Reuses ordinary pointer hit testing after layout without staging a widget update.
+    pub(crate) fn hit_test(&self, root: &Node, point: Vec2i) -> Option<RuntimeNodeId> {
+        self.input_router.hit_test_pointer_node_ref(root, self.root_transform, point)
+    }
+
+    /// Observes one eligible anchor while its child store is borrowed. The caller can
+    /// copy geometry or acquire a weak projection, then invoke its methods outside the walk.
+    pub(crate) fn inspect_tooltip_anchor<T>(&self, root: &Node, id: RuntimeNodeId, inspect: impl Fn(&Node, Recti) -> T) -> Option<T> {
+        inspect_tooltip_anchor(root, id, self.root_transform, &inspect)
+    }
+
     /// Reports whether the current eligible focus owns a nested keyboard scope.
     pub(crate) fn delegates_keyboard(&self, root: &Node) -> bool {
         self.input_router
@@ -255,6 +271,25 @@ impl UiRuntime {
     ) -> Option<(RuntimeNodeId, input_router::RouteResult)> {
         self.input_router.route_input_event_to_node_ref(node, self.root_transform, style, event)
     }
+}
+
+/// Finds the current visible outer allocation of one selected tooltip target.
+fn inspect_tooltip_anchor<T>(node: &Node, id: RuntimeNodeId, parent: Transform, inspect: &impl Fn(&Node, Recti) -> T) -> Option<T> {
+    if !node_accepts_input(node) || !node.intersects_clip(parent) {
+        return None;
+    }
+    if node.id() == id {
+        if node.data.policy().0.intersects(WidgetOption::NO_INTERACT) {
+            return None;
+        }
+        let bounds = parent.resolve(node.state.layout.allocation).positive_intersection(parent.clip)?;
+        return Some(inspect(node, bounds));
+    }
+    if !node_children_visible(node) {
+        return None;
+    }
+    let transform = parent.push(node.state.layout);
+    node.with_children(|children| children.iter().find_map(|child| inspect_tooltip_anchor(child, id, transform, inspect)))
 }
 
 /// Returns whether a node participates in traversal through every ancestor visibility gate.

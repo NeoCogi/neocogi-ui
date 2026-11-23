@@ -47,6 +47,7 @@ impl State {
                     WidgetEvent::Key(key) if key.key == KeyCode::Tab => "tab",
                     WidgetEvent::Key(key) if key.key == KeyCode::Space => "space",
                     WidgetEvent::Text => "text",
+                    WidgetEvent::PointerLeft => "exit",
                     _ => panic!("unexpected fixture input"),
                 });
                 match self.failure {
@@ -96,19 +97,16 @@ fn scopes_follow_actual_input_and_settle_messages_before_end() {
     .with_input_boundary(State::boundary);
     app.update(&ui, SIZE).unwrap();
     assert!(app.state().trace.is_empty(), "eventless work is outside an input scope");
-    for key in [KeyCode::Tab, KeyCode::Space] {
-        ui.input(
-            UiInput::Key(KeyStroke {
-                key,
-                action: neocogi_ui::KeyAction::Pressed { repeat: false },
-                modifiers: 0,
-            }),
-            "",
-        )
-        .unwrap();
+    let pressed = |key| UiInput::Key(KeyStroke {
+        key,
+        action: neocogi_ui::KeyAction::Pressed { repeat: false },
+        modifiers: 0,
+    });
+    for event in [pressed(KeyCode::Tab), UiInput::PointerLeft, pressed(KeyCode::Space)] {
+        ui.input(event, "").unwrap();
     }
     app.update(&ui, SIZE).unwrap();
-    assert_eq!(app.state().trace, ["tab", "end", "space", "message", "end"]);
+    assert_eq!(app.state().trace, ["tab", "end", "exit", "end", "space", "message", "end"]);
     window.close().unwrap();
 }
 

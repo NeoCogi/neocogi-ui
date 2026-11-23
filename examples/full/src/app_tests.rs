@@ -755,6 +755,8 @@ fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     for (button, action) in &state.inputs.buttons {
         if matches!(action, Action::FormatRichText(_)) {
             assert!(button.label()?.to_string()?.is_empty(), "formatting buttons are icon-only");
+            let tooltip = button.query::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?;
+            assert!(!tooltip.read_tooltip_text()?.to_string()?.is_empty(), "formatting buttons have help text");
         }
     }
     let button = state

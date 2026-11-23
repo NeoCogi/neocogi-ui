@@ -175,6 +175,10 @@ pub struct Node {
 }
 
 impl Node {
+    /// Acquires only a weak tooltip capability, without entering the widget implementation.
+    pub(crate) fn tooltip_capability(&self) -> Option<neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::ITooltipAbi>> {
+        self.data.widget.query_weak().ok()
+    }
     /// Collects actual widgets in child-first order without invoking handlers or
     /// lending retained-tree/child-store borrows to dispatch. A checkout conflict
     /// is an error, never a silently skipped subtree.

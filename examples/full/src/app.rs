@@ -751,18 +751,20 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
 fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTextAreaAbi>) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
     let mut panel = column(ui)?;
     let mut toolbar = row(ui)?;
-    for (icon, change) in [
-        ("format-text-fields", TextStyleChange::SetFont(FontRole::Body)),
-        ("format-title", TextStyleChange::SetFont(FontRole::DocumentTitle)),
-        ("format-size", TextStyleChange::SetFont(FontRole::Heading)),
-        ("format-code", TextStyleChange::SetFont(FontRole::Mono)),
-        ("format-color-text", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
-        ("format-color-reset", TextStyleChange::SetForeground(TextForeground::Theme)),
-        ("format-underlined", TextStyleChange::SetUnderline(true)),
-        ("format-underlined-off", TextStyleChange::SetUnderline(false)),
+    for (icon, tooltip, change) in [
+        ("format-text-fields", "Use body text", TextStyleChange::SetFont(FontRole::Body)),
+        ("format-title", "Apply title style", TextStyleChange::SetFont(FontRole::DocumentTitle)),
+        ("format-size", "Apply heading style", TextStyleChange::SetFont(FontRole::Heading)),
+        ("format-code", "Use monospace font", TextStyleChange::SetFont(FontRole::Mono)),
+        ("format-color-text", "Set text color to blue", TextStyleChange::SetForeground(TextForeground::Rgba(RICH_TEXT_BLUE))),
+        ("format-color-reset", "Use theme text color", TextStyleChange::SetForeground(TextForeground::Theme)),
+        ("format-underlined", "Underline text", TextStyleChange::SetUnderline(true)),
+        ("format-underlined-off", "Remove underline", TextStyleChange::SetUnderline(false)),
     ] {
         let mut control = button(ui, inputs, "", Action::FormatRichText(change))?;
         control.set_named_icon(icon)?;
+        let tooltip = neocogi_com_sdk::NcString::from_utf8_str(tooltip);
+        control.as_interface().query_weak::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?.set_tooltip_text(tooltip.as_com_ref())?;
         append(&mut toolbar, control, LayoutTrack::Content)?;
     }
     append(&mut panel, toolbar, LayoutTrack::Content)?;

@@ -188,6 +188,15 @@ The full demo opens a separate **Rich Text** document window. Its icon toolbar
 offers font, foreground, and underline controls and stays at the top as the editor resizes.
 **Grid → Show Rich Text** reopens the same document after closing the window.
 
+Hover over an icon or move focus to it with Tab to see its tooltip after
+500 ms. Escape dismisses it. The tooltip follows the selected theme and
+passes pointer input through to the document window.
+
+To add optional help to a Button, query its `ITooltip` interface and call
+`set_tooltip_text` with a borrowed `INcString`. The Button retains a
+reference. Set an empty string to clear the help. The runtime reads and lays
+out plain text when a tooltip is ready to show.
+
 ## Geometry and external state
 
 Setters retain a sticky geometry change when measurement or placement inputs change.

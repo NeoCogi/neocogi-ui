@@ -26,6 +26,7 @@ pub(crate) fn enqueue(
     }
     match event {
         UiInput::Cancel => context.cancel_input(),
+        UiInput::PointerLeft => context.pointer_left(),
         UiInput::Pointer(position) => context.mousemove(position.x, position.y),
         UiInput::Down { position, buttons } => context.mousedown(
             position.x,

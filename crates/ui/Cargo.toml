@@ -15,7 +15,7 @@ crate-type = ["rlib"]
 
 [features]
 default = []
-ui = []
+ui = ["dep:web-sys"]
 gfx = ["publisher", "dep:png"]
 publisher = []
 builder = ["gfx", "dep:fontdue"]
@@ -39,6 +39,9 @@ fontdue = { workspace = true, optional = true }
 miniz_oxide = { workspace = true, optional = true, features = ["with-alloc"] }
 tempfile = { workspace = true, optional = true }
 neocogi-platform = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["Window", "Performance"], optional = true }
 
 [build-dependencies]
 neocogi-ui-contracts = { workspace = true, features = ["build-support"] }

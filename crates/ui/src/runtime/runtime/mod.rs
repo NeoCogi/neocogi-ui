@@ -547,7 +547,16 @@ impl Runtime {
                 break;
             }
         }
-        storage.context()?.window_manager.finish_update_cycle(dimensions);
+        {
+            let mut context = storage.context()?;
+            if context.window_manager.tooltip_needs_update() {
+                // Read the selected foreign provider under the same phase rules as other observations.
+                let _observation = crate::runtime::ui_node::Observation::begin(&storage.factory.state);
+                context.window_manager.commit_tooltip();
+                storage.phase_result()?;
+            }
+            context.window_manager.finish_update_cycle(dimensions);
+        }
         storage.dimensions.set(size);
         storage.pending.set(false);
         Ok(())
