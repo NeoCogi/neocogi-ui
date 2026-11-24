@@ -37,6 +37,67 @@ fn key(ui: &neocogi_ui::Ui, code: KeyCode, modifiers: u8) {
     }
 }
 
+/// A real formatted command and text queued in one update share the editor's caret.
+#[test]
+fn pointer_focus_opt_out_formats_the_next_text_at_the_current_caret() {
+    use neocogi_ui::support::test_support::events::TestApp;
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let (queue, messages) = neocogi_ui::events::channel();
+    let mut root = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    let mut underline = ui.widgets().button_with_queue("Underline", Some(queue.as_com_ref())).unwrap();
+    underline.set_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+    let button = underline.node_interface().unwrap();
+    root.insert(0, underline, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let original = style(FontRole::Body);
+    let spans = [TextStyleSpan { end_byte: 2, style: original }];
+    let area = ui.widgets().rich_text_area("ab", &spans, &[], TextWrapping::Word, false, None).unwrap();
+    let editor_ref = area.node_interface().unwrap();
+    let mut editor = area.handle();
+    root.insert(1, area, LinearEdge::new(LayoutTrack::Fixed { extent: 60 })).unwrap();
+    let window = ui.window("Writer", RECT, root).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    let app = TestApp::new((editor.clone(), 0), messages, |(editor, count), message| {
+        assert!(message.query::<neocogi_ui::IActivatedEventAbi>()?.is_some());
+        *count += 1;
+        editor.as_interface_mut().apply_style_change(TextStyleChange::SetUnderline(true))
+    });
+
+    let caret = TextSelection { anchor_byte: 1, caret_byte: 1 };
+    editor.as_interface_mut().set_selection(caret).unwrap();
+    app.update(&ui, SIZE).unwrap();
+    window.focus_widget(editor_ref.as_com_ref()).unwrap();
+    let point = Point { x: RECT.x + 10, y: RECT.y + 10 };
+    ui.input(UiInput::Down { position: point, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Up { position: point, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Text, "Ω").unwrap();
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().1, 1);
+    let snapshot = editor.as_interface().snapshot().unwrap();
+    assert_eq!(text(&snapshot), "aΩb");
+    assert_eq!(snapshot.selection().unwrap(), TextSelection { anchor_byte: 3, caret_byte: 3 });
+    let mut output = neocogi_com_sdk::NcOutputBuffer::new();
+    snapshot.style_spans(output.output(0, 3)).unwrap();
+    assert_eq!(output.into_vec(), [
+        TextStyleSpan { end_byte: 1, style: original },
+        TextStyleSpan { end_byte: 3, style: TextStyle { underline: true, ..original } },
+        TextStyleSpan { end_byte: 4, style: original },
+    ]);
+
+    // The flagged button remains a Tab stop and both keyboard commands activate it once.
+    key(&ui, KeyCode::Tab, 0);
+    key(&ui, KeyCode::Enter, 0);
+    key(&ui, KeyCode::Tab, 4);
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().1, 2);
+    assert!(matches!(ui.text_input_area(), Ok(TextInputArea::Area(_))));
+    window.focus_widget(button.as_com_ref()).unwrap();
+    key(&ui, KeyCode::Space, 0);
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().1, 3);
+    assert_eq!(ui.text_input_area(), Ok(TextInputArea::None));
+}
+
 /// Registered resources survive history and snapshots and cannot alias another editor's face.
 #[test]
 fn custom_font_captures_its_sheet_and_rejects_foreign_keys() {

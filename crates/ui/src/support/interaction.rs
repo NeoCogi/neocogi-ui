@@ -59,6 +59,8 @@ bitflags! {
     #[derive(Copy, Clone)]
     /// Widget-specific options that influence layout and interactivity.
     pub struct WidgetOption : u32 {
+        /// Preserves the surface's remembered keyboard focus on an accepted pointer press.
+        const NO_POINTER_FOCUS = neocogi_ui::WidgetOptions::NO_POINTER_FOCUS.raw() as u32;
         /// Gives the widget a Skin-owned outer border and inset content rectangle.
         const FRAME = 512;
         /// Consumes scroll input while the widget is hovered.
@@ -83,7 +85,7 @@ bitflags! {
     /// concrete widgets continue to own their semantic values and typed event ports. Built-in
     /// controls opt into the smallest applicable set; custom widgets are inert by default.
     pub struct KeyboardBehavior: u16 {
-        /// The surface can own persistent keyboard focus after an eligible pointer press.
+        /// The surface is eligible to own persistent keyboard focus.
         const FOCUSABLE = 1;
         /// Sequential Tab traversal includes this surface.
         ///
@@ -134,7 +136,7 @@ pub enum KeyboardAction {
 }
 
 impl KeyboardBehavior {
-    /// Returns whether pointer or programmatic routing may assign keyboard focus to this surface.
+    /// Returns focus eligibility before the route applies any pointer-specific restriction.
     pub const fn is_focusable(self) -> bool {
         self.intersects(Self::FOCUSABLE.union(Self::TAB_STOP))
     }

@@ -132,8 +132,7 @@ impl InputRouter {
             // Pointer routing recomputes hover from current committed geometry for every event.
             self.hover = None;
         }
-        // Do not clear focus before target selection. Focusable pointer-down recipients replace it
-        // below, while non-focusable surfaces such as scrollbars leave it untouched.
+        // The accepted press below applies the target's pointer focus policy to the remembered owner.
     }
 
     /// Clears every transient target while preserving no reference to a retained node.
@@ -180,10 +179,8 @@ impl InputRouter {
     }
 
     /// Records an accepted pointer press and conditionally replaces the keyboard focus owner.
-    fn claim_pointer_press(&mut self, node: RuntimeNodeId, button: MouseButton, focusable: bool) {
-        // Pointer capture is acquired separately from keyboard focus. An explicitly focusable
-        // control replaces the persistent owner; a non-focusable pointer target preserves it naturally.
-        if focusable {
+    fn claim_pointer_press(&mut self, node: RuntimeNodeId, button: MouseButton, takes_keyboard_focus: bool) {
+        if takes_keyboard_focus {
             self.focus = Some(node);
         }
         // The clicked transition describes pointer targeting and is independent from focusability.
@@ -286,9 +283,10 @@ impl InputRouter {
         let event_hits_rect = event.position().is_some_and(|pos| rect.contains_point(pos) && clip.contains_point(pos));
         match event {
             UiInputEvent::MouseDown { button, .. } if event_hits_rect => {
-                // Focusability controls persistent keyboard ownership; the Captured result below
-                // independently establishes drag ownership for every accepted pointer press.
-                self.claim_pointer_press(id, *button, keyboard.is_focusable());
+                // The option affects only keyboard focus assignment for this accepted press.
+                // Returning Captured independently establishes pointer ownership.
+                let takes_keyboard_focus = keyboard.is_focusable() && !opt.intersects(WidgetOption::NO_POINTER_FOCUS);
+                self.claim_pointer_press(id, *button, takes_keyboard_focus);
                 self.push_routed_event(id, event.clone());
                 RouteResult::Captured
             }

@@ -1151,7 +1151,12 @@ fn authored_flag_absence_and_explicit_masks_round_trip_without_live_state() {
     )
     .unwrap();
     let direct = fixture.ui.widgets().button_unobserved("Save").unwrap();
-    for flags in [None, Some(0), Some((WidgetOptions::ALIGN_RIGHT | WidgetOptions::NO_INTERACT).raw())] {
+    for flags in [
+        None,
+        Some(0),
+        Some((WidgetOptions::ALIGN_RIGHT | WidgetOptions::NO_INTERACT).raw()),
+        Some((WidgetOptions::FRAME | WidgetOptions::NO_POINTER_FOCUS).raw()),
+    ] {
         let mut document = Document {
             version: VERSION,
             name: "constructor flags".into(),

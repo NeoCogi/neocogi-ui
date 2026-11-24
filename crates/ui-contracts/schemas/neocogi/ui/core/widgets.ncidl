@@ -12,6 +12,9 @@ bitenum WidgetOptions: u16 {
     GRAB_SCROLL = 32,
     /// Requests the theme-owned outer frame for the widget's semantic role.
     FRAME = 512,
+    /// Preserves the containing surface's remembered keyboard focus on an accepted pointer press.
+    /// Tab, Shift+Tab, and explicit focus still use normal keyboard eligibility.
+    NO_POINTER_FOCUS = 2048,
 }
 
 /// Semantic outer-frame role; concrete theme resources stay in the runtime.

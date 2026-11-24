@@ -37,6 +37,25 @@ are only `FRAME`. Reading effective flags and saving them as configuration would
 freeze transient behavior into the document. The two observations have distinct
 contracts and must not be substituted for one another.
 
+## Pointer focus and Tab traversal
+
+Set `WidgetOptions::NO_POINTER_FOCUS` on a command widget to preserve its
+surface's remembered keyboard focus on an accepted pointer press. The widget
+still receives pointer input and can capture the gesture. For example, clicking
+a formatting button can leave an editor ready for the next character. Pressing
+such a button in another eligible window activates that window and uses its own
+remembered focus.
+
+Tab advances through the eligible Tab stops in retained order within the active
+input scope. Shift+Tab moves in reverse order. Traversal wraps at either end and
+starts at the first or last eligible stop when the current focus is outside the
+Tab order. Both directions skip hidden, disabled, and fully clipped widgets.
+A button with `NO_POINTER_FOCUS` keeps its existing place in that order and can
+receive explicit focus. Enter and Space activate a focused button.
+
+Build UI providers and clients from the same contracts revision so they agree on
+the generated option mask. [Release process](../project/RELEASING.md)
+
 ## Documents preserve absence
 
 `Style.options` is an optional **full requested-mask replacement**:

@@ -21,8 +21,8 @@ fn update(observed: &Rc<RefCell<Observations>>) -> WidgetUpdate {
 fn sequential_focus_wraps_in_retained_order_and_skips_ineligible_nodes() {
     let mut fixture = Headless::standard();
     let (first, a) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NONE);
-    let (disabled, b) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NO_INTERACT);
-    let (last, c) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let (disabled, b) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NO_INTERACT | WidgetOptions::NO_POINTER_FOCUS);
+    let (last, c) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NO_POINTER_FOCUS);
     let column = column(&fixture.ui, [first, disabled, last]);
     let _window = window(&fixture.ui, "focus", Rect { x: 10, y: 10, width: 200, height: 140 }, column);
     for (modifiers, expected) in [(0, [true, false]), (0, [false, true]), (0, [true, false]), (4, [false, true])] {
@@ -33,12 +33,77 @@ fn sequential_focus_wraps_in_retained_order_and_skips_ineligible_nodes() {
     }
 }
 
+/// Pointer focus policy is independent of capture, traversal and explicit focus.
+#[test]
+fn pointer_focus_opt_out_preserves_existing_focus_and_capture() {
+    let mut fixture = Headless::standard();
+    let (editor, edit) = probe::<{ 2 | 256 }>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let editor_ref = editor.node_interface().unwrap();
+    let (command, button) = probe::<2>(&fixture.ui, Size::default(), WidgetOptions::NO_POINTER_FOCUS);
+    let mut command_ref = command.node_interface().unwrap();
+    let column = column(&fixture.ui, [editor, command]);
+    let owner = window(&fixture.ui, "pointer focus", Rect { x: 10, y: 10, width: 200, height: 120 }, column);
+    fixture.frame(VIEW).unwrap();
+    let rect = update(&button).screen;
+    let point = Point { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    let outside = Point { x: 300, y: point.y };
+
+    // A secondary press reaches the command even when the window has no remembered target.
+    fixture.ui.input(UiInput::Down { position: point, buttons: 2 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(matches!(button.borrow().updates.last().unwrap().1, WidgetEvent::Down { buttons: 2, .. }));
+    assert!(!update(&button).focused);
+    assert!(!update(&edit).focused);
+    fixture.ui.input(UiInput::Up { position: point, buttons: 2 }, "").unwrap();
+    fixture.frame(VIEW).unwrap();
+
+    owner.focus_widget(editor_ref.as_com_ref()).unwrap();
+    fixture.frame(VIEW).unwrap();
+    let tenure = update(&edit).effective_focus_tenure().unwrap();
+    let text_area = fixture.ui.text_input_area().unwrap();
+    assert!(matches!(text_area, TextInputArea::Area(_)));
+    pointer(&fixture.ui, point, true);
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&button).clicked);
+    assert!(update(&button).active);
+    assert!(!update(&button).focused);
+    assert_eq!(update(&edit).effective_focus_tenure(), Some(tenure));
+
+    fixture.ui.input(UiInput::Pointer(outside), "").unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&button).active);
+    assert!(matches!(button.borrow().updates.last().unwrap().1, WidgetEvent::Drag { .. }));
+    pointer(&fixture.ui, outside, false);
+    fixture.frame(VIEW).unwrap();
+    assert!(matches!(button.borrow().updates.last().unwrap().1, WidgetEvent::Up { buttons: 1, .. }));
+    assert!(!update(&button).active);
+    assert_eq!(update(&edit).effective_focus_tenure(), Some(tenure));
+    assert_eq!(fixture.ui.text_input_area(), Ok(text_area));
+
+    // Explicit focus remains available. Changing the policy alone preserves that focus.
+    owner.focus_widget(command_ref.as_com_ref()).unwrap();
+    command_ref.clear_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&button).focused);
+
+    owner.focus_widget(editor_ref.as_com_ref()).unwrap();
+    pointer(&fixture.ui, point, true);
+    pointer(&fixture.ui, point, false);
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&button).focused, "ordinary pointer focus resumes when the flag is cleared");
+    command_ref.set_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+    pointer(&fixture.ui, point, true);
+    pointer(&fixture.ui, point, false);
+    fixture.frame(VIEW).unwrap();
+    assert!(update(&button).focused);
+}
+
 /// A captured leaf continues receiving drag outside its root until release; keyboard focus persists.
 #[test]
 fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     let mut fixture = Headless::standard();
     let (first, a) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NONE);
-    let (second, b) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NONE);
+    let (second, b) = probe::<1>(&fixture.ui, Size::default(), WidgetOptions::NO_POINTER_FOCUS);
     let _first = window(&fixture.ui, "first", Rect { x: 10, y: 10, width: 120, height: 90 }, first);
     let _second = window(&fixture.ui, "second", Rect { x: 200, y: 10, width: 120, height: 90 }, second);
     fixture.frame(VIEW).unwrap();
@@ -59,9 +124,14 @@ fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     assert!(matches!(a.borrow().updates.last().unwrap().1, WidgetEvent::Up { buttons: 1, .. }));
     assert!(!update(&a).active);
     assert!(update(&a).focused);
+    assert!(update(&a).effective_focus_tenure().is_some());
     pointer(&fixture.ui, Point { x: 230, y: 30 }, true);
     fixture.frame(VIEW).unwrap();
     assert!(update(&b).active);
+    // The second window activates, and its remembered focus remains empty.
+    assert!(!update(&b).focused);
+    assert!(update(&a).focused);
+    assert!(update(&a).effective_focus_tenure().is_none());
     assert!(!update(&a).active);
 }
 
