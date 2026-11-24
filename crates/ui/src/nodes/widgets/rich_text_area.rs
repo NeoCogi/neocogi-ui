@@ -146,16 +146,23 @@ impl RichTextArea {
         Ok(())
     }
 
-    /// Installs the directed caret and clears clipboard and typing state for navigation.
+    /// Moves the caret while retaining the fixed end when extending a selection.
     fn set_caret(&mut self, caret: usize, extend: bool, earlier: bool, preferred_x: Option<i32>) {
         let mut selection = collapsed(caret as u64);
         if extend {
             selection.anchor_byte = self.edit.cursor.selection.anchor_byte;
         }
+        self.move_selection(selection, earlier, preferred_x);
+    }
+
+    /// An explicit typing style follows the same caret across focus, re-clicks and boundary keys.
+    fn move_selection(&mut self, selection: TextSelection, earlier: bool, preferred_x: Option<i32>) {
         self.pending = None;
+        if self.edit.cursor.selection != selection {
+            self.edit.cursor.typing_style = None;
+        }
         self.edit.cursor.selection = selection;
         self.edit.cursor.end_of_wrapped_line = earlier;
-        self.edit.cursor.typing_style = None;
         self.preferred_x = preferred_x;
         self.request_reveal();
     }
@@ -213,9 +220,7 @@ impl RichTextArea {
         if command {
             match event.key {
                 Key::Character('a' | 'A') => {
-                    self.edit.cursor.selection.anchor_byte = 0;
-                    self.set_caret(text.len(), true, false, None);
-                    self.pending = None;
+                    self.move_selection(TextSelection { anchor_byte: 0, caret_byte: text.len() as u64 }, false, None);
                     return Ok(());
                 }
                 Key::Character('z' | 'Z' | 'y' | 'Y') => {
@@ -810,11 +815,9 @@ impl IRichTextArea for RichTextArea {
     fn set_selection(&mut self, selection: TextSelection) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
         byte_offset(&self.edit.document.text, selection.anchor_byte)?;
-        let caret = byte_offset(&self.edit.document.text, selection.caret_byte)?;
+        byte_offset(&self.edit.document.text, selection.caret_byte)?;
         if selection != self.edit.cursor.selection {
-            self.pending = None;
-            self.edit.cursor.selection = selection;
-            self.set_caret(caret, true, false, None);
+            self.move_selection(selection, false, None);
         }
         Ok(())
     }

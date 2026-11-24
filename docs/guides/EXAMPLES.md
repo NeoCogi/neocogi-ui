@@ -57,8 +57,9 @@ maximize and restore use the window manager's geometry policy.
 Writer's **Choose font** icon sits beside the Body, Title, Heading, and Mono
 presets. Search the Family list, choose a Style, and enter or select a Size in
 points. OK applies the face and size to the selection as one undoable edit. With
-a caret, the choice applies to subsequent typing. Cancel and Escape discard the
-draft and return keyboard focus to Writer.
+a caret, the choice applies to subsequent typing, including after a click at the
+same position. Moving to a different position resumes the local formatting.
+Cancel and Escape discard the draft and return keyboard focus to Writer.
 
 The chooser draws only visible selector rows in the theme font. Linux loads
 installed outline-font metadata through Fontconfig when `fc-list` is available.

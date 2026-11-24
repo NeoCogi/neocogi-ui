@@ -45,12 +45,15 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     key(KeyCode::Enter, false);
     key(KeyCode::Enter, true);
     app.update(&host.ui, size).unwrap();
-    let accepted_at = std::time::Instant::now();
-    while app.state().font_dialog.is_open() {
-        assert!(accepted_at.elapsed() < std::time::Duration::from_secs(6), "font choice did not settle");
-        frame();
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+    let finish_choice = || {
+        let accepted_at = std::time::Instant::now();
+        while app.state().font_dialog.is_open() {
+            assert!(accepted_at.elapsed() < std::time::Duration::from_secs(6), "font choice did not settle");
+            frame();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    finish_choice();
     let snapshot = || app.state().rich_text.as_interface().snapshot().unwrap();
     let changed = snapshot();
     let TextFont::Custom(font) = style_at(&changed, 0).font else { panic!("exact font was not registered") };
@@ -67,21 +70,33 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     frame();
     assert_eq!(style_at(&snapshot(), 0).font, TextFont::Custom(font));
 
-    // A second choice at a collapsed caret reuses the sheet and formats later input.
+    // Place a caret with the pointer and load a different sheet for subsequent input.
     let end = snapshot().text().unwrap().to_string().unwrap().len() as u64;
     assert_ne!(style_at(&snapshot(), end - 1).font, TextFont::Custom(font));
-    app.state().rich_text.as_interface_mut().set_selection(TextSelection { anchor_byte: end, caret_byte: end }).unwrap();
-    frame();
+    let bounds = app.state().rich_text_window.snapshot().unwrap().rect;
+    let point = Point { x: bounds.x + bounds.width - 45, y: bounds.y + bounds.height - 48 };
+    let click_caret = || {
+        host.ui.input(UiInput::Pointer(point), "").unwrap();
+        host.ui.input(UiInput::Down { position: point, buttons: 1 }, "").unwrap();
+        host.ui.input(UiInput::Up { position: point, buttons: 1 }, "").unwrap();
+        app.update(&host.ui, size).unwrap();
+        assert_eq!(snapshot().selection().unwrap(), TextSelection { anchor_byte: end, caret_byte: end });
+    };
+    click_caret();
     launch();
     app.update(&host.ui, size).unwrap();
     app.state().font_dialog.focus_family().unwrap();
+    key(KeyCode::Home, false);
     key(KeyCode::Enter, false);
     app.update(&host.ui, size).unwrap();
-    assert!(!app.state().font_dialog.is_open());
+    assert!(app.state().font_dialog.is_open(), "this face has not been prepared yet");
+    finish_choice();
+    click_caret();
     host.ui.input(UiInput::Text, "N").unwrap();
     frame();
     assert!(snapshot().text().unwrap().to_string().unwrap().ends_with('N'));
-    assert_eq!(style_at(&snapshot(), end).font, TextFont::Custom(font));
+    let TextFont::Custom(caret_font) = style_at(&snapshot(), end).font else { panic!("the new caret font did not persist") };
+    assert_ne!(caret_font, font);
 
     // Cancel after the worker starts another face. Its late completion cannot format Writer.
     let before_cancel = snapshot();
@@ -89,8 +104,12 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     app.update(&host.ui, size).unwrap();
     app.state().font_dialog.focus_family().unwrap();
     key(KeyCode::Home, false);
+    app.update(&host.ui, size).unwrap();
+    app.state().font_dialog.focus_size().unwrap();
+    key(KeyCode::ArrowDown, false);
     key(KeyCode::Enter, false);
     app.update(&host.ui, size).unwrap();
+    assert!(app.state().font_dialog.is_open());
     app.state().after_update(&host, size).unwrap();
     key(KeyCode::Escape, false);
     frame();
@@ -101,7 +120,7 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     assert_eq!(style_at(&after_cancel, 0), style_at(&before_cancel, 0));
     host.ui.input(UiInput::Text, "Y").unwrap();
     frame();
-    assert_eq!(style_at(&snapshot(), end + 1).font, TextFont::Custom(font));
+    assert_eq!(style_at(&snapshot(), end + 1).font, TextFont::Custom(caret_font));
 }
 
 /// Publishes catalog rows, paints the selected face, and wheels the list without replacing the preview.

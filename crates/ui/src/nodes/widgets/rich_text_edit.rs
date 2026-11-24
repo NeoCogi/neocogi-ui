@@ -545,7 +545,10 @@ impl Editor {
         if range.is_empty() {
             let current = self.cursor.typing_style.unwrap_or_else(|| self.document.inherited_style(&range));
             let next = apply_change(current, change);
-            if next == current {
+            // Explicitly choosing the inherited font also pins it at this caret, even if the
+            // character from which it was inherited is subsequently deleted.
+            let pins_font = matches!(change, TextStyleChange::SetFont(_) | TextStyleChange::SetCustomFont(_));
+            if next == current && (self.cursor.typing_style.is_some() || !pins_font) {
                 return Ok(StyleOutcome::Unchanged);
             }
             self.cursor.typing_style = Some(next);

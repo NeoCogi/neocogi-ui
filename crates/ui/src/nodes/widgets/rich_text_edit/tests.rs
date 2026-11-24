@@ -19,6 +19,18 @@ fn uniform(text: &str) -> Document {
     Document::read(text.as_bytes(), &spans[..usize::from(!text.is_empty())], &[]).unwrap()
 }
 
+/// Choosing the inherited font explicitly keeps it even after removing its source character.
+#[test]
+fn explicit_caret_font_survives_deleting_last_character() {
+    let original = style(FontRole::Heading);
+    let spans = [TextStyleSpan { end_byte: 1, style: original }];
+    let mut editor = Editor::new(Document::read(b"x", &spans, &[]).unwrap());
+    assert!(matches!(editor.format(TextStyleChange::SetFont(FontRole::Heading)).unwrap(), StyleOutcome::Typing));
+    assert!(editor.replace(0..1, "").unwrap());
+    assert!(editor.replace(0..0, "y").unwrap());
+    assert_eq!(editor.document.spans[0].style, original);
+}
+
 /// A deletion coalesces joined neighbors and restores both sides of the original span boundaries.
 #[test]
 fn rich_text_splice_round_trips_utf8_and_canonical_spans() {
