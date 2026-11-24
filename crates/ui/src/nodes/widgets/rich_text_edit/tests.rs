@@ -3,7 +3,7 @@ use super::*;
 /// Constructs the default text style for range-oriented editor tests.
 fn style(font: FontRole) -> TextStyle {
     TextStyle {
-        font,
+        font: neocogi_ui::TextFont::Theme(font),
         foreground: TextForeground::Theme,
         background: TextBackground::None,
         underline: false,
@@ -88,7 +88,7 @@ fn rich_text_style_edits_leave_captured_text_shared() {
     assert_eq!(editor.replace(1..3, "é"), Ok(true));
     assert!(matches!(editor.history.entries[1].change.inline, Some(InlineChange::Style { .. })));
     assert!(Rc::ptr_eq(&editor.document.text, &captured.text));
-    assert_eq!(editor.document.spans[1].style.font, FontRole::Heading);
+    assert_eq!(editor.document.spans[1].style.font, neocogi_ui::TextFont::Theme(FontRole::Heading));
     assert_eq!(editor.restore(HistoryDirection::Undo), Ok(true));
     assert!(editor.document.spans[1].style.underline);
     assert_eq!(editor.cursor.selection, TextSelection { anchor_byte: 3, caret_byte: 1 });

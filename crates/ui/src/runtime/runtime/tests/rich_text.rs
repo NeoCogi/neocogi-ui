@@ -1,11 +1,11 @@
 //! Retained runtime coverage for generated rich text interfaces.
 use super::*;
-use neocogi_ui::{FontRole, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+use neocogi_ui::{FontRole, TextBackground, TextFont, TextFontMetrics, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
 
 /// Resolves a test style independently of colors and layout.
 fn style(font: FontRole) -> TextStyle {
     TextStyle {
-        font,
+        font: neocogi_ui::TextFont::Theme(font),
         foreground: TextForeground::Theme,
         background: TextBackground::None,
         underline: false,
@@ -35,6 +35,41 @@ fn key(ui: &neocogi_ui::Ui, code: KeyCode, modifiers: u8) {
     for action in [KeyAction::Pressed { repeat: false }, KeyAction::Released] {
         ui.input(UiInput::Key(KeyStroke { key: code, action, modifiers }), "").unwrap();
     }
+}
+
+/// Registered resources survive history and snapshots and cannot alias another editor's face.
+#[test]
+fn custom_font_captures_its_sheet_and_rejects_foreign_keys() {
+    use neocogi_ui::gfx::abi::AssetGlyph;
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let span = TextStyleSpan { end_byte: 1, style: style(FontRole::Body) };
+    let make = || ui.widgets().rich_text_area("a", &[span], &[], TextWrapping::Word, false, None).unwrap();
+    let mut first = make();
+    let mut second = make();
+    let image = crate::support::test_support::test_image(16, 16);
+    let metrics = TextFontMetrics { line_height: 28, baseline: 21 };
+    let glyphs = [AssetGlyph { scalar: u32::from('_'), offset_x: 0, offset_y: 0, advance_x: 14, advance_y: 0, rect: Rect { x: 1, y: 1, width: 5, height: 7 } }];
+    let selection = TextSelection { anchor_byte: 1, caret_byte: 0 };
+    let register = |editor: &mut neocogi_ui::OwnedWidget<IRichTextAreaAbi>| {
+        editor.as_interface_mut().set_selection(selection).unwrap();
+        editor.as_interface_mut().apply_custom_font(image.as_interface(), metrics, NcCopyFromBufferOffset::new(0, &glyphs)).unwrap()
+    };
+    let key = register(&mut first);
+    let second_key = register(&mut second);
+    assert_ne!(key, second_key);
+    assert_eq!(second.as_interface_mut().apply_style_change(TextStyleChange::SetCustomFont(key)), Err(NC_E_INVALID_ARG));
+    let snapshot = first.as_interface().snapshot().unwrap();
+    let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
+    snapshot.style_spans(spans.output(0, 1)).unwrap();
+    assert_eq!(spans.into_vec()[0].style.font, TextFont::Custom(key));
+    assert_eq!(snapshot.selection().unwrap(), selection);
+    assert!(first.as_interface_mut().undo().unwrap());
+    assert!(first.as_interface_mut().redo().unwrap());
+    drop(first);
+    let captured = snapshot.custom_font(key).unwrap();
+    assert_eq!(captured.metrics().unwrap(), metrics);
+    assert_eq!(captured.texture().unwrap().size().unwrap(), image.size());
+    assert_eq!(captured.glyph_count().unwrap(), 1);
 }
 
 /// A focusable owner receives text with scrolling disabled and posts under its own identity.

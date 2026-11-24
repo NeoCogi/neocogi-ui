@@ -4,8 +4,8 @@ use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE, NcStatus};
 use neocogi_ui::FontRole;
-use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
-use crate::support::boundary::local_font_role;
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextFont, TextForeground, TextSelection, TextStyle, TextStyleChange, TextStyleSpan};
+use super::rich_text_area::fonts::{self, FontTable};
 
 /// Maximum stored UTF-8 bytes, independent of the history budget.
 const MAX_TEXT_BYTES: usize = 256 * 1024;
@@ -19,6 +19,8 @@ const MAX_HISTORY_BYTES: usize = 1024 * 1024;
 /// A clone captures the buffers independently. Edits make only changed buffers writable.
 #[derive(Clone)]
 pub(super) struct Document {
+    /// Append-only sheet slots shared with captured document versions and history.
+    pub(super) fonts: FontTable,
     /// LF-normalized source. All offsets are UTF-8 byte positions.
     pub(super) text: Rc<String>,
     /// Canonical inline styles, covering all bytes including LF.
@@ -29,7 +31,12 @@ pub(super) struct Document {
 
 impl Document {
     /// Validates complete coverage and coalesces adjacent identical styles.
+    #[cfg(test)]
     pub(super) fn read(text: &[u8], spans: &[TextStyleSpan], alignments: &[ParagraphAlignment]) -> Result<Self, NcStatus> {
+        Self::read_with_fonts(text, spans, alignments, FontTable::default())
+    }
+
+    pub(super) fn read_with_fonts(text: &[u8], spans: &[TextStyleSpan], alignments: &[ParagraphAlignment], fonts: FontTable) -> Result<Self, NcStatus> {
         if text.len() > MAX_TEXT_BYTES || spans.len() > MAX_SPANS {
             return Err(NC_E_OUT_OF_RANGE);
         }
@@ -44,7 +51,7 @@ impl Document {
         let mut normalized = Vec::with_capacity(spans.len());
         let mut start = 0;
         for &span in spans {
-            local_font_role(span.style.font)?;
+            fonts::validate(&fonts, span.style.font)?;
             let end = byte_offset(text, span.end_byte)?;
             if end <= start {
                 return Err(NC_E_INVALID_ARG);
@@ -56,6 +63,7 @@ impl Document {
             return Err(NC_E_INVALID_ARG);
         }
         Ok(Self {
+            fonts,
             text: Rc::new(text.to_owned()),
             spans: Rc::new(normalized),
             alignments: Rc::new(if alignments.is_empty() {
@@ -71,7 +79,7 @@ impl Document {
         let byte = if range.is_empty() { range.start.saturating_sub(1) } else { range.start };
         self.spans.get(self.span_after(byte)).map_or(
             TextStyle {
-                font: FontRole::Body,
+                font: TextFont::Theme(FontRole::Body),
                 foreground: TextForeground::Theme,
                 background: TextBackground::None,
                 underline: false,
@@ -285,7 +293,8 @@ fn push_span(spans: &mut Vec<TextStyleSpan>, end: usize, style: TextStyle) {
 /// Applies one formatting attribute without overwriting the rest.
 fn apply_change(mut style: TextStyle, change: TextStyleChange) -> TextStyle {
     match change {
-        TextStyleChange::SetFont(font) => style.font = font,
+        TextStyleChange::SetFont(font) => style.font = TextFont::Theme(font),
+        TextStyleChange::SetCustomFont(index) => style.font = TextFont::Custom(index),
         TextStyleChange::SetForeground(foreground) => style.foreground = foreground,
         TextStyleChange::SetUnderline(underline) => style.underline = underline,
         TextStyleChange::SetBackground(background) => style.background = background,
@@ -527,8 +536,10 @@ impl Editor {
 
     /// Updates just the typing preference at a caret, or records formatting for selected bytes.
     pub(super) fn format(&mut self, change: TextStyleChange) -> Result<StyleOutcome, NcStatus> {
-        if let TextStyleChange::SetFont(font) = change {
-            local_font_role(font)?;
+        match change {
+            TextStyleChange::SetFont(role) => fonts::validate(&self.document.fonts, TextFont::Theme(role))?,
+            TextStyleChange::SetCustomFont(index) => fonts::validate(&self.document.fonts, TextFont::Custom(index))?,
+            _ => {}
         }
         let range = selected(self.cursor.selection);
         if range.is_empty() {

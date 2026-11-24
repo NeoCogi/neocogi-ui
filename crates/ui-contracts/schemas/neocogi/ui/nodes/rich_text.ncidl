@@ -1,4 +1,5 @@
 use neocogi.ui.core::IEvent;
+use neocogi.gfx::AssetGlyph;
 
 /// Text color resolved from the theme or supplied explicitly.
 enum TextForeground: u8 {
@@ -16,10 +17,26 @@ enum TextBackground: u8 {
     Rgba(u32),
 }
 
+/// Font assigned to a text span or to the typing style.
+enum TextFont: u8 {
+    /// Resolve the semantic font against the current theme.
+    Theme(FontRole),
+    /// Resolve a glyph sheet registered in this editor's font table.
+    Custom(u64),
+}
+
+/// Baseline and line height of one exact font at its selected size, in pixels.
+struct TextFontMetrics {
+    /// Positive distance between baselines.
+    line_height: i32,
+    /// Baseline below the top of the nominal line.
+    baseline: i32,
+}
+
 /// Inline formatting applied to one contiguous source range.
 struct TextStyle {
-    /// Baked font selected by its theme role.
-    font: FontRole,
+    /// Theme role or an editor-owned immutable glyph sheet.
+    font: TextFont,
     /// Foreground outside the selection highlight.
     foreground: TextForeground,
     /// Background outside the selection highlight.
@@ -56,7 +73,7 @@ struct TextSelection {
 
 /// Changes only one formatting attribute.
 enum TextStyleChange: u8 {
-    /// Set the baked font role.
+    /// Set a semantic font role without changing any other inline attribute.
     SetFont(FontRole),
     /// Set an explicit color or resume use of the theme color.
     SetForeground(TextForeground),
@@ -64,6 +81,8 @@ enum TextStyleChange: u8 {
     SetUnderline(bool),
     /// Set or clear the inline text background.
     SetBackground(TextBackground),
+    /// Reapply a custom font registered in the same editor.
+    SetCustomFont(u64),
 }
 
 /// Immutable capture of one document and selection.
@@ -80,6 +99,17 @@ interface IRichTextSnapshot {
     fn paragraph_alignments(&self, output: &mut [ParagraphAlignment]) -> Result<()>;
     /// Return the selection captured with the text.
     fn selection(&self) -> Result<TextSelection>;
+    /// Resolve a custom font referenced by this captured document.
+    fn custom_font(&self, key: u64) -> Result<ComPtr<IRichTextFont>>;
+}
+
+/// Immutable font sheet retained independently of the editor.
+interface IRichTextFont {
+    fn texture(&self) -> Result<ComPtr<ITexture>>;
+    fn metrics(&self) -> Result<TextFontMetrics>;
+    fn glyph_count(&self) -> Result<u32>;
+    /// Copy the complete ordered glyph table into an exactly sized zero-offset destination.
+    fn glyphs(&self, output: &mut [AssetGlyph]) -> Result<()>;
 }
 
 /// A multiline editor that owns the document and two scrollbar children.
@@ -98,6 +128,12 @@ interface IRichTextArea: IWidget + IContainerLayout + IScrolling {
     /// Format the selection, or change the typing style when the selection is collapsed.
     /// Like direct document replacement, programmatic formatting is silent.
     fn apply_style_change(&mut self, change: TextStyleChange) -> Result<()>;
+    /// Retain one immutable glyph sheet and apply its font to the selection or typing style.
+    /// The returned key may be passed to SetCustomFont and replace_document for this editor.
+    /// Use a texture created by the UI's renderer. Its ownership is checked at render admission.
+    /// Glyphs are sorted by scalar, include an underscore fallback, and have source rects in texture.
+    /// The editor admits at most 32 sheets and 32 MiB of RGBA texture payload in total.
+    fn apply_custom_font(&mut self, texture: &ITexture, metrics: TextFontMetrics, glyphs: &[AssetGlyph]) -> Result<u64>;
     /// Aligns the caret's paragraph or every paragraph containing a selected byte.
     /// Changes the entire affected paragraph and records one silent undo step.
     fn set_paragraph_alignment(&mut self, alignment: ParagraphAlignment) -> Result<()>;

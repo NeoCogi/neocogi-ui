@@ -637,17 +637,22 @@ impl<'a> WidgetPaintCtx<'a> {
 
     /// Draws a renderer-owned image without creating a widget-local display list or geometry pass.
     pub fn draw_texture(&mut self, rect: Recti, color: Color, texture: ComPtr<neocogi_ui::abi::core::ITextureAbi>) {
+        self.draw_texture_region(rect, neocogi_ui::abi::core::TextureRegion::FULL, color, texture);
+    }
+
+    /// Draws one subrectangle of a retained image through the active painter.
+    pub fn draw_texture_region(&mut self, rect: Recti, source: neocogi_ui::abi::core::TextureRegion, color: Color, texture: ComPtr<neocogi_ui::abi::core::ITextureAbi>) {
         if let Some((scope, mut painter)) = self.scoped_paint() {
             let result = painter.texture(
                 scope,
                 crate::support::boundary::copied_rect(rect),
-                neocogi_ui::abi::core::TextureRegion::FULL,
+                source,
                 packed_color(color),
                 texture.as_com_ref(),
             );
             self.record(result);
         } else {
-            let result = self.painter().com_texture(rect, color, texture);
+            let result = self.painter().com_texture_region(rect, source, color, texture);
             self.record(result);
         }
     }

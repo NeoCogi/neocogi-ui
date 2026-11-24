@@ -765,7 +765,7 @@ const RICH_TEXT_BLUE: u32 = u32::from_le_bytes([82, 167, 214, 255]);
 /// Seeds styled text using the same public records an application would supply.
 fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> {
     let body = TextStyle {
-        font: FontRole::Body,
+        font: TextFont::Theme(FontRole::Body),
         foreground: TextForeground::Theme,
         background: TextBackground::None,
         underline: false,
@@ -773,12 +773,12 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
     let mut text = String::new();
     let mut spans = Vec::new();
     for (part, style) in [
-        ("Rich text", TextStyle { font: FontRole::DocumentTitle, ..body }),
+        ("Rich text", TextStyle { font: TextFont::Theme(FontRole::DocumentTitle), ..body }),
         (" in one editable document\nSelect part of this sentence and change its ", body),
         (
             "font, color, or underline",
             TextStyle {
-                font: FontRole::Heading,
+                font: TextFont::Theme(FontRole::Heading),
                 underline: true,
                 ..body
             },
@@ -787,7 +787,7 @@ fn sample_rich_text(ui: &Ui) -> Result<OwnedWidget<IRichTextAreaAbi>, NcStatus> 
         (
             "fn main() { }\n",
             TextStyle {
-                font: FontRole::Mono,
+                font: TextFont::Theme(FontRole::Mono),
                 foreground: TextForeground::Rgba(RICH_TEXT_BLUE),
                 ..body
             },

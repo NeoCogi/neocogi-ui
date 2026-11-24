@@ -363,7 +363,7 @@ fn rich_clipboard_denial_empty_and_stale_receipts_preserve_edits() {
     let spans = [TextStyleSpan {
         end_byte: 3,
         style: TextStyle {
-            font: FontRole::Title,
+            font: neocogi_ui::TextFont::Theme(FontRole::Title),
             foreground: TextForeground::Theme,
             background: TextBackground::None,
             underline: false,

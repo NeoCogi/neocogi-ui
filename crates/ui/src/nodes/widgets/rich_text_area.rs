@@ -1,15 +1,18 @@
 //! A focusable scrolling editor that owns its document, text layout and input.
 
 mod layout;
+#[path = "rich_text_area/fonts.rs"]
+pub(super) mod fonts;
 
 use std::rc::Rc;
 
-use neocogi_com_sdk::{ComBox, ComPtr, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
-use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, IWidgetHostAbi, TextWrapping};
+use neocogi_com_sdk::{ComBox, ComPtr, ComRef, INcStringAbi, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcOutputWriter, NcStatus, NcString};
+use neocogi_ui::abi::core::{GeometryChange, IChildrenEditorAbi, IEvent, IEventAbi, IEventReceiverAbi, ITextureAbi, IWidgetHostAbi, TextWrapping};
 use neocogi_ui::abi::nodes::{
-    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextBackground, TextForeground,
-    TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
+    IRichTextArea, IRichTextAreaAbi, IRichTextChangedEvent, IRichTextFontAbi, IRichTextSnapshot, IRichTextSnapshotAbi, ParagraphAlignment, TextBackground, TextForeground,
+    TextFontMetrics, TextSelection, TextStyle, TextStyleChange, TextStyleSpan,
 };
+use neocogi_ui::gfx::abi::AssetGlyph;
 
 use crate::nodes::widget_object::{
     HostedWidget, SharedAssets, WidgetAlgorithm, WidgetRuntime, direct_container_layout_impl, direct_scrolling_impl, direct_widget_phase_impl,
@@ -22,7 +25,8 @@ use crate::nodes::{
 
 use crate::support::{math::RectExt, render::contract_color, theme::text_input::{fallback_backdrop, over_opaque}};
 
-use self::layout::{Layout, Line};
+use self::fonts::{FontSheet, FontTable};
+use self::layout::{Layout, LayoutFont, Line};
 use super::clipboard::{self, Operation, Pending};
 use super::rich_text_edit::{Document, Editor, HistoryDirection, StyleOutcome, byte_offset, collapsed, selected};
 use super::text_edit::{move_left, move_right, normalize_multiline_text};
@@ -77,7 +81,7 @@ impl RichTextArea {
         scrolling: bool,
         queue: Option<ComPtr<IEventReceiverAbi>>,
     ) -> Result<ComBox<IRichTextAreaAbi>, NcStatus> {
-        let document = read_document(text, spans, alignments)?;
+        let document = read_document(text, spans, alignments, FontTable::default())?;
         let wrap = crate::nodes::widget_object::local_wrap(wrapping)?;
         let (model, [horizontal, vertical]) = ScrollModel::create_bars(&host, scrolling, Some(&resources))?;
         let editor = host.create_children()?;
@@ -403,7 +407,6 @@ impl Widget for RichTextArea {
             let bottom = clip.y.saturating_add(clip.height).saturating_sub(shift.y);
             let range = selected(self.edit.cursor.selection);
             let document = &self.edit.document;
-            let source = &document.text;
             let edge = view.x.saturating_add(view.width);
             let selection_colors = (!range.is_empty()).then(|| {
                 let state = SurfaceState::from_enabled(ctx.enabled());
@@ -479,12 +482,12 @@ impl Widget for RichTextArea {
                     }
                     for ordinary in outside_horizontal(clip, selected_clip) {
                         if ordinary.has_positive_area() {
-                            ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, source, shift, ordinary_ink));
+                            ctx.with_clip(ordinary, |ctx| paint_line(ctx, layout, line, document, shift, ordinary_ink));
                         }
                     }
-                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, source, shift, RowInk::Selection(colors)));
+                    ctx.with_clip(selected_clip, |ctx| paint_line(ctx, layout, line, document, shift, RowInk::Selection(colors)));
                 } else {
-                    paint_line(ctx, layout, line, source, shift, ordinary_ink);
+                    paint_line(ctx, layout, line, document, shift, ordinary_ink);
                 }
             }
             if let Some(caret) = caret {
@@ -619,7 +622,7 @@ enum RowInk {
 }
 
 /// Draws a row with the existing atlas painter and applies the same ink to its underline.
-fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source: &str, shift: Vec2i, ink: RowInk) {
+fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, document: &Document, shift: Vec2i, ink: RowInk) {
     let origin = i64::from(line.origin_x) + i64::from(shift.x);
     for positioned in &layout.text[line.text.clone()] {
         let (Ok(x), Ok(y)) = (
@@ -632,7 +635,14 @@ fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source
             RowInk::Document(theme) => foreground(positioned.style.foreground, theme),
             RowInk::Selection(colors) => colors.ink(positioned.style),
         };
-        ctx.draw_text(positioned.font, &source[positioned.bytes.clone()], Vec2i::new(x, y), color);
+        let text = &document.text[positioned.bytes.clone()];
+        match positioned.font {
+            LayoutFont::Theme(font) => ctx.draw_text(font, text, Vec2i::new(x, y), color),
+            LayoutFont::Custom(key) => {
+                let font = fonts::sheet(&document.fonts, key).expect("laid out custom font");
+                paint_custom(ctx, font, text, x, line.baseline + i64::from(shift.y), color);
+            }
+        }
         if positioned.style.underline {
             let stops = &layout.stops[line.stops.clone()];
             let end = stops.partition_point(|stop| stop.byte < positioned.bytes.end);
@@ -640,6 +650,22 @@ fn paint_line(ctx: &mut WidgetPaintCtx<'_>, layout: &Layout, line: &Line, source
             if let Ok(y) = i32::try_from((line.baseline + 1).min(i64::from(line.top) + i64::from(line.height) - 1) + i64::from(shift.y)) {
                 ctx.draw_rect(Recti::new(x, y, width, 1), color);
             }
+        }
+    }
+}
+
+/// Draws only the custom glyphs intersecting the current viewport and selection clip.
+fn paint_custom(ctx: &mut WidgetPaintCtx<'_>, font: &FontSheet, text: &str, x: i32, baseline: i64, color: Color) {
+    let clip = ctx.local_clip();
+    let mut pen = i64::from(x);
+    for scalar in text.chars() {
+        let glyph = font.glyph(scalar);
+        let (x, y) = (pen + i64::from(glyph.offset_x), baseline - i64::from(glyph.offset_y) - i64::from(glyph.rect.height));
+        pen += i64::from(glyph.advance_x);
+        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else { continue };
+        let bounds = Recti::new(x, y, glyph.rect.width, glyph.rect.height);
+        if bounds.positive_intersection(clip).is_some() {
+            ctx.draw_texture_region(bounds, font.region(glyph), color, font.texture.clone());
         }
     }
 }
@@ -725,11 +751,12 @@ fn read_document(
     text: NcCopyFromBufferOffset<'_, u8>,
     spans: NcCopyFromBufferOffset<'_, TextStyleSpan>,
     alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
+    fonts: FontTable,
 ) -> Result<Document, NcStatus> {
     if text.offset() != 0 || spans.offset() != 0 || alignments.offset() != 0 {
         return Err(NC_E_INVALID_ARG);
     }
-    Document::read(text.as_slice(), spans.as_slice(), alignments.as_slice())
+    Document::read_with_fonts(text.as_slice(), spans.as_slice(), alignments.as_slice(), fonts)
 }
 
 impl WidgetAlgorithm for RichTextArea {
@@ -770,7 +797,7 @@ impl IRichTextArea for RichTextArea {
         paragraph_alignments: NcCopyFromBufferOffset<'_, ParagraphAlignment>,
     ) -> Result<(), NcStatus> {
         self.runtime.state.writable()?;
-        self.edit.reset(read_document(text, style_spans, paragraph_alignments)?)?;
+        self.edit.reset(read_document(text, style_spans, paragraph_alignments, self.edit.document.fonts.clone())?)?;
         self.document_changed();
         Ok(())
     }
@@ -800,6 +827,21 @@ impl IRichTextArea for RichTextArea {
             StyleOutcome::Document => self.document_changed(),
         }
         Ok(())
+    }
+
+    fn apply_custom_font(&mut self, texture: ComRef<'_, ITextureAbi>, metrics: TextFontMetrics, glyphs: NcCopyFromBufferOffset<'_, AssetGlyph>) -> Result<u64, NcStatus> {
+        self.runtime.state.writable()?;
+        let current = self.edit.document.fonts.clone();
+        let sheet = FontSheet::read(&current, texture, metrics, glyphs)?;
+        // Calling the texture provider may have changed host authority.
+        self.runtime.state.writable()?;
+        let key = fonts::allocate_key()?;
+        Rc::make_mut(&mut self.edit.document.fonts).push((key, Rc::new(sheet)));
+        if let Err(error) = self.apply_style_change(TextStyleChange::SetCustomFont(key)) {
+            self.edit.document.fonts = current;
+            return Err(error);
+        }
+        Ok(key)
     }
 
     fn set_paragraph_alignment(&mut self, alignment: ParagraphAlignment) -> Result<(), NcStatus> {
@@ -887,6 +929,10 @@ impl IRichTextSnapshot for Snapshot {
 
     fn selection(&self) -> Result<TextSelection, NcStatus> {
         Ok(self.selection)
+    }
+
+    fn custom_font(&self, key: u64) -> Result<ComPtr<IRichTextFontAbi>, NcStatus> {
+        fonts::observe(&self.document.fonts, key)
     }
 }
 

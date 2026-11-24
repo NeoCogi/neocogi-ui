@@ -6,9 +6,36 @@ use crate::nodes::{AtlasHandle, Dimensioni, FontId, FontRole, Recti, Skin};
 use crate::support::TextWrap;
 use crate::support::atlas::TextRun;
 use neocogi_ui::gfx::abi::AssetGlyph;
-use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextStyle};
+use neocogi_ui::abi::nodes::{ParagraphAlignment, TextBackground, TextFont, TextStyle};
 
 use super::Document;
+use super::fonts;
+
+/// Reuses the atlas's pre-resolved glyph lookup and the chosen custom sheet for a span.
+enum GlyphLookup<'a, Theme> {
+    Theme(Theme),
+    Custom(&'a fonts::FontSheet),
+}
+
+/// Font resolved for this layout's theme and document version.
+#[derive(Clone, Copy)]
+pub(super) enum LayoutFont {
+    Theme(FontId),
+    Custom(u64),
+}
+
+impl LayoutFont {
+    /// Returns the baseline and line height used to position mixed font sizes.
+    fn metrics(self, doc: &Document, atlas: &AtlasHandle) -> (i32, i64) {
+        match self {
+            Self::Theme(font) => (atlas.get_font_baseline(font), atlas.get_font_height(font) as i64),
+            Self::Custom(key) => {
+                let metrics = fonts::sheet(&doc.fonts, key).expect("validated custom font").metrics;
+                (metrics.baseline, i64::from(metrics.line_height))
+            }
+        }
+    }
+}
 
 /// Metadata for one scalar used only while building lines.
 struct Scalar {
@@ -26,8 +53,8 @@ struct Scalar {
 pub(super) struct PositionedText {
     /// UTF-8 source bytes, excluding LF.
     pub bytes: Range<usize>,
-    /// Baked font in the current atlas.
-    pub font: FontId,
+    /// Resolved theme font or retained custom sheet.
+    pub font: LayoutFont,
     /// Horizontal origin before scrolling, keeping signed advances.
     pub x: i64,
     /// Source font's baseline offset, subtracted when aligning it to the line.
@@ -98,14 +125,18 @@ impl Layout {
         let fonts: Vec<_> = doc
             .spans
             .iter()
-            .map(|span| {
-                skin.resolve_font_role(
+            .map(|span| match span.style.font {
+                TextFont::Theme(role) => LayoutFont::Theme(skin.resolve_font_role(
                     atlas,
-                    crate::nodes::widget_object::local_font_role(span.style.font).expect("validated font role"),
-                )
+                    crate::nodes::widget_object::local_font_role(role).expect("validated font role"),
+                )),
+                TextFont::Custom(key) => LayoutFont::Custom(key),
             })
             .collect();
-        let glyphs: Vec<_> = fonts.iter().map(|font| atlas.text_glyphs(*font)).collect();
+        let glyphs: Vec<_> = fonts.iter().map(|font| match *font {
+            LayoutFont::Theme(font) => GlyphLookup::Theme(atlas.text_glyphs(font)),
+            LayoutFont::Custom(key) => GlyphLookup::Custom(fonts::sheet(&doc.fonts, key).expect("validated custom font")),
+        }).collect();
         let body = skin.resolve_font_role(atlas, FontRole::Body);
         let mut scalars = Vec::new();
         let mut byte = 0;
@@ -119,7 +150,10 @@ impl Layout {
                 scalars.push(Scalar {
                     end: byte + offset + scalar.len_utf8(),
                     span: style,
-                    glyph: glyphs[style](scalar),
+                    glyph: match &glyphs[style] {
+                        GlyphLookup::Theme(glyph) => glyph(scalar),
+                        GlyphLookup::Custom(sheet) => sheet.glyph(scalar),
+                    },
                     space: scalar == ' ',
                 });
             }
@@ -145,7 +179,7 @@ impl Layout {
         mut start_byte: usize,
         paragraph: &[Scalar],
         doc: &Document,
-        fonts: &[FontId],
+        fonts: &[LayoutFont],
         body: FontId,
         atlas: &AtlasHandle,
         wrap: TextWrap,
@@ -190,7 +224,7 @@ impl Layout {
     }
 
     /// Place compatible fonts on a shared baseline and keep each scalar's prefix width.
-    fn push_line(&mut self, start: usize, scalars: &[Scalar], doc: &Document, fonts: &[FontId], body: FontId, atlas: &AtlasHandle) {
+    fn push_line(&mut self, start: usize, scalars: &[Scalar], doc: &Document, fonts: &[LayoutFont], body: FontId, atlas: &AtlasHandle) {
         let first_stop = self.stops.len();
         let first_text = self.text.len();
         let mut metrics = TextRun::default();
@@ -201,9 +235,9 @@ impl Layout {
         for span in scalars.chunk_by(|a, b| a.span == b.span) {
             let style = span[0].span;
             let font = fonts[style];
-            let baseline = atlas.get_font_baseline(font);
+            let (baseline, line_height) = font.metrics(doc, atlas);
             above = above.max(i64::from(baseline));
-            below = below.max(atlas.get_font_height(font) as i64 - i64::from(baseline));
+            below = below.max(line_height - i64::from(baseline));
             let end = span[span.len() - 1].end;
             self.text.push(PositionedText {
                 bytes: byte..end,
@@ -232,7 +266,15 @@ impl Layout {
         let height = i32::try_from((above + below).max(1)).unwrap_or(i32::MAX);
         let newline_width = if doc.text.as_bytes().get(byte) == Some(&b'\n') {
             let span = doc.spans.partition_point(|span| span.end_byte <= byte as u64);
-            atlas.get_text_size(fonts[span], " ").width.max(1)
+            match fonts[span] {
+                LayoutFont::Theme(font) => atlas.get_text_size(font, " ").width.max(1),
+                LayoutFont::Custom(key) => {
+                    let glyph = fonts::sheet(&doc.fonts, key).expect("validated custom font").glyph(' ');
+                    let mut run = TextRun::default();
+                    run.push(&glyph);
+                    run.width().max(1)
+                }
+            }
         } else {
             0
         };
@@ -312,6 +354,30 @@ mod tests {
     use super::*;
     use neocogi_ui::{TextBackground, TextForeground, TextStyleSpan};
 
+    #[test]
+    fn custom_sheet_advances_drive_wrapping_caret_and_line_metrics() {
+        use std::rc::Rc;
+        use neocogi_com_sdk::NcCopyFromBufferOffset;
+        use neocogi_ui::{Rect, TextFontMetrics};
+        let atlas = crate::support::test_support::test_atlas();
+        let bundle = crate::support::SkinBundle::from_atlas(atlas);
+        let image = crate::support::test_support::test_image(16, 16);
+        let key = fonts::allocate_key().unwrap();
+        let glyph = AssetGlyph { scalar: u32::from('_'), offset_x: 1, offset_y: 0, advance_x: 18, advance_y: 0, rect: Rect { x: 1, y: 1, width: 5, height: 8 } };
+        let sheet = fonts::FontSheet::read(&Default::default(), image.as_interface(), TextFontMetrics { line_height: 30, baseline: 22 }, NcCopyFromBufferOffset::new(0, &[glyph])).unwrap();
+        let span = TextStyleSpan {
+            end_byte: 2,
+            style: TextStyle { font: TextFont::Custom(key), foreground: TextForeground::Theme, background: TextBackground::None, underline: false },
+        };
+        let doc = Document::read_with_fonts(b"ab", &[span], &[], Rc::new(vec![(key, Rc::new(sheet))])).unwrap();
+        let layout = Layout::new(&doc, bundle.skin(), bundle.atlas(), TextWrap::WordOrCharacter, Some(22));
+        assert_eq!(layout.lines.len(), 2);
+        assert_eq!(layout.lines[0].height, 30);
+        assert_eq!(layout.lines[1].baseline, 52);
+        assert_eq!(layout.x_for_byte(0, 1), 19);
+        assert_eq!(layout.byte_at_x(1, 12), 2);
+    }
+
     /// Keeps mixed sizes on one baseline and the same source geometry at odd midpoints.
     #[test]
     fn rich_layout_preserves_mixed_baselines_and_exact_caret_stops() {
@@ -320,7 +386,7 @@ mod tests {
         let atlas = AtlasHandle::from_validated_data(data, None).unwrap();
         let bundle = crate::support::SkinBundle::from_atlas(atlas);
         let body = TextStyle {
-            font: neocogi_ui::FontRole::Body,
+            font: neocogi_ui::TextFont::Theme(neocogi_ui::FontRole::Body),
             foreground: TextForeground::Theme,
             background: TextBackground::None,
             underline: false,
@@ -332,7 +398,7 @@ mod tests {
                 TextStyleSpan {
                     end_byte: 3,
                     style: TextStyle {
-                        font: neocogi_ui::FontRole::Heading,
+                        font: neocogi_ui::TextFont::Theme(neocogi_ui::FontRole::Heading),
                         ..body
                     },
                 },
@@ -367,7 +433,7 @@ mod tests {
         let bundle = crate::support::SkinBundle::from_atlas(atlas);
         let text = b"ab\nab\nab ab ab\n";
         let body = TextStyle {
-            font: neocogi_ui::FontRole::Body,
+            font: neocogi_ui::TextFont::Theme(neocogi_ui::FontRole::Body),
             foreground: TextForeground::Theme,
             background: TextBackground::None,
             underline: true,

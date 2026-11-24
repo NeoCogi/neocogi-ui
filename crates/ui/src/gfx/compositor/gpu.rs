@@ -265,7 +265,8 @@ impl Graphics {
         let mut images = HashMap::<usize, ComBox<IGpuBufferAbi>>::new();
         let mut cursor = 0usize;
         let atlas = replacement.unwrap_or_else(|| self.atlas.as_com_ref());
-        for batch in batches {
+        let mut batches = batches.iter().peekable();
+        while let Some(batch) = batches.next() {
             let (count, image) = match batch {
                 Batch::View(block) => {
                     seal(&mut active, &mut output)?;
@@ -278,7 +279,14 @@ impl Graphics {
                     if let std::collections::hash_map::Entry::Vacant(entry) = images.entry(key) {
                         entry.insert(self.host.import_texture(self.resources.as_com_ref(), texture.as_com_ref())?);
                     }
-                    (6, images.get(&key).expect("import installed above").as_com_ref())
+                    // The stream's geometry already contains six clipped vertices per quad.
+                    // Adjacent quads with the same texture can use one ordered draw range.
+                    let mut count = 6;
+                    while batches.peek().is_some_and(|next| matches!(next, Batch::Texture { texture, .. } if texture.as_raw().object as usize == key)) {
+                        batches.next();
+                        count += 6;
+                    }
+                    (count, images.get(&key).expect("import installed above").as_com_ref())
                 }
             };
             if active.is_none() {
