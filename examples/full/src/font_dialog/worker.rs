@@ -1,0 +1,100 @@
+//! One in-flight CPU font job. The dialog retains the newest draft while this worker is busy.
+use super::preview::{Mask, Request, rasterize};
+
+pub(super) enum Job {
+    #[cfg(target_os = "linux")]
+    Catalog(u64),
+    Preview(Request),
+}
+
+pub(super) enum Reply {
+    #[cfg(target_os = "linux")]
+    Catalog(u64, Vec<super::catalog::Face>),
+    Preview(Request, Option<Mask>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Disconnected,
+}
+
+/// A worker job never observes an application or renderer capability.
+fn run(job: Job) -> Reply {
+    match job {
+        #[cfg(target_os = "linux")]
+        Job::Catalog(session) => Reply::Catalog(session, super::catalog::installed()),
+        Job::Preview(request) => {
+            let mask = rasterize(&request);
+            Reply::Preview(request, mask)
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) struct Worker {
+    send: std::sync::mpsc::SyncSender<Job>,
+    receive: std::sync::mpsc::Receiver<Reply>,
+    busy: bool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Worker {
+    /// Creates a single detached worker whose lifetime is bounded by its channel owner.
+    pub(super) fn new() -> std::io::Result<Self> {
+        let (send, jobs) = std::sync::mpsc::sync_channel(1);
+        let (results, receive) = std::sync::mpsc::sync_channel(1);
+        std::thread::Builder::new().name("font preview".into()).spawn(move || {
+            while let Ok(job) = jobs.recv() {
+                if results.send(run(job)).is_err() {
+                    break;
+                }
+            }
+        })?;
+        Ok(Self { send, receive, busy: false })
+    }
+
+    /// At most one in-flight job, with back pressure handled outside UI dispatch.
+    pub(super) fn idle(&self) -> bool {
+        !self.busy
+    }
+
+    pub(super) fn start(&mut self, job: Job) -> bool {
+        debug_assert!(self.idle());
+        self.busy = self.send.try_send(job).is_ok();
+        self.busy
+    }
+
+    /// A completion clears the in-flight slot even when the UI later discards it.
+    pub(super) fn poll(&mut self) -> Option<Reply> {
+        use std::sync::mpsc::TryRecvError;
+        if !self.busy {
+            return None;
+        }
+        let result = match self.receive.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Reply::Disconnected,
+        };
+        self.busy = false;
+        Some(result)
+    }
+}
+
+/// The browser has no native worker threads in this demo. It uses the same bounded bundled preview
+/// on the host after-update path and still coalesces navigation before doing raster work.
+#[cfg(target_arch = "wasm32")]
+pub(super) struct Worker(Option<Reply>);
+
+#[cfg(target_arch = "wasm32")]
+impl Worker {
+    pub(super) fn new() -> std::io::Result<Self> {
+        Ok(Self(None))
+    }
+    pub(super) fn idle(&self) -> bool {
+        self.0.is_none()
+    }
+    pub(super) fn start(&mut self, job: Job) -> bool {
+        self.0 = Some(run(job));
+        true
+    }
+    pub(super) fn poll(&mut self) -> Option<Reply> {
+        self.0.take()
+    }
+}

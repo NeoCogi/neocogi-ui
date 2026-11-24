@@ -1,61 +1,38 @@
 //! Application-owned font chooser with a Qt-style selector layout.
+mod catalog;
+mod preview;
 mod rows;
+mod worker;
 
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use neocogi_com_sdk::{ComInterface, ComPtr, ComStringExt, NcStatus};
-use neocogi_ui_contracts::{events::{EventMessage, EventOrigin, IEventReceiverAbi}, *};
+use neocogi_demo_host::Host;
+use neocogi_ui_contracts::{
+    events::{EventMessage, EventOrigin, IEventReceiverAbi},
+    *,
+};
 
 use crate::app::{append, column, label, rect};
+use catalog::{Face, Family, Source};
+use preview::Preview;
 use rows::{RowTheme, Selector};
+use worker::{Job, Reply, Worker};
 
 const SIZES: [u16; 12] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 32, 48];
 const INITIAL_SIZE: u16 = 16;
 const FLEX: LayoutTrack = LayoutTrack::Flex { weight: 1. };
 
-/// Exact identity in the bundled source catalog.
-#[derive(Clone, Copy)]
-enum FaceId {
-    Fixedsys,
-    OpenSans,
-    OpenSansBold,
-}
-
-impl FaceId {
-    /// The font family and human-readable style for this exact bundled face.
-    fn labels(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Fixedsys => ("Fixedsys Excelsior 3.01", "Regular"),
-            Self::OpenSans => ("Open Sans", "Regular"),
-            Self::OpenSansBold => ("Open Sans", "Bold"),
-        }
-    }
-}
-
-/// One family with exact face identities in style order.
-struct Family {
-    name: Rc<str>,
-    faces: Vec<FaceId>,
-}
-
-impl Family {
-    /// Snapshots labels for the style selector without changing its face mapping.
-    fn styles(&self) -> Vec<Rc<str>> {
-        self.faces.iter().map(|face| Rc::from(face.labels().1)).collect()
-    }
-}
-
 /// A confirmed choice identifies a face beyond the dialog's lifetime.
 pub(super) struct FontChoice {
-    face: FaceId,
+    pub(super) face: Face,
     pub(super) points: u16,
 }
 
 impl FontChoice {
     /// Presents the accepted face and size in the demo log.
     pub(super) fn description(&self) -> String {
-        let (family, style) = self.face.labels();
-        format!("{family} / {style} / {} pt", self.points)
+        format!("{} / {} / {} pt", self.face.family, self.face.style, self.points)
     }
 }
 
@@ -67,8 +44,8 @@ enum Completion {
 
 /// All weak controls and draft values belong to the current modal only.
 struct Session {
+    id: u64,
     window: ComPtr<IWindowAbi>,
-    queue: ComPtr<IEventReceiverAbi>,
     theme: Rc<Cell<RowTheme>>,
     families: Vec<Family>,
     filtered: Vec<usize>,
@@ -81,7 +58,9 @@ struct Session {
     search: TextboxWidget,
     size: TextboxWidget,
     style_value: TextBlockWidget,
-    preview: TextBlockWidget,
+    preview: Preview,
+    #[cfg(target_os = "linux")]
+    catalog_requested: bool,
     ok: ButtonWidget,
     cancel: ButtonWidget,
     completion: Option<Completion>,
@@ -92,6 +71,10 @@ struct Session {
 pub(super) struct FontDialog {
     session: Option<Session>,
     accepted: Option<FontChoice>,
+    next_session: u64,
+    worker: Option<Worker>,
+    #[cfg(target_os = "linux")]
+    discovered: Option<Vec<Face>>,
 }
 
 impl FontDialog {
@@ -101,35 +84,46 @@ impl FontDialog {
             return Ok(());
         }
         let theme = Rc::new(Cell::new(RowTheme::read(ui)?));
-        let families = [vec![FaceId::Fixedsys], vec![FaceId::OpenSans, FaceId::OpenSansBold]]
-            .into_iter().map(|faces| Family { name: faces[0].labels().0.into(), faces }).collect::<Vec<_>>();
+        let id = self.next_session.checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
+        let families = catalog::group(Vec::new());
         let mut shell = column(ui)?;
         let mut selectors = ui.widgets().linear(FlowDirection::LeftToRight, CrossSize::Stretch)?;
         let search = ui.widgets().textbox_with_queue("", Some(queue.as_com_ref()))?;
         let search_handle = search.handle();
-        let family = 1;
+        let family = families.iter().position(|family| family.name.as_ref() == "Open Sans").unwrap_or(0);
         let (family_rows, family_owner) = Selector::attach(ui, queue, theme.clone(), families.iter().map(|f| f.name.clone()).collect(), Some(family))?;
-        append(&mut selectors, selector_column(ui, "Family", search, family_owner)?, LayoutTrack::Flex { weight: 2. })?;
+        append(
+            &mut selectors,
+            selector_column(ui, "Family", search, family_owner)?,
+            LayoutTrack::Flex { weight: 2. },
+        )?;
 
-        let mut style_value = label(ui, families[family].faces[0].labels().1)?;
+        let style = families[family].default_style();
+        let mut style_value = label(ui, &families[family].faces[style].style)?;
         style_value.replace_flags(WidgetOptions::FRAME | WidgetOptions::NO_INTERACT)?;
         let style_value_handle = style_value.handle();
-        let (style_rows, style_owner) = Selector::attach(ui, queue, theme.clone(), families[family].styles(), Some(0))?;
+        let (style_rows, style_owner) = Selector::attach(ui, queue, theme.clone(), families[family].styles(), Some(style))?;
         append(&mut selectors, selector_column(ui, "Style", style_value, style_owner)?, FLEX)?;
 
         let size = ui.widgets().textbox_with_queue(&INITIAL_SIZE.to_string(), Some(queue.as_com_ref()))?;
         let size_handle = size.handle();
         let (size_rows, size_owner) = Selector::attach(
-            ui, queue, theme.clone(), SIZES.iter().map(|size| Rc::from(size.to_string())).collect(), size_index(INITIAL_SIZE)
+            ui,
+            queue,
+            theme.clone(),
+            SIZES.iter().map(|size| Arc::from(size.to_string())).collect(),
+            size_index(INITIAL_SIZE),
         )?;
-        append(&mut selectors, selector_column(ui, "Size (pt)", size, size_owner)?, LayoutTrack::Flex { weight: 0.55 })?;
+        append(
+            &mut selectors,
+            selector_column(ui, "Size (pt)", size, size_owner)?,
+            LayoutTrack::Flex { weight: 0.55 },
+        )?;
         append(&mut shell, selectors, FLEX)?;
 
         append(&mut shell, label(ui, "Preview")?, LayoutTrack::Content)?;
-        let mut preview = label(ui, "Open Sans / Regular / 16 pt")?;
-        preview.replace_flags(WidgetOptions::FRAME | WidgetOptions::ALIGN_CENTER | WidgetOptions::NO_INTERACT)?;
-        let preview_handle = preview.handle();
-        append(&mut shell, preview, LayoutTrack::Fixed { extent: 68 })?;
+        let (preview, pane) = Preview::create(ui, theme.clone())?;
+        append(&mut shell, pane, LayoutTrack::Fixed { extent: 68 })?;
 
         let mut footer = crate::app::row(ui)?;
         append(&mut footer, label(ui, "")?, FLEX)?;
@@ -143,13 +137,38 @@ impl FontDialog {
         let outer = owner.snapshot()?.rect;
         let width = outer.width.clamp(1, 568);
         let height = outer.height.clamp(1, 408);
-        let bounds = rect(outer.x.saturating_add((outer.width - width) / 2), outer.y.saturating_add((outer.height - height) / 2), width, height);
-        let window = ui.dialog_with_queue(owner.as_com_ref(), "Font", bounds, shell, Some(queue.as_com_ref())).map_err(|(status, _)| status)?;
+        let bounds = rect(
+            outer.x.saturating_add((outer.width - width) / 2),
+            outer.y.saturating_add((outer.height - height) / 2),
+            width,
+            height,
+        );
+        let window = ui
+            .dialog_with_queue(owner.as_com_ref(), "Font", bounds, shell, Some(queue.as_com_ref()))
+            .map_err(|(status, _)| status)?;
         let filtered = (0..families.len()).collect();
+        self.next_session = id;
         self.session = Some(Session {
-            window, queue: queue.clone(), theme, families, filtered, family: Some(family), style: 0, points: Some(INITIAL_SIZE),
-            family_rows, style_rows, size_rows, search: search_handle, size: size_handle,
-            style_value: style_value_handle, preview: preview_handle, ok: ok_handle, cancel: cancel_handle, completion: None,
+            id,
+            window,
+            theme,
+            families,
+            filtered,
+            family: Some(family),
+            style,
+            points: Some(INITIAL_SIZE),
+            family_rows,
+            style_rows,
+            size_rows,
+            search: search_handle,
+            size: size_handle,
+            style_value: style_value_handle,
+            preview,
+            ok: ok_handle,
+            cancel: cancel_handle,
+            completion: None,
+            #[cfg(target_os = "linux")]
+            catalog_requested: false,
         });
         let session = self.session.as_ref().expect("just mounted");
         if let Err(status) = session.window.set_visibility(Visibility::Visible) {
@@ -157,13 +176,17 @@ impl FontDialog {
             self.settle()?;
             return Err(status);
         }
+        if self.worker.is_none() {
+            self.worker = Worker::new().ok();
+        }
         Ok(())
     }
 
     /// Refreshes bundle-local paint data before any row records into the new bundle.
-    pub(super) fn refresh_theme(&self, ui: &Ui) -> Result<(), NcStatus> {
-        if let Some(session) = &self.session {
+    pub(super) fn refresh_theme(&mut self, ui: &Ui) -> Result<(), NcStatus> {
+        if let Some(session) = &mut self.session {
             session.theme.set(RowTheme::read(ui)?);
+            session.preview.invalidate_bounds();
         }
         Ok(())
     }
@@ -188,6 +211,10 @@ impl FontDialog {
             Err(error) => return Err(error),
         }
         let session = self.session.take().expect("present while closing");
+        #[cfg(target_os = "linux")]
+        {
+            self.discovered = None;
+        }
         if let Some(Completion::Accepted(choice)) = session.completion {
             self.accepted = Some(choice);
         }
@@ -199,6 +226,16 @@ impl FontDialog {
         self.accepted.take()
     }
 
+    /// Applies scroll requests after replacement datasets have committed their viewport geometry.
+    pub(super) fn reveal_replacements(&mut self) -> Result<bool, NcStatus> {
+        let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) else {
+            return Ok(false);
+        };
+        let family = session.family_rows.reveal_replacement()?;
+        let style = session.style_rows.reveal_replacement()?;
+        Ok(family || style)
+    }
+
     #[cfg(test)]
     /// Exercises the actual mounted selector without using theme-dependent pixel coordinates.
     pub(super) fn focus_family(&self) -> Result<(), NcStatus> {
@@ -206,8 +243,98 @@ impl FontDialog {
         session.window.focus_widget(session.family_rows.identity.as_com_ref())
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    /// Exercises the catalog publication path on hosts with any installed font set.
+    pub(super) fn queue_scroll_fixture(&mut self) {
+        use neocogi_demo_assets::BundledFont;
+
+        self.session.as_mut().expect("font dialog must be open").catalog_requested = true;
+        self.discovered = Some(
+            (0..48)
+                .map(|index| Face {
+                    family: format!("Family {index:02}").into(),
+                    style: "Regular".into(),
+                    source: Source::Bundled(BundledFont::Mono),
+                })
+                .collect(),
+        );
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn observed_preview(&self) -> Option<(u64, bool, Point, ScrollInfo, Option<i32>)> {
+        let session = self.session.as_ref()?;
+        let window = session.window.snapshot().ok()?.rect;
+        let (info, selected_y) = session.family_rows.scroll_observation().ok()?;
+        let (revision, ready) = session.preview.observation();
+        Some((revision, ready, Point { x: window.x + 24, y: window.y + 116 }, info, selected_y))
+    }
+
+    /// Applies new metadata before layout and input. Existing leaves keep their focus identities.
+    #[cfg(target_os = "linux")]
+    pub(super) fn publish_catalog(&mut self) -> Result<(), NcStatus> {
+        if let (Some(session), Some(faces)) = (&mut self.session, self.discovered.take()) {
+            if session.completion.is_none() && !faces.is_empty() {
+                session.replace_catalog(faces)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Schedules only the latest laid-out choice and publishes matched coverage on the render owner.
+    pub(super) fn after_update(&mut self, host: &Host, size: Size, seconds: f64) -> Result<(), NcStatus> {
+        if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) {
+            let window = session.window.snapshot()?.rect;
+            let choice = session.choice();
+            session.preview.observe_layout(window, size);
+            session
+                .preview
+                .choose(session.id, choice.as_ref().map(|value| (&value.face.source, value.points)), seconds)?;
+        }
+        let reply = self.worker.as_mut().and_then(Worker::poll);
+        match reply {
+            Some(Reply::Preview(key, mask)) => {
+                if let Some(session) = self.session.as_ref().filter(|session| session.completion.is_none()) {
+                    session.preview.complete(host, key, mask);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Some(Reply::Catalog(id, faces)) if self.session.as_ref().is_some_and(|session| session.id == id) => {
+                self.discovered = Some(faces);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Some(Reply::Disconnected) => self.worker = None,
+            _ => {}
+        }
+        let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) else {
+            return Ok(());
+        };
+        let Some(worker) = &mut self.worker else {
+            session.preview.unavailable();
+            return Ok(());
+        };
+        if !worker.idle() || !session.preview.has_bounds() {
+            return Ok(());
+        }
+        let job = session.preview.next(seconds).map(Job::Preview);
+        #[cfg(target_os = "linux")]
+        let job = job.or_else(|| {
+            if session.catalog_requested {
+                return None;
+            }
+            session.catalog_requested = true;
+            Some(Job::Catalog(session.id))
+        });
+        if let Some(job) = job {
+            if !worker.start(job) {
+                self.worker = None;
+                session.preview.unavailable();
+            }
+        }
+        Ok(())
+    }
+
     /// Handles only current modal and selector identities.
-    pub(super) fn handle(&mut self, ui: &Ui, message: &EventMessage) -> Result<bool, NcStatus> {
+    pub(super) fn handle(&mut self, message: &EventMessage) -> Result<bool, NcStatus> {
         let Some(session) = &mut self.session else { return Ok(false) };
         match &message.origin {
             EventOrigin::Service(origin) if origin.same_object(&session.window.downgrade()?) => {
@@ -222,7 +349,7 @@ impl FontDialog {
             EventOrigin::Widget(origin) if origin.is_alive() && session.completion.is_none() => {
                 if origin.same_object(session.search.as_interface()) {
                     if let Some(event) = message.query::<ITextChangedEventAbi>()? {
-                        session.search(ui, &event.text()?.to_string()?)?;
+                        session.search(&event.text()?.to_string()?)?;
                     }
                 } else if origin.same_object(session.size.as_interface()) {
                     if let Some(event) = message.query::<ITextChangedEventAbi>()? {
@@ -241,14 +368,14 @@ impl FontDialog {
                         session.completion = Some(Completion::Cancelled);
                     }
                 } else if origin.same_object(&session.family_rows.identity) {
-                    if let Some(index) = changed_row(message)? {
+                    if let Some(index) = changed_row(message, &session.family_rows)? {
                         session.family_rows.select(Some(index))?;
-                        session.select_family(ui, session.filtered.get(index).copied())?;
+                        session.select_family(session.filtered.get(index).copied(), None)?;
                     } else if message.query::<IActivatedEventAbi>()?.is_some() {
                         session.accept();
                     }
                 } else if origin.same_object(&session.style_rows.identity) {
-                    if let Some(index) = changed_row(message)? {
+                    if let Some(index) = changed_row(message, &session.style_rows)? {
                         session.style = index;
                         session.style_rows.select(Some(index))?;
                         session.refresh()?;
@@ -256,7 +383,7 @@ impl FontDialog {
                         session.accept();
                     }
                 } else if origin.same_object(&session.size_rows.identity) {
-                    if let Some(index) = changed_row(message)? {
+                    if let Some(index) = changed_row(message, &session.size_rows)? {
                         if let Some(&size) = SIZES.get(index) {
                             session.size.set_text(&size.to_string())?;
                             session.points = Some(size);
@@ -286,53 +413,88 @@ impl Session {
 
     /// Resolves the current face and size from authoritative catalog indices.
     fn choice(&self) -> Option<FontChoice> {
-        let family = self.families.get(self.family?)?;
         Some(FontChoice {
-            face: *family.faces.get(self.style)?,
+            face: self.selected_face()?.clone(),
             points: self.points?,
         })
     }
 
-    /// Filters metadata and replaces one leaf, invalidating events from the old result set.
-    fn search(&mut self, ui: &Ui, query: &str) -> Result<(), NcStatus> {
-        let query = query.trim().to_lowercase();
-        let filtered = self.families.iter().enumerate()
-            .filter(|(_, family)| family.name.to_lowercase().contains(&query))
-            .map(|(index, _)| index).collect::<Vec<_>>();
-        if filtered == self.filtered {
-            return Ok(());
+    /// Filters metadata and invalidates events from the previous result set.
+    fn search(&mut self, query: &str) -> Result<(), NcStatus> {
+        let filtered = self.matching_families(query);
+        if filtered != self.filtered {
+            self.replace_filter(filtered)?;
         }
-        let selected = self.family.and_then(|selected| filtered.iter().position(|&index| index == selected));
-        self.family_rows.replace(ui, &self.queue, filtered.iter().map(|&index| self.families[index].name.clone()).collect(), selected)?;
-        self.filtered = filtered;
-        if selected.is_none() {
-            self.select_family(ui, None)?;
+        if self.family.is_some_and(|family| !self.filtered.contains(&family)) {
+            self.select_family(None, None)?;
         }
         Ok(())
     }
 
+    fn matching_families(&self, query: &str) -> Vec<usize> {
+        let query = query.trim().to_lowercase();
+        self.families
+            .iter()
+            .enumerate()
+            .filter(|(_, family)| family.search_name.contains(&query))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    fn replace_filter(&mut self, filtered: Vec<usize>) -> Result<(), NcStatus> {
+        let selected = self.family.and_then(|selected| filtered.iter().position(|&index| index == selected));
+        self.family_rows
+            .replace(filtered.iter().map(|&index| self.families[index].name.clone()).collect(), selected)?;
+        self.filtered = filtered;
+        Ok(())
+    }
+
+    /// Keeps the search, size, exact draft face and focused leaf when discovery arrives.
+    #[cfg(target_os = "linux")]
+    fn replace_catalog(&mut self, discovered: Vec<Face>) -> Result<(), NcStatus> {
+        let query = self.search.text()?;
+        let source = self.selected_face().map(|face| face.source.clone());
+        self.families = catalog::group(discovered);
+        let family = source
+            .as_ref()
+            .and_then(|source| self.families.iter().position(|family| family.faces.iter().any(|face| face.source == *source)));
+        self.family = None;
+        self.select_family(family, source.as_ref())?;
+        self.replace_filter(self.matching_families(&query))
+    }
+
     /// Selects a family's default face and updates the actual style rows.
-    fn select_family(&mut self, ui: &Ui, family: Option<usize>) -> Result<(), NcStatus> {
+    fn select_family(&mut self, family: Option<usize>, source: Option<&Source>) -> Result<(), NcStatus> {
         if family != self.family {
-            let labels = family.map_or_else(Vec::new, |index| self.families[index].styles());
-            let regular = labels.iter().position(|style| style.as_ref() == "Regular").unwrap_or(0);
-            self.style_rows.replace(ui, &self.queue, labels, family.map(|_| regular))?;
+            let (labels, selected) = family.map_or_else(
+                || (Vec::new(), None),
+                |index| {
+                    let family = &self.families[index];
+                    let style = source
+                        .and_then(|source| family.faces.iter().position(|face| face.source == *source))
+                        .unwrap_or_else(|| family.default_style());
+                    (family.styles(), Some(style))
+                },
+            );
+            self.style_rows.replace(labels, selected)?;
             self.family = family;
-            self.style = regular;
+            self.style = selected.unwrap_or(0);
         }
         self.refresh()
     }
 
+    fn selected_face(&self) -> Option<&Face> {
+        self.families.get(self.family?)?.faces.get(self.style)
+    }
+
     /// Synchronizes selection readouts and disables acceptance of an incomplete draft.
     fn refresh(&mut self) -> Result<(), NcStatus> {
-        let style = self.family.and_then(|index| self.families[index].faces.get(self.style));
-        self.style_value.set_text(style.map_or("", |face| face.labels().1))?;
-        if let Some(choice) = self.choice() {
-            self.ok.clear_flags(WidgetOptions::NO_INTERACT)?;
-            self.preview.set_text(&choice.description())
+        let face = self.family.and_then(|index| self.families[index].faces.get(self.style));
+        self.style_value.set_text(face.map_or("", |face| face.style.as_ref()))?;
+        if face.is_some() && self.points.is_some() {
+            self.ok.clear_flags(WidgetOptions::NO_INTERACT)
         } else {
-            self.ok.set_flags(WidgetOptions::NO_INTERACT)?;
-            self.preview.set_text("Select a family and enter a size from 1 to 512 pt")
+            self.ok.set_flags(WidgetOptions::NO_INTERACT)
         }
     }
 }
@@ -347,10 +509,12 @@ fn selector_column<I: ComInterface>(ui: &Ui, title: &str, field: OwnedWidget<I>,
 }
 
 /// Returns the selected row from the existing typed choice event.
-fn changed_row(message: &EventMessage) -> Result<Option<usize>, NcStatus> {
-    let Some(event) = message.query::<IChoiceChangedEventAbi>()? else { return Ok(None) };
+fn changed_row(message: &EventMessage, selector: &Selector) -> Result<Option<usize>, NcStatus> {
+    let Some(event) = message.query::<IChoiceChangedEventAbi>()? else {
+        return Ok(None);
+    };
     Ok(match event.selection()? {
-        ChoiceSelection::Selected(index) => usize::try_from(index).ok(),
+        ChoiceSelection::Selected(row) => selector.decode(row),
         _ => None,
     })
 }

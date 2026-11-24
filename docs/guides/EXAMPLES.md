@@ -54,6 +54,19 @@ Grid > Reset View. Grid > Minor Lines controls density. Closing the main Demo
 Window hides it; Grid > Show Demo Window restores the same object. Minimize,
 maximize and restore use the window manager's geometry policy.
 
+Grid > Choose Font opens a modal above Writer. Search the Family list, choose a
+Style, and select or enter a Size in points. One pane previews the current face.
+OK logs the choice and Cancel or Escape discards it. The demo keeps the choice
+independent of Writer's document formatting.
+
+The chooser draws only visible selector rows in the theme font. Linux loads
+installed outline-font metadata through Fontconfig when `fc-list` is available.
+Other targets offer bundled faces, which are also available while Linux discovers
+its catalog. A native worker opens the selected face for the preview. Browser
+builds rasterize the bundled selection on the app thread after the same debounce.
+The preview uses 96 DPI and up to 512 × 128 physical pixels. The demo retains one
+current preview image and discards obsolete worker results before upload.
+
 File/View/Help menus demonstrate ordinary, disabled, checked and radio commands,
 cascading theme/spacing menus and a separate Popup button. Menu shortcuts are
 presentation hints; they do not automatically register keyboard accelerators.

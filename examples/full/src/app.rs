@@ -333,7 +333,8 @@ impl AppState for State {
 
     /// Removes the dialog after its routed commands settle and consumes the result once.
     fn apply_pending_changes(&mut self, _host: &Host, _size: Size) -> Result<ApplyOutcome, NcStatus> {
-        if !self.font_dialog.settle()? {
+        let closed = self.font_dialog.settle()?;
+        if !closed && !self.font_dialog.reveal_replacements()? {
             return Ok(ApplyOutcome::NothingPending);
         }
         if let Some(choice) = self.font_dialog.take_choice() {
@@ -348,6 +349,8 @@ impl AppState for State {
         if self.style.install(&mut self.ui)? {
             self.font_dialog.refresh_theme(&self.ui)?;
         }
+        #[cfg(target_os = "linux")]
+        self.font_dialog.publish_catalog()?;
         let area = rect(0, 0, size.width, size.height);
         if self.desktop.snapshot()?.rect != area {
             self.desktop.set_rect(area)?;
@@ -362,6 +365,10 @@ impl AppState for State {
             self.next_fps = seconds + 0.25;
         }
         Ok(true)
+    }
+
+    fn after_update(&mut self, host: &Host, size: Size) -> Result<(), NcStatus> {
+        self.font_dialog.after_update(host, size, self.last_seconds)
     }
 }
 
@@ -1097,7 +1104,7 @@ impl State {
         if self.writer_colors.handle(&self.rich_text_window, &mut self.rich_text, message)? {
             return Ok(());
         }
-        if self.font_dialog.handle(&self.ui, message)? {
+        if self.font_dialog.handle(message)? {
             return Ok(());
         }
         match &message.origin {

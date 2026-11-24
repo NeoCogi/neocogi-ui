@@ -35,6 +35,50 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     assert_eq!(app.state().log.text().unwrap(), log);
 }
 
+/// Publishes catalog rows, paints the selected face, and wheels the list without replacing the preview.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires the packaged native plugin graph and a GPU window"]
+fn packaged_full_font_dialog_scroll_keeps_live_preview() {
+    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let host = Rc::new(host);
+    let size = host.window.size().unwrap();
+    let app = TestApp::with_context(state, events, State::update, (host.clone(), size), |state, (host, size)| {
+        state.apply_pending_changes(host, *size)
+    });
+    app.state().activate(Action::ChooseFont).unwrap();
+    app.state().font_dialog.queue_scroll_fixture();
+    let start = std::time::Instant::now();
+    let frame = || {
+        let seconds = start.elapsed().as_secs_f64();
+        app.state().frame(&host, size, seconds).unwrap();
+        app.update(&host.ui, size).unwrap();
+        app.state().after_update(&host, size).unwrap();
+        pollster::block_on(render_frame(&host, size)).unwrap();
+        app.state().font_dialog.observed_preview().unwrap()
+    };
+    let (revision, point, offset) = loop {
+        let (revision, ready, point, scroll, selected_y) = frame();
+        if ready && scroll.maximum.y > 0 {
+            let selected_y = selected_y.expect("catalog refresh must retain the exact draft");
+            assert!((scroll.requested.y..scroll.requested.y + scroll.viewport.height).contains(&selected_y));
+            break (revision, point, scroll.requested.y);
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(6), "missing preview or catalog families");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    };
+    host.ui.input(UiInput::Pointer(point), "").unwrap();
+    let delta = if offset > 0 { -84 } else { 84 };
+    for _ in 0..8 {
+        host.ui.input(UiInput::Scroll(Point { x: 0, y: delta }), "").unwrap();
+        let (current, ready, _, _, _) = frame();
+        assert_eq!(current, revision);
+        assert!(ready);
+    }
+    let (_, _, _, scroll, _) = frame();
+    assert_ne!(scroll.requested.y, offset, "wheel must actually move the family list");
+}
+
 /// Exercise the same leaf constructor used by both scene viewports through actual UI routing.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]

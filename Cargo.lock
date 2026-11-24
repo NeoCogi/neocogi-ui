@@ -856,6 +856,7 @@ dependencies = [
 name = "neocogi-demo-full"
 version = "0.2.0"
 dependencies = [
+ "fontdue",
  "js-sys",
  "neocogi-com-host",
  "neocogi-com-sdk",

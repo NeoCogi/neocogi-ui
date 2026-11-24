@@ -1,0 +1,197 @@
+//! Metadata-only catalog and exact preview face locators.
+use std::{borrow::Cow, collections::BTreeMap, io, sync::Arc};
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+
+use neocogi_demo_assets::BundledFont;
+
+/// Limit encoded bytes before handing one face to the worker's rasterizer.
+const FONT_BYTE_LIMIT: usize = 16 * 1024 * 1024;
+
+/// A concrete source, independent of the installed UI atlas or a displayed name.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Source {
+    Bundled(BundledFont),
+    #[cfg(target_os = "linux")]
+    Installed {
+        path: Arc<PathBuf>,
+        collection_index: u32,
+    },
+}
+
+impl Source {
+    /// Reads only the chosen face's source. The encoded bytes are dropped after rasterization.
+    pub(super) fn read(&self) -> io::Result<(Cow<'static, [u8]>, u32)> {
+        match self {
+            Self::Bundled(font) => Ok((font.bytes(FONT_BYTE_LIMIT)?, 0)),
+            #[cfg(target_os = "linux")]
+            Self::Installed { path, collection_index } => {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                let file = std::fs::File::open(path.as_path())?;
+                if !file.metadata()?.is_file() {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "font source is not a regular file"));
+                }
+                file.take(FONT_BYTE_LIMIT as u64 + 1).read_to_end(&mut bytes)?;
+                if bytes.len() > FONT_BYTE_LIMIT {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "font source exceeds preview byte limit"));
+                }
+                Ok((Cow::Owned(bytes), *collection_index))
+            }
+        }
+    }
+}
+
+/// Descriptive metadata for one exact, selectable face.
+#[derive(Clone)]
+pub(crate) struct Face {
+    pub(crate) family: Arc<str>,
+    pub(crate) style: Arc<str>,
+    pub(crate) source: Source,
+}
+
+/// The selectable faces under a family label and its cached search representation.
+pub(super) struct Family {
+    pub(super) name: Arc<str>,
+    pub(super) search_name: String,
+    pub(super) faces: Vec<Face>,
+}
+
+impl Family {
+    /// Returns the list labels in face order.
+    pub(super) fn styles(&self) -> Vec<Arc<str>> {
+        self.faces.iter().map(|face| face.style.clone()).collect()
+    }
+
+    /// Chooses a regular face when present, otherwise the family's first admitted face.
+    pub(super) fn default_style(&self) -> usize {
+        self.faces.iter().position(|face| face.style.eq_ignore_ascii_case("regular")).unwrap_or(0)
+    }
+}
+
+/// Bundled faces make the chooser usable while discovery is pending and on embedded builds.
+pub(super) fn bundled() -> Vec<Face> {
+    [
+        ("Fixedsys Excelsior 3.01", "Regular", BundledFont::Mono),
+        ("Open Sans", "Regular", BundledFont::Sans),
+        ("Open Sans", "Bold", BundledFont::SansBold),
+    ]
+    .into_iter()
+    .map(|(family, style, font)| Face {
+        family: family.into(),
+        style: style.into(),
+        source: Source::Bundled(font),
+    })
+    .collect()
+}
+
+/// Groups ready metadata. Keep the packaged or first stable discovered face for a duplicate label.
+pub(super) fn group(discovered: Vec<Face>) -> Vec<Family> {
+    let mut families = BTreeMap::<String, Family>::new();
+    for face in bundled().into_iter().chain(discovered) {
+        let search_name = face.family.to_lowercase();
+        let family = families.entry(search_name.clone()).or_insert_with(|| Family {
+            name: face.family.clone(),
+            search_name,
+            faces: Vec::new(),
+        });
+        if !family.faces.iter().any(|old| old.style.eq_ignore_ascii_case(&face.style)) {
+            family.faces.push(face);
+        }
+    }
+    families.into_values().collect()
+}
+
+/// Enumerates local outline metadata through Fontconfig on the background worker.
+#[cfg(target_os = "linux")]
+pub(super) fn installed() -> Vec<Face> {
+    use std::{
+        io::Read,
+        process::{Command, Stdio},
+    };
+    const CATALOG_LIMIT: usize = 4 * 1024 * 1024;
+    const FORMAT: &str = "%{family[0]}\x1f%{style[0]}\x1f%{index}\x1f%{scalable}\x1f%{file}\x1e";
+    let Ok(mut child) = Command::new("fc-list")
+        .args(["--format", FORMAT])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let mut bytes = Vec::new();
+    let result = child
+        .stdout
+        .take()
+        .expect("piped stdout")
+        .take(CATALOG_LIMIT as u64 + 1)
+        .read_to_end(&mut bytes);
+    if result.is_err() || bytes.len() > CATALOG_LIMIT {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Vec::new();
+    }
+    if !child.wait().is_ok_and(|status| status.success()) {
+        return Vec::new();
+    }
+    parse_installed(&bytes)
+}
+
+/// Preserves native path bytes, accepts regular collection indices, and drops unsupported instances.
+#[cfg(target_os = "linux")]
+fn parse_installed(bytes: &[u8]) -> Vec<Face> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
+    let mut records = bytes
+        .split(|&byte| byte == 0x1e)
+        .filter_map(|record| {
+            let mut columns = record.splitn(5, |&byte| byte == 0x1f);
+            let name = |raw: &[u8]| {
+                let text = std::str::from_utf8(raw).ok()?.trim();
+                (!text.is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)).then(|| Arc::<str>::from(text))
+            };
+            let family = name(columns.next()?)?;
+            let style = name(columns.next()?)?;
+            let collection_index = std::str::from_utf8(columns.next()?).ok()?.parse::<u16>().ok()?;
+            if columns.next()? != b"True" {
+                return None;
+            }
+            let path = Path::new(OsStr::from_bytes(columns.next()?));
+            if !path.is_absolute()
+                || !path
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .is_some_and(|ext| ["ttf", "otf", "ttc", "otc"].iter().any(|kind| ext.eq_ignore_ascii_case(kind)))
+            {
+                return None;
+            }
+            Some(Face {
+                family,
+                style,
+                source: Source::Installed {
+                    path: Arc::new(path.to_owned()),
+                    collection_index: u32::from(collection_index),
+                },
+            })
+        })
+        .take(8_192)
+        .collect::<Vec<_>>();
+    records.sort_by(|a, b| match (&a.source, &b.source) {
+        (Source::Installed { path: a_path, collection_index: a_index }, Source::Installed { path: b_path, collection_index: b_index }) => {
+            a_path.cmp(b_path).then(a_index.cmp(b_index)).then(a.style.cmp(&b.style))
+        }
+        _ => unreachable!("catalog parser only emits installed sources"),
+    });
+    records
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn keeps_collection_index_and_skips_named_variation_instances() {
+        use super::{Source, parse_installed};
+        let rows = parse_installed(b"Example\x1fRegular\x1f2\x1fTrue\x1f/fonts/example.ttc\x1eExample\x1fBold\x1f65538\x1fTrue\x1f/fonts/example.ttc\x1e");
+        assert_eq!(rows.len(), 1);
+        assert!(matches!(rows[0].source, Source::Installed { collection_index: 2, .. }));
+    }
+}

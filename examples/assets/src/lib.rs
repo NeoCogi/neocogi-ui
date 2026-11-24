@@ -110,6 +110,48 @@ pub fn suzanne_obj() -> std::io::Result<std::borrow::Cow<'static, [u8]>> {
     }
 }
 
+/// Exact source files for the three faces shipped with the full demo.
+#[cfg(feature = "full-demo")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BundledFont {
+    /// Open Sans Regular.
+    Sans,
+    /// Open Sans Bold.
+    SansBold,
+    /// Fixedsys Excelsior Regular.
+    Mono,
+}
+
+#[cfg(feature = "full-demo")]
+impl BundledFont {
+    /// Reads the exact packaged source, with a byte limit before feeding a rasterizer.
+    pub fn bytes(self, limit: usize) -> std::io::Result<std::borrow::Cow<'static, [u8]>> {
+        use std::{borrow::Cow, io};
+        #[cfg(feature = "embed-assets")]
+        let bytes: Cow<'static, [u8]> = Cow::Borrowed(match self {
+            Self::Sans => include_bytes!("../../../assets/NORMAL.ttf"),
+            Self::SansBold => include_bytes!("../../../assets/BOLD.ttf"),
+            Self::Mono => include_bytes!("../../../assets/CONSOLE.ttf"),
+        });
+        #[cfg(not(feature = "embed-assets"))]
+        let bytes: Cow<'static, [u8]> = {
+            use std::io::Read;
+            let name = match self {
+                Self::Sans => "assets/NORMAL.ttf",
+                Self::SansBold => "assets/BOLD.ttf",
+                Self::Mono => "assets/CONSOLE.ttf",
+            };
+            let mut bytes = Vec::new();
+            std::fs::File::open(files::asset_path(name)?)?.take((limit as u64).saturating_add(1)).read_to_end(&mut bytes)?;
+            Cow::Owned(bytes)
+        };
+        if bytes.len() > limit {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "bundled font exceeds preview byte limit"));
+        }
+        Ok(bytes)
+    }
+}
+
 #[cfg(all(test, feature = "embed-assets"))]
 mod tests {
     use super::*;

@@ -1,8 +1,15 @@
 //! Fixed-height, data-backed selector rows inside the ordinary ScrollArea.
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use neocogi_com_sdk::{ComPtr, ComRef, NC_E_NOT_FOUND, NcStatus, WeakComBox};
-use neocogi_ui_contracts::{events::{IEventReceiverAbi, activated, choice_changed}, gfx::{AssetTables, abi::{ControlRole, SurfaceRole}}, *};
+use neocogi_ui_contracts::{
+    events::{IEventReceiverAbi, activated, choice_changed},
+    gfx::{
+        AssetTables,
+        abi::{ControlRole, SurfaceRole},
+    },
+    *,
+};
 
 use crate::app::rect;
 
@@ -16,6 +23,7 @@ pub(super) struct RowTheme {
     line_height: i32,
     ink: u32,
     selected_ink: u32,
+    pub(super) preview_ink: u32,
 }
 
 impl RowTheme {
@@ -23,23 +31,36 @@ impl RowTheme {
     pub(super) fn read(ui: &Ui) -> Result<Self, NcStatus> {
         let assets = ui.assets()?;
         let tables = AssetTables::read(assets.as_com_ref())?;
-        let (index, body) = tables.fonts.iter().enumerate()
+        let (index, body) = tables
+            .fonts
+            .iter()
+            .enumerate()
             .find(|(_, font)| tables.name(font.name) == Ok("body"))
             .ok_or(NC_E_NOT_FOUND)?;
         let selected = &tables.controls[ControlRole::Item.raw() as usize].focused.normal;
         let ink = tables.surfaces[SurfaceRole::Window.raw() as usize].normal.content_color;
+        let preview_ink = tables.controls[ControlRole::TextInput.raw() as usize].enabled.normal.content_color;
         Ok(Self {
             font: PaintFont { index: index as u32 },
             line_height: body.line_size,
             ink,
             selected_ink: selected.content_color,
+            preview_ink,
         })
     }
 }
 
-/// The application edits only the selected index. The leaf owns the immutable row text.
+/// A new visible dataset, adopted before the next input or layout.
+struct Replacement {
+    labels: Vec<Arc<str>>,
+    generation: u32,
+}
+
+/// The leaf owns the row text. The application publishes a complete replacement through its mailbox.
 struct Rows {
-    labels: Vec<Rc<str>>,
+    labels: Vec<Arc<str>>,
+    generation: u32,
+    pending: Rc<Cell<Option<Replacement>>>,
     selected: Rc<Cell<Option<usize>>>,
     theme: Rc<Cell<RowTheme>>,
     host: ComPtr<IWidgetHostAbi>,
@@ -51,7 +72,10 @@ impl LeafContent for Rows {
     const KEYBOARD: u16 = 1 | 2;
 
     fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
-        Ok(Size { width: 1, height: (self.labels.len() as i32).saturating_mul(ROW_HEIGHT) })
+        Ok(Size {
+            width: 1,
+            height: (self.labels.len() as i32).saturating_mul(ROW_HEIGHT),
+        })
     }
 
     fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
@@ -75,12 +99,15 @@ impl LeafContent for Rows {
                         None
                     }
                     _ => None,
-                }.and_then(|index| count.checked_sub(1).map(|last| index.min(last)))
+                }
+                .and_then(|index| count.checked_sub(1).map(|last| index.min(last)))
             }
             _ => None,
         };
         if let Some(index) = index.filter(|&index| index < count) {
-            self.host.post_event(self.events.as_com_ref(), choice_changed(ChoiceSelection::Selected(index as u64))?)
+            let row = (u64::from(self.generation) << 32) | index as u64;
+            self.host
+                .post_event(self.events.as_com_ref(), choice_changed(ChoiceSelection::Selected(row))?)
                 .map_err(|(status, _)| status)?;
         }
         Ok(GeometryChange::NoChange)
@@ -99,13 +126,27 @@ impl LeafContent for Rows {
             } else {
                 theme.ink
             };
-            let origin = Point { x: 4, y: row.y + (height - theme.line_height) / 2 };
+            let origin = Point {
+                x: 4,
+                y: row.y + (height - theme.line_height) / 2,
+            };
             painter.text_run(theme.font, origin, ink, &self.labels[index])?;
         }
         if state.focused {
             painter.frame_center(rect(0, state.clip.y, 2, state.clip.height), WidgetFrame::Item, WidgetVisualState::Focused)?;
         }
         Ok(())
+    }
+}
+
+impl DispatchingLeafContent for Rows {
+    /// Commits a new dataset without replacing the focusable widget.
+    fn dispatch_next(&mut self, context: &mut LeafDispatchContext<'_>) -> Result<bool, NcStatus> {
+        let Some(replacement) = self.pending.take() else { return Ok(false) };
+        self.labels = replacement.labels;
+        self.generation = replacement.generation;
+        context.geometry_changed();
+        Ok(true)
     }
 }
 
@@ -126,7 +167,9 @@ pub(super) struct Selector {
     scroll: ScrollAreaWidget,
     pub(super) identity: WeakComBox<IWidgetAbi>,
     selected: Rc<Cell<Option<usize>>>,
-    theme: Rc<Cell<RowTheme>>,
+    pending: Rc<Cell<Option<Replacement>>>,
+    generation: u32,
+    reveal_after_layout: bool,
 }
 
 impl Selector {
@@ -135,35 +178,66 @@ impl Selector {
         ui: &Ui,
         events: &ComPtr<IEventReceiverAbi>,
         theme: Rc<Cell<RowTheme>>,
-        labels: Vec<Rc<str>>,
+        labels: Vec<Arc<str>>,
         selected: Option<usize>,
     ) -> Result<(Self, OwnedWidget<ScrollAreaAbi>), NcStatus> {
         let selected = Rc::new(Cell::new(selected));
-        let rows = Rows { labels, selected: selected.clone(), theme: theme.clone(), host: ui.widgets().host()?, events: events.clone() };
-        let leaf = ui.widgets().leaf(rows, WidgetOptions::NONE)?;
+        let pending = Rc::new(Cell::new(None));
+        let rows = Rows {
+            labels,
+            generation: 0,
+            pending: pending.clone(),
+            selected: selected.clone(),
+            theme,
+            host: ui.widgets().host()?,
+            events: events.clone(),
+        };
+        let leaf = ui.widgets().dispatching_leaf(rows, WidgetOptions::NONE)?;
         let identity = leaf.node_interface()?;
         let owner = ui.widgets().scroll_area(leaf, true).map_err(|(status, _)| status)?;
         let scroll = owner.handle();
-        Ok((Self { scroll, identity, selected, theme }, owner))
+        Ok((
+            Self {
+                scroll,
+                identity,
+                selected,
+                pending,
+                generation: 0,
+                reveal_after_layout: false,
+            },
+            owner,
+        ))
     }
 
-    /// Replaces the one content leaf when its dataset changes. Stale events keep the old identity.
-    pub(super) fn replace(
-        &mut self,
-        ui: &Ui,
-        events: &ComPtr<IEventReceiverAbi>,
-        labels: Vec<Rc<str>>,
-        selected: Option<usize>,
-    ) -> Result<(), NcStatus> {
-        let selection = Rc::new(Cell::new(selected));
-        let rows = Rows { labels, selected: selection.clone(), theme: self.theme.clone(), host: ui.widgets().host()?, events: events.clone() };
-        let leaf = ui.widgets().leaf(rows, WidgetOptions::NONE)?;
-        let identity = leaf.node_interface()?;
-        self.scroll.replace_content(leaf).map_err(|(status, _)| status)?;
-        self.identity = identity;
-        self.selected = selection;
+    /// Updates row data while preserving the scroll area and keyboard focus.
+    pub(super) fn replace(&mut self, labels: Vec<Arc<str>>, selected: Option<usize>) -> Result<(), NcStatus> {
+        let generation = self.generation.checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
         self.scroll.set_offset(Point { x: 0, y: 0 })?;
-        self.select(selected)
+        self.pending.set(Some(Replacement { labels, generation }));
+        self.generation = generation;
+        self.selected.set(selected);
+        self.reveal_after_layout = selected.is_some();
+        Ok(())
+    }
+
+    /// Requests reveal after the dispatcher has adopted and measured the replacement rows.
+    pub(super) fn reveal_replacement(&mut self) -> Result<bool, NcStatus> {
+        if !self.reveal_after_layout {
+            return Ok(false);
+        }
+        self.select(self.selected.get())?;
+        self.reveal_after_layout = false;
+        Ok(true)
+    }
+
+    /// Ignores a choice from a previous dataset even when it made it into the shared queue.
+    pub(super) fn decode(&self, row: u64) -> Option<usize> {
+        ((row >> 32) == u64::from(self.generation)).then_some(row as u32 as usize)
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn scroll_observation(&self) -> Result<(ScrollInfo, Option<i32>), NcStatus> {
+        Ok((self.scroll.info()?, self.selected.get().map(|row| row as i32 * ROW_HEIGHT)))
     }
 
     /// Publishes a selected row for paint and ensures the keyboard-selected row is visible.

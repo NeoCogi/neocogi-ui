@@ -18,6 +18,7 @@ vulkan = ["neocogi-demo-host/vulkan", "neocogi-platform/vulkan"]
 wgpu = ["neocogi-demo-host/wgpu", "neocogi-platform/wgpu"]
 
 [dependencies]
+fontdue = { workspace = true }
 neocogi-platform-contracts = { workspace = true }
 neocogi-com-host = { workspace = true }
 neocogi-ui-samples = { workspace = true }
