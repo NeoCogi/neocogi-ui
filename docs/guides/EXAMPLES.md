@@ -54,10 +54,11 @@ Grid > Reset View. Grid > Minor Lines controls density. Closing the main Demo
 Window hides it; Grid > Show Demo Window restores the same object. Minimize,
 maximize and restore use the window manager's geometry policy.
 
-Grid > Choose Font opens a modal above Writer. Search the Family list, choose a
-Style, and select or enter a Size in points. One pane previews the current face.
-OK logs the choice and Cancel or Escape discards it. The demo keeps the choice
-independent of Writer's document formatting.
+Writer's **Choose font** icon sits beside the Body, Title, Heading, and Mono
+presets. Search the Family list, choose a Style, and enter or select a Size in
+points. OK applies the face and size to the selection as one undoable edit. With
+a caret, the choice applies to subsequent typing. Cancel and Escape discard the
+draft and return keyboard focus to Writer.
 
 The chooser draws only visible selector rows in the theme font. Linux loads
 installed outline-font metadata through Fontconfig when `fc-list` is available.
@@ -66,6 +67,14 @@ its catalog. A native worker opens the selected face for the preview. Browser
 builds rasterize the bundled selection on the app thread after the same debounce.
 The preview uses 96 DPI and up to 512 × 128 physical pixels. The demo retains one
 current preview image and discards obsolete worker results before upload.
+
+Accepted choices use separate immutable glyph sheets at the selected size. The
+editor shares their coordinates between wrapping, hit testing, and paint, and
+retains the sheets through undo, redo, and theme changes. The demo prepares the
+font's printable Latin-1 glyphs with an underscore fallback and reuses an
+already admitted source and size for the lifetime of the editor. Each sheet is
+bounded to 2048 × 2048 pixels, and Writer admits at most 32 sheets or 32 MiB of
+RGBA payload. A choice that exceeds these limits leaves the dialog open.
 
 File/View/Help menus demonstrate ordinary, disabled, checked and radio commands,
 cascading theme/spacing menus and a separate Popup button. Menu shortcuts are

@@ -1,16 +1,19 @@
 //! One in-flight CPU font job. The dialog retains the newest draft while this worker is busy.
 use super::preview::{Mask, Request, rasterize};
+use super::{FontChoice, writer};
 
 pub(super) enum Job {
     #[cfg(target_os = "linux")]
     Catalog(u64),
     Preview(Request),
+    Writer(u64, FontChoice),
 }
 
 pub(super) enum Reply {
     #[cfg(target_os = "linux")]
     Catalog(u64, Vec<super::catalog::Face>),
     Preview(Request, Option<Mask>),
+    Writer(u64, FontChoice, Option<writer::Sheet>),
     #[cfg(not(target_arch = "wasm32"))]
     Disconnected,
 }
@@ -23,6 +26,10 @@ fn run(job: Job) -> Reply {
         Job::Preview(request) => {
             let mask = rasterize(&request);
             Reply::Preview(request, mask)
+        }
+        Job::Writer(session, choice) => {
+            let sheet = writer::rasterize(&choice);
+            Reply::Writer(session, choice, sheet)
         }
     }
 }

@@ -17,6 +17,7 @@ pub const ICONS: &[(&str, &str)] = &[
     ("format-text-fields", "assets/FORMAT_TEXT_FIELDS.png"),
     ("format-title", "assets/FORMAT_TITLE.png"),
     ("format-size", "assets/FORMAT_SIZE.png"),
+    ("choose-font", "assets/CHOOSE_FONT.png"),
     ("format-code", "assets/FORMAT_CODE.png"),
     ("format-color-text", "assets/FORMAT_COLOR_TEXT.png"),
     ("format-highlight", "assets/FORMAT_HIGHLIGHT.png"),

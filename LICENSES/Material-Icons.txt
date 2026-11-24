@@ -10,6 +10,7 @@ The demo's FORMAT_*.png, UNDO.png, and REDO.png files render the upstream filled
   FORMAT_TEXT_FIELDS.png   editor/text_fields
   FORMAT_TITLE.png         editor/title
   FORMAT_SIZE.png          editor/format_size
+  CHOOSE_FONT.png          content/font_download
   FORMAT_CODE.png          action/code
   FORMAT_COLOR_TEXT.png    editor/format_color_text (removed the static color bar)
   FORMAT_HIGHLIGHT.png     editor/border_color (removed the static color bar)

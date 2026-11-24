@@ -59,6 +59,7 @@ enum Display {
     Loading,
     Ready(Rc<Image>),
     Unavailable,
+    Message(&'static str),
 }
 
 /// Shared paint-only state. Only the owner installs a new image.
@@ -100,6 +101,7 @@ impl LeafContent for Pane {
             ),
             Display::Empty => painter.text(state.rect, "Choose a family and enter a size from 1 to 512 pt"),
             Display::Unavailable => painter.text(state.rect, "Preview unavailable"),
+            Display::Message(text) => painter.text(state.rect, text),
             Display::Loading | Display::Ready(_) => painter.text(state.rect, "Updating preview..."),
         }
     }
@@ -209,6 +211,11 @@ impl Preview {
         if self.request.is_some() {
             self.pane.display.replace(Display::Unavailable);
         }
+    }
+
+    /// Reports a pending or rejected Writer formatting command in the same pane.
+    pub(super) fn message(&self, text: &'static str) {
+        self.pane.display.replace(Display::Message(text));
     }
 
     /// All fields are authoritative, including the serial when a user revisits a previous face.

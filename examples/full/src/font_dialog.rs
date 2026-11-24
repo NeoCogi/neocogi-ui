@@ -3,6 +3,7 @@ mod catalog;
 mod preview;
 mod rows;
 mod worker;
+mod writer;
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -29,17 +30,14 @@ pub(super) struct FontChoice {
     pub(super) points: u16,
 }
 
-impl FontChoice {
-    /// Presents the accepted face and size in the demo log.
-    pub(super) fn description(&self) -> String {
-        format!("{} / {} / {} pt", self.face.family, self.face.style, self.points)
-    }
-}
-
-/// A terminal decision survives a transient failure to close the modal.
+/// Modal acceptance holds Writer's input until the matching font is applied or cancelled.
 enum Completion {
     Cancelled,
     Accepted(FontChoice),
+    Preparing,
+    Prepared(FontChoice, writer::ReadyFont),
+    Rejected,
+    Applied,
 }
 
 /// All weak controls and draft values belong to the current modal only.
@@ -70,7 +68,8 @@ struct Session {
 #[derive(Default)]
 pub(super) struct FontDialog {
     session: Option<Session>,
-    accepted: Option<FontChoice>,
+    /// Reuse existing editor-owned sheets when a choice is repeated.
+    applied_fonts: Vec<(Source, u16, u64)>,
     next_session: u64,
     worker: Option<Worker>,
     #[cfg(target_os = "linux")]
@@ -173,7 +172,7 @@ impl FontDialog {
         let session = self.session.as_ref().expect("just mounted");
         if let Err(status) = session.window.set_visibility(Visibility::Visible) {
             self.cancel();
-            self.settle()?;
+            self.close()?;
             return Err(status);
         }
         if self.worker.is_none() {
@@ -194,14 +193,62 @@ impl FontDialog {
     /// Records Escape or owner withdrawal for post-route teardown.
     pub(super) fn cancel(&mut self) {
         if let Some(session) = &mut self.session {
-            session.completion.get_or_insert(Completion::Cancelled);
+            if !matches!(session.completion, Some(Completion::Applied)) {
+                session.completion = Some(Completion::Cancelled);
+            }
+        }
+    }
+
+    /// Applies a cached sheet immediately or waits for the owned worker result before restoring focus.
+    pub(super) fn settle(&mut self, owner: &ComPtr<IWindowAbi>, editor: &mut RichTextAreaWidget) -> Result<bool, NcStatus> {
+        let Some(session) = &mut self.session else { return Ok(false) };
+        let change = match session.completion.take() {
+            Some(Completion::Accepted(choice)) => {
+                let Some((_, _, key)) = self
+                    .applied_fonts
+                    .iter()
+                    .find(|(source, points, _)| *source == choice.face.source && *points == choice.points)
+                else {
+                    session.completion = Some(Completion::Accepted(choice));
+                    return Ok(false);
+                };
+                editor.as_interface_mut().apply_style_change(TextStyleChange::SetCustomFont(*key))
+            }
+            Some(Completion::Prepared(choice, sheet)) => sheet.apply(editor).map(|key| {
+                self.applied_fonts.push((choice.face.source, choice.points, key));
+            }),
+            Some(Completion::Rejected) => {
+                session.resume_draft()?;
+                return Ok(true);
+            }
+            other => {
+                session.completion = other;
+                return self.close_and_focus(owner, editor);
+            }
+        };
+        if change.is_err() {
+            session.resume_draft()?;
+            return Ok(true);
+        }
+        session.completion = Some(Completion::Applied);
+        self.close_and_focus(owner, editor)
+    }
+
+    fn close_and_focus(&mut self, owner: &ComPtr<IWindowAbi>, editor: &RichTextAreaWidget) -> Result<bool, NcStatus> {
+        if !self.close()? {
+            return Ok(false);
+        }
+        let editor = editor.node_interface()?;
+        match owner.focus_widget(editor.as_com_ref()) {
+            Ok(()) | Err(UI_E_POLICY | UI_E_CLOSED) => Ok(true),
+            Err(error) => Err(error),
         }
     }
 
     /// Closes a completed modal once and returns whether its topology was removed.
-    pub(super) fn settle(&mut self) -> Result<bool, NcStatus> {
+    fn close(&mut self) -> Result<bool, NcStatus> {
         let Some(session) = &mut self.session else { return Ok(false) };
-        if session.completion.is_none() {
+        if !matches!(session.completion, Some(Completion::Cancelled | Completion::Applied)) {
             return Ok(false);
         }
         match session.window.close() {
@@ -210,20 +257,12 @@ impl FontDialog {
             Err(_) if matches!(session.window.snapshot(), Err(UI_E_CLOSED)) => {}
             Err(error) => return Err(error),
         }
-        let session = self.session.take().expect("present while closing");
+        self.session = None;
         #[cfg(target_os = "linux")]
         {
             self.discovered = None;
         }
-        if let Some(Completion::Accepted(choice)) = session.completion {
-            self.accepted = Some(choice);
-        }
         Ok(true)
-    }
-
-    /// Removes the exact result after the demo consumes it.
-    pub(super) fn take_choice(&mut self) -> Option<FontChoice> {
-        self.accepted.take()
     }
 
     /// Applies scroll requests after replacement datasets have committed their viewport geometry.
@@ -241,6 +280,12 @@ impl FontDialog {
     pub(super) fn focus_family(&self) -> Result<(), NcStatus> {
         let session = self.session.as_ref().expect("font dialog must be open");
         session.window.focus_widget(session.family_rows.identity.as_com_ref())
+    }
+
+    #[cfg(test)]
+    /// Observes committed modal presence during acceptance tests.
+    pub(super) fn is_open(&self) -> bool {
+        self.session.is_some()
     }
 
     #[cfg(all(test, target_os = "linux"))]
@@ -272,8 +317,8 @@ impl FontDialog {
     /// Applies new metadata before layout and input. Existing leaves keep their focus identities.
     #[cfg(target_os = "linux")]
     pub(super) fn publish_catalog(&mut self) -> Result<(), NcStatus> {
-        if let (Some(session), Some(faces)) = (&mut self.session, self.discovered.take()) {
-            if session.completion.is_none() && !faces.is_empty() {
+        if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) {
+            if let Some(faces) = self.discovered.take().filter(|faces| !faces.is_empty()) {
                 session.replace_catalog(faces)?;
             }
         }
@@ -297,6 +342,19 @@ impl FontDialog {
                     session.preview.complete(host, key, mask);
                 }
             }
+            Some(Reply::Writer(id, choice, sheet)) => {
+                if let Some(session) = self
+                    .session
+                    .as_mut()
+                    .filter(|session| session.id == id && matches!(session.completion, Some(Completion::Preparing)))
+                {
+                    if let Some(sheet) = sheet.and_then(|sheet| sheet.upload(host).ok()) {
+                        session.completion = Some(Completion::Prepared(choice, sheet));
+                    } else {
+                        session.completion = Some(Completion::Rejected);
+                    }
+                }
+            }
             #[cfg(target_os = "linux")]
             Some(Reply::Catalog(id, faces)) if self.session.as_ref().is_some_and(|session| session.id == id) => {
                 self.discovered = Some(faces);
@@ -305,14 +363,29 @@ impl FontDialog {
             Some(Reply::Disconnected) => self.worker = None,
             _ => {}
         }
-        let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) else {
-            return Ok(());
-        };
+        let Some(session) = &mut self.session else { return Ok(()) };
         let Some(worker) = &mut self.worker else {
-            session.preview.unavailable();
+            if matches!(session.completion, Some(Completion::Accepted(_) | Completion::Preparing)) {
+                session.completion = Some(Completion::Rejected);
+            } else if session.completion.is_none() {
+                session.preview.unavailable();
+            }
             return Ok(());
         };
-        if !worker.idle() || !session.preview.has_bounds() {
+        if !worker.idle() {
+            return Ok(());
+        }
+        if matches!(session.completion, Some(Completion::Accepted(_))) {
+            let Some(Completion::Accepted(choice)) = session.completion.replace(Completion::Preparing) else {
+                unreachable!()
+            };
+            if !worker.start(Job::Writer(session.id, choice)) {
+                self.worker = None;
+                session.completion = Some(Completion::Rejected);
+            }
+            return Ok(());
+        }
+        if session.completion.is_some() || !session.preview.has_bounds() {
             return Ok(());
         }
         let job = session.preview.next(seconds).map(Job::Preview);
@@ -346,6 +419,12 @@ impl FontDialog {
                 }
                 Ok(true)
             }
+            EventOrigin::Widget(origin) if origin.is_alive() && origin.same_object(session.cancel.as_interface()) => {
+                if message.query::<IActivatedEventAbi>()?.is_some() {
+                    self.cancel();
+                }
+                Ok(true)
+            }
             EventOrigin::Widget(origin) if origin.is_alive() && session.completion.is_none() => {
                 if origin.same_object(session.search.as_interface()) {
                     if let Some(event) = message.query::<ITextChangedEventAbi>()? {
@@ -357,22 +436,18 @@ impl FontDialog {
                         session.size_rows.select(session.points.and_then(size_index))?;
                         session.refresh()?;
                     } else if message.query::<ITextSubmittedEventAbi>()?.is_some() {
-                        session.accept();
+                        session.accept()?;
                     }
                 } else if origin.same_object(session.ok.as_interface()) {
                     if message.query::<IActivatedEventAbi>()?.is_some() {
-                        session.accept();
-                    }
-                } else if origin.same_object(session.cancel.as_interface()) {
-                    if message.query::<IActivatedEventAbi>()?.is_some() {
-                        session.completion = Some(Completion::Cancelled);
+                        session.accept()?;
                     }
                 } else if origin.same_object(&session.family_rows.identity) {
                     if let Some(index) = changed_row(message, &session.family_rows)? {
                         session.family_rows.select(Some(index))?;
                         session.select_family(session.filtered.get(index).copied(), None)?;
                     } else if message.query::<IActivatedEventAbi>()?.is_some() {
-                        session.accept();
+                        session.accept()?;
                     }
                 } else if origin.same_object(&session.style_rows.identity) {
                     if let Some(index) = changed_row(message, &session.style_rows)? {
@@ -380,7 +455,7 @@ impl FontDialog {
                         session.style_rows.select(Some(index))?;
                         session.refresh()?;
                     } else if message.query::<IActivatedEventAbi>()?.is_some() {
-                        session.accept();
+                        session.accept()?;
                     }
                 } else if origin.same_object(&session.size_rows.identity) {
                     if let Some(index) = changed_row(message, &session.size_rows)? {
@@ -391,7 +466,7 @@ impl FontDialog {
                             session.refresh()?;
                         }
                     } else if message.query::<IActivatedEventAbi>()?.is_some() {
-                        session.accept();
+                        session.accept()?;
                     }
                 } else {
                     return Ok(false);
@@ -405,10 +480,22 @@ impl FontDialog {
 
 impl Session {
     /// Captures an exact, valid draft once before attempting close.
-    fn accept(&mut self) {
+    fn accept(&mut self) -> Result<(), NcStatus> {
         if let Some(choice) = self.choice() {
-            self.completion.get_or_insert(Completion::Accepted(choice));
+            self.search.set_flags(WidgetOptions::NO_INTERACT)?;
+            self.size.set_flags(WidgetOptions::NO_INTERACT)?;
+            self.completion = Some(Completion::Accepted(choice));
+            self.preview.message("Preparing font...");
         }
+        Ok(())
+    }
+
+    /// Restores draft interaction inside the layout-aware application boundary.
+    fn resume_draft(&mut self) -> Result<(), NcStatus> {
+        self.search.clear_flags(WidgetOptions::NO_INTERACT)?;
+        self.size.clear_flags(WidgetOptions::NO_INTERACT)?;
+        self.preview.message("This font or size could not be applied");
+        Ok(())
     }
 
     /// Resolves the current face and size from authoritative catalog indices.

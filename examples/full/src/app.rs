@@ -333,12 +333,9 @@ impl AppState for State {
 
     /// Removes the dialog after its routed commands settle and consumes the result once.
     fn apply_pending_changes(&mut self, _host: &Host, _size: Size) -> Result<ApplyOutcome, NcStatus> {
-        let closed = self.font_dialog.settle()?;
-        if !closed && !self.font_dialog.reveal_replacements()? {
+        let changed = self.font_dialog.settle(&self.rich_text_window, &mut self.rich_text)?;
+        if !changed && !self.font_dialog.reveal_replacements()? {
             return Ok(ApplyOutcome::NothingPending);
-        }
-        if let Some(choice) = self.font_dialog.take_choice() {
-            self.write_log(&format!("Chosen font: {}", choice.description()))?;
         }
         Ok(ApplyOutcome::ChangesApplied)
     }
@@ -671,7 +668,6 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
     grid_menu.separator()?;
     menu_item(&grid_menu, &mut events_tx, "Show Demo Window", Action::ShowDemo)?;
     menu_item(&grid_menu, &mut events_tx, "Show Rich Text", Action::ShowRichText)?;
-    menu_item(&grid_menu, &mut events_tx, "Choose Font...", Action::ChooseFont)?;
     menu_item(&grid_menu, &mut events_tx, "About", Action::About)?;
     menus.attach_bar(desktop.as_com_ref(), &bar)?;
     let mut log = label(ui, "Welcome to neocogi-ui.")?;
@@ -862,6 +858,7 @@ fn rich_text_panel(ui: &Ui, inputs: &mut Inputs, rich_text: OwnedWidget<IRichTex
     ] {
         append_writer_button(ui, inputs, &mut toolbar, icon, help, Action::FormatRichText(change))?;
     }
+    append_writer_button(ui, inputs, &mut toolbar, "choose-font", "Choose font", Action::ChooseFont)?;
     let mut foreground = append_writer_button(ui, inputs, &mut toolbar, "format-color-text", "Text Color", Action::ChooseRichTextColor(ColorTarget::Foreground))?;
     let mut background = append_writer_button(ui, inputs, &mut toolbar, "format-highlight", "Text Highlight Color", Action::ChooseRichTextColor(ColorTarget::Background))?;
     foreground.as_interface_mut().set_color_indicator(DEFAULT_COLORS[0])?;

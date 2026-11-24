@@ -2,7 +2,7 @@
 use super::*;
 use neocogi_ui_contracts::events::testing::TestApp;
 
-/// Exercises modal selector keyboard routing, single acceptance, and Escape after reopening.
+/// A routed toolbar activation formats a reversed selection once and restores editing focus.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 #[ignore = "requires the packaged native plugin graph and a native GPU window"]
@@ -13,26 +13,95 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     let app = TestApp::with_context(state, events, State::update, (host.clone(), size), |state, (host, size)| {
         state.apply_pending_changes(host, *size)
     }).with_input_boundary(|state, boundary, _| state.input_boundary(boundary));
-    app.state().activate(Action::ChooseFont).unwrap();
-    app.update(&host.ui, size).unwrap();
-    pollster::block_on(render_frame(&host, size)).unwrap();
-    app.state().font_dialog.focus_family().unwrap();
+    let start = std::time::Instant::now();
+    let frame = || {
+        app.state().frame(&host, size, start.elapsed().as_secs_f64()).unwrap();
+        app.update(&host.ui, size).unwrap();
+        app.state().after_update(&host, size).unwrap();
+        pollster::block_on(render_frame(&host, size)).unwrap();
+    };
     let key = |key, repeat| host.ui.input(UiInput::Key(KeyStroke {
         key, action: KeyAction::Pressed { repeat }, modifiers: 0,
     }), "").unwrap();
-    key(KeyCode::Home, false);
+    let launch = || {
+        let state = app.state();
+        let (button, _) = state.inputs.buttons.iter().find(|(_, action)| matches!(action, Action::ChooseFont)).unwrap();
+        let widget = button.query::<IWidgetAbi>().unwrap();
+        state.rich_text_window.focus_widget(widget.as_com_ref()).unwrap();
+        key(KeyCode::Enter, false);
+    };
+    let style_at = |snapshot: &ComPtr<IRichTextSnapshotAbi>, byte: u64| {
+        let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
+        snapshot.style_spans(spans.output(0, snapshot.style_span_count().unwrap() as usize)).unwrap();
+        spans.into_vec().into_iter().find(|span| byte < span.end_byte).unwrap().style
+    };
+    let selection = TextSelection { anchor_byte: 9, caret_byte: 0 };
+    app.state().rich_text.as_interface_mut().set_selection(selection).unwrap();
+    let original = app.state().rich_text.as_interface().snapshot().unwrap();
+    frame();
+    launch();
+    app.update(&host.ui, size).unwrap();
+    app.state().font_dialog.focus_family().unwrap();
     key(KeyCode::Enter, false);
     key(KeyCode::Enter, true);
     app.update(&host.ui, size).unwrap();
-    let log = app.state().log.text().unwrap();
-    assert_eq!(log.matches("Chosen font: Fixedsys Excelsior 3.01 / Regular / 16 pt").count(), 1);
+    let accepted_at = std::time::Instant::now();
+    while app.state().font_dialog.is_open() {
+        assert!(accepted_at.elapsed() < std::time::Duration::from_secs(6), "font choice did not settle");
+        frame();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let snapshot = || app.state().rich_text.as_interface().snapshot().unwrap();
+    let changed = snapshot();
+    let TextFont::Custom(font) = style_at(&changed, 0).font else { panic!("exact font was not registered") };
+    assert_eq!(changed.selection().unwrap(), selection);
+    assert_eq!(style_at(&changed, 0), TextStyle { font: TextFont::Custom(font), ..style_at(&original, 0) });
+    assert_eq!(changed.text().unwrap().to_string().unwrap(), original.text().unwrap().to_string().unwrap());
+    assert!(changed.custom_font(font).unwrap().glyph_count().unwrap() > 90);
+    assert!(app.state().rich_text.as_interface_mut().undo().unwrap());
+    assert_eq!(style_at(&snapshot(), 0), style_at(&original, 0));
+    assert!(!app.state().rich_text.as_interface_mut().undo().unwrap());
+    assert!(app.state().rich_text.as_interface_mut().redo().unwrap());
+    assert_eq!(style_at(&snapshot(), 0).font, TextFont::Custom(font));
+    app.state().activate(Action::Theme(Theme::Windows95)).unwrap();
+    frame();
+    assert_eq!(style_at(&snapshot(), 0).font, TextFont::Custom(font));
 
-    app.state().activate(Action::ChooseFont).unwrap();
+    // A second choice at a collapsed caret reuses the sheet and formats later input.
+    let end = snapshot().text().unwrap().to_string().unwrap().len() as u64;
+    assert_ne!(style_at(&snapshot(), end - 1).font, TextFont::Custom(font));
+    app.state().rich_text.as_interface_mut().set_selection(TextSelection { anchor_byte: end, caret_byte: end }).unwrap();
+    frame();
+    launch();
     app.update(&host.ui, size).unwrap();
-    key(KeyCode::Escape, false);
+    app.state().font_dialog.focus_family().unwrap();
     key(KeyCode::Enter, false);
     app.update(&host.ui, size).unwrap();
-    assert_eq!(app.state().log.text().unwrap(), log);
+    assert!(!app.state().font_dialog.is_open());
+    host.ui.input(UiInput::Text, "N").unwrap();
+    frame();
+    assert!(snapshot().text().unwrap().to_string().unwrap().ends_with('N'));
+    assert_eq!(style_at(&snapshot(), end).font, TextFont::Custom(font));
+
+    // Cancel after the worker starts another face. Its late completion cannot format Writer.
+    let before_cancel = snapshot();
+    launch();
+    app.update(&host.ui, size).unwrap();
+    app.state().font_dialog.focus_family().unwrap();
+    key(KeyCode::Home, false);
+    key(KeyCode::Enter, false);
+    app.update(&host.ui, size).unwrap();
+    app.state().after_update(&host, size).unwrap();
+    key(KeyCode::Escape, false);
+    frame();
+    assert!(!app.state().font_dialog.is_open());
+    for _ in 0..4 { frame(); }
+    let after_cancel = snapshot();
+    assert_eq!(after_cancel.selection().unwrap(), before_cancel.selection().unwrap());
+    assert_eq!(style_at(&after_cancel, 0), style_at(&before_cancel, 0));
+    host.ui.input(UiInput::Text, "Y").unwrap();
+    frame();
+    assert_eq!(style_at(&snapshot(), end + 1).font, TextFont::Custom(font));
 }
 
 /// Publishes catalog rows, paints the selected face, and wheels the list without replacing the preview.
@@ -831,17 +900,17 @@ fn window_scroll_corner_checks(host: &Host, size: Size, window: &ComPtr<IWindowA
 fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     let mut help = Vec::new();
     for (button, action) in &state.inputs.buttons {
-        if matches!(action, Action::FormatRichText(_) | Action::ChooseRichTextColor(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
+        if matches!(action, Action::FormatRichText(_) | Action::ChooseFont | Action::ChooseRichTextColor(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
             assert!(button.label()?.to_string()?.is_empty(), "Writer commands are icon-only");
             let tooltip = button.query::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?;
             help.push(tooltip.read_tooltip_text()?.to_string()?);
         }
     }
-    assert_eq!(help.len(), 13);
+    assert_eq!(help.len(), 14);
     assert_eq!(&help[..2], ["Undo", "Redo"]);
-    assert_eq!(&help[6..8], ["Text Color", "Text Highlight Color"]);
+    assert_eq!(&help[6..9], ["Choose font", "Text Color", "Text Highlight Color"]);
     assert!(help.iter().all(|label| !label.is_empty()));
-    assert_eq!(&help[10..], ["Align left", "Center paragraph", "Align right"]);
+    assert_eq!(&help[11..], ["Align left", "Center paragraph", "Align right"]);
     Ok(())
 }
 
