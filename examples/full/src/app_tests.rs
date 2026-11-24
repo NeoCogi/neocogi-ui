@@ -945,6 +945,9 @@ fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
     for (button, action) in &state.inputs.buttons {
         if matches!(action, Action::FormatRichText(_) | Action::ChooseFont | Action::ChooseRichTextColor(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
             assert!(button.label()?.to_string()?.is_empty(), "Writer commands are icon-only");
+            let opens_chooser = matches!(action, Action::ChooseFont | Action::ChooseRichTextColor(_));
+            let flags = button.query::<IWidgetAbi>()?.requested_flags()?;
+            assert_eq!(flags.contains(WidgetOptions::NO_POINTER_FOCUS), !opens_chooser);
             let tooltip = button.query::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?;
             help.push(tooltip.read_tooltip_text()?.to_string()?);
         }
@@ -1244,16 +1247,14 @@ fn packaged_full_rich_text_is_editable_at_startup() {
     let document = Point { x: area.x + 60, y: area.y + 160 };
     let undo = Point { x: area.x + 21, y: area.y + 43 };
     let contents = || editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
-    let initial = contents();
-    click(undo);
-    press(KeyCode::Tab, 0);
-    press(KeyCode::Enter, 0);
-    assert_eq!(contents(), initial, "empty Undo and Redo preserve the document");
+    let editor_has_focus = || matches!(host.ui.text_input_area().unwrap(), TextInputArea::Area(_));
 
     // Click inside the document where it covers another sample window.
     click(document);
-    let before = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
-    assert_ne!(host.ui.text_input_area().unwrap(), TextInputArea::None);
+    let before = contents();
+    click(undo);
+    assert_eq!(contents(), before, "empty Undo preserves the document");
+    assert!(editor_has_focus(), "mouse Undo preserves the editor's keyboard focus");
     host.ui.input(UiInput::Text, "Ω").unwrap();
     app.update(&host.ui, size).unwrap();
     let after = editor.as_interface().snapshot().unwrap().text().unwrap().to_string().unwrap();
@@ -1261,11 +1262,19 @@ fn packaged_full_rich_text_is_editable_at_startup() {
     assert_eq!(after.replacen('Ω', "", 1), before);
     click(undo);
     assert_eq!(contents(), before);
+    assert!(editor_has_focus());
+    // Tab from the editor wraps to Undo, then advances to Redo.
+    press(KeyCode::Tab, 0);
     press(KeyCode::Tab, 0);
     press(KeyCode::Space, 0);
     assert_eq!(contents(), after);
+    press(KeyCode::Space, 0);
+    assert_eq!(contents(), after, "empty Redo preserves the document");
 
-    click(document);
+    // Shift+Tab traverses Redo, Undo, and the editor in reverse.
+    press(KeyCode::Tab, 4);
+    press(KeyCode::Tab, 4);
+    assert!(editor_has_focus());
     let mut command = editor.as_interface().clone();
     let selection = TextSelection { anchor_byte: 4, caret_byte: 0 };
     command.set_selection(selection).unwrap();
@@ -1284,9 +1293,17 @@ fn packaged_full_rich_text_is_editable_at_startup() {
     }
     click(undo);
     assert_eq!(paragraph(), ParagraphAlignment::Center);
+    // The click preserves keyboard focus on Align Left. Forward traversal reaches
+    // Align Center, Align Right, and the editor before wrapping back to Undo and Redo.
+    for _ in 0..3 {
+        press(KeyCode::Tab, 0);
+    }
+    assert!(editor_has_focus());
+    press(KeyCode::Tab, 0);
     press(KeyCode::Tab, 0);
     press(KeyCode::Enter, 0);
     assert_eq!(paragraph(), ParagraphAlignment::Left);
+    assert_eq!(command.selection(), Ok(selection));
 
 
     let scrolling = editor.scrolling().unwrap();

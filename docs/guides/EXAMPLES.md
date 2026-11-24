@@ -139,6 +139,13 @@ separately from committed UTF-8. The shared UI provides:
 - F10 or an unchorded Alt tap to enter menus; arrows, Home/End, Enter/Space and Escape
   navigate their actual compact rows.
 
+In Writer, clicking a font preset, underline command, paragraph alignment,
+Undo, or Redo keeps the window's current keyboard focus. When the editor has
+focus, you can type immediately after the click. From the editor, Tab wraps to
+Undo at the start of the toolbar, and Shift+Tab reaches Align Right at the end.
+Keep pressing Tab to go forward or Shift+Tab to go backward. Enter or Space
+activates a focused toolbar button, and traversal continues from that button.
+
 The grid and falloff editor accept pointer focus without adding inert Tab stops.
 Suzanne also accepts arrow-key orbiting and committed W/S zoom. Wheel input
 routes to the grid or Suzanne beneath the pointer without requiring

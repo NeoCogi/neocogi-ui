@@ -834,6 +834,9 @@ fn append_writer_button(
     action: Action,
 ) -> Result<ButtonWidget, NcStatus> {
     let mut control = button(ui, inputs, "", action)?;
+    if matches!(action, Action::FormatRichText(_) | Action::AlignRichText(_) | Action::UndoRichText | Action::RedoRichText) {
+        control.set_flags(WidgetOptions::NO_POINTER_FOCUS)?;
+    }
     control.set_named_icon(icon)?;
     let text = neocogi_com_sdk::NcString::from_utf8_str(help);
     control.as_interface().query_weak::<neocogi_ui_contracts::abi::core::ITooltipAbi>()?.set_tooltip_text(text.as_com_ref())?;
