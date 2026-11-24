@@ -19,6 +19,14 @@ use super::{catalog::Source, rows::RowTheme};
 const MAX_WIDTH: i32 = 512;
 const MAX_HEIGHT: i32 = 128;
 const PREVIEW_TEXT: &str = "The quick brown fox jumps over the lazy dog.";
+/// Keep one glyph scratch allocation bounded independently of the pane.
+const MAX_GLYPH_PIXELS: usize = 1024 * 1024;
+
+/// A worker result distinguishes a file failure from a face with no rasterizable specimen.
+pub(super) enum PreviewFailure {
+    Source,
+    Face,
+}
 
 /// Exact content and raster bounds. Scrolling never changes this key.
 #[derive(Clone, PartialEq)]
@@ -30,13 +38,33 @@ pub(super) struct Request {
     pub(super) size: Size,
 }
 
-/// Encodes the current pane only, at one byte per pixel on the worker.
+/// Coverage for the bounded preview pane or one glyph on the worker.
 pub(super) struct Mask {
     size: Size,
     coverage: Vec<u8>,
 }
 
 impl Mask {
+    /// Composites the visible part of a glyph scanline by scanline.
+    fn blend(&mut self, glyph: &Self, origin: Point) {
+        let Point { x, y } = origin;
+        let (min_x, min_y) = (x.max(0), y.max(0));
+        let max_x = x.saturating_add(glyph.size.width).min(self.size.width);
+        let max_y = y.saturating_add(glyph.size.height).min(self.size.height);
+        if min_x >= max_x || min_y >= max_y {
+            return;
+        }
+        for row in min_y..max_y {
+            let input = ((row - y) * glyph.size.width + (min_x - x)) as usize;
+            let output = (row * self.size.width + min_x) as usize;
+            let count = (max_x - min_x) as usize;
+            for (target, &alpha) in self.coverage[output..output + count].iter_mut().zip(&glyph.coverage[input..input + count]) {
+                let combined = u16::from(alpha) + (u16::from(*target) * (255 - u16::from(alpha)) + 127) / 255;
+                *target = combined as u8;
+            }
+        }
+    }
+
     /// Prepares one exact-size white coverage texture on the existing render owner.
     fn upload(self, host: &Host) -> Result<Image, NcStatus> {
         let rgba = self.coverage.into_iter().flat_map(|alpha| [255, 255, 255, alpha]).collect::<Vec<_>>();
@@ -58,7 +86,6 @@ enum Display {
     Empty,
     Loading,
     Ready(Rc<Image>),
-    Unavailable,
     Message(&'static str),
 }
 
@@ -100,7 +127,6 @@ impl LeafContent for Pane {
                 image.texture.as_com_ref(),
             ),
             Display::Empty => painter.text(state.rect, "Choose a family and enter a size from 1 to 512 pt"),
-            Display::Unavailable => painter.text(state.rect, "Preview unavailable"),
             Display::Message(text) => painter.text(state.rect, text),
             Display::Loading | Display::Ready(_) => painter.text(state.rect, "Updating preview..."),
         }
@@ -196,20 +222,24 @@ impl Preview {
     }
 
     /// The render owner uploads only a result that still belongs to this draft and session.
-    pub(super) fn complete(&self, host: &Host, request: Request, mask: Option<Mask>) {
+    pub(super) fn complete(&self, host: &Host, request: Request, mask: Result<Mask, PreviewFailure>) {
         if !self.matches(&request) {
             return;
         }
-        let display = match mask.and_then(|mask| mask.upload(host).ok()) {
-            Some(image) => Display::Ready(Rc::new(image)),
-            None => Display::Unavailable,
+        let display = match mask {
+            Ok(mask) => match mask.upload(host) {
+                Ok(image) => Display::Ready(Rc::new(image)),
+                Err(_) => Display::Message("Could not upload the font preview"),
+            },
+            Err(PreviewFailure::Source) => Display::Message("Could not read this font file"),
+            Err(PreviewFailure::Face) => Display::Message("No drawable preview for this font"),
         };
         self.pane.display.replace(display);
     }
 
     pub(super) fn unavailable(&self) {
         if self.request.is_some() {
-            self.pane.display.replace(Display::Unavailable);
+            self.message("The font preview worker is unavailable");
         }
     }
 
@@ -230,9 +260,9 @@ impl Preview {
 }
 
 /// Rasterizes the exact source once. The worker owns face, input bytes and glyph scratch.
-pub(super) fn rasterize(request: &Request) -> Option<Mask> {
-    let (bytes, index) = request.source.read().ok()?;
-    rasterize_bytes(request, bytes, index)
+pub(super) fn rasterize(request: &Request) -> Result<Mask, PreviewFailure> {
+    let (bytes, index) = request.source.read().map_err(|_| PreviewFailure::Source)?;
+    rasterize_bytes(request, bytes, index).ok_or(PreviewFailure::Face)
 }
 
 fn rasterize_bytes(request: &Request, bytes: impl AsRef<[u8]>, index: u32) -> Option<Mask> {
@@ -240,7 +270,7 @@ fn rasterize_bytes(request: &Request, bytes: impl AsRef<[u8]>, index: u32) -> Op
     if !(16..=MAX_WIDTH).contains(&width) || !(16..=MAX_HEIGHT).contains(&height) || !(1..=512).contains(&request.points) {
         return None;
     }
-    // The fixed Latin sentence uses scalar lookup, so full substitution tables are unnecessary.
+    // The English specimen uses individual mapped glyphs.
     let font = Font::from_bytes(
         bytes.as_ref(),
         FontSettings {
@@ -250,7 +280,8 @@ fn rasterize_bytes(request: &Request, bytes: impl AsRef<[u8]>, index: u32) -> Op
         },
     )
     .ok()?;
-    if PREVIEW_TEXT.chars().any(|ch| !ch.is_whitespace() && font.lookup_glyph_index(ch) == 0) {
+    // A source can change on disk after Fontconfig's catalog was built.
+    if PREVIEW_TEXT.chars().any(|scalar| font.lookup_glyph_index(scalar) == 0) {
         return None;
     }
     let pixels = f32::from(request.points) * 96. / 72.;
@@ -265,42 +296,88 @@ fn rasterize_bytes(request: &Request, bytes: impl AsRef<[u8]>, index: u32) -> Op
         ..Default::default()
     });
     layout.append(&[&font], &TextStyle::new(PREVIEW_TEXT, pixels, 0));
-    let mut coverage = vec![0; width as usize * height as usize];
+    let mut output = Mask {
+        size: request.size,
+        coverage: vec![0; width as usize * height as usize],
+    };
     for glyph in layout.glyphs() {
-        let (x, y) = (glyph.x as i32, glyph.y as i32);
-        let (glyph_width, glyph_height) = (i32::try_from(glyph.width).ok()?, i32::try_from(glyph.height).ok()?);
-        let min_x = x.max(0);
-        let min_y = y.max(0);
-        let max_x = x.saturating_add(glyph_width).min(width);
-        let max_y = y.saturating_add(glyph_height).min(height);
-        if min_x >= max_x || min_y >= max_y {
+        let origin = Point { x: glyph.x as i32, y: glyph.y as i32 };
+        // Avoid raster scratch for glyphs wholly outside the pane.
+        if origin.x >= width || origin.y >= height || origin.x.saturating_add(glyph.width as i32) <= 0 || origin.y.saturating_add(glyph.height as i32) <= 0 {
             continue;
         }
-        let area = glyph.width.checked_mul(glyph.height)?;
-        if area > 1024 * 1024 {
-            return None;
-        }
-        let (metrics, bitmap) = font.rasterize_indexed(glyph.key.glyph_index, glyph.key.px);
-        if metrics.width != glyph.width || metrics.height != glyph.height || bitmap.len() != area {
-            return None;
-        }
-        for row in min_y..max_y {
-            let input = (row - y) as usize * glyph.width + (min_x - x) as usize;
-            let output = (row * width + min_x) as usize;
-            let count = (max_x - min_x) as usize;
-            for (target, &alpha) in coverage[output..output + count].iter_mut().zip(&bitmap[input..input + count]) {
-                let combined = u16::from(alpha) + (u16::from(*target) * (255 - u16::from(alpha)) + 127) / 255;
-                *target = combined as u8;
-            }
+        if let Some(bitmap) = raster_glyph(&font, glyph.key.glyph_index, glyph.key.px, glyph.width, glyph.height) {
+            output.blend(&bitmap, origin);
         }
     }
-    coverage.iter().any(|&alpha| alpha != 0).then_some(Mask { size: request.size, coverage })
+    if output.coverage.iter().any(|&alpha| alpha != 0) {
+        return Some(output);
+    }
+
+    // A wrapped specimen can miss the entire pane at very large sizes. Crop one glyph at
+    // the actual requested size around a covered pixel so the pane still shows real ink.
+    for scalar in PREVIEW_TEXT.chars().filter(|scalar| !scalar.is_whitespace()) {
+        let index = font.lookup_glyph_index(scalar);
+        let metrics = font.metrics_indexed(index, pixels);
+        let Some(bitmap) = raster_glyph(&font, index, pixels, metrics.width, metrics.height) else {
+            continue;
+        };
+        let Some((anchor, _)) = bitmap
+            .coverage
+            .iter()
+            .enumerate()
+            .filter(|(_, alpha)| **alpha != 0)
+            .max_by_key(|(_, alpha)| **alpha)
+        else {
+            continue;
+        };
+        let x = cropped_origin(width, bitmap.size.width, anchor as i32 % bitmap.size.width);
+        let y = cropped_origin(height, bitmap.size.height, anchor as i32 / bitmap.size.width);
+        output.blend(&bitmap, Point { x, y });
+        return Some(output);
+    }
+    None
+}
+
+/// Centers a glyph that fits and anchors an oversized crop on an actual covered pixel.
+fn cropped_origin(pane: i32, glyph: i32, anchor: i32) -> i32 {
+    if glyph <= pane { (pane - glyph) / 2 } else { pane / 2 - anchor }
+}
+
+/// Rasterizes one bounded glyph at its exact scale.
+fn raster_glyph(font: &Font, index: u16, pixels: f32, width: usize, height: usize) -> Option<Mask> {
+    let area = width.checked_mul(height).filter(|area| (1..=MAX_GLYPH_PIXELS).contains(area))?;
+    let (metrics, coverage) = font.rasterize_indexed(index, pixels);
+    if (metrics.width, metrics.height) != (width, height) || coverage.len() != area {
+        return None;
+    }
+    Some(Mask {
+        size: Size {
+            width: width as i32,
+            height: height as i32,
+        },
+        coverage,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use neocogi_demo_assets::BundledFont;
+
+    #[test]
+    fn large_point_sizes_keep_visible_ink_in_a_small_pane() {
+        let request = Request {
+            session: 1,
+            revision: 1,
+            source: Source::Bundled(BundledFont::Sans),
+            points: 512,
+            size: Size { width: 16, height: 16 },
+        };
+        let preview = rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap();
+        assert!(preview.coverage.iter().any(|&alpha| alpha > 0));
+        assert_eq!(cropped_origin(16, 100, 42) + 42, 8);
+    }
 
     #[test]
     fn paints_exact_bundled_font_and_size_in_bounded_coverage() {
@@ -313,6 +390,12 @@ mod tests {
         };
         let regular = rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap();
         assert_eq!(regular.coverage.len(), 480 * 72);
+        request.points = 24;
+        assert_ne!(
+            regular.coverage,
+            rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap().coverage
+        );
+        request.points = 16;
         request.source = Source::Bundled(BundledFont::SansBold);
         assert_ne!(
             regular.coverage,

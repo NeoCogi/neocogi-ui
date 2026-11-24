@@ -62,11 +62,14 @@ draft and return keyboard focus to Writer.
 
 The chooser draws only visible selector rows in the theme font. Linux loads
 installed outline-font metadata through Fontconfig when `fc-list` is available.
+The chooser lists outline faces covering printable ASCII and within the 16 MiB
+file limit.
 Other targets offer bundled faces, which are also available while Linux discovers
 its catalog. A native worker opens the selected face for the preview. Browser
 builds rasterize the bundled selection on the app thread after the same debounce.
-The preview uses 96 DPI and up to 512 × 128 physical pixels. The demo retains one
-current preview image and discards obsolete worker results before upload.
+The preview uses 96 DPI and up to 512 × 128 physical pixels. At large sizes it can
+show a clipped glyph at the selected size. The demo retains one current preview
+image and discards obsolete worker results before upload.
 
 Accepted choices use separate immutable glyph sheets at the selected size. The
 editor shares their coordinates between wrapping, hit testing, and paint, and

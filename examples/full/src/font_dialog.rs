@@ -282,6 +282,18 @@ impl FontDialog {
         session.window.focus_widget(session.family_rows.identity.as_com_ref())
     }
 
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn focus_style(&self) -> Result<(), NcStatus> {
+        let session = self.session.as_ref().expect("font dialog must be open");
+        session.window.focus_widget(session.style_rows.identity.as_com_ref())
+    }
+
+    #[cfg(test)]
+    pub(super) fn focus_size(&self) -> Result<(), NcStatus> {
+        let session = self.session.as_ref().expect("font dialog must be open");
+        session.window.focus_widget(session.size_rows.identity.as_com_ref())
+    }
+
     #[cfg(test)]
     /// Observes committed modal presence during acceptance tests.
     pub(super) fn is_open(&self) -> bool {

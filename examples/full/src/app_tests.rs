@@ -146,6 +146,30 @@ fn packaged_full_font_dialog_scroll_keeps_live_preview() {
     }
     let (_, _, _, scroll, _) = frame();
     assert_ne!(scroll.requested.y, offset, "wheel must actually move the family list");
+
+    // The synthetic catalog keeps Open Sans last and routes its real bundled faces. Each
+    // changed selection must publish a new ready image in the same open dialog.
+    let mut revision = revision;
+    let mut change = |key| {
+        host.ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }), "").unwrap();
+        let started = std::time::Instant::now();
+        loop {
+            let (updated, ready, _, _, _) = frame();
+            if updated > revision && ready {
+                revision = updated;
+                break;
+            }
+            assert!(started.elapsed() < std::time::Duration::from_secs(6), "changed choice did not refresh: {key:?}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    app.state().font_dialog.focus_style().unwrap();
+    change(KeyCode::ArrowDown);
+    app.state().font_dialog.focus_size().unwrap();
+    change(KeyCode::ArrowDown);
+    app.state().font_dialog.focus_family().unwrap();
+    change(KeyCode::Home);
+    change(KeyCode::End);
 }
 
 /// Exercise the same leaf constructor used by both scene viewports through actual UI routing.

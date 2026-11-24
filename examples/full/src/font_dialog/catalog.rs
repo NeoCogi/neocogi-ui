@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use neocogi_demo_assets::BundledFont;
 
-/// Limit encoded bytes before handing one face to the worker's rasterizer.
+/// Bound encoded input before fontdue eagerly parses a face's outlines.
 const FONT_BYTE_LIMIT: usize = 16 * 1024 * 1024;
 
 /// A concrete source, independent of the installed UI atlas or a displayed name.
@@ -29,8 +29,12 @@ impl Source {
                 use std::io::Read;
                 let mut bytes = Vec::new();
                 let file = std::fs::File::open(path.as_path())?;
-                if !file.metadata()?.is_file() {
+                let metadata = file.metadata()?;
+                if !metadata.is_file() {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "font source is not a regular file"));
+                }
+                if metadata.len() > FONT_BYTE_LIMIT as u64 {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "font source exceeds preview byte limit"));
                 }
                 file.take(FONT_BYTE_LIMIT as u64 + 1).read_to_end(&mut bytes)?;
                 if bytes.len() > FONT_BYTE_LIMIT {
@@ -102,7 +106,7 @@ pub(super) fn group(discovered: Vec<Face>) -> Vec<Family> {
     families.into_values().collect()
 }
 
-/// Enumerates local outline metadata through Fontconfig on the background worker.
+/// Requests local outline faces that cover printable English keyboard characters.
 #[cfg(target_os = "linux")]
 pub(super) fn installed() -> Vec<Face> {
     use std::{
@@ -110,9 +114,9 @@ pub(super) fn installed() -> Vec<Face> {
         process::{Command, Stdio},
     };
     const CATALOG_LIMIT: usize = 4 * 1024 * 1024;
-    const FORMAT: &str = "%{family[0]}\x1f%{style[0]}\x1f%{index}\x1f%{scalable}\x1f%{file}\x1e";
+    const FORMAT: &str = "%{family[0]}\x1f%{style[0]}\x1f%{index}\x1f%{outline}\x1f%{file}\x1e";
     let Ok(mut child) = Command::new("fc-list")
-        .args(["--format", FORMAT])
+        .args(["--format", FORMAT, ":outline=true:charset=20-7e"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -134,7 +138,18 @@ pub(super) fn installed() -> Vec<Face> {
     if !child.wait().is_ok_and(|status| status.success()) {
         return Vec::new();
     }
-    parse_installed(&bytes)
+    let mut readable = BTreeMap::new();
+    let mut faces = parse_installed(&bytes);
+    // Stat each collection once before offering its faces. The worker rechecks the limit open.
+    faces.retain(|face| {
+        let Source::Installed { path, .. } = &face.source else {
+            unreachable!("only installed faces were parsed")
+        };
+        *readable
+            .entry(path.clone())
+            .or_insert_with(|| std::fs::metadata(path.as_path()).is_ok_and(|info| info.is_file() && info.len() <= FONT_BYTE_LIMIT as u64))
+    });
+    faces
 }
 
 /// Preserves native path bytes, accepts regular collection indices, and drops unsupported instances.
@@ -190,7 +205,7 @@ mod tests {
     #[test]
     fn keeps_collection_index_and_skips_named_variation_instances() {
         use super::{Source, parse_installed};
-        let rows = parse_installed(b"Example\x1fRegular\x1f2\x1fTrue\x1f/fonts/example.ttc\x1eExample\x1fBold\x1f65538\x1fTrue\x1f/fonts/example.ttc\x1e");
+        let rows = parse_installed(b"Example\x1fRegular\x1f2\x1fTrue\x1f/fonts/example.ttc\x1eExample\x1fBold\x1f65538\x1fTrue\x1f/fonts/example.ttc\x1eBitmap\x1fRegular\x1f0\x1fFalse\x1f/fonts/bitmap.ttf\x1e");
         assert_eq!(rows.len(), 1);
         assert!(matches!(rows[0].source, Source::Installed { collection_index: 2, .. }));
     }
