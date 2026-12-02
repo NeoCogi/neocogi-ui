@@ -726,7 +726,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         rich_text_window,
         rich_text: rich_text_handle,
         writer_colors,
-        font_dialog: FontDialog::default(),
+        font_dialog: FontDialog::new(neocogi_ui_contracts::services::gfx(runtime)?.font_rasterizer()?),
         auto_scroll: true,
         auto_item,
         minor_item,

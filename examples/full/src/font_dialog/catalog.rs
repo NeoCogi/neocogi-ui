@@ -4,9 +4,7 @@ use std::{borrow::Cow, collections::BTreeMap, io, sync::Arc};
 use std::path::PathBuf;
 
 use neocogi_demo_assets::BundledFont;
-
-/// Bound encoded input before fontdue eagerly parses a face's outlines.
-const FONT_BYTE_LIMIT: usize = 16 * 1024 * 1024;
+use neocogi_ui_contracts::gfx::abi::MAX_FONT_SOURCE_BYTES;
 
 /// A concrete source, independent of the installed UI atlas or a displayed name.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -23,7 +21,7 @@ impl Source {
     /// Reads only the chosen face's source. The encoded bytes are dropped after rasterization.
     pub(super) fn read(&self) -> io::Result<(Cow<'static, [u8]>, u32)> {
         match self {
-            Self::Bundled(font) => Ok((font.bytes(FONT_BYTE_LIMIT)?, 0)),
+            Self::Bundled(font) => Ok((font.bytes(MAX_FONT_SOURCE_BYTES)?, 0)),
             #[cfg(target_os = "linux")]
             Self::Installed { path, collection_index } => {
                 use std::io::Read;
@@ -33,11 +31,11 @@ impl Source {
                 if !metadata.is_file() {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "font source is not a regular file"));
                 }
-                if metadata.len() > FONT_BYTE_LIMIT as u64 {
+                if metadata.len() > MAX_FONT_SOURCE_BYTES as u64 {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "font source exceeds preview byte limit"));
                 }
-                file.take(FONT_BYTE_LIMIT as u64 + 1).read_to_end(&mut bytes)?;
-                if bytes.len() > FONT_BYTE_LIMIT {
+                file.take(MAX_FONT_SOURCE_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+                if bytes.len() > MAX_FONT_SOURCE_BYTES {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "font source exceeds preview byte limit"));
                 }
                 Ok((Cow::Owned(bytes), *collection_index))
@@ -147,7 +145,7 @@ pub(super) fn installed() -> Vec<Face> {
         };
         *readable
             .entry(path.clone())
-            .or_insert_with(|| std::fs::metadata(path.as_path()).is_ok_and(|info| info.is_file() && info.len() <= FONT_BYTE_LIMIT as u64))
+            .or_insert_with(|| std::fs::metadata(path.as_path()).is_ok_and(|info| info.is_file() && info.len() <= MAX_FONT_SOURCE_BYTES as u64))
     });
     faces
 }

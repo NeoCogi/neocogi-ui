@@ -66,16 +66,17 @@ installed outline-font metadata through Fontconfig when `fc-list` is available.
 The chooser lists outline faces covering printable ASCII and within the 16 MiB
 file limit.
 Other targets offer bundled faces, which are also available while Linux discovers
-its catalog. A native worker opens the selected face for the preview. Browser
-builds rasterize the bundled selection on the app thread after the same debounce.
+its catalog. A native worker reads the selected face and asks GFX to rasterize
+the preview. Browser builds call the linked GFX service on the app thread after
+the same debounce. Dynamic native builds use the service in `libnc_ui`.
 The preview uses 96 DPI and up to 512 × 128 physical pixels. At large sizes it can
 show a clipped glyph at the selected size. The demo retains one current preview
 image and discards obsolete worker results before upload.
 
 Accepted choices use separate immutable glyph sheets at the selected size. The
 editor shares their coordinates between wrapping, hit testing, and paint, and
-retains the sheets through undo, redo, and theme changes. The demo prepares the
-font's printable Latin-1 glyphs with an underscore fallback and reuses an
+retains the sheets through undo, redo, and theme changes. GFX prepares the
+font's printable Latin-1 glyphs with an underscore fallback. The demo reuses an
 already admitted source and size for the lifetime of the editor. Each sheet is
 bounded to 2048 × 2048 pixels, and Writer admits at most 32 sheets or 32 MiB of
 RGBA payload. A choice that exceeds these limits leaves the dialog open.

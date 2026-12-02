@@ -4,23 +4,16 @@ use std::{
     rc::Rc,
 };
 
-use fontdue::{
-    Font, FontSettings,
-    layout::{CoordinateSystem, HorizontalAlign, Layout, LayoutSettings, TextStyle, VerticalAlign},
-};
-use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
+use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcOutputBuffer, NcStatus};
 use neocogi_demo_host::Host;
 use neocogi_platform_contracts::render::{abi::ITextureFactoryAbi, source::initial_bytes};
 use neocogi_ui_contracts::*;
 
 use crate::app::rect;
-use super::{catalog::Source, rows::RowTheme};
+use super::{Rasterizer, catalog::Source, points_to_pixels, rows::RowTheme};
+use neocogi_ui_contracts::gfx::abi::{MAX_FONT_PREVIEW_HEIGHT, MAX_FONT_PREVIEW_WIDTH, MIN_FONT_PREVIEW_SIDE};
 
-const MAX_WIDTH: i32 = 512;
-const MAX_HEIGHT: i32 = 128;
 const PREVIEW_TEXT: &str = "The quick brown fox jumps over the lazy dog.";
-/// Keep one glyph scratch allocation bounded independently of the pane.
-const MAX_GLYPH_PIXELS: usize = 1024 * 1024;
 
 /// A worker result distinguishes a file failure from a face with no rasterizable specimen.
 pub(super) enum PreviewFailure {
@@ -38,33 +31,15 @@ pub(super) struct Request {
     pub(super) size: Size,
 }
 
-/// Coverage for the bounded preview pane or one glyph on the worker.
+/// Owned preview coverage returned by the worker for texture upload.
 pub(super) struct Mask {
+    /// Exact pane extent used by the request.
     size: Size,
+    /// Tightly packed coverage copied out of the GFX call.
     coverage: Vec<u8>,
 }
 
 impl Mask {
-    /// Composites the visible part of a glyph scanline by scanline.
-    fn blend(&mut self, glyph: &Self, origin: Point) {
-        let Point { x, y } = origin;
-        let (min_x, min_y) = (x.max(0), y.max(0));
-        let max_x = x.saturating_add(glyph.size.width).min(self.size.width);
-        let max_y = y.saturating_add(glyph.size.height).min(self.size.height);
-        if min_x >= max_x || min_y >= max_y {
-            return;
-        }
-        for row in min_y..max_y {
-            let input = ((row - y) * glyph.size.width + (min_x - x)) as usize;
-            let output = (row * self.size.width + min_x) as usize;
-            let count = (max_x - min_x) as usize;
-            for (target, &alpha) in self.coverage[output..output + count].iter_mut().zip(&glyph.coverage[input..input + count]) {
-                let combined = u16::from(alpha) + (u16::from(*target) * (255 - u16::from(alpha)) + 127) / 255;
-                *target = combined as u8;
-            }
-        }
-    }
-
     /// Prepares one exact-size white coverage texture on the existing render owner.
     fn upload(self, host: &Host) -> Result<Image, NcStatus> {
         let rgba = self.coverage.into_iter().flat_map(|alpha| [255, 255, 255, alpha]).collect::<Vec<_>>();
@@ -109,8 +84,8 @@ impl LeafContent for Pane {
 
     fn paint(&mut self, state: WidgetPaint, painter: &mut Painter<'_>) -> Result<(), NcStatus> {
         let bounds = Size {
-            width: state.rect.width.clamp(0, MAX_WIDTH),
-            height: state.rect.height.clamp(0, MAX_HEIGHT),
+            width: state.rect.width.clamp(0, MAX_FONT_PREVIEW_WIDTH),
+            height: state.rect.height.clamp(0, MAX_FONT_PREVIEW_HEIGHT),
         };
         self.state.bounds.set(bounds);
         // Release the local state borrow before calling any foreign painter method.
@@ -180,7 +155,7 @@ impl Preview {
 
     pub(super) fn has_bounds(&self) -> bool {
         let size = self.pane.bounds.get();
-        size.width >= 16 && size.height >= 16
+        size.width >= MIN_FONT_PREVIEW_SIDE && size.height >= MIN_FONT_PREVIEW_SIDE
     }
 
     /// Replaces the wanted preview only when the draft face, size or pane bounds change.
@@ -259,183 +234,29 @@ impl Preview {
     }
 }
 
-/// Rasterizes the exact source once. The worker owns face, input bytes and glyph scratch.
-pub(super) fn rasterize(request: &Request) -> Result<Mask, PreviewFailure> {
+/// Asks GFX for coverage of the selected face on the worker's calling thread.
+pub(super) fn rasterize(rasterizer: &Rasterizer, request: &Request) -> Result<Mask, PreviewFailure> {
     let (bytes, index) = request.source.read().map_err(|_| PreviewFailure::Source)?;
-    rasterize_bytes(request, bytes, index).ok_or(PreviewFailure::Face)
-}
-
-fn rasterize_bytes(request: &Request, bytes: impl AsRef<[u8]>, index: u32) -> Option<Mask> {
-    let (width, height) = (request.size.width, request.size.height);
-    if !(16..=MAX_WIDTH).contains(&width) || !(16..=MAX_HEIGHT).contains(&height) || !(1..=512).contains(&request.points) {
-        return None;
+    let mut output = NcOutputBuffer::new();
+    let count = (request.size.width * request.size.height) as usize;
+    rasterizer.preview(
+        NcCopyFromBufferOffset::new(0, bytes.as_ref()),
+        index,
+        points_to_pixels(request.points),
+        request.size,
+        NcCopyFromBufferOffset::new(0, PREVIEW_TEXT.as_bytes()),
+        output.output(0, count),
+    ).map_err(|_| PreviewFailure::Face)?;
+    if output.len() != count {
+        return Err(PreviewFailure::Face);
     }
-    // The English specimen uses individual mapped glyphs.
-    let font = Font::from_bytes(
-        bytes.as_ref(),
-        FontSettings {
-            collection_index: index,
-            load_substitutions: false,
-            ..Default::default()
-        },
-    )
-    .ok()?;
-    // A source can change on disk after Fontconfig's catalog was built.
-    if PREVIEW_TEXT.chars().any(|scalar| font.lookup_glyph_index(scalar) == 0) {
-        return None;
-    }
-    let pixels = f32::from(request.points) * 96. / 72.;
-    let mut layout = Layout::new(CoordinateSystem::PositiveYDown);
-    layout.reset(&LayoutSettings {
-        x: 6.,
-        y: 4.,
-        max_width: Some((width - 12) as f32),
-        max_height: Some((height - 8) as f32),
-        horizontal_align: HorizontalAlign::Center,
-        vertical_align: VerticalAlign::Middle,
-        ..Default::default()
-    });
-    layout.append(&[&font], &TextStyle::new(PREVIEW_TEXT, pixels, 0));
-    let mut output = Mask {
-        size: request.size,
-        coverage: vec![0; width as usize * height as usize],
-    };
-    for glyph in layout.glyphs() {
-        let origin = Point { x: glyph.x as i32, y: glyph.y as i32 };
-        // Avoid raster scratch for glyphs wholly outside the pane.
-        if origin.x >= width || origin.y >= height || origin.x.saturating_add(glyph.width as i32) <= 0 || origin.y.saturating_add(glyph.height as i32) <= 0 {
-            continue;
-        }
-        if let Some(bitmap) = raster_glyph(&font, glyph.key.glyph_index, glyph.key.px, glyph.width, glyph.height) {
-            output.blend(&bitmap, origin);
-        }
-    }
-    if output.coverage.iter().any(|&alpha| alpha != 0) {
-        return Some(output);
-    }
-
-    // A wrapped specimen can miss the entire pane at very large sizes. Crop one glyph at
-    // the actual requested size around a covered pixel so the pane still shows real ink.
-    for scalar in PREVIEW_TEXT.chars().filter(|scalar| !scalar.is_whitespace()) {
-        let index = font.lookup_glyph_index(scalar);
-        let metrics = font.metrics_indexed(index, pixels);
-        let Some(bitmap) = raster_glyph(&font, index, pixels, metrics.width, metrics.height) else {
-            continue;
-        };
-        let Some((anchor, _)) = bitmap
-            .coverage
-            .iter()
-            .enumerate()
-            .filter(|(_, alpha)| **alpha != 0)
-            .max_by_key(|(_, alpha)| **alpha)
-        else {
-            continue;
-        };
-        let x = cropped_origin(width, bitmap.size.width, anchor as i32 % bitmap.size.width);
-        let y = cropped_origin(height, bitmap.size.height, anchor as i32 / bitmap.size.width);
-        output.blend(&bitmap, Point { x, y });
-        return Some(output);
-    }
-    None
-}
-
-/// Centers a glyph that fits and anchors an oversized crop on an actual covered pixel.
-fn cropped_origin(pane: i32, glyph: i32, anchor: i32) -> i32 {
-    if glyph <= pane { (pane - glyph) / 2 } else { pane / 2 - anchor }
-}
-
-/// Rasterizes one bounded glyph at its exact scale.
-fn raster_glyph(font: &Font, index: u16, pixels: f32, width: usize, height: usize) -> Option<Mask> {
-    let area = width.checked_mul(height).filter(|area| (1..=MAX_GLYPH_PIXELS).contains(area))?;
-    let (metrics, coverage) = font.rasterize_indexed(index, pixels);
-    if (metrics.width, metrics.height) != (width, height) || coverage.len() != area {
-        return None;
-    }
-    Some(Mask {
-        size: Size {
-            width: width as i32,
-            height: height as i32,
-        },
-        coverage,
-    })
+    Ok(Mask { size: request.size, coverage: output.into_vec() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use neocogi_demo_assets::BundledFont;
-
-    #[test]
-    fn large_point_sizes_keep_visible_ink_in_a_small_pane() {
-        let request = Request {
-            session: 1,
-            revision: 1,
-            source: Source::Bundled(BundledFont::Sans),
-            points: 512,
-            size: Size { width: 16, height: 16 },
-        };
-        let preview = rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap();
-        assert!(preview.coverage.iter().any(|&alpha| alpha > 0));
-        assert_eq!(cropped_origin(16, 100, 42) + 42, 8);
-    }
-
-    #[test]
-    fn paints_exact_bundled_font_and_size_in_bounded_coverage() {
-        let mut request = Request {
-            session: 1,
-            revision: 1,
-            source: Source::Bundled(BundledFont::Sans),
-            points: 16,
-            size: Size { width: 480, height: 72 },
-        };
-        let regular = rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap();
-        assert_eq!(regular.coverage.len(), 480 * 72);
-        request.points = 24;
-        assert_ne!(
-            regular.coverage,
-            rasterize_bytes(&request, include_bytes!("../../../../assets/NORMAL.ttf"), 0).unwrap().coverage
-        );
-        request.points = 16;
-        request.source = Source::Bundled(BundledFont::SansBold);
-        assert_ne!(
-            regular.coverage,
-            rasterize_bytes(&request, include_bytes!("../../../../assets/BOLD.ttf"), 0).unwrap().coverage
-        );
-        request.size.width = 513;
-        assert!(rasterize_bytes(&request, include_bytes!("../../../../assets/BOLD.ttf"), 0).is_none());
-    }
-
-    #[test]
-    fn rasterizes_the_requested_face_in_a_collection() {
-        let regular = include_bytes!("../../../../assets/NORMAL.ttf");
-        let bold = include_bytes!("../../../../assets/BOLD.ttf");
-        let mut collection = b"ttcf\0\x01\0\0\0\0\0\x02\0\0\0\0\0\0\0\0".to_vec();
-        for (index, face) in [regular.as_slice(), bold.as_slice()].into_iter().enumerate() {
-            collection.resize(collection.len().next_multiple_of(4), 0);
-            let start = collection.len();
-            collection[12 + index * 4..16 + index * 4].copy_from_slice(&(start as u32).to_be_bytes());
-            collection.extend_from_slice(face);
-            let tables = u16::from_be_bytes([face[4], face[5]]);
-            // Collection table directories address the whole file, unlike standalone faces.
-            for table in 0..usize::from(tables) {
-                let field = start + 20 + table * 16;
-                let offset = u32::from_be_bytes(collection[field..field + 4].try_into().unwrap());
-                collection[field..field + 4].copy_from_slice(&(offset + start as u32).to_be_bytes());
-            }
-        }
-        let request = Request {
-            session: 1,
-            revision: 1,
-            source: Source::Bundled(BundledFont::Sans),
-            points: 16,
-            size: Size { width: 480, height: 72 },
-        };
-        for (index, face) in [regular.as_slice(), bold.as_slice()].into_iter().enumerate() {
-            let standalone = rasterize_bytes(&request, face, 0).unwrap();
-            assert_eq!(rasterize_bytes(&request, &collection, index as u32).unwrap().coverage, standalone.coverage);
-        }
-        assert!(rasterize_bytes(&request, &collection, 2).is_none());
-    }
 
     #[test]
     fn coalesces_changes_and_rejects_previous_choice_session_and_bounds() {

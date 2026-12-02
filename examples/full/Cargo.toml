@@ -18,13 +18,12 @@ vulkan = ["neocogi-demo-host/vulkan", "neocogi-platform/vulkan"]
 wgpu = ["neocogi-demo-host/wgpu", "neocogi-platform/wgpu"]
 
 [dependencies]
-fontdue = { workspace = true }
 neocogi-platform-contracts = { workspace = true }
 neocogi-com-host = { workspace = true }
 neocogi-ui-samples = { workspace = true }
 neocogi-com-sdk = { workspace = true, default-features = false, features = ["std", "macros"] }
 neocogi-demo-assets = { workspace = true, features = ["full-demo"] }
-neocogi-demo-host = { workspace = true, features = ["png-assets"] }
+neocogi-demo-host = { workspace = true, features = ["png-assets", "font-rasterization"] }
 rs-math3d = { workspace = true }
 neocogi-ui-contracts = { workspace = true }
 

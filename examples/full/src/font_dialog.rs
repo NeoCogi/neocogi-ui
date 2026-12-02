@@ -7,10 +7,11 @@ mod writer;
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
-use neocogi_com_sdk::{ComInterface, ComPtr, ComStringExt, NcStatus};
+use neocogi_com_sdk::{ComInterface, ComPtr, ComStringExt, NcStatus, ThreadSafe};
 use neocogi_demo_host::Host;
 use neocogi_ui_contracts::{
     events::{EventMessage, EventOrigin, IEventReceiverAbi},
+    gfx::abi::IFontRasterizerAbi,
     *,
 };
 
@@ -23,6 +24,14 @@ use worker::{Job, Reply, Worker};
 const SIZES: [u16; 12] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 32, 48];
 const INITIAL_SIZE: u16 = 16;
 const FLEX: LayoutTrack = LayoutTrack::Flex { weight: 1. };
+
+/// Shared CPU capability that can be invoked on the dialog's worker.
+type Rasterizer = ComPtr<IFontRasterizerAbi, ThreadSafe>;
+
+/// Uses the same 96 DPI conversion for both preview and Writer.
+fn points_to_pixels(points: u16) -> f32 {
+    f32::from(points) * 96. / 72.
+}
 
 /// A confirmed choice identifies a face beyond the dialog's lifetime.
 pub(super) struct FontChoice {
@@ -65,18 +74,32 @@ struct Session {
 }
 
 /// Coordinates the modal with the full demo's ordered application dispatch.
-#[derive(Default)]
 pub(super) struct FontDialog {
     session: Option<Session>,
     /// Reuse existing editor-owned sheets when a choice is repeated.
     applied_fonts: Vec<(Source, u16, u64)>,
     next_session: u64,
+    /// Provider shared with workers created for this dialog's lifetime.
+    rasterizer: Rasterizer,
     worker: Option<Worker>,
     #[cfg(target_os = "linux")]
     discovered: Option<Vec<Face>>,
 }
 
 impl FontDialog {
+    /// Starts with no open modal or scheduled work.
+    pub(super) fn new(rasterizer: Rasterizer) -> Self {
+        Self {
+            session: None,
+            applied_fonts: Vec::new(),
+            next_session: 0,
+            rasterizer,
+            worker: None,
+            #[cfg(target_os = "linux")]
+            discovered: None,
+        }
+    }
+
     /// Opens a hidden modal with its complete tree before assigning visible intent.
     pub(super) fn open(&mut self, ui: &Ui, owner: &ComPtr<IWindowAbi>, queue: &ComPtr<IEventReceiverAbi>) -> Result<(), NcStatus> {
         if self.session.is_some() {
@@ -176,7 +199,7 @@ impl FontDialog {
             return Err(status);
         }
         if self.worker.is_none() {
-            self.worker = Worker::new().ok();
+            self.worker = Worker::new(self.rasterizer.clone()).ok();
         }
         Ok(())
     }

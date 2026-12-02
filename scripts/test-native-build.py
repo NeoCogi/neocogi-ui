@@ -53,6 +53,11 @@ class NativeBuildProfiles(unittest.TestCase):
         for root in [application, *implementations]:
             if root["target"]["name"] == "neocogi_com_serialization":
                 continue
+            owner = root["target"]["name"]
+            forbidden = {"neocogi_com_serialization", "neocogi_ui", "neocogi_platform"} - {owner}
+            if owner != "neocogi_ui":
+                forbidden.update({"fontdue", "ttf_parser"})
+            linked = set()
             visited = set()
             pending = [units.index(root)]
             while pending:
@@ -63,9 +68,14 @@ class NativeBuildProfiles(unittest.TestCase):
                 unit = units[index]
                 if unit["target"]["kind"] in (["cdylib"], ["custom-build"], ["proc-macro"]) or unit["mode"] == "run-custom-build":
                     continue
-                self.assertNotIn(unit["target"]["name"], {"neocogi_com_serialization", "neocogi_ui", "neocogi_platform"} - {root["target"]["name"]},
+                name = unit["target"]["name"]
+                linked.add(name)
+                self.assertNotIn(name, forbidden,
                                  f"{root['target']['name']} must consume provider capabilities instead of linking implementation code")
                 pending.extend(edge["index"] for edge in unit["dependencies"])
+            if owner == "neocogi_ui":
+                self.assertIn("font-rasterization", root["features"])
+                self.assertIn("fontdue", linked)
         for unit in artifacts + implementations:
             with self.subTest(provider=unit["target"]["name"]):
                 for key in ("opt_level", "panic", "lto", "codegen_units", "strip", "trim_paths"):
@@ -119,6 +129,7 @@ class NativeBuildProfiles(unittest.TestCase):
             found.add(unit["target"]["name"])
             pending.extend(edge["index"] for edge in unit["dependencies"])
         self.assertTrue(set(PROVIDERS.values()) <= found)
+        self.assertIn("fontdue", found, "monolithic demos rasterize through the linked UI provider")
 
     def test_release_artifacts_use_the_target_profile(self):
         """Artifact-only providers share release settings, never build overrides."""
