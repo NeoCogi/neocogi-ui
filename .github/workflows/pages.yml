@@ -2,7 +2,7 @@ name: WebGL demo
 
 on:
   push:
-    branches: ["master"]
+    branches: ["master", "0.3.0"]
   pull_request:
     branches: ["master"]
   workflow_dispatch:
@@ -32,7 +32,7 @@ jobs:
           STAGED_SITE: ${{ steps.web.outputs.site_dir }}
         run: ./scripts/test-browser-input.sh site "$STAGED_SITE"
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ steps.web.outputs.site_dir }}

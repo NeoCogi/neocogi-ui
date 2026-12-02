@@ -1,15 +1,15 @@
 # Releasing NeoCogi UI
 
-The coordinated UI release is **0.2.0**. Exactly three reusable packages
-are published: `neocogi-ui-contracts`, `neocogi-ui` and `neocogi-ui-dylib`.
+The coordinated UI version is **0.3.0-alpha.1**. The three packages eligible
+for publication are `neocogi-ui-contracts`, `neocogi-ui` and `neocogi-ui-dylib`.
 All workspace packages inherit one version. Every internal production, build and
 test dependency has an exact matching registry version alongside its development
 path. This development checkout uses the stable Platform, COM, IDL and
 serialization releases at exactly `0.4.0`, and rs-math3d at exactly `0.21.0`.
 Rebuild hosts and providers together for COM ABI v3 and core generation 21.
 Persisted data uses NCB-v1 and UI component revision 7. Editable themes use COM JSON
-schema 3; plugin catalogs use descriptor revision 14. Published UI 0.2.0
-predates this migration; qualify a new UI release before publishing updated code.
+schema 3; plugin catalogs use descriptor revision 14. Qualify the prerelease
+archives before publishing them.
 All companion dependencies are published on crates.io; ordinary builds and
 registry/archive qualification use the committed registry checksums.
 

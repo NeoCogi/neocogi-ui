@@ -1,8 +1,8 @@
 # Support and compatibility
 
-NeoCogi UI **0.2.0** is the published stable release. This development checkout
-contains the unreleased COM 0.3.0-alpha.1 / Platform 0.3.0-alpha.2 migration and requires
-all hosts and providers to be rebuilt for COM ABI v2. The
+NeoCogi UI **0.2.0** is the published stable release. The **0.3.0-alpha.1**
+checkout uses COM and Platform **0.4.0**. Rebuild hosts and providers together
+for COM ABI v3. The
 [dependency guide](../guides/COM_DEPENDENCY.md) records its source and build constraints.
 
 ## Rust toolchain
@@ -51,15 +51,10 @@ version alone does not establish binary compatibility between independently buil
 hosts and providers or identify the contents of an unreleased checkout. No
 long-term-support period is defined.
 
-The COM SDK, host implementation and IDL compiler use the exact published
-crates.io release `0.3.0-alpha.1`; this checkout owns their UI/render integration. Core, plugin
-descriptor and runtime table ABIs use version 2 in this development checkout.
-The [COM ABI-v2 specification](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/abi-v2.md) describes that
-baseline; the [core version constant](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/core/src/metadata/contract.rs)
-is its numeric authority. The compiler owns the separate
-[module fingerprint grammar](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/docs/contracts/IDL_MODULES.md#canonical-signatures)
-and [encoder](https://github.com/NeoCogi/neocogi-com/blob/519cd2dc084a5e042b4d1b9d5b2669af5fa49dc1/crates/idl/src/resolve.rs). None promises
-compatibility between arbitrary checkout revisions.
+The COM SDK, host implementation and IDL compiler use the exact crates.io
+release `0.4.0`. The [COM ABI v3 specification](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/abi-v3.md)
+defines core generation 21 and the runtime and discovery ABI versions. The
+compiler owns the [module fingerprint grammar](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/contracts/IDL_MODULES.md#canonical-signatures).
 Use the same exact registry release for hosts and providers; a Git or path dependency
 with the same package version has a different Cargo identity. Native
 modules stay loaded for the process lifetime; hot reload/unload is unsupported.

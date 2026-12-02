@@ -1,16 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-alpha.1
 
 - Use the stable COM, serialization, IDL and Platform 0.4.0 crates across
   linked hosts, native providers and generated contract consumers. This release
   uses COM ABI v3 and core generation 21.
-- Migrate to COM/host/IDL and serialization 0.3.0-alpha.1, with Platform 0.3.0-alpha.2.
-  Rebuild every provider and host for COM ABI v2. Documents and settings retain
-  NCB-v1 bytes through the builtin codec; shader sources use S-expressions.
-  Platform audio/window hosting and compilation are builtin, and each test
-  assembly explicitly selects one renderer. All companion versions resolve from
-  crates.io with committed checksums.
+- Rebuild providers and hosts together for COM ABI v3. Documents and settings
+  retain NCB-v1 bytes through the builtin codec. Shader sources use S-expressions.
+  Platform provides audio, window hosting and shader compilation. Each test
+  assembly explicitly selects one renderer.
 - Select serialization through explicit owned `Formats` capabilities. Native
   `dynamic` builds load the serialization DLL alongside UI and Platform;
   `monolith` and browser builds register all providers statically. UI/contracts

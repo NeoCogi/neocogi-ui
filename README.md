@@ -9,7 +9,7 @@ static implementation and one thin UI shared library; Platform has its own servi
 platform services, generic graphics resources, shader compilation and renderer
 backends through the published `0.4.0` release.
 
-The coordinated UI release is `0.2.0`. See the
+The coordinated UI version is `0.3.0-alpha.1`. See the
 [release guide](docs/project/RELEASING.md) for archive qualification and publishing.
 
 See [UI and COM history](docs/project/HISTORY.md) for the matching dependency
@@ -60,7 +60,7 @@ and all providers together for COM ABI v3.
 
 Platform, COM, and IDL packages use exact `=0.4.0` requirements, and
 `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
-use the exact UI release `=0.2.0`. All release tests are package-contained;
+use the exact UI version `=0.3.0-alpha.1`. All release tests are package-contained;
 normalized archives need no restored dependency declarations.
 Cargo downloads the pinned packages from crates.io; no companion checkout or
 local override is required.
@@ -103,7 +103,7 @@ this ABI migration:
 
 ```toml
 [dependencies]
-neocogi-ui = { path = "path/to/neocogi-ui/crates/ui", version = "=0.2.0" }
+neocogi-ui = { path = "path/to/neocogi-ui/crates/ui", version = "=0.3.0-alpha.1" }
 neocogi-com-sdk = { version = "=0.4.0" }
 ```
 
