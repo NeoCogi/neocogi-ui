@@ -73,6 +73,9 @@ The native test fixture submits the same text, icon and glyph scene through
 ordinary external textures, CPU composition and GPU offscreen composition.
 Compile it with one backend feature at a time. The fixture requires the
 private GFX test support. Application interfaces need no atlas settings.
+The exact framebuffer comparison uses power-of-two destination extents so
+nearest sampling stays clear of source texel boundaries. The timing workload
+uses the existing 41 by 43 pixel destinations.
 
 ```sh
 SDL_VIDEODRIVER=x11 NEOCOGI_ATLAS_PATH=gpu NEOCOGI_ATLAS_TRACE=churn \

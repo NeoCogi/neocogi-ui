@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 /// Shared drawable and full-size experiment settings.
 const WINDOW: Size = Size { width: 640, height: 480 };
 const PAGE: Size = Size { width: 2048, height: 2048 };
+/// Source icon size and the original timing scene's destination size.
+const ICON_SIZE: Size = Size { width: 41, height: 43 };
 
 /// Uses the production platform host and ordinary baked bundle.
 fn bind(native: &NativeWindow, path: AtlasPath) -> AtlasProbe {
@@ -34,7 +36,7 @@ fn bind_page(native: &NativeWindow, path: AtlasPath, page: Size) -> AtlasProbe {
 
 /// Asymmetric straight-alpha content distinguishes orientation and copy policy.
 fn icon(atlas: &mut AtlasProbe, serial: u8) -> AtlasAsset {
-    let size = Size { width: 41, height: 43 };
+    let size = ICON_SIZE;
     let pixels = (0..size.height)
         .flat_map(|y| {
             (0..size.width).flat_map(move |x| {
@@ -57,7 +59,7 @@ fn icon(atlas: &mut AtlasProbe, serial: u8) -> AtlasAsset {
 }
 
 /// Alternating text and images gives the shared page an opportunity to merge actual draws.
-fn scene<'a>(assets: &[AtlasAsset]) -> Vec<AtlasDraw<'a>> {
+fn scene<'a>(assets: &[AtlasAsset], image_size: Size) -> Vec<AtlasDraw<'a>> {
     let mut draws = Vec::with_capacity(assets.len() * 2);
     for (i, &asset) in assets.iter().enumerate() {
         let i = i as i32;
@@ -71,7 +73,7 @@ fn scene<'a>(assets: &[AtlasAsset]) -> Vec<AtlasDraw<'a>> {
         });
         draws.push(AtlasDraw::Asset {
             asset,
-            rect: Rect { x, y, width: 41, height: 43 },
+            rect: Rect { x, y, width: image_size.width, height: image_size.height },
             rgba: 0xffffffff,
         });
     }
@@ -147,7 +149,10 @@ fn shared_atlas_uses_one_warm_window_batch() {
     let renderer: ComPtr<IRendererAbi> = native.window.query().unwrap();
     let mut reference = bind(&native, AtlasPath::External);
     let reference_assets = [icon(&mut reference, 53), add_font(&mut reference), icon(&mut reference, 73)];
-    reference.render(renderer.as_com_ref(), WINDOW, 0xff302820, &scene(&reference_assets)).unwrap();
+    // A 64-pixel extent places every sample center away from a texel boundary
+    // for these icons and the 27-pixel glyph, whose source extents are below 128.
+    let image_size = Size { width: 64, height: 64 };
+    reference.render(renderer.as_com_ref(), WINDOW, 0xff302820, &scene(&reference_assets, image_size)).unwrap();
     assert_eq!(reference.counters().screen_batches, 6);
     #[cfg(feature = "glow")]
     let expected = native.probe.pixels().unwrap();
@@ -160,7 +165,7 @@ fn shared_atlas_uses_one_warm_window_batch() {
     for path in [AtlasPath::Cpu, AtlasPath::Gpu] {
         let mut candidate = bind(&native, path);
         let assets = [icon(&mut candidate, 53), add_font(&mut candidate), icon(&mut candidate, 73)];
-        let draws = scene(&assets);
+        let draws = scene(&assets, image_size);
         assert_eq!(
             candidate.render(rejected.as_com_ref(), WINDOW, 0xff302820, &draws).unwrap_err().status,
             RENDER_E_BUSY
@@ -180,7 +185,7 @@ fn shared_atlas_uses_one_warm_window_batch() {
             // This image fits the main page but cannot fit a bounded source sheet.
             let oversized = candidate.icon(Size { width: 1500, height: 1 }, vec![255; 6000]).unwrap();
             let small = icon(&mut candidate, 173);
-            let pressured = scene(&[assets[0], oversized, small, assets[1], assets[2]]);
+            let pressured = scene(&[assets[0], oversized, small, assets[1], assets[2]], image_size);
             candidate.render(renderer.as_com_ref(), WINDOW, 0xff302820, &pressured).unwrap();
             assert_eq!(candidate.counters().compositions, 2);
             assert_eq!(candidate.counters().source_pressure, 1);
@@ -203,7 +208,7 @@ fn oversized_source_does_not_starve_a_fitting_icon() {
     let oversized = candidate.icon(Size { width: 512, height: 1023 }, vec![255; 512 * 1023 * 4]).unwrap();
     let small = icon(&mut candidate, 173);
     candidate
-        .render(renderer.as_com_ref(), WINDOW, 0xff302820, &scene(&[oversized, small]))
+        .render(renderer.as_com_ref(), WINDOW, 0xff302820, &scene(&[oversized, small], ICON_SIZE))
         .unwrap();
     let counters = candidate.counters();
     assert_eq!(counters.compositions, 1);
@@ -238,7 +243,7 @@ fn atlas_timing() {
     assets.push(add_font(&mut atlas));
     let mut visible = assets[..16].to_vec();
     visible[0] = *assets.last().unwrap();
-    let cold_draws = scene(&visible);
+    let cold_draws = scene(&visible, ICON_SIZE);
     let setup = setup.elapsed().as_secs_f64() * 1000.0;
     let start = Instant::now();
     let mut retries = 0;
@@ -257,7 +262,7 @@ fn atlas_timing() {
         if churn {
             visible[1] = assets[16 + index];
         }
-        let draws = scene(&visible);
+        let draws = scene(&visible, ICON_SIZE);
         let frame = Instant::now();
         present(&mut atlas, renderer.as_com_ref(), &draws, &mut retries);
         durations.push(frame.elapsed().as_secs_f64() * 1000.0);
