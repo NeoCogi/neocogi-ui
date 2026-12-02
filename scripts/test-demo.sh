@@ -13,5 +13,6 @@ NEOCOGI_DEMO_FRAMES=3 cargo run -p neocogi-demo-full --no-default-features --fea
 cargo test -p neocogi-demo-full --lib --no-default-features --features "$features" \
     --config "target.'cfg(any(unix, windows))'.runner = ['python3', '$PWD/scripts/run-native-test.py']" \
     -- --include-ignored --test-threads=1
-# Exercise frontend composition against the public platform capabilities.
-cargo test -p neocogi-ui-platform-tests --lib --no-default-features --features "$backend" -- --include-ignored --skip measure_ui_and_mixed_client_costs --test-threads=1
+# Exercise native graphics acceptance tests. The performance fixtures have separate entry points.
+cargo test -p neocogi-ui-platform-tests --lib --no-default-features --features "$backend" \
+    -- --include-ignored --skip native::atlas::atlas_timing --skip measure_ui_and_mixed_client_costs --test-threads=1
