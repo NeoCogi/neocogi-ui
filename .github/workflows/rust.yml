@@ -47,7 +47,28 @@ jobs:
       - name: Install current stable for the independent consumer
         run: rustup toolchain install stable --profile minimal
       - name: Qualify normalized archives, all features and independent linked/DLL consumers
-        run: python3 scripts/check_packages.py --publish-dry-run --stable-toolchain stable
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          log="$RUNNER_TEMP/release-archives.log"
+          if python3 scripts/check_packages.py --publish-dry-run --stable-toolchain stable 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          python3 - "$log" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          command = next((line for line in reversed(lines) if line.startswith("+ cargo ")), "Archive qualifier")
+          failure = re.compile(r"^(?:error(?:\[|:)|fatal:|(?:ValueError|RuntimeError|OSError):|test .* \.\.\. FAILED|thread .* panicked at )")
+          diagnostics = [line for line in lines if failure.match(line)]
+          message = "\n".join([command, *diagnostics[-12:]])
+          escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::error title=Archive qualification failed::" + escaped)
+          PY
+          exit 1
 
   # The UI consumes resolved resources; optional construction features belong to assets.
   ui:
