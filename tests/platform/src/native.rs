@@ -27,7 +27,9 @@ mod view_geometry;
 static NATIVE_SESSION: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Keeps event and native video ownership exclusive until all fixture values drop.
 fn native_session() -> std::sync::MutexGuard<'static, ()> {
-    NATIVE_SESSION.lock().expect("earlier native fixture")
+    // The lock protects no shared state. A failed test drops its SDL owners
+    // before the guard unwinds, so the next test can acquire a fresh session.
+    NATIVE_SESSION.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 #[cfg(feature = "glow")]
 const SIZE: Size = Size { width: 64, height: 64 };

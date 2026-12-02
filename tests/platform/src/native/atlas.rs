@@ -89,6 +89,36 @@ fn add_font(atlas: &mut AtlasProbe) -> AtlasAsset {
     first.unwrap()
 }
 
+/// Compares the complete framebuffer while keeping a failure small enough for CI.
+#[cfg(feature = "glow")]
+fn assert_pixels_match(path: AtlasPath, actual: &[u8], expected: &[u8]) {
+    let bytes = rgba_bytes(WINDOW).unwrap();
+    assert_eq!(actual.len(), bytes);
+    assert_eq!(expected.len(), bytes);
+    let differences = actual
+        .as_chunks::<4>().0.iter()
+        .zip(expected.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(_, (actual, expected))| actual != expected);
+    let mut mismatches = 0;
+    let mut max_channel_delta = 0u8;
+    let mut samples = Vec::new();
+    for (index, (actual, expected)) in differences {
+        mismatches += 1;
+        for (&actual, &expected) in actual.iter().zip(expected) {
+            max_channel_delta = max_channel_delta.max(actual.abs_diff(expected));
+        }
+        if samples.len() < 4 {
+            let width = WINDOW.width as usize;
+            samples.push((index % width, index / width, *actual, *expected));
+        }
+    }
+    assert_eq!(
+        mismatches, 0,
+        "{path:?} differs from external textures by up to {max_channel_delta}. Sample (x, row, actual, expected) pixels {samples:?}"
+    );
+}
+
 /// Returns an owned failure after GFX must already have prepared and lowered the atlas.
 #[com_object(interfaces(IRenderer))]
 struct RejectWindow {
@@ -144,7 +174,7 @@ fn shared_atlas_uses_one_warm_window_batch() {
         assert_eq!(counters.rasterizations, 1);
         assert_eq!(counters.misses, 0);
         #[cfg(feature = "glow")]
-        assert_eq!(native.probe.pixels().unwrap(), expected);
+        assert_pixels_match(path, &native.probe.pixels().unwrap(), &expected);
 
         if path == AtlasPath::Gpu {
             // This image fits the main page but cannot fit a bounded source sheet.
@@ -157,7 +187,7 @@ fn shared_atlas_uses_one_warm_window_batch() {
             assert_eq!(candidate.counters().misses, 1);
             candidate.render(renderer.as_com_ref(), WINDOW, 0xff302820, &draws).unwrap();
             #[cfg(feature = "glow")]
-            assert_eq!(native.probe.pixels().unwrap(), expected);
+            assert_pixels_match(path, &native.probe.pixels().unwrap(), &expected);
         }
     }
 }
