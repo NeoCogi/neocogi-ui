@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        features: ["", "ui", "gfx", "publisher", "builder", "skin", "authoring", "theme-json", "document", "save-to-rust", "builder,publisher,save-to-rust"]
+        features: ["", "ui", "gfx", "publisher", "builder", "font-rasterization", "skin", "authoring", "theme-json", "document", "save-to-rust", "builder,publisher,save-to-rust"]
     steps:
       - uses: actions/checkout@v6
       # Activate the exact production feature set without the broad retained-engine fixtures.

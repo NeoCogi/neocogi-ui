@@ -23,14 +23,20 @@ fn one_descriptor_exposes_exactly_the_selected_services() {
         assert_eq!(result, if enabled { Ok(()) } else { Err(neocogi_com_sdk::NC_E_NOT_FOUND) }, "{name}");
     }
     if cfg!(feature = "gfx") {
+        let gfx = root.gfx().unwrap();
         assert_eq!(
-            root.gfx().unwrap().asset_loader().map(drop),
+            gfx.asset_loader().map(drop),
             if cfg!(feature = "builder") {
                 Ok(())
             } else {
                 Err(neocogi_com_sdk::NC_E_NOT_FOUND)
             },
             "the optional atlas builder follows its own feature inside the enabled GFX service"
+        );
+        assert_eq!(
+            gfx.font_rasterizer().map(drop),
+            if cfg!(feature = "font-rasterization") { Ok(()) } else { Err(neocogi_com_sdk::NC_E_NOT_FOUND) },
+            "the optional rasterizer follows its own feature inside the enabled GFX service"
         );
     }
     root.query::<IUnknown>().unwrap();

@@ -112,6 +112,19 @@ pub const ASSET_SCHEMA_VERSION: u32 = 13;
 /// Maximum uncompressed RGBA storage accepted by all asset consumers.
 pub const MAX_ASSET_PIXELS_BYTES: usize = neocogi_platform_contracts::render::abi::MAX_IMAGE_BYTES;
 
+/// Maximum encoded input to the optional font rasterizer, including collections.
+pub const MAX_FONT_SOURCE_BYTES: usize = 16 * 1024 * 1024;
+/// Smallest preview dimension that leaves room for the specimen's margins.
+pub const MIN_FONT_PREVIEW_SIDE: i32 = 16;
+/// Maximum width of one font preview coverage plane.
+pub const MAX_FONT_PREVIEW_WIDTH: i32 = 512;
+/// Maximum height of one font preview coverage plane.
+pub const MAX_FONT_PREVIEW_HEIGHT: i32 = 128;
+/// Maximum width and height of one standalone font sheet.
+pub const MAX_FONT_SHEET_SIDE: i32 = 2048;
+/// Printable ASCII and Latin-1 glyph capacity of one standalone font sheet.
+pub const MAX_FONT_SHEET_GLYPHS: usize = 191;
+
 /// Maximum glyph records in a complete bundle, across every font.
 pub const MAX_ASSET_GLYPHS: u32 = 1024 * 1024;
 

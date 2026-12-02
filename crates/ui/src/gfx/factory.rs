@@ -9,7 +9,7 @@
 #[cfg(feature = "builder")]
 use neocogi_ui::gfx::AssetLoaderObject;
 use neocogi_ui::gfx::{AssetPublisherObject, GfxCompositorObject, PngDecoderObject};
-use neocogi_com_sdk::{ComPtr, NcStatus};
+use neocogi_com_sdk::{ComPtr, NcStatus, ThreadSafe};
 use neocogi_ui_contracts::gfx::abi::*;
 
 /// Stateless activation root for cohesive CPU graphics construction services.
@@ -42,6 +42,18 @@ impl GfxPluginFactory for GfxPluginFactoryObject {
     /// Imports one validated resource revision into an independently mutable compositor.
     fn create_compositor(&self, assets: neocogi_com_sdk::ComRef<'_, IAssetBundleAbi>) -> Result<ComPtr<GfxCompositorAbi>, NcStatus> {
         GfxCompositorObject::create(assets)
+    }
+
+    /// Acquires a stateless CPU service whose generated pointer can move to a worker.
+    fn font_rasterizer(&self) -> Result<ComPtr<IFontRasterizerAbi, ThreadSafe>, NcStatus> {
+        #[cfg(feature = "font-rasterization")]
+        {
+            super::font_rasterization::FontRasterizer::acquire()
+        }
+        #[cfg(not(feature = "font-rasterization"))]
+        {
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
+        }
     }
 }
 
