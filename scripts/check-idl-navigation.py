@@ -26,12 +26,11 @@ from contract_check_support import child_environment
 
 # The compiled source is also the sole source of LSP request positions. Markers
 # distinguish separate uses of the same identifier, including a constructor field.
-# Client views are unsized projections borrowed from COM handles; the probe must
-# borrow the view too rather than trying to store it directly inside Option.
+# The caller borrows the generated method wrapper from its COM handle.
 PROBE_SOURCE = '''use neocogi_ui_contracts::abi::nodes::*;
 pub fn probe(
     _: Option</*abi*/TextboxAbi>,
-    _: Option<&/*client*/TextboxClient>,
+    _: Option<&/*wrapper*/TextboxWrapper>,
     _: Option</*vtable*/TextboxVTable>,
     _: Option</*struct*/SliderOptions>,
     _: Option</*enum*/LayoutTrack>,
@@ -66,7 +65,7 @@ class Probe:
 
 PROBES = (
     Probe("abi", "TextboxAbi", "widgets.ncidl", "interface Textbox:", "interface Textbox:", "Textbox"),
-    Probe("client", "TextboxClient", "widgets.ncidl", "interface Textbox:", "interface Textbox:", "Textbox"),
+    Probe("wrapper", "TextboxWrapper", "widgets.ncidl", "interface Textbox:", "interface Textbox:", "Textbox"),
     Probe("vtable", "TextboxVTable", "widgets.ncidl", "interface Textbox:", "interface Textbox:", "Textbox"),
     Probe("struct", "SliderOptions", "widgets.ncidl", "struct SliderOptions {", "struct SliderOptions {", "SliderOptions"),
     Probe("enum", "LayoutTrack", "layout.ncidl", "enum LayoutTrack:", "enum LayoutTrack:", "LayoutTrack"),
