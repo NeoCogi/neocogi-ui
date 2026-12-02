@@ -14,8 +14,6 @@ pub mod atlas;
 mod builder;
 #[cfg(feature = "builder")]
 pub use builder::AssetLoaderObject;
-#[cfg(feature = "font-rasterization")]
-mod font_rasterization;
 mod compositor;
 pub use compositor::GfxCompositorObject;
 mod nine_patch;

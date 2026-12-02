@@ -3,25 +3,36 @@ use std::{borrow::Cow, collections::BTreeMap, io, sync::Arc};
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
-use neocogi_demo_assets::BundledFont;
-use neocogi_ui_contracts::gfx::abi::MAX_FONT_SOURCE_BYTES;
+#[cfg(target_os = "linux")]
+use super::raster::MAX_FONT_SOURCE_BYTES;
 
 /// A concrete source, independent of the installed UI atlas or a displayed name.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Source {
-    Bundled(BundledFont),
+#[derive(Clone, Debug)]
+pub(super) enum Source {
+    /// Bytes owned by the dialog. Cloned selections share the same allocation.
+    Bundled(Arc<[u8]>, u32),
     #[cfg(target_os = "linux")]
-    Installed {
-        path: Arc<PathBuf>,
-        collection_index: u32,
-    },
+    Installed { path: Arc<PathBuf>, collection_index: u32 },
+}
+
+impl PartialEq for Source {
+    /// Compare installed path/index or the identity of an explicitly registered fallback.
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Bundled(left, a), Self::Bundled(right, b)) => Arc::ptr_eq(left, right) && a == b,
+            #[cfg(target_os = "linux")]
+            (Self::Installed { path: left, collection_index: a }, Self::Installed { path: right, collection_index: b }) => left == right && a == b,
+            #[cfg(target_os = "linux")]
+            (Self::Bundled(..), Self::Installed { .. }) | (Self::Installed { .. }, Self::Bundled(..)) => false,
+        }
+    }
 }
 
 impl Source {
     /// Reads only the chosen face's source. The encoded bytes are dropped after rasterization.
-    pub(super) fn read(&self) -> io::Result<(Cow<'static, [u8]>, u32)> {
+    pub(super) fn read(&self) -> io::Result<(Cow<'_, [u8]>, u32)> {
         match self {
-            Self::Bundled(font) => Ok((font.bytes(MAX_FONT_SOURCE_BYTES)?, 0)),
+            Self::Bundled(font, index) => Ok((Cow::Borrowed(font), *index)),
             #[cfg(target_os = "linux")]
             Self::Installed { path, collection_index } => {
                 use std::io::Read;
@@ -46,10 +57,13 @@ impl Source {
 
 /// Descriptive metadata for one exact, selectable face.
 #[derive(Clone)]
-pub(crate) struct Face {
-    pub(crate) family: Arc<str>,
-    pub(crate) style: Arc<str>,
-    pub(crate) source: Source,
+pub(super) struct Face {
+    /// Display and grouping name.
+    pub(super) family: Arc<str>,
+    /// Display name within the family.
+    pub(super) style: Arc<str>,
+    /// Exact bytes or installed file and face index.
+    pub(super) source: Source,
 }
 
 /// The selectable faces under a family label and its cached search representation.
@@ -71,26 +85,10 @@ impl Family {
     }
 }
 
-/// Bundled faces make the chooser usable while discovery is pending and on embedded builds.
-pub(super) fn bundled() -> Vec<Face> {
-    [
-        ("Fixedsys Excelsior 3.01", "Regular", BundledFont::Mono),
-        ("Open Sans", "Regular", BundledFont::Sans),
-        ("Open Sans", "Bold", BundledFont::SansBold),
-    ]
-    .into_iter()
-    .map(|(family, style, font)| Face {
-        family: family.into(),
-        style: style.into(),
-        source: Source::Bundled(font),
-    })
-    .collect()
-}
-
 /// Groups ready metadata. Keep the packaged or first stable discovered face for a duplicate label.
-pub(super) fn group(discovered: Vec<Face>) -> Vec<Family> {
+pub(super) fn group(bundled: &[Face], discovered: Vec<Face>) -> Vec<Family> {
     let mut families = BTreeMap::<String, Family>::new();
-    for face in bundled().into_iter().chain(discovered) {
+    for face in bundled.iter().cloned().chain(discovered) {
         let search_name = face.family.to_lowercase();
         let family = families.entry(search_name.clone()).or_insert_with(|| Family {
             name: face.family.clone(),

@@ -11,6 +11,4 @@ interface GfxPluginFactory {
     /// Resource installation, frame state, diagnostics, and stream storage are local to that
     /// object. The interface must not retain or distribute aliases that can mutate the result.
     fn create_compositor(&self, assets: &IAssetBundle) -> Result<ComPtr<GfxCompositor>>;
-    /// Acquires the optional shared font rasterizer. Disabled deployments return NC_E_NOT_FOUND.
-    fn font_rasterizer(&self) -> Result<ComPtr<IFontRasterizer>>;
 }

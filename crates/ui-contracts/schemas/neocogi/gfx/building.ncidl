@@ -22,47 +22,6 @@ struct AssetAppearanceRevision {
     chrome: AssetChrome,
 }
 
-/// Bounds and line metrics for one standalone font sheet.
-struct FontSheetInfo {
-    /// Extent of the tightly packed RGBA8 page, at most 2048 pixels per side.
-    size: Size,
-    /// Positive baseline-to-baseline spacing in drawable pixels.
-    line_height: i32,
-    /// Baseline offset from the top of a line, in drawable pixels.
-    baseline: i32,
-    /// Number of stored glyph records, at most 191.
-    glyph_count: u32,
-}
-
-/// An immutable CPU font sheet. The receiver owns the page and glyph records
-/// until the last reference is released. Draw and upload policy belongs to the caller.
-interface IFontSheet {
-    /// Returns the complete bounds of this snapshot.
-    fn info(&self) -> Result<FontSheetInfo>;
-    /// Copies all glyph records in scalar order. The output starts at offset zero
-    /// and has exactly the capacity reported by info.
-    fn glyphs(&self, output: &mut [AssetGlyph]) -> Result<()>;
-    /// Copies the complete straight RGBA8 page into an exactly sized output at offset zero.
-    fn pixels(&self, output: &mut [u8]) -> Result<()>;
-}
-
-/// CPU-only rasterization safe to invoke on a worker thread. Input is borrowed
-/// for the call. The service retains neither source bytes nor a loaded face.
-/// Font input is a complete buffer of at most 16 MiB. The face index selects a
-/// collection member and pixel size is finite, positive, and at most 512 pt at 96 DPI.
-#[threading(shared)]
-interface IFontRasterizer {
-    /// Lays out a nonempty UTF-8 specimen of at most 512 bytes without substitutions.
-    /// The pane is between 16 by 16 and 512 by 128 pixels. Output is one byte of
-    /// coverage per pixel in row order, with exact capacity and offset zero.
-    /// A valid specimen that falls outside the pane at large sizes falls back to
-    /// a cropped glyph at the requested scale.
-    fn preview(&self, font: &[u8], face: u32, pixels: f32, size: Size, text: &[u8], output: &mut [u8]) -> Result<()>;
-    /// Bakes mapped printable ASCII and Latin-1 glyphs plus an underscore fallback.
-    /// The returned sheet is independent of the input and stays on the calling thread.
-    fn latin_sheet(&self, font: &[u8], face: u32, pixels: f32) -> Result<ComPtr<IFontSheet>>;
-}
-
 /// One transactional font and image packing session with concrete named operations.
 /// Names contain 1 to 2048 UTF-8 bytes. Retained fonts and icons, including inherited assets,
 /// share a 16384-record bound; a crossing addition fails without changing the draft.

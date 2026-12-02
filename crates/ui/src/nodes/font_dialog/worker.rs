@@ -1,6 +1,6 @@
 //! One in-flight CPU font job. The dialog retains the newest draft while this worker is busy.
 use super::preview::{Mask, PreviewFailure, Request, rasterize};
-use super::{FontChoice, Rasterizer, writer};
+use super::{FontChoice, writer};
 
 pub(super) enum Job {
     #[cfg(target_os = "linux")]
@@ -18,17 +18,17 @@ pub(super) enum Reply {
     Disconnected,
 }
 
-/// Reads the selected source and returns owned CPU data using the shared GFX service.
-fn run(rasterizer: &Rasterizer, job: Job) -> Reply {
+/// Reads the selected source and returns owned CPU data using the chooser’s private font rasterizer.
+fn run(job: Job) -> Reply {
     match job {
         #[cfg(target_os = "linux")]
         Job::Catalog(session) => Reply::Catalog(session, super::catalog::installed()),
         Job::Preview(request) => {
-            let mask = rasterize(rasterizer, &request);
+            let mask = rasterize(&request);
             Reply::Preview(request, mask)
         }
         Job::Writer(session, choice) => {
-            let sheet = writer::rasterize(rasterizer, &choice);
+            let sheet = writer::rasterize(&choice);
             Reply::Writer(session, choice, sheet)
         }
     }
@@ -44,12 +44,12 @@ pub(super) struct Worker {
 #[cfg(not(target_arch = "wasm32"))]
 impl Worker {
     /// Creates a single detached worker whose lifetime is bounded by its channel owner.
-    pub(super) fn new(rasterizer: Rasterizer) -> std::io::Result<Self> {
+    pub(super) fn new() -> std::io::Result<Self> {
         let (send, jobs) = std::sync::mpsc::sync_channel(1);
         let (results, receive) = std::sync::mpsc::sync_channel(1);
         std::thread::Builder::new().name("font preview".into()).spawn(move || {
             while let Ok(job) = jobs.recv() {
-                if results.send(run(&rasterizer, job)).is_err() {
+                if results.send(run(job)).is_err() {
                     break;
                 }
             }
@@ -88,23 +88,21 @@ impl Worker {
 /// on the host after-update path and still coalesces navigation before doing raster work.
 #[cfg(target_arch = "wasm32")]
 pub(super) struct Worker {
-    /// Shared GFX rasterizer used on the browser's after-update path.
-    rasterizer: Rasterizer,
     /// Single completed result awaiting the normal polling boundary.
     result: Option<Reply>,
 }
 
 #[cfg(target_arch = "wasm32")]
 impl Worker {
-    /// Retains the provider for synchronous browser calls.
-    pub(super) fn new(rasterizer: Rasterizer) -> std::io::Result<Self> {
-        Ok(Self { rasterizer, result: None })
+    /// Starts with an empty slot for synchronous browser work.
+    pub(super) fn new() -> std::io::Result<Self> {
+        Ok(Self { result: None })
     }
     pub(super) fn idle(&self) -> bool {
         self.result.is_none()
     }
     pub(super) fn start(&mut self, job: Job) -> bool {
-        self.result = Some(run(&self.rasterizer, job));
+        self.result = Some(run(job));
         true
     }
     pub(super) fn poll(&mut self) -> Option<Reply> {

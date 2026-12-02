@@ -11,7 +11,7 @@ use neocogi_ui_contracts::{
     *,
 };
 
-use crate::app::rect;
+use super::rect;
 
 /// Every selector uses the same row pitch across scroll and theme changes.
 pub(super) const ROW_HEIGHT: i32 = 24;
@@ -233,11 +233,6 @@ impl Selector {
     /// Ignores a choice from a previous dataset even when it made it into the shared queue.
     pub(super) fn decode(&self, row: u64) -> Option<usize> {
         ((row >> 32) == u64::from(self.generation)).then_some(row as u32 as usize)
-    }
-
-    #[cfg(all(test, target_os = "linux"))]
-    pub(super) fn scroll_observation(&self) -> Result<(ScrollInfo, Option<i32>), NcStatus> {
-        Ok((self.scroll.info()?, self.selected.get().map(|row| row as i32 * ROW_HEIGHT)))
     }
 
     /// Publishes a selected row for paint and ensures the keyboard-selected row is visible.

@@ -7,6 +7,9 @@
 
 include!(env!("IDL_NEOCOGI_UI_NODES"));
 
+/// Maximum combined encoded bytes in the chooser's registered fallback faces.
+pub const FONT_DIALOG_MAX_SOURCE_BYTES: usize = 16 * 1024 * 1024;
+
 mod helpers;
 
 pub mod events;

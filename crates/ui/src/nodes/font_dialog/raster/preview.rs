@@ -39,7 +39,7 @@ impl Mask {
 }
 
 /// Lays out the exact mapped glyphs and clips their coverage to the pane.
-pub(super) fn rasterize(font: &Font, pixels: f32, size: Size, text: &str) -> Option<Vec<u8>> {
+pub(in crate::nodes::font_dialog) fn rasterize(font: &Font, pixels: f32, size: Size, text: &str) -> Option<Vec<u8>> {
     let (width, height) = (size.width, size.height);
     // Specimen coverage must match the selected face even when its source changed.
     if text.chars().any(|scalar| font.lookup_glyph_index(scalar) == 0) {

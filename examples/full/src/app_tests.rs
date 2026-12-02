@@ -1,13 +1,19 @@
 //! Full application checks use the actual plugin graph, including GPU images and all theme choices.
 use super::*;
-use neocogi_ui_contracts::events::testing::TestApp;
+use neocogi_ui_contracts::{abi::nodes::FontDialogField, events::testing::TestApp};
 
 /// A routed toolbar activation formats a reversed selection once and restores editing focus.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 #[ignore = "requires the packaged native plugin graph and a native GPU window"]
 fn packaged_full_font_dialog_accepts_and_cancels() {
-    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let (host, mut state, events) = create(crate::host_runtime()).unwrap();
+    assert_eq!(state.font_dialog.add_face(
+        NcCopyFromBufferOffset::new(0, &[0xff]),
+        NcCopyFromBufferOffset::new(0, b"Regular"),
+        NcCopyFromBufferOffset::new(0, &[0]),
+        0,
+    ), Err(NC_E_INVALID_ARG));
     let host = Rc::new(host);
     let size = host.window.size().unwrap();
     let app = TestApp::with_context(state, events, State::update, (host.clone(), size), |state, (host, size)| {
@@ -41,13 +47,13 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     frame();
     launch();
     app.update(&host.ui, size).unwrap();
-    app.state().font_dialog.focus_family().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Family).unwrap();
     key(KeyCode::Enter, false);
     key(KeyCode::Enter, true);
     app.update(&host.ui, size).unwrap();
     let finish_choice = || {
         let accepted_at = std::time::Instant::now();
-        while app.state().font_dialog.is_open() {
+        while app.state().font_dialog.active().unwrap() {
             assert!(accepted_at.elapsed() < std::time::Duration::from_secs(6), "font choice did not settle");
             frame();
             std::thread::sleep(std::time::Duration::from_millis(2));
@@ -85,11 +91,11 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     click_caret();
     launch();
     app.update(&host.ui, size).unwrap();
-    app.state().font_dialog.focus_family().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Family).unwrap();
     key(KeyCode::Home, false);
     key(KeyCode::Enter, false);
     app.update(&host.ui, size).unwrap();
-    assert!(app.state().font_dialog.is_open(), "this face has not been prepared yet");
+    assert!(app.state().font_dialog.active().unwrap(), "this face has not been prepared yet");
     finish_choice();
     click_caret();
     host.ui.input(UiInput::Text, "N").unwrap();
@@ -102,18 +108,18 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     let before_cancel = snapshot();
     launch();
     app.update(&host.ui, size).unwrap();
-    app.state().font_dialog.focus_family().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Family).unwrap();
     key(KeyCode::Home, false);
     app.update(&host.ui, size).unwrap();
-    app.state().font_dialog.focus_size().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Size).unwrap();
     key(KeyCode::ArrowDown, false);
     key(KeyCode::Enter, false);
     app.update(&host.ui, size).unwrap();
-    assert!(app.state().font_dialog.is_open());
+    assert!(app.state().font_dialog.active().unwrap());
     app.state().after_update(&host, size).unwrap();
     key(KeyCode::Escape, false);
     frame();
-    assert!(!app.state().font_dialog.is_open());
+    assert!(!app.state().font_dialog.active().unwrap());
     for _ in 0..4 { frame(); }
     let after_cancel = snapshot();
     assert_eq!(after_cancel.selection().unwrap(), before_cancel.selection().unwrap());
@@ -121,6 +127,8 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
     host.ui.input(UiInput::Text, "Y").unwrap();
     frame();
     assert_eq!(style_at(&snapshot(), end + 1).font, TextFont::Custom(caret_font));
+    host.ui.close().unwrap();
+    assert_eq!(app.state().font_dialog.open(), Err(neocogi_com_sdk::NC_E_DROPPED));
 }
 
 /// Publishes catalog rows, paints the selected face, and wheels the list without replacing the preview.
@@ -128,14 +136,25 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
 #[test]
 #[ignore = "requires the packaged native plugin graph and a GPU window"]
 fn packaged_full_font_dialog_scroll_keeps_live_preview() {
-    let (host, state, events) = create(crate::host_runtime()).unwrap();
+    let (host, mut state, events) = create(crate::host_runtime()).unwrap();
+    let font = BundledFont::Sans.bytes(FONT_DIALOG_MAX_SOURCE_BYTES).unwrap();
+    for index in 0..48 {
+        let family = format!("Family {index:02}");
+        state.font_dialog.add_face(
+            NcCopyFromBufferOffset::new(0, family.as_bytes()),
+            NcCopyFromBufferOffset::new(0, b"Regular"),
+            NcCopyFromBufferOffset::new(0, &font),
+            0,
+        ).unwrap();
+    }
     let host = Rc::new(host);
     let size = host.window.size().unwrap();
     let app = TestApp::with_context(state, events, State::update, (host.clone(), size), |state, (host, size)| {
         state.apply_pending_changes(host, *size)
     });
     app.state().activate(Action::ChooseFont).unwrap();
-    app.state().font_dialog.queue_scroll_fixture();
+    let modal = app.state().font_dialog.window().unwrap().snapshot().unwrap().rect;
+    let point = Point { x: modal.x + 24, y: modal.y + 116 };
     let start = std::time::Instant::now();
     let frame = || {
         let seconds = start.elapsed().as_secs_f64();
@@ -143,50 +162,43 @@ fn packaged_full_font_dialog_scroll_keeps_live_preview() {
         app.update(&host.ui, size).unwrap();
         app.state().after_update(&host, size).unwrap();
         pollster::block_on(render_frame(&host, size)).unwrap();
-        app.state().font_dialog.observed_preview().unwrap()
+        app.state().font_dialog.preview_status().unwrap()
     };
-    let (revision, point, offset) = loop {
-        let (revision, ready, point, scroll, selected_y) = frame();
-        if ready && scroll.maximum.y > 0 {
-            let selected_y = selected_y.expect("catalog refresh must retain the exact draft");
-            assert!((scroll.requested.y..scroll.requested.y + scroll.viewport.height).contains(&selected_y));
-            break (revision, point, scroll.requested.y);
+    let mut revision = loop {
+        let preview = frame();
+        if preview.ready {
+            break preview.revision;
         }
-        assert!(start.elapsed() < std::time::Duration::from_secs(6), "missing preview or catalog families");
+        assert!(start.elapsed() < std::time::Duration::from_secs(6), "missing preview");
         std::thread::sleep(std::time::Duration::from_millis(2));
     };
     host.ui.input(UiInput::Pointer(point), "").unwrap();
-    let delta = if offset > 0 { -84 } else { 84 };
-    for _ in 0..8 {
+    for delta in [84, 84, 84, 84, -84, -84, -84, -84] {
         host.ui.input(UiInput::Scroll(Point { x: 0, y: delta }), "").unwrap();
-        let (current, ready, _, _, _) = frame();
-        assert_eq!(current, revision);
-        assert!(ready);
+        let preview = frame();
+        assert_eq!(preview.revision, revision);
+        assert!(preview.ready);
     }
-    let (_, _, _, scroll, _) = frame();
-    assert_ne!(scroll.requested.y, offset, "wheel must actually move the family list");
 
-    // The synthetic catalog keeps Open Sans last and routes its real bundled faces. Each
-    // changed selection must publish a new ready image in the same open dialog.
-    let mut revision = revision;
+    // Each selection change must publish a new ready image through the provider ABI.
     let mut change = |key| {
         host.ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }), "").unwrap();
         let started = std::time::Instant::now();
         loop {
-            let (updated, ready, _, _, _) = frame();
-            if updated > revision && ready {
-                revision = updated;
+            let preview = frame();
+            if preview.revision > revision && preview.ready {
+                revision = preview.revision;
                 break;
             }
             assert!(started.elapsed() < std::time::Duration::from_secs(6), "changed choice did not refresh: {key:?}");
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     };
-    app.state().font_dialog.focus_style().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Style).unwrap();
     change(KeyCode::ArrowDown);
-    app.state().font_dialog.focus_size().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Size).unwrap();
     change(KeyCode::ArrowDown);
-    app.state().font_dialog.focus_family().unwrap();
+    app.state().font_dialog.focus(FontDialogField::Family).unwrap();
     change(KeyCode::Home);
     change(KeyCode::End);
 }

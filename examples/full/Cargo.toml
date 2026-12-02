@@ -23,7 +23,7 @@ neocogi-com-host = { workspace = true }
 neocogi-ui-samples = { workspace = true }
 neocogi-com-sdk = { workspace = true, default-features = false, features = ["std", "macros"] }
 neocogi-demo-assets = { workspace = true, features = ["full-demo"] }
-neocogi-demo-host = { workspace = true, features = ["png-assets", "font-rasterization"] }
+neocogi-demo-host = { workspace = true, features = ["png-assets", "font-dialog"] }
 rs-math3d = { workspace = true }
 neocogi-ui-contracts = { workspace = true }
 

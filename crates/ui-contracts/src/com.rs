@@ -716,6 +716,24 @@ impl Ui {
         )?))
     }
 
+    /// Creates a provider-owned font chooser targeting this UI's mounted rich editor.
+    pub fn font_dialog(
+        &self,
+        nodes: ComRef<'_, crate::abi::nodes::NodesPluginFactoryAbi>,
+        owner: ComRef<'_, IWindowAbi>,
+        editor: &RichTextAreaWidget,
+        textures: ComRef<'_, neocogi_platform_contracts::render::abi::ITextureFactoryAbi>,
+    ) -> Result<ComBox<crate::abi::nodes::IFontDialogAbi>, NcStatus> {
+        let target = crate::abi::nodes::FontDialogTarget { editor: editor.as_interface().clone() };
+        nodes.create_font_dialog(
+            self.runtime.as_com_ref(),
+            self.factory.interface.as_com_ref(),
+            owner,
+            neocogi_com_sdk::NcValueRef::new(&target)?,
+            textures,
+        )
+    }
+
     /// Queries compact menu construction on this same runtime identity without copying its forest.
     pub fn menus(&self) -> Result<crate::Menus, NcStatus> {
         Ok(crate::Menus::from_interface(self.runtime.query()?))

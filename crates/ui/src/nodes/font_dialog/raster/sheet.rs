@@ -1,10 +1,11 @@
-//! Standalone RGBA glyph pages with copy-only COM snapshots.
+//! Bounded RGBA glyph pages for the chooser’s editor command.
 use fontdue::{Font, Metrics};
-use neocogi_com_sdk::{ComPtr, NcOutputWriter, NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NC_E_OUT_OF_RANGE, com_object};
+use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NC_E_OUT_OF_RANGE};
 use neocogi_platform_contracts::render::abi::rgba_bytes;
-use neocogi_ui_contracts::gfx::abi::*;
+use neocogi_ui_contracts::{Rect, Size, TextFontMetrics, gfx::abi::AssetGlyph};
 
-use super::check_output;
+use super::{MAX_FONT_SHEET_GLYPHS, MAX_FONT_SHEET_SIDE};
+use super::super::writer::Sheet;
 
 /// Metrics and a planned destination for one scalar, before its coverage is allocated.
 struct Glyph {
@@ -18,38 +19,8 @@ struct Glyph {
     rect: Rect,
 }
 
-/// Immutable owned glyph metadata and its tightly packed straight RGBA8 pixels.
-#[com_object(neocogi_ui_contracts::gfx::abi::IFontSheet)]
-struct Sheet {
-    /// Checked dimensions and line metrics published with this page.
-    info: FontSheetInfo,
-    /// Strictly ascending glyphs with page-local rectangles.
-    glyphs: Vec<AssetGlyph>,
-    /// Coverage in alpha with white glyph RGB and transparent gutters.
-    pixels: Vec<u8>,
-}
-
-impl IFontSheet for Sheet {
-    /// Returns the immutable count, dimensions, and line positioning.
-    fn info(&self) -> Result<FontSheetInfo, NcStatus> {
-        Ok(self.info)
-    }
-
-    /// Copies exactly the scalar-ordered glyph table.
-    fn glyphs(&self, mut output: NcOutputWriter<'_, AssetGlyph>) -> Result<(), NcStatus> {
-        check_output(&output, self.glyphs.len())?;
-        output.extend_from_slice(&self.glyphs)
-    }
-
-    /// Copies the complete tightly packed page.
-    fn pixels(&self, mut output: NcOutputWriter<'_, u8>) -> Result<(), NcStatus> {
-        check_output(&output, self.pixels.len())?;
-        output.extend_from_slice(&self.pixels)
-    }
-}
-
 /// Builds one bounded sheet for the selected face and fractional pixel size.
-pub(super) fn rasterize(font: &Font, pixels: f32) -> Result<ComPtr<IFontSheetAbi>, NcStatus> {
+pub(in crate::nodes::font_dialog) fn rasterize(font: &Font, pixels: f32) -> Result<Sheet, NcStatus> {
     let line = font.horizontal_line_metrics(pixels).ok_or(NC_E_INVALID_ARG)?;
     let line_height = (line.new_line_size.round() as i32).clamp(1, MAX_FONT_SHEET_SIDE);
     let baseline = line.ascent.round() as i32;
@@ -108,13 +79,12 @@ pub(super) fn rasterize(font: &Font, pixels: f32) -> Result<ComPtr<IFontSheetAbi
         });
     }
     glyphs.sort_by_key(|glyph| glyph.scalar);
-    let info = FontSheetInfo {
+    Ok(Sheet {
         size,
-        line_height,
-        baseline,
-        glyph_count: glyphs.len() as u32,
-    };
-    Sheet::from_value(Sheet { info, glyphs, pixels: rgba }).query()
+        metrics: TextFontMetrics { line_height, baseline },
+        glyphs,
+        pixels: rgba,
+    })
 }
 
 /// Packs the height-sorted glyphs on shelves with a transparent texel around each cell.

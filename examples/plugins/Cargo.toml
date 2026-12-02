@@ -11,7 +11,7 @@ glow = ["platform-library/glow"]
 vulkan = ["platform-library/vulkan"]
 wgpu = ["platform-library/wgpu"]
 skin = ["ui-library/theme-json"]
-font-rasterization = ["ui-library/font-rasterization"]
+font-dialog = ["ui-library/font-dialog"]
 extension = ["dep:extension-library"]
 
 [dependencies]

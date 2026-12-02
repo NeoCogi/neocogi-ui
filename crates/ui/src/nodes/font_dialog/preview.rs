@@ -4,14 +4,12 @@ use std::{
     rc::Rc,
 };
 
-use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcOutputBuffer, NcStatus};
-use neocogi_demo_host::Host;
+use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 use neocogi_platform_contracts::render::{abi::ITextureFactoryAbi, source::initial_bytes};
 use neocogi_ui_contracts::*;
 
-use crate::app::rect;
-use super::{Rasterizer, catalog::Source, points_to_pixels, rows::RowTheme};
-use neocogi_ui_contracts::gfx::abi::{MAX_FONT_PREVIEW_HEIGHT, MAX_FONT_PREVIEW_WIDTH, MIN_FONT_PREVIEW_SIDE};
+use super::{catalog::Source, points_to_pixels, rect, rows::RowTheme};
+use super::raster::{self, MAX_FONT_PREVIEW_HEIGHT, MAX_FONT_PREVIEW_WIDTH, MIN_FONT_PREVIEW_SIDE};
 
 const PREVIEW_TEXT: &str = "The quick brown fox jumps over the lazy dog.";
 
@@ -35,16 +33,17 @@ pub(super) struct Request {
 pub(super) struct Mask {
     /// Exact pane extent used by the request.
     size: Size,
-    /// Tightly packed coverage copied out of the GFX call.
+    /// Tightly packed coverage owned by this completed worker result.
     coverage: Vec<u8>,
 }
 
 impl Mask {
     /// Prepares one exact-size white coverage texture on the existing render owner.
-    fn upload(self, host: &Host) -> Result<Image, NcStatus> {
+    fn upload(self, textures: &ComPtr<ITextureFactoryAbi>) -> Result<Image, NcStatus> {
         let rgba = self.coverage.into_iter().flat_map(|alpha| [255, 255, 255, alpha]).collect::<Vec<_>>();
-        let target = host.renderer.query::<ITextureFactoryAbi>()?;
-        let texture = target.create_texture(self.size, initial_bytes(rgba).borrow()?).map_err(|error| error.status)?;
+        let texture = textures
+            .create_texture(self.size, initial_bytes(rgba).borrow()?)
+            .map_err(|error| error.status)?;
         Ok(Image { size: self.size, texture })
     }
 }
@@ -197,12 +196,12 @@ impl Preview {
     }
 
     /// The render owner uploads only a result that still belongs to this draft and session.
-    pub(super) fn complete(&self, host: &Host, request: Request, mask: Result<Mask, PreviewFailure>) {
+    pub(super) fn complete(&self, textures: &ComPtr<ITextureFactoryAbi>, request: Request, mask: Result<Mask, PreviewFailure>) {
         if !self.matches(&request) {
             return;
         }
         let display = match mask {
-            Ok(mask) => match mask.upload(host) {
+            Ok(mask) => match mask.upload(textures) {
                 Ok(image) => Display::Ready(Rc::new(image)),
                 Err(_) => Display::Message("Could not upload the font preview"),
             },
@@ -228,35 +227,24 @@ impl Preview {
         self.request.as_ref() == Some(request)
     }
 
-    #[cfg(all(test, target_os = "linux"))]
+    /// Reports readiness only while the matching specimen is drawable.
     pub(super) fn observation(&self) -> (u64, bool) {
         (self.revision, matches!(&*self.pane.display.borrow(), Display::Ready(_)))
     }
 }
 
-/// Asks GFX for coverage of the selected face on the worker's calling thread.
-pub(super) fn rasterize(rasterizer: &Rasterizer, request: &Request) -> Result<Mask, PreviewFailure> {
+/// Loads the exact face and fills one bounded plane on the worker.
+pub(super) fn rasterize(request: &Request) -> Result<Mask, PreviewFailure> {
     let (bytes, index) = request.source.read().map_err(|_| PreviewFailure::Source)?;
-    let mut output = NcOutputBuffer::new();
-    let count = (request.size.width * request.size.height) as usize;
-    rasterizer.preview(
-        NcCopyFromBufferOffset::new(0, bytes.as_ref()),
-        index,
-        points_to_pixels(request.points),
-        request.size,
-        NcCopyFromBufferOffset::new(0, PREVIEW_TEXT.as_bytes()),
-        output.output(0, count),
-    ).map_err(|_| PreviewFailure::Face)?;
-    if output.len() != count {
-        return Err(PreviewFailure::Face);
-    }
-    Ok(Mask { size: request.size, coverage: output.into_vec() })
+    let pixels = points_to_pixels(request.points);
+    let font = raster::load(&bytes, index, pixels).map_err(|_| PreviewFailure::Face)?;
+    let coverage = raster::preview::rasterize(&font, pixels, request.size, PREVIEW_TEXT).ok_or(PreviewFailure::Face)?;
+    Ok(Mask { size: request.size, coverage })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use neocogi_demo_assets::BundledFont;
 
     #[test]
     fn coalesces_changes_and_rejects_previous_choice_session_and_bounds() {
@@ -273,7 +261,7 @@ mod tests {
             ready_at: 0.,
             dispatched: false,
         };
-        let source = Source::Bundled(BundledFont::Sans);
+        let source = Source::Bundled(std::sync::Arc::from([0u8]), 0);
         preview.choose(4, Some((&source, 16)), 0.).unwrap();
         let first = preview.next(0.).unwrap();
         assert!(preview.matches(&first));

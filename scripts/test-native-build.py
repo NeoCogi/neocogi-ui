@@ -74,7 +74,7 @@ class NativeBuildProfiles(unittest.TestCase):
                                  f"{root['target']['name']} must consume provider capabilities instead of linking implementation code")
                 pending.extend(edge["index"] for edge in unit["dependencies"])
             if owner == "neocogi_ui":
-                self.assertIn("font-rasterization", root["features"])
+                self.assertIn("font-dialog", root["features"])
                 self.assertIn("fontdue", linked)
         for unit in artifacts + implementations:
             with self.subTest(provider=unit["target"]["name"]):
@@ -129,7 +129,7 @@ class NativeBuildProfiles(unittest.TestCase):
             found.add(unit["target"]["name"])
             pending.extend(edge["index"] for edge in unit["dependencies"])
         self.assertTrue(set(PROVIDERS.values()) <= found)
-        self.assertIn("fontdue", found, "monolithic demos rasterize through the linked UI provider")
+        self.assertIn("fontdue", found, "monolithic demos include the UI provider's chooser")
 
     def test_release_artifacts_use_the_target_profile(self):
         """Artifact-only providers share release settings, never build overrides."""

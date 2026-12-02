@@ -53,14 +53,14 @@
 //! Demo composition keeps concrete application state and actions local to the host binary.
 use super::{
     falloff::FalloffEditor,
-    font_dialog::FontDialog,
     grid::{GridState, GridWidget as GridViewWidget},
     mesh::Suzanne,
     painter_demo::PainterDemo,
     style_editor::StyleEditor,
 };
 use neocogi_ui_contracts::{events::*, *};
-use neocogi_demo_assets::themes::Theme;
+use neocogi_ui_contracts::abi::nodes::{FONT_DIALOG_MAX_SOURCE_BYTES, IFontDialogAbi};
+use neocogi_demo_assets::{BundledFont, themes::Theme};
 use super::writer_colors::{ColorTarget, DEFAULT_COLORS, WriterColors};
 use neocogi_demo_host::{AppState, Host, HostError};
 use neocogi_com_sdk::{ComBox, ComInterface, ComPtr, ComRef, NC_E_INVALID_ARG, NcCopyFromBufferOffset, NcStatus};
@@ -244,7 +244,7 @@ pub(super) struct State {
     /// Application-owned color popup tied to the two Writer toolbar commands.
     writer_colors: WriterColors,
     /// Application-owned modal for choosing an exact font face and size.
-    font_dialog: FontDialog,
+    font_dialog: ComBox<IFontDialogAbi>,
     /// User-owned policy for following new output.
     auto_scroll: bool,
     /// Concrete check item displays the same auto-scroll policy.
@@ -326,15 +326,14 @@ impl AppState for State {
     /// Escape applies to the dialog that owned this input, even with pending text input.
     fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
         if let InputBoundary::Begin { event: WidgetEvent::Key(KeyStroke { key: KeyCode::Escape, action: KeyAction::Pressed { repeat: false }, .. }) } = boundary {
-            self.font_dialog.cancel();
+            self.font_dialog.cancel()?;
         }
         Ok(())
     }
 
     /// Removes the dialog after its routed commands settle and consumes the result once.
     fn apply_pending_changes(&mut self, _host: &Host, _size: Size) -> Result<ApplyOutcome, NcStatus> {
-        let changed = self.font_dialog.settle(&self.rich_text_window, &mut self.rich_text)?;
-        if !changed && !self.font_dialog.reveal_replacements()? {
+        if !self.font_dialog.settle()? {
             return Ok(ApplyOutcome::NothingPending);
         }
         Ok(ApplyOutcome::ChangesApplied)
@@ -343,11 +342,7 @@ impl AppState for State {
     /// Publishes assets prepared by the previous frame's handlers before this frame's UI update.
     /// Geometry and FPS text join that same update, so rendering sees their committed layout.
     fn frame(&mut self, _host: &Host, size: Size, seconds: f64) -> Result<bool, NcStatus> {
-        if self.style.install(&mut self.ui)? {
-            self.font_dialog.refresh_theme(&self.ui)?;
-        }
-        #[cfg(target_os = "linux")]
-        self.font_dialog.publish_catalog()?;
+        self.font_dialog.before_update(self.style.install(&mut self.ui)?)?;
         let area = rect(0, 0, size.width, size.height);
         if self.desktop.snapshot()?.rect != area {
             self.desktop.set_rect(area)?;
@@ -364,8 +359,8 @@ impl AppState for State {
         Ok(true)
     }
 
-    fn after_update(&mut self, host: &Host, size: Size) -> Result<(), NcStatus> {
-        self.font_dialog.after_update(host, size, self.last_seconds)
+    fn after_update(&mut self, _host: &Host, size: Size) -> Result<(), NcStatus> {
+        self.font_dialog.after_update(size, self.last_seconds)
     }
 }
 
@@ -471,7 +466,7 @@ impl State {
                 self.writer_colors.close()?;
                 self.rich_text_window.set_visibility(Visibility::Visible)?;
                 self.rich_text_window.raise()?;
-                self.font_dialog.open(&self.ui, &self.rich_text_window, &self.inputs.queue)
+                self.font_dialog.open()
             }
             Action::AlignRichText(alignment) => self.rich_text.as_interface_mut().set_paragraph_alignment(alignment),
             Action::UndoRichText => self.rich_text.as_interface_mut().undo().map(|_| ()),
@@ -705,6 +700,22 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
             Some(events_tx.queue.as_com_ref()),
         )
         .map_err(|(status, _candidate)| status)?;
+    let nodes = neocogi_ui_contracts::services::nodes(runtime)?;
+    let textures = host.renderer.query::<neocogi_platform_contracts::render::abi::ITextureFactoryAbi>()?;
+    let mut font_dialog = ui.font_dialog(nodes.as_com_ref(), rich_text_window.as_com_ref(), &rich_text_handle, textures.as_com_ref())?;
+    for (family, style, source) in [
+        ("Fixedsys Excelsior 3.01", "Regular", BundledFont::Mono),
+        ("Open Sans", "Regular", BundledFont::Sans),
+        ("Open Sans", "Bold", BundledFont::SansBold),
+    ] {
+        let bytes = source.bytes(FONT_DIALOG_MAX_SOURCE_BYTES)?;
+        font_dialog.add_face(
+            NcCopyFromBufferOffset::new(0, family.as_bytes()),
+            NcCopyFromBufferOffset::new(0, style.as_bytes()),
+            NcCopyFromBufferOffset::new(0, &bytes),
+            0,
+        )?;
+    }
     let mut state = State {
         inputs: events_tx,
         gpu_domains: Vec::new(),
@@ -726,7 +737,7 @@ fn create(runtime: neocogi_com_sdk::RuntimeHandle) -> Result<(Host, State, std::
         rich_text_window,
         rich_text: rich_text_handle,
         writer_colors,
-        font_dialog: FontDialog::new(neocogi_ui_contracts::services::gfx(runtime)?.font_rasterizer()?),
+        font_dialog,
         auto_scroll: true,
         auto_item,
         minor_item,
@@ -1104,9 +1115,6 @@ impl State {
         if self.writer_colors.handle(&self.rich_text_window, &mut self.rich_text, message)? {
             return Ok(());
         }
-        if self.font_dialog.handle(message)? {
-            return Ok(());
-        }
         match &message.origin {
             EventOrigin::Widget(origin) if origin.is_alive() => {
                 if let Some(action) = self
@@ -1168,12 +1176,12 @@ impl State {
                     self.window_changed(message)?;
                 } else if origin.same_object(&self.rich_text_window.downgrade()?) {
                     if message.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
-                        self.font_dialog.cancel();
+                        self.font_dialog.cancel()?;
                         self.writer_colors.close()?;
                         self.rich_text_window.set_visibility(Visibility::Hidden)?;
                     } else if message.query::<IWindowGeometryChangedEventAbi>()?.is_some() || message.query::<IWindowHiddenEventAbi>()?.is_some() {
                         if message.query::<IWindowHiddenEventAbi>()?.is_some() {
-                            self.font_dialog.cancel();
+                            self.font_dialog.cancel()?;
                         }
                         self.writer_colors.close()?;
                     }

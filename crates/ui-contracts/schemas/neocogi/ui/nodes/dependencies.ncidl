@@ -8,5 +8,5 @@ use neocogi.ui.core::{
     IFileDialogs, ILeafLayout, IScrolling, ITextContent, ITooltip, IWidget, IWidgetDispatcher, IWidgetHost, IWindow,
     ScrollInfo, TextWrapping, UiRuntime,
 };
-use neocogi.renderer::{ITexture, Rect, Size};
+use neocogi.renderer::{ITexture, ITextureFactory, Rect, Size};
 use neocogi.gfx::{FontRole};

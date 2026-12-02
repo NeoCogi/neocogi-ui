@@ -1,21 +1,31 @@
-//! Application-owned font chooser with a Qt-style selector layout.
+//! Provider-owned modal, selection state and phase-ordered font jobs.
 mod catalog;
 mod preview;
+mod raster;
 mod rows;
 mod worker;
 mod writer;
 
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{Arc, mpsc::Receiver},
+};
 
-use neocogi_com_sdk::{ComInterface, ComPtr, ComStringExt, NcStatus, ThreadSafe};
-use neocogi_demo_host::Host;
+use neocogi_com_sdk::{
+    ComBox, ComInterface, ComPtr, ComRef, ComStringExt, NcCopyFromBufferOffset, NcStatus, WeakComBox, NC_E_DROPPED, NC_E_INVALID_ARG, NC_E_NOT_FOUND,
+    NC_E_OUT_OF_RANGE, com_object,
+};
+use neocogi_platform_contracts::render::abi::ITextureFactoryAbi;
 use neocogi_ui_contracts::{
     events::{EventMessage, EventOrigin, IEventReceiverAbi},
-    gfx::abi::IFontRasterizerAbi,
+    abi::{
+        core::UiRuntimeAbi,
+        nodes::{FontDialogField, FontPreviewStatus, IFontDialog, IFontDialogAbi, UiFactoryAbi},
+    },
     *,
 };
 
-use crate::app::{append, column, label, rect};
 use catalog::{Face, Family, Source};
 use preview::Preview;
 use rows::{RowTheme, Selector};
@@ -25,8 +35,8 @@ const SIZES: [u16; 12] = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 32, 48];
 const INITIAL_SIZE: u16 = 16;
 const FLEX: LayoutTrack = LayoutTrack::Flex { weight: 1. };
 
-/// Shared CPU capability that can be invoked on the dialog's worker.
-type Rasterizer = ComPtr<IFontRasterizerAbi, ThreadSafe>;
+/// Bounds fallback metadata independently of the retained encoded bytes.
+const MAX_FALLBACK_FACES: usize = 64;
 
 /// Uses the same 96 DPI conversion for both preview and Writer.
 fn points_to_pixels(points: u16) -> f32 {
@@ -34,9 +44,11 @@ fn points_to_pixels(points: u16) -> f32 {
 }
 
 /// A confirmed choice identifies a face beyond the dialog's lifetime.
-pub(super) struct FontChoice {
-    pub(super) face: Face,
-    pub(super) points: u16,
+struct FontChoice {
+    /// Exact selected font source and collection face.
+    face: Face,
+    /// Point size before conversion to fractional drawable pixels.
+    points: u16,
 }
 
 /// Modal acceptance holds Writer's input until the matching font is applied or cancelled.
@@ -73,14 +85,16 @@ struct Session {
     completion: Option<Completion>,
 }
 
-/// Coordinates the modal with the full demo's ordered application dispatch.
-pub(super) struct FontDialog {
+/// Current chooser session and reusable editor-bound font keys.
+struct FontDialog {
     session: Option<Session>,
     /// Reuse existing editor-owned sheets when a choice is repeated.
     applied_fonts: Vec<(Source, u16, u64)>,
     next_session: u64,
-    /// Provider shared with workers created for this dialog's lifetime.
-    rasterizer: Rasterizer,
+    /// Fallback faces registered before the modal opens.
+    bundled: Vec<Face>,
+    /// Total encoded bytes owned by the face list.
+    bundled_bytes: usize,
     worker: Option<Worker>,
     #[cfg(target_os = "linux")]
     discovered: Option<Vec<Face>>,
@@ -88,12 +102,13 @@ pub(super) struct FontDialog {
 
 impl FontDialog {
     /// Starts with no open modal or scheduled work.
-    pub(super) fn new(rasterizer: Rasterizer) -> Self {
+    fn new() -> Self {
         Self {
             session: None,
             applied_fonts: Vec::new(),
             next_session: 0,
-            rasterizer,
+            bundled: Vec::new(),
+            bundled_bytes: 0,
             worker: None,
             #[cfg(target_os = "linux")]
             discovered: None,
@@ -101,13 +116,16 @@ impl FontDialog {
     }
 
     /// Opens a hidden modal with its complete tree before assigning visible intent.
-    pub(super) fn open(&mut self, ui: &Ui, owner: &ComPtr<IWindowAbi>, queue: &ComPtr<IEventReceiverAbi>) -> Result<(), NcStatus> {
+    fn open(&mut self, ui: &Ui, owner: &ComPtr<IWindowAbi>, queue: &ComPtr<IEventReceiverAbi>) -> Result<(), NcStatus> {
         if self.session.is_some() {
             return Ok(());
         }
         let theme = Rc::new(Cell::new(RowTheme::read(ui)?));
         let id = self.next_session.checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        let families = catalog::group(Vec::new());
+        let families = catalog::group(&self.bundled, Vec::new());
+        if families.is_empty() {
+            return Err(NC_E_NOT_FOUND);
+        }
         let mut shell = column(ui)?;
         let mut selectors = ui.widgets().linear(FlowDirection::LeftToRight, CrossSize::Stretch)?;
         let search = ui.widgets().textbox_with_queue("", Some(queue.as_com_ref()))?;
@@ -147,7 +165,7 @@ impl FontDialog {
         let (preview, pane) = Preview::create(ui, theme.clone())?;
         append(&mut shell, pane, LayoutTrack::Fixed { extent: 68 })?;
 
-        let mut footer = crate::app::row(ui)?;
+        let mut footer = ui.widgets().linear(FlowDirection::LeftToRight, CrossSize::Content)?;
         append(&mut footer, label(ui, "")?, FLEX)?;
         let cancel = ui.widgets().button_with_queue("Cancel", Some(queue.as_com_ref()))?;
         let ok = ui.widgets().button_with_queue("OK", Some(queue.as_com_ref()))?;
@@ -199,13 +217,13 @@ impl FontDialog {
             return Err(status);
         }
         if self.worker.is_none() {
-            self.worker = Worker::new(self.rasterizer.clone()).ok();
+            self.worker = Worker::new().ok();
         }
         Ok(())
     }
 
     /// Refreshes bundle-local paint data before any row records into the new bundle.
-    pub(super) fn refresh_theme(&mut self, ui: &Ui) -> Result<(), NcStatus> {
+    fn refresh_theme(&mut self, ui: &Ui) -> Result<(), NcStatus> {
         if let Some(session) = &mut self.session {
             session.theme.set(RowTheme::read(ui)?);
             session.preview.invalidate_bounds();
@@ -214,7 +232,7 @@ impl FontDialog {
     }
 
     /// Records Escape or owner withdrawal for post-route teardown.
-    pub(super) fn cancel(&mut self) {
+    fn cancel(&mut self) {
         if let Some(session) = &mut self.session
             && !matches!(session.completion, Some(Completion::Applied))
         {
@@ -223,7 +241,7 @@ impl FontDialog {
     }
 
     /// Applies a cached sheet immediately or waits for the owned worker result before restoring focus.
-    pub(super) fn settle(&mut self, owner: &ComPtr<IWindowAbi>, editor: &mut RichTextAreaWidget) -> Result<bool, NcStatus> {
+    fn settle(&mut self, owner: &ComPtr<IWindowAbi>, editor: &mut RichTextAreaWidget) -> Result<bool, NcStatus> {
         let Some(session) = &mut self.session else { return Ok(false) };
         let change = match session.completion.take() {
             Some(Completion::Accepted(choice)) => {
@@ -289,7 +307,7 @@ impl FontDialog {
     }
 
     /// Applies scroll requests after replacement datasets have committed their viewport geometry.
-    pub(super) fn reveal_replacements(&mut self) -> Result<bool, NcStatus> {
+    fn reveal_replacements(&mut self) -> Result<bool, NcStatus> {
         let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) else {
             return Ok(false);
         };
@@ -298,70 +316,19 @@ impl FontDialog {
         Ok(family || style)
     }
 
-    #[cfg(test)]
-    /// Exercises the actual mounted selector without using theme-dependent pixel coordinates.
-    pub(super) fn focus_family(&self) -> Result<(), NcStatus> {
-        let session = self.session.as_ref().expect("font dialog must be open");
-        session.window.focus_widget(session.family_rows.identity.as_com_ref())
-    }
-
-    #[cfg(all(test, target_os = "linux"))]
-    pub(super) fn focus_style(&self) -> Result<(), NcStatus> {
-        let session = self.session.as_ref().expect("font dialog must be open");
-        session.window.focus_widget(session.style_rows.identity.as_com_ref())
-    }
-
-    #[cfg(test)]
-    pub(super) fn focus_size(&self) -> Result<(), NcStatus> {
-        let session = self.session.as_ref().expect("font dialog must be open");
-        session.window.focus_widget(session.size_rows.identity.as_com_ref())
-    }
-
-    #[cfg(test)]
-    /// Observes committed modal presence during acceptance tests.
-    pub(super) fn is_open(&self) -> bool {
-        self.session.is_some()
-    }
-
-    #[cfg(all(test, target_os = "linux"))]
-    /// Exercises the catalog publication path on hosts with any installed font set.
-    pub(super) fn queue_scroll_fixture(&mut self) {
-        use neocogi_demo_assets::BundledFont;
-
-        self.session.as_mut().expect("font dialog must be open").catalog_requested = true;
-        self.discovered = Some(
-            (0..48)
-                .map(|index| Face {
-                    family: format!("Family {index:02}").into(),
-                    style: "Regular".into(),
-                    source: Source::Bundled(BundledFont::Mono),
-                })
-                .collect(),
-        );
-    }
-
-    #[cfg(all(test, target_os = "linux"))]
-    pub(super) fn observed_preview(&self) -> Option<(u64, bool, Point, ScrollInfo, Option<i32>)> {
-        let session = self.session.as_ref()?;
-        let window = session.window.snapshot().ok()?.rect;
-        let (info, selected_y) = session.family_rows.scroll_observation().ok()?;
-        let (revision, ready) = session.preview.observation();
-        Some((revision, ready, Point { x: window.x + 24, y: window.y + 116 }, info, selected_y))
-    }
-
     /// Applies new metadata before layout and input. Existing leaves keep their focus identities.
     #[cfg(target_os = "linux")]
-    pub(super) fn publish_catalog(&mut self) -> Result<(), NcStatus> {
+    fn publish_catalog(&mut self) -> Result<(), NcStatus> {
         if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none())
             && let Some(faces) = self.discovered.take().filter(|faces| !faces.is_empty())
         {
-            session.replace_catalog(faces)?;
+            session.replace_catalog(&self.bundled, faces)?;
         }
         Ok(())
     }
 
     /// Schedules only the latest laid-out choice and publishes matched coverage on the render owner.
-    pub(super) fn after_update(&mut self, host: &Host, size: Size, seconds: f64) -> Result<(), NcStatus> {
+    fn after_update(&mut self, textures: &ComPtr<ITextureFactoryAbi>, size: Size, seconds: f64) -> Result<(), NcStatus> {
         if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) {
             let window = session.window.snapshot()?.rect;
             let choice = session.choice();
@@ -374,7 +341,7 @@ impl FontDialog {
         match reply {
             Some(Reply::Preview(key, mask)) => {
                 if let Some(session) = self.session.as_ref().filter(|session| session.completion.is_none()) {
-                    session.preview.complete(host, key, mask);
+                    session.preview.complete(textures, key, mask);
                 }
             }
             Some(Reply::Writer(id, choice, sheet)) => {
@@ -383,7 +350,7 @@ impl FontDialog {
                     .as_mut()
                     .filter(|session| session.id == id && matches!(session.completion, Some(Completion::Preparing)))
                 {
-                    if let Some(sheet) = sheet.and_then(|sheet| sheet.upload(host).ok()) {
+                    if let Some(sheet) = sheet.and_then(|sheet| sheet.upload(textures).ok()) {
                         session.completion = Some(Completion::Prepared(choice, sheet));
                     } else {
                         session.completion = Some(Completion::Rejected);
@@ -432,7 +399,9 @@ impl FontDialog {
             session.catalog_requested = true;
             Some(Job::Catalog(session.id))
         });
-        if let Some(job) = job && !worker.start(job) {
+        if let Some(job) = job
+            && !worker.start(job)
+        {
             self.worker = None;
             session.preview.unavailable();
         }
@@ -440,7 +409,7 @@ impl FontDialog {
     }
 
     /// Handles only current modal and selector identities.
-    pub(super) fn handle(&mut self, message: &EventMessage) -> Result<bool, NcStatus> {
+    fn handle(&mut self, message: &EventMessage) -> Result<bool, NcStatus> {
         let Some(session) = &mut self.session else { return Ok(false) };
         match &message.origin {
             EventOrigin::Service(origin) if origin.same_object(&session.window.downgrade()?) => {
@@ -511,6 +480,204 @@ impl FontDialog {
     }
 }
 
+/// Owner-thread controller with a private queue distinct from the application's event inbox.
+#[com_object(interfaces(neocogi_ui_contracts::abi::nodes::IFontDialog), ownership = exclusive)]
+struct DialogController {
+    /// Runtime and matching nodes used to build and restyle the modal.
+    ui: Ui,
+    /// Parent window used for geometry, modal ownership and focus restoration.
+    owner: ComPtr<IWindowAbi>,
+    /// Borrowed-lifetime writer target. The controller never owns the widget.
+    editor: RichTextAreaWidget,
+    /// Renderer capability used only at the post-layout publication boundary.
+    textures: ComPtr<ITextureFactoryAbi>,
+    /// Current and future modal controls send through this queue.
+    queue: ComPtr<IEventReceiverAbi>,
+    /// Private, ordered events drained in the application's normal dispatch budget.
+    inbox: Receiver<EventMessage>,
+    /// Selection, catalog and CPU work state owned by this controller.
+    dialog: FontDialog,
+}
+
+/// Binds the chooser to the runtime pair and validates the editor's allocating host.
+pub(super) fn create(
+    runtime: ComRef<'_, UiRuntimeAbi>,
+    factory: ComRef<'_, UiFactoryAbi>,
+    owner: ComRef<'_, IWindowAbi>,
+    editor: WeakComBox<IRichTextAreaAbi>,
+    textures: ComRef<'_, ITextureFactoryAbi>,
+) -> Result<ComBox<IFontDialogAbi>, NcStatus> {
+    let editor = RichTextAreaWidget::from_interface(editor);
+    let target_host = editor.node_interface()?.host()?;
+    let runtime_host = runtime.construction_host()?.host()?;
+    if !target_host.as_com_ref().same_object(runtime_host.as_com_ref()) {
+        return Err(UI_E_OWNER);
+    }
+    let ui = Ui::from_interfaces(runtime.try_add_ref()?, factory.try_add_ref()?)?;
+    let (queue, inbox) = neocogi_ui_contracts::events::channel();
+    DialogController::into_box(DialogController {
+        ui,
+        owner: owner.try_add_ref()?,
+        editor,
+        textures: textures.try_add_ref()?,
+        queue,
+        inbox,
+        dialog: FontDialog::new(),
+    })
+    .query()
+    .map_err(|(status, _candidate)| status)
+}
+
+impl IFontDialog for DialogController {
+    /// Validates labels and limits before changing the fallback catalog.
+    fn add_face(
+        &mut self,
+        family: NcCopyFromBufferOffset<'_, u8>,
+        style: NcCopyFromBufferOffset<'_, u8>,
+        font: NcCopyFromBufferOffset<'_, u8>,
+        face: u32,
+    ) -> Result<(), NcStatus> {
+        if self.dialog.session.is_some() {
+            return Err(UI_E_BUSY);
+        }
+        let family = face_label(family)?;
+        let style = face_label(style)?;
+        if font.offset() != 0 || font.is_empty() {
+            return Err(NC_E_INVALID_ARG);
+        }
+        let bytes = self.dialog.bundled_bytes.checked_add(font.len()).ok_or(NC_E_OUT_OF_RANGE)?;
+        if bytes > raster::MAX_FONT_SOURCE_BYTES || self.dialog.bundled.len() == MAX_FALLBACK_FACES {
+            return Err(NC_E_OUT_OF_RANGE);
+        }
+        self.dialog.bundled.push(Face {
+            family: family.into(),
+            style: style.into(),
+            source: Source::Bundled(Arc::from(font.as_slice()), face),
+        });
+        self.dialog.bundled_bytes = bytes;
+        Ok(())
+    }
+
+    /// Installs the complete modal before it can receive input.
+    fn open(&mut self) -> Result<(), NcStatus> {
+        if !self.editor.as_interface().is_alive() {
+            return Err(NC_E_DROPPED);
+        }
+        self.dialog.open(&self.ui, &self.owner, &self.queue)
+    }
+
+    /// Defers release until routed widget methods have returned.
+    fn cancel(&mut self) -> Result<(), NcStatus> {
+        self.dialog.cancel();
+        Ok(())
+    }
+
+    /// Updates paint resources and adopts new catalog metadata before layout.
+    fn before_update(&mut self, theme_changed: bool) -> Result<(), NcStatus> {
+        if theme_changed {
+            self.dialog.refresh_theme(&self.ui)?;
+        }
+        #[cfg(target_os = "linux")]
+        self.dialog.publish_catalog()?;
+        Ok(())
+    }
+
+    /// Services one private event per call, then settles pending editing and scroll work.
+    fn settle(&mut self) -> Result<bool, NcStatus> {
+        if !self.editor.as_interface().is_alive() {
+            self.dialog.cancel();
+            return self.dialog.close();
+        }
+        if let Ok(event) = self.inbox.try_recv() {
+            self.dialog.handle(&event)?;
+            return Ok(true);
+        }
+        if self.dialog.settle(&self.owner, &mut self.editor)? {
+            return Ok(true);
+        }
+        self.dialog.reveal_replacements()
+    }
+
+    /// Works only from committed geometry and a finite elapsed time on the renderer owner.
+    fn after_update(&mut self, size: Size, seconds: f64) -> Result<(), NcStatus> {
+        if !seconds.is_finite() || seconds < 0. || size.width < 0 || size.height < 0 {
+            return Err(NC_E_INVALID_ARG);
+        }
+        self.dialog.after_update(&self.textures, size, seconds)
+    }
+
+    /// Tests logical presence at a settled dispatch boundary.
+    fn active(&self) -> Result<bool, NcStatus> {
+        Ok(self.dialog.session.is_some())
+    }
+
+    /// Returns the live modal for normal window operations.
+    fn window(&self) -> Result<ComPtr<IWindowAbi>, NcStatus> {
+        Ok(self.dialog.session.as_ref().ok_or(NC_E_NOT_FOUND)?.window.clone())
+    }
+
+    /// Focuses the mounted list through the modal's ordinary window contract.
+    fn focus(&self, field: FontDialogField) -> Result<(), NcStatus> {
+        let session = self.dialog.session.as_ref().ok_or(NC_E_NOT_FOUND)?;
+        let selector = match field {
+            FontDialogField::Family => &session.family_rows,
+            FontDialogField::Style => &session.style_rows,
+            FontDialogField::Size => &session.size_rows,
+            _ => return Err(NC_E_INVALID_ARG),
+        };
+        session.window.focus_widget(selector.identity.as_com_ref())
+    }
+
+    /// Observes the current preview revision and its drawable readiness.
+    fn preview_status(&self) -> Result<FontPreviewStatus, NcStatus> {
+        let (revision, ready) = self.dialog.session.as_ref().ok_or(NC_E_NOT_FOUND)?.preview.observation();
+        Ok(FontPreviewStatus { revision, ready })
+    }
+}
+
+impl Drop for DialogController {
+    /// Retires an abandoned modal while its runtime is still retained.
+    fn drop(&mut self) {
+        self.dialog.cancel();
+        let _ = self.dialog.close();
+    }
+}
+
+/// Checks one label before allocating fallback metadata.
+fn face_label(field: NcCopyFromBufferOffset<'_, u8>) -> Result<&str, NcStatus> {
+    if field.offset() != 0 || !(1..=256).contains(&field.len()) {
+        return Err(NC_E_INVALID_ARG);
+    }
+    let label = std::str::from_utf8(field.as_slice()).map_err(|_| NC_E_INVALID_ARG)?;
+    if label.trim().is_empty() || label.chars().any(char::is_control) {
+        return Err(NC_E_INVALID_ARG);
+    }
+    Ok(label)
+}
+
+/// Creates the dialog's vertical/stretch composite.
+fn column(ui: &Ui) -> Result<OwnedWidget<LinearAbi>, NcStatus> {
+    ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch)
+}
+
+/// Installs a child at the end, disposing rejected ownership after COM returns.
+fn append<I: ComInterface>(parent: &mut OwnedWidget<LinearAbi>, child: OwnedWidget<I>, track: LayoutTrack) -> Result<(), NcStatus> {
+    let candidate = child.into_interface().query::<IWidgetAbi>().map_err(|(status, _)| status)?;
+    let parent = parent.as_interface_mut();
+    let index = parent.children()?.child_count()?;
+    parent.insert(index, candidate, LinearEdge::new(track)).map_err(|(status, _)| status)
+}
+
+/// Builds an ordinary unwrapped text label for the selector.
+fn label(ui: &Ui, text: &str) -> Result<OwnedWidget<TextBlockAbi>, NcStatus> {
+    ui.widgets().text_block(text, TextWrapping::None)
+}
+
+/// Forms one drawable rectangle in the window's coordinate space.
+fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
+    Rect { x, y, width, height }
+}
+
 impl Session {
     /// Captures an exact, valid draft once before attempting close.
     fn accept(&mut self) -> Result<(), NcStatus> {
@@ -571,10 +738,10 @@ impl Session {
 
     /// Keeps the search, size, exact draft face and focused leaf when discovery arrives.
     #[cfg(target_os = "linux")]
-    fn replace_catalog(&mut self, discovered: Vec<Face>) -> Result<(), NcStatus> {
+    fn replace_catalog(&mut self, bundled: &[Face], discovered: Vec<Face>) -> Result<(), NcStatus> {
         let query = self.search.text()?;
         let source = self.selected_face().map(|face| face.source.clone());
-        self.families = catalog::group(discovered);
+        self.families = catalog::group(bundled, discovered);
         let family = source
             .as_ref()
             .and_then(|source| self.families.iter().position(|family| family.faces.iter().any(|face| face.source == *source)));

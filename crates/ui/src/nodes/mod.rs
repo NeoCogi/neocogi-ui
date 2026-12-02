@@ -38,6 +38,8 @@ mod container;
 pub mod containers;
 mod dialogs;
 mod factory;
+#[cfg(feature = "font-dialog")]
+mod font_dialog;
 mod layout_client;
 #[cfg(all(test, feature = "test-support"))]
 mod test_support;
@@ -88,6 +90,26 @@ impl NodesPluginFactory for NodesPluginFactoryObject {
     /// Captures only public host, choice-menu, resource, and window capabilities from the runtime.
     fn bind(&self, runtime: ComRef<'_, UiRuntimeAbi>) -> Result<ComPtr<UiFactoryAbi>, NcStatus> {
         UiFactory::bind(runtime)
+    }
+
+    /// Creates an independently owned chooser over existing runtime and renderer capabilities.
+    fn create_font_dialog(
+        &self,
+        runtime: ComRef<'_, UiRuntimeAbi>,
+        factory: ComRef<'_, UiFactoryAbi>,
+        owner: ComRef<'_, neocogi_ui::IWindowAbi>,
+        target: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::nodes::FontDialogTarget>,
+        textures: ComRef<'_, neocogi_platform_contracts::render::abi::ITextureFactoryAbi>,
+    ) -> Result<neocogi_com_sdk::ComBox<neocogi_ui::abi::nodes::IFontDialogAbi>, NcStatus> {
+        #[cfg(feature = "font-dialog")]
+        {
+            font_dialog::create(runtime, factory, owner, target.to_owned()?.editor, textures)
+        }
+        #[cfg(not(feature = "font-dialog"))]
+        {
+            let _ = (runtime, factory, owner, target, textures);
+            Err(neocogi_com_sdk::NC_E_NOT_FOUND)
+        }
     }
 }
 
