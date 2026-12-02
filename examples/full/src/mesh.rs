@@ -582,6 +582,8 @@ mod viewport_tests {
         };
         assert_eq!(block.root().local, visible);
         assert_eq!(draw.uniforms[0].data.bytes(), camera_bytes(&reference.pvm(), &reference.view_matrix()));
+        // Each paint call receives its own admitted clip through the painter.
+        let mut empty_painter = Painter::from_call(recorder.as_com_ref(), PaintScope { invocation: 1, clip: Rect::default() });
         widget
             .paint(
                 WidgetPaint {
@@ -589,7 +591,7 @@ mod viewport_tests {
                     clip: Rect::default(),
                     ..WidgetPaint::default()
                 },
-                &mut painter,
+                &mut empty_painter,
             )
             .unwrap();
         assert_eq!(output.borrow().views.len(), 1);

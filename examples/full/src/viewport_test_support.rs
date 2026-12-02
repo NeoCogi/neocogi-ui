@@ -22,8 +22,13 @@ struct Recorder {
     frame: Option<ComBox<IRenderRecordingFrameAbi>>,
 }
 impl IPainter for Recorder {
-    /// Uses the actual generic broker; the fixture supplies a committed visible root.
+    /// Uses the supplied clip as the committed root for this fixture. Empty scopes
+    /// return the same status as the UI painter before opening a broker session.
     fn begin_render_view(&mut self, scope: PaintScope, resources: ComRef<'_, IRenderResourcesAbi>) -> Result<ComBox<IRenderViewAbi>, NcStatus> {
+        let _ = neocogi_ui_contracts::geometry::virtual_rectangle(scope.clip)?;
+        if scope.clip.width == 0 || scope.clip.height == 0 {
+            return Err(UI_E_EMPTY_PAINT_SCOPE);
+        }
         let mut session = self
             .frame
             .as_mut()
