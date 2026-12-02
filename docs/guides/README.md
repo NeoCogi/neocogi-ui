@@ -7,8 +7,8 @@
 - [WebGL](WEB.md) — build, serve, input and browser deployment.
 - [Cargo features](FEATURES.md) — feature ownership and supported selections.
 - [IDL source maps](IDL_SOURCE_MAPS.md) — generated provenance and source lookup.
-- [IDL compiler library](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/crates/idl/README.md) and
-  [COM inspection](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/tools/neocogi-inspect/README.md).
+- [IDL compiler library](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/crates/idl/README.md) and
+  [COM inspection](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/tools/neocogi-inspect/README.md).
 - [COM JSON themes](../../crates/ui/docs/runtime/THEMES.md).
 
 Exact language, ownership and failure rules are in [contracts](../contracts/README.md).

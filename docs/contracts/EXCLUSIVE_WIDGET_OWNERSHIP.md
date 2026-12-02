@@ -66,7 +66,7 @@ The shared ABI v3 header stores the type information pointer, strong count and
 weak count. Shared calls use a separate borrow gate. The boxed header stores
 the type information pointer, one atomic word for owner presence and
 reader/writer access, and the weak count. The generated boxed allocation backs
-application state with `UnsafeCell<MaybeUninit<T>>`. See [the current core ABI](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/abi-v3.md).
+application state with `UnsafeCell<MaybeUninit<T>>`. See [the current core ABI](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/abi-v3.md).
 
 ## Cached weak calls and threading
 
@@ -169,7 +169,7 @@ caller can retry or drop it after the descendant returns. `ComBoxInput` is remov
 Facade insert/replace/window calls return the original typed widget in their error.
 `Mountable::with_mount` restores the concrete projection on failure; compiled forms
 also restore their unmounted root. No widget is detached after successful mounting.
-Bottom-up construction remains supported. See [ABI v3](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/abi-v3.md)
+Bottom-up construction remains supported. See [ABI v3](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/abi-v3.md)
 for multi-input calls and the invalid-success-output contract.
 
 Construction helpers that intentionally abandon rejected candidates need not

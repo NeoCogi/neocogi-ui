@@ -97,10 +97,9 @@ and accessibility. Browser callbacks are unregistered and the textarea removed w
 ## Browser regression
 
 The input fixture drives Platform's public window and input interfaces to check DOM
-events, retained editing, resizing and actual WebGL context loss. The published
-Platform `0.4.0-alpha.1` WebGL `test-support` feature has a compile error in its
-internal extent tests. The browser suites use the production Platform feature
-graph. Native test targets enable Platform's recorder and backend helpers.
+events, retained editing, resizing and actual WebGL context loss. The browser
+suites use the production Platform feature graph. Native test targets enable
+Platform's recorder and backend helpers.
 
 After the web build installs the matching bindings tool, run
 `./scripts/test-browser-input.sh input` and `./scripts/test-browser-input.sh full`.

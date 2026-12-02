@@ -1,7 +1,7 @@
 # COM dependency
 
-NeoCogi UI consumes the published COM SDK, host implementation and IDL compiler
-at exactly `0.4.0-alpha.2` from crates.io. The root `Cargo.toml` pins
+NeoCogi UI uses the stable `0.4.0` releases of COM, IDL and Platform from
+crates.io. The root `Cargo.toml` pins
 `neocogi-com-sdk`, `neocogi-com-host`, `neocogi-com-serialization` and `neocogi-idl`.
 
 `neocogi-com-sdk` supplies caller/provider contracts, owned handles, object macros
@@ -12,7 +12,7 @@ supplied `RuntimeHandle`. The SDK’s `runtime` feature exposes wrappers for its
 service operations.
 `neocogi-idl` generates bindings from the subsystem-owned `.ncidl` sources.
 The `neocogi-com` ABI base and the macros resolve transitively at the same version.
-`neocogi-com-serialization-dylib = "=0.4.0-alpha.2"` supplies both runtime codecs
+`neocogi-com-serialization-dylib = "=0.4.0"` supplies both runtime codecs
 for dynamic native applications. Monoliths explicitly link and register
 `neocogi-com-serialization`; UI/contracts depend only on the COM format interfaces.
 Build-time asset generators own their static provider independently of target linkage. Typed value traits now traverse the
@@ -29,7 +29,7 @@ complete cache can select `CARGO_NET_OFFLINE=true`.
 
 ## Platform dependencies
 
-The three published Platform packages use exact `=0.4.0-alpha.3` registry requirements.
+The three published Platform packages use exact `=0.4.0` registry requirements.
 Math uses `rs-math3d = "=0.21.0"`. Update all three packages together:
 
 - `neocogi-platform-contracts` owns renderer, shader, audio and platform contracts,
@@ -51,9 +51,9 @@ Rendering explicitly binds each compositor to a framebuffer or image surface.
 Resource groups select permissions at creation; UI permits color/resource writes
 and image import, with all depth operations disabled. Custom 3D groups retain
 their separately selected permissions. See [rendering](../../crates/ui/docs/runtime/RENDER.md)
-for ownership and per-operation errors. Rebuild hosts and every provider
-together for COM ABI v3 and the updated renderer interface identities. All three
-Platform packages use the COM `0.4.0-alpha.2` cohort.
+for ownership and per-operation errors. All three Platform packages use COM
+`0.4.0` with ABI v3 and core generation 21. Rebuild hosts and every provider
+together when updating the release.
 
 ## Updating the release
 
@@ -83,17 +83,17 @@ cargo check --locked -p neocogi-demo-full --target wasm32-unknown-unknown --no-d
 
 The document receiver schema belongs to `crates/ui/schemas`.
 SDK unit/ABI/compiler-floor/archive/sanitizer checks belong to the companion
-workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/tools/xtask/README.md).
+workspace and its [Rust task runner](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/tools/xtask/README.md).
 
 ## Inspector
 
 The inspector is published with the SDK. Install the matching release:
 
 ```sh
-cargo install neocogi-inspect --version '=0.4.0-alpha.2' --locked
+cargo install neocogi-inspect --version '=0.4.0' --locked
 neocogi-inspect dump path/to/plugin.so
 ```
 
-See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/tools/neocogi-inspect/README.md)
+See the [inspector guide](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/tools/neocogi-inspect/README.md)
 for metadata, compatibility and load-order commands. The UI examples exercise
 this workspace as callers and providers.

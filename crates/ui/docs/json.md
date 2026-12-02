@@ -40,5 +40,5 @@ error or parser object crosses a plugin boundary.
 remain in `neocogi-ui-contracts`. Opaque plugin settings and saved UI components
 use the SDK's separate NCB-v1 codec.
 
-See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/SERIALIZATION_FORMATS.md)
+See the [upstream serialization contract](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/contracts/SERIALIZATION_FORMATS.md)
 for the provider protocol, supported values and exact limit/diagnostic semantics.

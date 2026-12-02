@@ -134,7 +134,7 @@ Other rendering failures preserve their original operation/status and stop the l
 
 Host services and loaded provider code remain process/Wasm-instance-lived, so
 returned COM objects and browser callbacks can outlive main's invocation.
-See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/examples/com-plugin/README.md).
+See the [portable host/provider example](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/examples/com-plugin/README.md).
 
 ## Interfaces and implementation
 
@@ -158,8 +158,8 @@ The macro generates `plugin_descriptor()` for static registration. These reusabl
 packages leave its optional dynamic export gate undeclared; the final `*-dylib`
 package alone exports `nc_get_plugin_descriptor_v3` and delegates to that descriptor. No `class`/`factory`
 IDL roles or factory bootstrap traits are required. A finished service is also a
-valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/docs/contracts/IDL_MODULES.md) and the
-[macro reference](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0-alpha.2/crates/macros/README.md).
+valid plugin root. See [IDL modules](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/contracts/IDL_MODULES.md) and the
+[macro reference](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/crates/macros/README.md).
 
 Consumers need generated interface definitions, not a Rust dependency on their
 implementors. NCIDL imports read declarations at generation time. A public

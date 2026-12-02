@@ -4,8 +4,8 @@ The coordinated UI release is **0.2.0**. Exactly three reusable packages
 are published: `neocogi-ui-contracts`, `neocogi-ui` and `neocogi-ui-dylib`.
 All workspace packages inherit one version. Every internal production, build and
 test dependency has an exact matching registry version alongside its development
-path. This development checkout uses Platform `=0.4.0-alpha.3`, COM/IDL and
-serialization `=0.4.0-alpha.2`, and rs-math3d `=0.21.0`.
+path. This development checkout uses the stable Platform, COM, IDL and
+serialization releases at exactly `0.4.0`, and rs-math3d at exactly `0.21.0`.
 Rebuild hosts and providers together for COM ABI v3 and core generation 21.
 Persisted data uses NCB-v1 and UI component revision 7. Editable themes use COM JSON
 schema 3; plugin catalogs use descriptor revision 14. Published UI 0.2.0

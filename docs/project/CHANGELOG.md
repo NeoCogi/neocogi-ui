@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use the stable COM, serialization, IDL and Platform 0.4.0 crates across
+  linked hosts, native providers and generated contract consumers. This release
+  uses COM ABI v3 and core generation 21.
 - Migrate to COM/host/IDL and serialization 0.3.0-alpha.1, with Platform 0.3.0-alpha.2.
   Rebuild every provider and host for COM ABI v2. Documents and settings retain
   NCB-v1 bytes through the builtin codec; shader sources use S-expressions.
