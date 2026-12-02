@@ -5,13 +5,15 @@ extern crate neocogi_com_host as _;
 mod tests {
     use neocogi_ui_contracts::com::*;
     use neocogi_com_sdk::{ComRef, NcCopyFromBufferOffset, NcStatus};
-    use neocogi_com_sdk::{ComPtr, ComBox, IUnknown, NcString, NC_E_INVALID_ARG};
+    use neocogi_com_sdk::{ComPtr, ComBox, INcStringAbi, IUnknown, NcString, NC_E_INVALID_ARG};
 
     #[neocogi_com_sdk::com_object(neocogi_ui_contracts::nodes::Button, ownership = exclusive)]
     /// Concrete stand-in for a plugin button, using the same COM macro and ownership path.
     struct TestButton {
         /// Plugin-local UTF-8 storage; its Rust layout never crosses the boundary.
         label: String,
+        /// Retained shared help text, with no visible tooltip initially.
+        tooltip: Option<ComPtr<INcStringAbi>>,
         /// Current requested flags owned by this independent COM fixture.
         requested_flags: WidgetOptions,
         /// Sticky invalidation consumed by runtime traversal.
@@ -74,6 +76,24 @@ mod tests {
 
         /// Clearing already-absent image content is idempotent.
         fn clear_image(&mut self) -> Result<(), NcStatus> {
+            Ok(())
+        }
+
+        /// Accepts the paint-only color setting for this editing fixture.
+        fn set_color_indicator(&mut self, _rgba: u32) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    impl ITooltip for TestButton {
+        /// Returns the current shared text or an empty string when no tip is set.
+        fn read_tooltip_text(&self) -> Result<ComPtr<INcStringAbi>, NcStatus> {
+            Ok(self.tooltip.clone().unwrap_or_else(|| NcString::from_utf8_str("")))
+        }
+
+        /// Keeps the existing text if the incoming string cannot be retained.
+        fn set_tooltip_text(&mut self, text: ComRef<'_, INcStringAbi>) -> Result<(), NcStatus> {
+            self.tooltip = Some(text.try_add_ref()?);
             Ok(())
         }
     }
@@ -149,6 +169,7 @@ mod tests {
     fn generic_proxy_calls_com_contract() -> Result<(), NcStatus> {
         let unknown: ComBox<IUnknown> = TestButton::into_box(TestButton {
             label: String::new(),
+            tooltip: None,
             requested_flags: WidgetOptions::NONE,
             changed: false,
         });
@@ -182,6 +203,7 @@ mod tests {
         assert_eq!(size_of::<ButtonWidget>(), 2 * size_of::<usize>());
         let object = TestButton::into_box(TestButton {
             label: String::from("initial"),
+            tooltip: None,
             requested_flags: WidgetOptions::NONE,
             changed: false,
         })
@@ -211,6 +233,7 @@ mod tests {
     fn concrete_proxy_rejects_wrong_capabilities_and_invalid_text() {
         let unknown = TestButton::into_box(TestButton {
             label: String::from("before"),
+            tooltip: None,
             requested_flags: WidgetOptions::NONE,
             changed: false,
         });
