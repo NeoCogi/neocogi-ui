@@ -239,6 +239,23 @@ To add optional help to a Button, query its `ITooltip` interface and call
 reference. Set an empty string to clear the help. The runtime reads and lays
 out plain text when a tooltip is ready to show.
 
+## Standard font chooser
+
+`Ui::font_dialog` binds the opt-in `font-dialog` service to the caller's node
+factory, parent window, rich editor, and texture factory. The controller keeps
+a weak editor reference across sessions. Register the packaged fallback faces
+while idle before calling `open`. The controller owns those bytes, discovers
+installed outline fonts on Linux, and resolves the exact face and point size.
+
+Call `before_update` after installing a new theme and before routing input.
+Call `settle` when the application dispatcher would otherwise be idle. Each
+call consumes at most one private event or completes pending scroll, editing,
+or dismissal work. Call `after_update` after layout on the renderer owner to
+schedule or publish the latest preview or chosen glyph sheet. The worker owns
+its CPU data. Texture creation and the undoable Writer command happen on the
+controller's thread. Cancellation discards pending work and restores editor
+focus after the modal closes.
+
 ## Geometry and external state
 
 Setters retain a sticky geometry change when measurement or placement inputs change.

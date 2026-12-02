@@ -20,7 +20,7 @@ creates no retained tree, renderer, theme parser or process runtime.
 | `neocogi-ui` | `publisher` | Immutable asset publication without font rasterization or filesystem loading. |
 | `neocogi-ui` | `gfx` | Graphics service, PNG loader and renderer-neutral compositor; includes `publisher`. |
 | `neocogi-ui` | `builder` | Font rasterization and atlas construction; includes `gfx`. |
-| `neocogi-ui` | `font-rasterization` | Shared exact-face preview and standalone Latin-1 glyph-sheet service. Includes `gfx`. |
+| `neocogi-ui` | `font-dialog` | Standard font chooser for a rich editor with private preview and glyph-sheet work. Includes `ui`. |
 | `neocogi-ui` | `skin` | Appearance service and typed palette/metric derivation using an explicit publisher. |
 | `neocogi-ui` | `authoring` | Strict JSON theme validation and compilation using explicitly supplied graphics capabilities. |
 | `neocogi-ui` | `theme-json` | Skin JSON-loader service; includes `skin` and `authoring`. |
@@ -28,7 +28,7 @@ creates no retained tree, renderer, theme parser or process runtime.
 | `neocogi-ui` | `save-to-rust` | Atomic source export from validated tables; includes `gfx`. |
 | `neocogi-ui` | `compiled-assets` | Forwards contracts' compressed-table support. |
 | `neocogi-ui` | `test-support` | Real CPU render-device and retained-engine fixtures; includes `ui`, `gfx`, `skin`, `document` and Platform test support. Implementation unit suites require this fixture feature; service-feature tests do not. |
-| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `font-rasterization`, `skin`, `theme-json`, and `document` features forward to the static SDK. |
+| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `font-dialog`, `skin`, `theme-json`, and `document` features forward to the static SDK. |
 
 Register the static SDK's `plugin_descriptor()` or load the single UI dylib. Both
 publish `neocogi.ui` with a `UiLibraryFactory` root. Use

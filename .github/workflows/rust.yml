@@ -86,6 +86,9 @@ jobs:
       - uses: actions/checkout@v6
       # Activate the exact production feature set without the broad retained-engine fixtures.
       - run: cargo test --locked -p neocogi-ui --no-default-features --features '${{ matrix.features }}' --features neocogi-platform/glow --test services
+      - name: Check standalone font dialog algorithms
+        if: matrix.features == 'font-dialog'
+        run: cargo test --locked -p neocogi-ui --no-default-features --features font-dialog,neocogi-platform/glow --lib nodes::font_dialog
       - name: Execute target-profile source export and compiled COM consumers
         if: matrix.features == 'builder,publisher,save-to-rust'
         run: python3 scripts/test-asset-export.py

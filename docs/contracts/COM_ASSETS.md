@@ -47,24 +47,14 @@ admission leaves a builder's name, pixels and packing state unchanged and permit
 a later valid retry. These rules share the existing encoded/decoded budgets and
 do not introduce a second PNG parser in Skin, UI or upload callers.
 
-The optional `font-rasterization` feature exposes `GfxPluginFactory::font_rasterizer`.
-Its shared capability accepts up to 16 MiB of encoded font data, an exact
-collection face index, and a finite fractional pixel size. Each call owns its
-parsed face and scratch space. A preview returns an exact-size alpha plane for
-a bounded UTF-8 specimen. The Latin-1 sheet returns immutable RGBA pixels,
-line metrics, and scalar-ordered glyph records. Callers copy these outputs
-while the sheet is live and upload on the renderer owner. Invalid input
-publishes no output. Deployments without the feature return `NC_E_NOT_FOUND`
-when acquiring the capability.
-
 `neocogi_ui::skin` creates `StyleCompiler`; its optional `theme-json` feature adds
 `ThemeLoader` for external schema and appearance compilation. `StyleCompiler`
 retains a narrow GFX `AssetPublisher`; `ThemeLoader` additionally retains the
 optional `AssetLoader` used for external resources. Callers supply both typed
 capabilities explicitly; the shared UI root has no hard provider dependencies.
 Skin reads each bounded external font or PNG and submits its bytes to the loader.
-GFX remains the sole owner of font rasterization, PNG decoding, atlas packing,
-bundle reading, validation and publication.
+GFX owns atlas font rasterization, PNG decoding, atlas packing, bundle reading,
+validation and publication.
 After resolving its closed appearance records, Skin calls GFX once to validate
 and publish the immutable revision. Native applications can therefore ship GFX
 services without a JSON/schema surface, while a JSON-enabled Skin deployment
