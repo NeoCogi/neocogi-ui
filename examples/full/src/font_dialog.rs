@@ -192,10 +192,10 @@ impl FontDialog {
 
     /// Records Escape or owner withdrawal for post-route teardown.
     pub(super) fn cancel(&mut self) {
-        if let Some(session) = &mut self.session {
-            if !matches!(session.completion, Some(Completion::Applied)) {
-                session.completion = Some(Completion::Cancelled);
-            }
+        if let Some(session) = &mut self.session
+            && !matches!(session.completion, Some(Completion::Applied))
+        {
+            session.completion = Some(Completion::Cancelled);
         }
     }
 
@@ -329,10 +329,10 @@ impl FontDialog {
     /// Applies new metadata before layout and input. Existing leaves keep their focus identities.
     #[cfg(target_os = "linux")]
     pub(super) fn publish_catalog(&mut self) -> Result<(), NcStatus> {
-        if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) {
-            if let Some(faces) = self.discovered.take().filter(|faces| !faces.is_empty()) {
-                session.replace_catalog(faces)?;
-            }
+        if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none())
+            && let Some(faces) = self.discovered.take().filter(|faces| !faces.is_empty())
+        {
+            session.replace_catalog(faces)?;
         }
         Ok(())
     }
@@ -409,11 +409,9 @@ impl FontDialog {
             session.catalog_requested = true;
             Some(Job::Catalog(session.id))
         });
-        if let Some(job) = job {
-            if !worker.start(job) {
-                self.worker = None;
-                session.preview.unavailable();
-            }
+        if let Some(job) = job && !worker.start(job) {
+            self.worker = None;
+            session.preview.unavailable();
         }
         Ok(())
     }

@@ -267,10 +267,8 @@ impl AtlasProbe {
         }
         let batches = self.compositor.storage.batches.borrow().len();
         let result = self.compositor.submit_frame(renderer, &mut replacement);
-        if replacement.is_none() {
-            if let Some(layout) = draft {
-                self.resident.publish(layout);
-            }
+        if replacement.is_none() && let Some(layout) = draft {
+            self.resident.publish(layout);
         }
         if result.is_ok() {
             self.resident.credit(&wanted);

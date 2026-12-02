@@ -79,7 +79,7 @@ pub(super) fn parse_hex(text: &str) -> Option<u32> {
         return None;
     }
     let [mut r, mut g, mut b, mut a] = [0, 0, 0, 255];
-    for (pair, channel) in bytes.chunks_exact(2).zip([&mut r, &mut g, &mut b, &mut a]) {
+    for (pair, channel) in bytes.as_chunks::<2>().0.iter().zip([&mut r, &mut g, &mut b, &mut a]) {
         *channel = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
     }
     Some(u32::from_le_bytes([r, g, b, a]))

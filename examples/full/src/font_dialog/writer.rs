@@ -110,8 +110,8 @@ pub(super) fn rasterize(choice: &FontChoice) -> Option<Sheet> {
             }
             for (y, row) in mask.chunks_exact(rect.width as usize).enumerate() {
                 let begin = ((rect.y as usize + y) * size.width as usize + rect.x as usize) * 4;
-                for (target, &alpha) in rgba[begin..].chunks_exact_mut(4).zip(row) {
-                    target.copy_from_slice(&[255, 255, 255, alpha]);
+                for (target, &alpha) in rgba[begin..].as_chunks_mut::<4>().0.iter_mut().zip(row) {
+                    *target = [255, 255, 255, alpha];
                 }
             }
         }

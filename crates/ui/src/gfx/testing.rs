@@ -238,7 +238,8 @@ pub fn blocks(info: RenderInfo, stream: ComRef<'_, IRenderStreamAbi>) -> Result<
 
 /// Reads actual GFX-produced GPU bytes. Returned UI observations do not retain resource owners.
 ///
-/// Atlas draws remain triangles; sampled immutable-image draws are observed as four-corner quads.
+/// Atlas draws remain triangles. Each sampled immutable-image quad is reported separately,
+/// including when the compositor emits several quads in one draw.
 /// Client blocks remain opaque. This assertion adapter neither clips nor tessellates geometry.
 pub fn read(info: RenderInfo, stream: ComRef<'_, IRenderStreamAbi>) -> Result<(Vec<RenderVertex>, Vec<UiBatch>), NcStatus> {
     let mut vertices = Vec::new();
@@ -276,12 +277,16 @@ pub fn read(info: RenderInfo, stream: ComRef<'_, IRenderStreamAbi>) -> Result<(V
                     rgba: u32::from_le_bytes(v[16..20].try_into().unwrap()),
                 })
                 .collect::<Vec<_>>();
-            let first = vertices.len() as u32;
             if draw.textures[0].texture.imported_image().is_some() {
-                assert_eq!(decoded.len(), 6);
-                vertices.extend([decoded[0], decoded[1], decoded[2], decoded[5]]);
-                batches.push(UiBatch::Texture { first });
+                let (quads, remainder) = decoded.as_chunks::<6>();
+                assert!(!quads.is_empty() && remainder.is_empty(), "image draws contain complete two-triangle quads");
+                for quad in quads {
+                    let first = vertices.len() as u32;
+                    vertices.extend([quad[0], quad[1], quad[2], quad[5]]);
+                    batches.push(UiBatch::Texture { first });
+                }
             } else {
+                let first = vertices.len() as u32;
                 vertices.extend(decoded);
                 match batches.last_mut() {
                     Some(UiBatch::Atlas { count: previous, .. }) => *previous += count,

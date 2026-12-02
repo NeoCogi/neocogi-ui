@@ -207,12 +207,12 @@ fn narrowed_widget_gpu_view_preserves_pixels_outside_the_root() {
     assert_eq!(before.len(), 64 * 64 * 4);
     assert_eq!(after.len(), before.len());
     let changed: Vec<_> = before
-        .chunks_exact(4)
-        .zip(after.chunks_exact(4))
+        .as_chunks::<4>().0.iter()
+        .zip(after.as_chunks::<4>().0)
         .filter(|(before, after)| before != after)
         .collect();
     assert_eq!(changed.len(), 25, "every pixel outside the 5 by 5 root must retain its prior color");
-    assert!(changed.iter().all(|(before, after)| *before == [0, 255, 0, 255] && *after == [255, 0, 0, 255]));
+    assert!(changed.iter().all(|(before, after)| **before == [0, 255, 0, 255] && **after == [255, 0, 0, 255]));
 }
 
 #[com_object(interfaces(IRenderStream))]

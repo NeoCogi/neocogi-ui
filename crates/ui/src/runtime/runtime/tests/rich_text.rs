@@ -14,7 +14,7 @@ fn style(font: FontRole) -> TextStyle {
 
 /// Returns full-height body-row fill bounds, excluding fixture glyphs, underlines and frames.
 fn body_fill_bounds(vertices: &[RenderVertex], color: u32) -> impl Iterator<Item = (f32, f32)> + '_ {
-    vertices.chunks_exact(3).filter(move |triangle| triangle.iter().all(|vertex| vertex.rgba == color)).filter_map(|triangle| {
+    vertices.as_chunks::<3>().0.iter().filter(move |triangle| triangle.iter().all(|vertex| vertex.rgba == color)).filter_map(|triangle| {
         let min_y = triangle.iter().map(|vertex| vertex.y).reduce(f32::min).unwrap();
         let max_y = triangle.iter().map(|vertex| vertex.y).reduce(f32::max).unwrap();
         (max_y - min_y == 10.).then(|| {
@@ -310,7 +310,7 @@ fn rich_text_themed_selection_uses_default_colors_only() {
     assert_eq!(blue, [(left, left + 8.), (left, left + 8.), (left + 24., left + 32.), (left + 24., left + 32.)]);
     assert_eq!(body_fill_bounds(&vertices, CUSTOM_INK).collect::<Vec<_>>(), [(left + 8., left + 16.); 2]);
     assert_eq!(body_fill_bounds(&vertices, THEME_INK).collect::<Vec<_>>(), [(left + 16., left + 24.); 2]);
-    let has_ink = |start, rgba| vertices.chunks_exact(3).any(|triangle| {
+    let has_ink = |start, rgba| vertices.as_chunks::<3>().0.iter().any(|triangle| {
         triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= start && vertex.x <= start + 8.)
     });
     assert!(has_ink(left, u32::MAX));
@@ -355,7 +355,7 @@ fn rich_text_background_uses_style_history_with_reversed_selection() {
     assert_eq!(right - left, 8.);
     assert_eq!(body_fill_bounds(&vertices, BACKGROUND).collect::<Vec<_>>(), vec![(left - 8., left), (left - 8., left), (right, right + 8.), (right, right + 8.)]);
     let selected_ink = u32::from_le_bytes([180, 139, 30, 255]);
-    assert!(vertices.chunks_exact(3).any(|triangle| {
+    assert!(vertices.as_chunks::<3>().0.iter().any(|triangle| {
         triangle.iter().all(|vertex| vertex.rgba == selected_ink && vertex.x >= left && vertex.x <= right)
     }), "selected glyph uses the highlight composited over the editor");
 }
@@ -398,7 +398,7 @@ fn rich_text_reverse_video_uses_image_backdrop_and_keeps_highlight_ink() {
     assert_eq!(body_fill_bounds(&vertices, u32::from_le_bytes([20, 59, 107, 255])).collect::<Vec<_>>(), vec![(left + 16., left + 24.); 2]);
     let cell_has_glyph = |cell: usize, rgba| {
         let x = left + cell as f32 * 8.;
-        vertices.chunks_exact(3).any(|triangle| {
+        vertices.as_chunks::<3>().0.iter().any(|triangle| {
             triangle.iter().all(|vertex| vertex.rgba == rgba && vertex.x >= x && vertex.x <= x + 1.)
                 && triangle.iter().map(|vertex| vertex.y).reduce(f32::max).unwrap()
                     - triangle.iter().map(|vertex| vertex.y).reduce(f32::min).unwrap() == 1.

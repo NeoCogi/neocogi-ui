@@ -102,8 +102,8 @@ impl Bitmap {
             match &self.pixels {
                 Pixels::Rgba(bytes) => pixels.copy_from_slice(&bytes[source * 4..(source + width) * 4]),
                 Pixels::Coverage(alpha) => {
-                    for (pixel, &coverage) in pixels.chunks_exact_mut(4).zip(&alpha[source..source + width]) {
-                        pixel.copy_from_slice(&[255, 255, 255, coverage]);
+                    for (pixel, &coverage) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(&alpha[source..source + width]) {
+                        *pixel = [255, 255, 255, coverage];
                     }
                 }
             }

@@ -30,8 +30,8 @@ fn color_picker_keeps_ordered_live_value_and_paints_mounted_gradients() {
     let (renderer, probe) = renderer();
     ui.render(SIZE, renderer.as_com_ref()).unwrap();
     let vertices = probe.vertices.borrow();
-    assert!(vertices.chunks_exact(3).any(|tri| tri.iter().any(|v| v.rgba == RED) && tri.iter().any(|v| v.rgba == 0xffff_ffff)));
-    assert!(vertices.chunks_exact(3).any(|tri| tri.iter().any(|v| v.rgba == 0xff00_0000) && tri.iter().any(|v| v.rgba == 0)));
+    assert!(vertices.as_chunks::<3>().0.iter().any(|tri| tri.iter().any(|v| v.rgba == RED) && tri.iter().any(|v| v.rgba == 0xffff_ffff)));
+    assert!(vertices.as_chunks::<3>().0.iter().any(|tri| tri.iter().any(|v| v.rgba == 0xff00_0000) && tri.iter().any(|v| v.rgba == 0)));
     drop(vertices);
 
     window.focus_widget(text.as_com_ref()).unwrap();

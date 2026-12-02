@@ -3,6 +3,7 @@ use neocogi_ui::gfx::testing::UiBatch;
 use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, NC_E_BUSY, NC_E_OUT_OF_MEMORY, com_object};
 use neocogi_ui_contracts::gfx::abi::{GfxCompositorAbi, SolidVertex, RenderVertex};
 use neocogi_ui::gfx::GfxCompositorObject;
+use neocogi_platform::gpu::command::{Command, DrawRange};
 use neocogi_platform_contracts::render::abi::*;
 use std::{
     cell::{Cell, RefCell},
@@ -86,19 +87,23 @@ impl IRenderer for Renderer {
             let (vertices, records) = neocogi_ui::gfx::testing::read(info, stream)?;
             *self.capture.vertices.borrow_mut() = vertices;
             *self.capture.batches.borrow_mut() = records;
+            // Capture ownership identity once per logical quad, even when the
+            // compositor merges adjacent quads that sample the same image.
             *self.capture.textures.borrow_mut() = blocks
                 .iter()
-                .flat_map(|block| {
-                    block.commands().iter().filter_map(|command| {
-                        let neocogi_platform::gpu::command::Command::Draw(draw) = command else {
-                            return None;
-                        };
-                        draw.textures[0]
-                            .texture
-                            .imported_image()
-                            .map(|id| neocogi_ui::gfx::testing::image_identity(id).unwrap())
-                    })
+                .flat_map(|block| block.commands())
+                .filter_map(|command| {
+                    let Command::Draw(draw) = command else {
+                        return None;
+                    };
+                    let image = draw.textures[0].texture.imported_image()?;
+                    let DrawRange::Vertices { count, .. } = draw.range else {
+                        panic!("image quads use direct draws");
+                    };
+                    let identity = neocogi_ui::gfx::testing::image_identity(image).unwrap();
+                    Some(std::iter::repeat_n(identity, count as usize / 6))
                 })
+                .flatten()
                 .collect();
             self.capture.calls.set(self.capture.calls.get() + 1);
             drop(blocks);

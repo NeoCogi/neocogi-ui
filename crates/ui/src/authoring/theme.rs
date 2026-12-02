@@ -1882,10 +1882,10 @@ fn validate_non_negative(appearance: &str, field: &'static str, insets: SliceIns
 }
 
 /// Checks every authored inset for one role without resolving a source image placement.
-fn validate_visual_geometry<'a, State, const N: usize>(
+fn validate_visual_geometry<State, const N: usize>(
     appearance: &str,
     insets: Option<SliceInsets>,
-    states: [(State, Option<&'a VisualOverrideDocument>); N],
+    states: [(State, Option<&VisualOverrideDocument>); N],
 ) -> Result<(), ThemeLoadError> {
     if let Some(insets) = insets {
         validate_non_negative(appearance, "insets", insets)?;

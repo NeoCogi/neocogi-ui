@@ -32,10 +32,10 @@ pub(super) fn picker(ctx: &mut WidgetPaintCtx<'_>, geometry: &PickerGeometry, dr
     }
     if hue.has_positive_area() {
         let mut triangles = [vertex(0., 0., 0); 36];
-        for (sector, vertices) in triangles.chunks_exact_mut(6).enumerate() {
+        for (sector, vertices) in triangles.as_chunks_mut::<6>().0.iter_mut().enumerate() {
             let top = hue.y as f32 + hue.height as f32 * sector as f32 / 6.;
             let bottom = hue.y as f32 + hue.height as f32 * (sector + 1) as f32 / 6.;
-            vertices.copy_from_slice(&quad(hue.x as f32, top, (hue.x + hue.width) as f32, bottom, [HUE_STOPS[sector], HUE_STOPS[sector], HUE_STOPS[sector + 1], HUE_STOPS[sector + 1]]));
+            *vertices = quad(hue.x as f32, top, (hue.x + hue.width) as f32, bottom, [HUE_STOPS[sector], HUE_STOPS[sector], HUE_STOPS[sector + 1], HUE_STOPS[sector + 1]]);
         }
         ctx.draw_colored_triangles(&triangles);
         let marker = mark(hue.y, hue.height, draft.hue);
@@ -135,10 +135,10 @@ fn ring(ctx: &mut WidgetPaintCtx<'_>, center: Vec2i, outer: f32, inner: f32, col
         let (x, y) = STEPS[index];
         vertex(center.x as f32 + x * radius, center.y as f32 + y * radius, color)
     };
-    for (index, band) in triangles.chunks_exact_mut(6).enumerate() {
+    for (index, band) in triangles.as_chunks_mut::<6>().0.iter_mut().enumerate() {
         let next = (index + 1) % 8;
         let [a, b, c, d] = [corner(index, outer), corner(next, outer), corner(next, inner), corner(index, inner)];
-        band.copy_from_slice(&[a, b, c, a, c, d]);
+        *band = [a, b, c, a, c, d];
     }
     ctx.draw_colored_triangles(&triangles);
 }
