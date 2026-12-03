@@ -115,10 +115,6 @@ pub(crate) struct NodeRuntime {
     id: RuntimeNodeId,
     /// Persistent layout result for traversal.
     pub(crate) layout: NodeLayout,
-    /// Cursor is hovering this node.
-    pub(crate) hovered: bool,
-    /// Mouse was pressed on this node during the current input transaction.
-    pub(crate) clicked: bool,
     /// Mouse left button is held down while this node owns pointer capture.
     pub(crate) active: bool,
     /// Parent-layout result consumed uniformly by traversal and dispatch.
@@ -207,8 +203,6 @@ impl Node {
             state: NodeRuntime {
                 id: RuntimeNodeId::allocate(),
                 layout: NodeLayout::default(),
-                hovered: false,
-                clicked: false,
                 active: false,
                 participation: ChildParticipation::Active,
                 measurement: MeasurementCache::new(),

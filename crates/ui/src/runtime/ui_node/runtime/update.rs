@@ -134,9 +134,7 @@ impl UiRuntime {
         let id = node.id();
         let (hovered, focused, clicked, active) = self
             .input_router
-            .commit_interaction_snapshot(id, focused_node, node.state.hovered, input, opt);
-        node.state.hovered = hovered;
-        node.state.clicked = clicked;
+            .commit_interaction_snapshot(id, focused_node, input, opt);
         node.state.active = active;
         if focused {
             *observed_focus = true;
@@ -157,9 +155,9 @@ impl UiRuntime {
             style,
             &atlas,
             accepts_pointer_input,
-            node.state.hovered,
+            hovered,
             focused,
-            node.state.clicked,
+            clicked,
             node.state.active,
             input.mouse_buttons,
             input.modifiers,

@@ -59,8 +59,6 @@ pub(super) struct InputRouter {
     revoked: MouseButton,
     /// Whether this root is eligible for pointer routing during the current raw event.
     pointer_input_enabled: bool,
-    /// Whether the current raw event is a pointer event and therefore refreshes hover.
-    pointer_event_active: bool,
     /// Node receiving the one-update `clicked` transition from the current pointer press.
     clicked: Option<RuntimeNodeId>,
     /// Sole localized raw event waiting for its selected node's update.
@@ -80,7 +78,6 @@ impl Default for InputRouter {
             requested_focus: None,
             revoked: MouseButton::NONE,
             pointer_input_enabled: false,
-            pointer_event_active: false,
             clicked: None,
             routed_event: None,
             tab_stops: Vec::new(),
@@ -122,17 +119,18 @@ impl InputRouter {
     /// spanning several raw events. A routed event and click marker belong to exactly one update
     /// transaction and must never leak into a later call.
     pub(super) fn begin_update(&mut self) {
-        self.routed_event = None;
+        let dropped_event = self.routed_event.take();
         self.clicked = None;
         self.requested_focus = None;
-        self.pointer_event_active = false;
-        // If an earlier sibling failed during a MouseUp update, capture was cleared by routing
-        // while committed_capture stayed set. Promote it to CaptureLost so any recovery cycle
-        // (eventless update, MouseMove, Key, or Cancel) notifies the former owner cleanly.
-        if self.capture.is_none()
-            && let Some(committed) = self.committed_capture.take()
-        {
-            self.pending_capture_lost = Some(committed);
+        // If an earlier sibling failed during a MouseUp update (single- or multi-button),
+        // capture may already be cleared or still hold surviving buttons while committed_capture
+        // stayed set. Invalidate capture so any recovery cycle delivers CaptureLost cleanly.
+        let aborted_release = matches!(
+            dropped_event,
+            Some((id, UiInputEvent::MouseUp { .. })) if self.committed_capture == Some(id)
+        );
+        if self.capture.is_none() || aborted_release {
+            self.invalidate_pointer_capture();
         }
     }
 
@@ -142,10 +140,9 @@ impl InputRouter {
         // normalized event can become authoritative for this root.
         debug_assert!(self.routed_event.is_none(), "the previous routed event was not consumed by update");
         self.pointer_input_enabled = pointer_input_enabled;
-        self.pointer_event_active = event.is_pointer() || matches!(event, UiInputEvent::PointerLeft);
         self.clicked = None;
         self.requested_focus = None;
-        if self.pointer_event_active {
+        if event.is_pointer() || matches!(event, UiInputEvent::PointerLeft) {
             // Pointer routing recomputes hover from current committed geometry for every event.
             self.hover = None;
         }
@@ -229,12 +226,16 @@ impl InputRouter {
         }
     }
 
+    /// Returns whether `id` received the current one-update click transition.
+    pub(super) fn is_clicked(&self, id: RuntimeNodeId) -> bool {
+        self.clicked == Some(id)
+    }
+
     /// Commits the interaction snapshot exposed to one node during the full-tree update.
     pub(super) fn commit_interaction_snapshot(
         &mut self,
         id: RuntimeNodeId,
         focused_node: Option<RuntimeNodeId>,
-        prior_hovered: bool,
         input: InputSnapshot,
         opt: WidgetOption,
     ) -> (bool, bool, bool, bool) {
@@ -244,8 +245,9 @@ impl InputRouter {
             return (false, false, false, false);
         }
 
-        // Pointer events recompute hover during routing; keyboard-only updates preserve it.
-        let hovered = if self.pointer_event_active { self.hover == Some(id) } else { prior_hovered };
+        // Hover is owned authoritatively by InputRouter (preserved across non-pointer updates
+        // and cleared immediately by Cancel, modal exclusion, or PointerLeft).
+        let hovered = self.hover == Some(id);
 
         // Active derives from router-owned capture; focus comes solely from WindowManager.
         let focused = focused_node == Some(id);
