@@ -177,7 +177,7 @@ valid color until the user enters valid hex or uses a visual control.
 An observed picker sends `IColorChangedEvent` only for changed user RGBA bytes.
 The enclosing application owns popup placement, Apply, Cancel and reset.
 
-## Rich text prototype
+## Rich text editor
 
 Construct the editor with `WidgetFactory::rich_text_area` and an ordered list of
 `TextStyleSpan` records. Each record ends at an exclusive UTF-8 byte offset.
@@ -185,12 +185,15 @@ Its start comes from the preceding span or byte zero. Cover all bytes,
 including LF, with scalar-aligned spans. Supply empty spans for empty text.
 Pass an empty paragraph alignment list for all left, or one `ParagraphAlignment`
 per LF-delimited paragraph including the final paragraph.
-The prototype accepts up to 256 KiB of text and 4,096 input style spans.
+The editor accepts up to 256 KiB of text and 4,096 input style spans.
 Construction and whole-document replacement require LF-normalized text so
 caller-supplied offsets keep their meaning.
 
-Each style specifies a baked theme font role, a foreground color, an optional
-inline background, and underline. `TextBackground::None` exposes the themed
+Each style specifies a theme role or a custom font registered in the same
+editor, a foreground color, an optional inline background, and underline.
+Use `IRichTextArea::apply_custom_font` to register a glyph sheet and apply it
+as one edit. See [Fonts and typography](../runtime/TYPOGRAPHY.md) for the sheet
+requirements and editor-local key lifetime. `TextBackground::None` exposes the themed
 editor surface. An RGBA background colors visible character and space cells.
 Inline backgrounds leave the text's original foreground intact. Temporary
 selection exchanges the displayed foreground and background within each styled

@@ -10,12 +10,20 @@
 - Font sizes are selected by choosing another baked font variant, not by scaling one bitmap font at runtime.
 - `examples/full` uses this directly: `NORMAL.ttf` for control/body text, `BOLD.ttf` for window titles, and `CONSOLE.ttf` for the log window’s input/output text.
 
-`IRichTextArea` selects a baked theme font role per style span. A wrapped
-line uses a shared baseline and includes the ascent, descent, and visible ink
-of its fonts. The prototype uses the same scalar lookup and missing-glyph
-rules as other text widgets. Live font faces are a separate atlas development
-step. The current painter uses signed 32-bit local coordinates and clips text
-to the editor viewport.
+`IRichTextArea` selects a baked theme role or an editor-local custom font per
+style span. Register and apply a custom font in one edit with `apply_custom_font`.
+Supply a texture created by the UI renderer, matching font metrics, and a glyph
+table sorted by scalar with an underscore fallback. The editor admits up to 32
+immutable sheets and 32 MiB of RGBA texture payload. Its returned key can reapply
+that sheet within the same editor. Document snapshots retain the custom fonts
+they reference, and undo and redo preserve those sheets through theme changes.
+
+The optional font chooser rasterizes the selected collection face at the exact
+point size and prepares a printable Latin-1 sheet. Applications can register
+their own glyph tables for broader scalar coverage. Wrapped lines share a
+baseline that accounts for the ascent, descent, and visible ink of their fonts.
+The painter uses signed 32-bit local coordinates and clips text to the editor
+viewport.
 
 ## Text encoding and glyph coverage
 

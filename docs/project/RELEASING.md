@@ -2,9 +2,9 @@
 
 The coordinated UI version is **0.3.0-alpha.1**. The three packages eligible
 for publication are `neocogi-ui-contracts`, `neocogi-ui` and `neocogi-ui-dylib`.
-All workspace packages inherit one version. Every internal production, build and
-test dependency has an exact matching registry version alongside its development
-path. This development checkout uses the stable Platform, COM, IDL and
+All workspace packages inherit one version. Each internal production, build and
+test dependency of a publishable crate has an exact matching registry version
+alongside its development path. This checkout uses the stable Platform, COM, IDL and
 serialization releases at exactly `0.4.0`, and rs-math3d at exactly `0.21.0`.
 Rebuild hosts and providers together for COM ABI v3 and core generation 21.
 Persisted data uses NCB-v1 and UI component revision 7. Editable themes use COM JSON
@@ -15,7 +15,7 @@ registry/archive qualification use the committed registry checksums.
 
 ## Release boundary
 
-Contracts owns the 34 canonical public UI/GFX/Skin/library `.ncidl` sources,
+Contracts owns the canonical public UI/GFX/Skin/library `.ncidl` sources,
 portable values, typed clients and optional `build-support` API. It materializes
 packaged sources under each consumer's `OUT_DIR`, composes the matching Platform
 source graph, and selects explicit imported/emitted namespaces. The static SDK
@@ -45,7 +45,9 @@ their repository locations; do not edit generated copies.
 
 ## Qualification
 
-Run the ordinary native/browser CI suites plus the archive gate:
+Run the ordinary native and browser CI suites as well as the archive gate. On
+Ubuntu, install `libsdl2-dev` for the linked and dynamic archive consumers before
+running the gate.
 
 ```sh
 python3 scripts/package_inputs.py
@@ -67,9 +69,10 @@ The gate creates real archives in an invocation-owned Cargo target. It checks sa
 regular members, exact schema ownership, normalized registry dependencies, README
 and license presence, and checks the embedded commit and member path on clean runs.
 It extracts those same packages into a temporary workspace outside the checkout.
-Temporary source patches resolve same-version unpublished packages. Packaging
-uses checkout paths only for metadata resolution; subsequent compilation and
-nested test consumers use exclusively extracted source.
+Temporary source patches resolve same-version unpublished packages. Cargo creates
+the normalized archives without compiling the checkout. The qualifier copies the
+lockfile and independent consumer from that same source checkout and compiles
+all three libraries from the extracted archives.
 
 An independent acceptance application generates its own derived event contract,
 activates the one UI root, acquires all four typed services, derives appearance,
@@ -89,8 +92,8 @@ archive patches. All temporary compiled output is removed after the gate.
 On success, optional retained output contains the exact three archives,
 `SHA256SUMS`, and `RELEASE.json` with the qualification mode, version and source
 commit. A `null` source commit identifies a provisional `--allow-dirty` run.
-GPU/SDL and actual browser execution are separate CI boundaries;
-the archive consumer's logical renderer does not replace them.
+The archive consumer uses a logical renderer. Native GPU and browser execution
+run in their own CI jobs.
 
 When `/tmp` is RAM-backed, set `TMPDIR` to an existing disk-backed scratch
 directory outside the checkout. `CARGO_BUILD_JOBS=1` bounds concurrent compilation;
@@ -104,6 +107,11 @@ Qualification does not change registry state. Before publishing, require success
 including every native/backend, macOS/Windows, browser, feature and archive job.
 The annotated release tag must identify that validated commit. Record those
 workflow/job results outside Cargo targets alongside the archive receipts.
+
+Both UI crate READMEs pin their screenshot URLs to the Git commit that introduced
+the images. Keep that commit reachable from a public branch or tag and check that
+all screenshot URLs return PNGs before publishing. After upload, open the two
+crates.io front pages and check that each image renders.
 
 The macOS native jobs use `macos-15-intel` after hosted ARM64 capacity prevented
 jobs from starting. Native execution is qualified on x86_64; a separate ARM64

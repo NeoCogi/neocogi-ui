@@ -2,6 +2,11 @@
 
 ## 0.3.0-alpha.1
 
+- Add `RichTextArea` and the full demo's Writer window with inline formatting,
+  paragraph alignment, directed selection, and undo and redo.
+- Add a reusable color picker for text and highlight formatting. Enable
+  `font-dialog` to use the standard chooser with a live preview, exact face
+  selection and optional Linux Fontconfig discovery.
 - Use the stable COM, serialization, IDL and Platform 0.4.0 crates across
   linked hosts, native providers and generated contract consumers. This release
   uses COM ABI v3 and core generation 21.

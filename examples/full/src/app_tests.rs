@@ -2,6 +2,13 @@
 use super::*;
 use neocogi_ui_contracts::{abi::nodes::FontDialogField, events::testing::TestApp};
 
+/// Reads the formatting of a byte through the public immutable snapshot.
+fn writer_style_at(snapshot: &ComPtr<IRichTextSnapshotAbi>, byte: u64) -> Result<TextStyle, NcStatus> {
+    let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
+    snapshot.style_spans(spans.output(0, snapshot.style_span_count()? as usize))?;
+    spans.into_vec().into_iter().find(|span| byte < span.end_byte).map(|span| span.style).ok_or(NC_E_INVALID_ARG)
+}
+
 /// A routed toolbar activation formats a reversed selection once and restores editing focus.
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
@@ -36,11 +43,7 @@ fn packaged_full_font_dialog_accepts_and_cancels() {
         state.rich_text_window.focus_widget(widget.as_com_ref()).unwrap();
         key(KeyCode::Enter, false);
     };
-    let style_at = |snapshot: &ComPtr<IRichTextSnapshotAbi>, byte: u64| {
-        let mut spans = neocogi_com_sdk::NcOutputBuffer::new();
-        snapshot.style_spans(spans.output(0, snapshot.style_span_count().unwrap() as usize)).unwrap();
-        spans.into_vec().into_iter().find(|span| byte < span.end_byte).unwrap().style
-    };
+    let style_at = |snapshot: &ComPtr<IRichTextSnapshotAbi>, byte| writer_style_at(snapshot, byte).unwrap();
     let selection = TextSelection { anchor_byte: 9, caret_byte: 0 };
     app.state().rich_text.as_interface_mut().set_selection(selection).unwrap();
     let original = app.state().rich_text.as_interface().snapshot().unwrap();
@@ -976,7 +979,8 @@ fn rich_text_toolbar(state: &mut State) -> Result<(), NcStatus> {
 async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events::EventMessage>), HostError> {
     let (host, state, events) = create(crate::host_runtime())?;
     construction_rejection_checks(&host.ui)?;
-    let app = TestApp::new(state, events, State::update);
+    let app = TestApp::with_context(state, events, State::update, (), |state, ()| state.settle_font_dialog())
+        .with_input_boundary(|state, boundary, ()| state.input_boundary(boundary));
     let size = host.window.size()?;
     let base = host.ui.assets()?;
     select_win311_from_menu(&host, &app).await?;
@@ -1096,7 +1100,103 @@ async fn exercise() -> Result<(Host, TestApp<State, neocogi_ui_contracts::events
     app.update(&host.ui, size)?;
     render_frame(&host, size).await?;
     popup_scrolling_checks(&host, size).await?;
+    #[cfg(target_arch = "wasm32")]
+    exercise_browser_font_dialog(&host, &app, size).await?;
     Ok((host, app))
+}
+
+/// Drives the browser worker through production layout, settle, upload and paint boundaries.
+#[cfg(target_arch = "wasm32")]
+async fn browser_font_frames(host: &Host, app: &TestApp<State, neocogi_ui_contracts::events::EventMessage>, size: Size,
+                             seconds: &mut f64, count: u8) -> Result<(), HostError> {
+    for _ in 0..count {
+        *seconds += 1. / 30.;
+        app.state().frame(host, size, *seconds)?;
+        app.update(&host.ui, size)?;
+        app.state().after_update(host, size)?;
+        render_frame(host, size).await?;
+    }
+    Ok(())
+}
+
+/// Exercises a real browser preview, one undoable Writer change and cancellation with work in flight.
+#[cfg(target_arch = "wasm32")]
+async fn exercise_browser_font_dialog(host: &Host, app: &TestApp<State, neocogi_ui_contracts::events::EventMessage>, size: Size) -> Result<(), HostError> {
+    let mut seconds = 3.;
+    let selection = TextSelection { anchor_byte: 9, caret_byte: 0 };
+    app.state().activate(Action::ShowRichText)?;
+    app.state().rich_text.as_interface_mut().set_selection(selection)?;
+    let snapshot = || app.state().rich_text.as_interface().snapshot();
+    let original = snapshot()?;
+    let original_style = writer_style_at(&original, 0)?;
+    let original_text = original.text()?.to_string()?;
+    let key = |key| -> Result<(), NcStatus> {
+        for action in [KeyAction::Pressed { repeat: false }, KeyAction::Released] {
+            host.ui.input(UiInput::Key(KeyStroke { key, action, modifiers: 0 }), "")?;
+        }
+        Ok(())
+    };
+    let open = || -> Result<(), NcStatus> {
+        {
+            let state = app.state();
+            let (button, _) = state.inputs.buttons.iter().find(|(_, action)| matches!(action, Action::ChooseFont)).unwrap();
+            state.rich_text_window.focus_widget(button.query::<IWidgetAbi>()?.as_com_ref())?;
+        }
+        key(KeyCode::Enter)
+    };
+
+    browser_font_frames(host, app, size, &mut seconds, 1).await?;
+    open()?;
+    browser_font_frames(host, app, size, &mut seconds, 5).await?;
+    let first = app.state().font_dialog.preview_status()?;
+    assert!(first.ready, "the browser worker did not publish the initial specimen");
+
+    app.state().font_dialog.focus(FontDialogField::Style)?;
+    key(KeyCode::ArrowDown)?; // Open Sans Bold
+    browser_font_frames(host, app, size, &mut seconds, 5).await?;
+    let styled = app.state().font_dialog.preview_status()?;
+    assert!(styled.ready && styled.revision > first.revision, "the Bold specimen should replace the Regular specimen");
+
+    app.state().font_dialog.focus(FontDialogField::Size)?;
+    key(KeyCode::ArrowDown)?; // 18 points
+    browser_font_frames(host, app, size, &mut seconds, 1).await?;
+    let pending = app.state().font_dialog.preview_status()?;
+    assert!(pending.revision > styled.revision && !pending.ready, "navigation should debounce a new specimen");
+    browser_font_frames(host, app, size, &mut seconds, 5).await?;
+    let second = app.state().font_dialog.preview_status()?;
+    assert!(second.ready && second.revision == pending.revision, "the new browser specimen should become drawable");
+
+    key(KeyCode::Enter)?;
+    browser_font_frames(host, app, size, &mut seconds, 4).await?;
+    assert!(!app.state().font_dialog.active()?);
+    let applied = snapshot()?;
+    let TextFont::Custom(font) = writer_style_at(&applied, 0)?.font else { panic!("the browser choice must format Writer") };
+    assert_eq!(applied.selection()?, selection);
+    assert_eq!(applied.text()?.to_string()?, original_text);
+    assert_eq!(writer_style_at(&applied, 0)?, TextStyle { font: TextFont::Custom(font), ..original_style });
+    assert!(applied.custom_font(font)?.glyph_count()? > 90);
+    assert!(app.state().rich_text.as_interface_mut().undo()?);
+    assert_eq!(writer_style_at(&snapshot()?, 0)?, original_style);
+
+    open()?;
+    browser_font_frames(host, app, size, &mut seconds, 2).await?;
+    app.state().font_dialog.focus(FontDialogField::Family)?;
+    key(KeyCode::Home)?; // Select the bundled Fixedsys face for a new pending choice.
+    key(KeyCode::Enter)?;
+    browser_font_frames(host, app, size, &mut seconds, 1).await?;
+    assert!(app.state().font_dialog.active()?);
+    key(KeyCode::Escape)?;
+    browser_font_frames(host, app, size, &mut seconds, 4).await?;
+    assert!(!app.state().font_dialog.active()?);
+    let cancelled = snapshot()?;
+    assert_eq!(cancelled.selection()?, selection);
+    assert_eq!(cancelled.text()?.to_string()?, original_text);
+    assert_eq!(writer_style_at(&cancelled, 0)?, original_style);
+    assert!(!app.state().rich_text.as_interface_mut().undo()?);
+    host.ui.input(UiInput::Text, "X")?;
+    browser_font_frames(host, app, size, &mut seconds, 1).await?;
+    assert_eq!(snapshot()?.text()?.to_string()?, format!("X{}", &original_text[9..]), "cancel should return typing focus to Writer");
+    Ok(())
 }
 
 /// A grip-free theme leaves the scrollbar button clickable and resizes through its actual border.

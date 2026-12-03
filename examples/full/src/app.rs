@@ -314,6 +314,11 @@ impl State {
         }
         self.write_log(&format!("Selected {}", selected.label()))
     }
+
+    /// Removes the modal after routing and reports whether its event or editing work advanced.
+    fn settle_font_dialog(&mut self) -> Result<ApplyOutcome, NcStatus> {
+        if self.font_dialog.settle()? { Ok(ApplyOutcome::ChangesApplied) } else { Ok(ApplyOutcome::NothingPending) }
+    }
 }
 impl AppState for State {
     /// Every source maps into this application's one owned protocol.
@@ -333,10 +338,7 @@ impl AppState for State {
 
     /// Removes the dialog after its routed commands settle and consumes the result once.
     fn apply_pending_changes(&mut self, _host: &Host, _size: Size) -> Result<ApplyOutcome, NcStatus> {
-        if !self.font_dialog.settle()? {
-            return Ok(ApplyOutcome::NothingPending);
-        }
-        Ok(ApplyOutcome::ChangesApplied)
+        self.settle_font_dialog()
     }
 
     /// Publishes assets prepared by the previous frame's handlers before this frame's UI update.
