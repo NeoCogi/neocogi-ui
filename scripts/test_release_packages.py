@@ -1,5 +1,6 @@
 """Exercise archive admission, exact release ownership and derived fixture freshness."""
 import copy
+import hashlib
 import io
 import json
 import os
@@ -80,7 +81,7 @@ class ReleaseSelection(unittest.TestCase):
     def test_publication_preflight_is_explicitly_nonuploading_and_selective(self):
         for preflight in [False, True]:
             command = packages.archive_command(["cargo", "+nightly"], {"peer", "owner"}, [] if preflight else ["--offline"],
-                                               Path("/temporary resolution/config.toml"),
+                                               Path("/temporary resolution/config.toml"), Path("/private target"),
                                                allow_dirty=False, publish_dry_run=preflight)
             self.assertEqual(command[:4] if preflight else command[:3],
                              ["cargo", "+nightly", "publish", "--dry-run"] if preflight else ["cargo", "+nightly", "package"])
@@ -88,6 +89,7 @@ class ReleaseSelection(unittest.TestCase):
             self.assertNotIn("--allow-dirty", command)
             self.assertIn("/temporary resolution/config.toml", command)
             self.assertIn("--no-verify", command)
+            self.assertEqual(command[command.index("--target-dir") + 1], "/private target")
 
 
 class CommittedQualification(unittest.TestCase):
@@ -104,7 +106,7 @@ class CommittedQualification(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "preparation boundary"):
                 packages.qualify(allow_dirty=True)
             run.assert_not_called()
-            prepare.assert_called_once_with(check=True)
+            prepare.assert_called_once_with(check=True, root=packages.ROOT)
 
     def test_offline_publication_preflight_fails_before_registry_or_source_work(self):
         with patch.object(packages, "run") as run, patch.object(packages, "reconcile") as prepare:
@@ -181,9 +183,122 @@ class ValidationIsolation(unittest.TestCase):
                         self.assertIn("checkout configuration leaked", result.stdout)
 
 
+class ArchiveReceipt(unittest.TestCase):
+    """Inspect, test and retain one set of files even while other invocations write the same version."""
+
+    def test_qualification_uses_committed_inputs_and_retains_the_tested_bytes(self):
+        for preflight in (False, True):
+            with self.subTest(preflight=preflight), tempfile.TemporaryDirectory() as temporary:
+                base = Path(temporary)
+                checkout = base / "checkout"
+                checkout.mkdir()
+                shared_target = base / "shared-target"
+                output = base / "receipt"
+                inputs = {"rust-toolchain.toml": '[toolchain]\nchannel="test-toolchain"\n',
+                          "Cargo.lock": "committed lock", "scripts/package-consumer/Cargo.toml": "committed consumer"}
+                for name, contents in inputs.items():
+                    path = checkout / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(contents)
+
+                fixture = metadata()
+                for entry in fixture["packages"]:
+                    relative = Path(entry["manifest_path"]).relative_to(packages.ROOT)
+                    path = checkout / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(entry["name"])
+                private_schema = checkout / "crates/ui" / packages.PRIVATE_CHOICE_PATH
+                private_schema.parent.mkdir(parents=True)
+                private_schema.write_text("schema")
+
+                def git(*arguments):
+                    return subprocess.check_output(["git", "-C", str(checkout), *arguments], text=True).strip()
+
+                git("init", "--quiet")
+                git("add", ".")
+                git("-c", "user.name=Archive Fixture", "-c", "user.email=archive@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Create committed fixture")
+                commit = git("rev-parse", "HEAD")
+                private_hashes = {}
+
+                def candidate_directory(target):
+                    directory = target / "package"
+                    return directory / "tmp-crate" if preflight else directory
+
+                def write_candidates(directory, source, readme):
+                    directory.mkdir(parents=True, exist_ok=True)
+                    for entry in fixture["packages"][:-1]:
+                        name = entry["name"]
+                        relative = Path(entry["manifest_path"]).relative_to(original_root).parent
+                        prefix = f"{name}-{packages.RELEASE}"
+                        archive = directory / f"{prefix}.crate"
+                        files = {"Cargo.toml": f'[package]\nname="{name}"\nversion="{packages.RELEASE}"\n',
+                                 "README.md": readme, "LICENSE": "notice",
+                                 ".cargo_vcs_info.json": json.dumps({"git": {"sha1": commit}, "path_in_vcs": relative.as_posix()})}
+                        for schema in (source / relative / "schemas").rglob("*.ncidl"):
+                            files[schema.relative_to(source / relative).as_posix()] = schema.read_text()
+                        with tarfile.open(archive, "w:gz") as bundle:
+                            for member, contents in files.items():
+                                data = contents.encode()
+                                info = tarfile.TarInfo(f"{prefix}/{member}")
+                                info.size = len(data)
+                                bundle.addfile(info, io.BytesIO(data))
+
+                real_run = packages.run
+
+                def cargo_boundary(command, *, cwd=checkout, env=None, capture=False):
+                    if command[0] == "git":
+                        return real_run(command, cwd=cwd, env=env, capture=capture)
+                    if command[2] == "metadata":
+                        self.assertNotEqual(cwd, checkout)
+                        result = copy.deepcopy(fixture)
+                        for entry in result["packages"]:
+                            relative = Path(entry["manifest_path"]).relative_to(original_root)
+                            entry["manifest_path"] = str(cwd / relative)
+                        result["target_directory"] = str(shared_target)
+                        return json.dumps(result)
+                    if command[2] in ("package", "publish"):
+                        target = Path(command[command.index("--target-dir") + 1])
+                        self.assertNotEqual(target, shared_target)
+                        self.assertEqual(command[2] == "publish", preflight)
+                        # Live checkout changes after capture cannot leak into the external fixture.
+                        for filename in ("Cargo.lock", "scripts/package-consumer/Cargo.toml"):
+                            (checkout / filename).write_text("changed after snapshot")
+                        candidates = candidate_directory(target)
+                        write_candidates(candidates, cwd, "tested package")
+                        private_hashes.update({path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                                               for path in candidates.glob("*.crate")})
+                    if command[2] == "build":
+                        self.assertEqual((cwd / "crates/ui/README.md").read_text(), "tested package")
+                        self.assertEqual((cwd / "Cargo.lock").read_text(), inputs["Cargo.lock"])
+                        self.assertEqual((cwd / "consumer/Cargo.toml").read_text(), inputs["scripts/package-consumer/Cargo.toml"])
+                        return json.dumps({"reason": "compiler-artifact", "profile": {"test": False},
+                                           "target": {"crate_types": ["cdylib"]}, "filenames": ["/fixture/libnc_ui.so"],
+                                           "package_id": "fixture#neocogi-ui-dylib@" + packages.RELEASE})
+                    if command[2] == "test":
+                        write_candidates(candidate_directory(shared_target), checkout, "another invocation")
+
+                original_root = packages.ROOT
+                with patch.object(packages, "ROOT", checkout), patch.object(packages, "reconcile"), \
+                        patch.object(packages, "run", side_effect=cargo_boundary), \
+                        patch.dict(os.environ, {"CARGO_TARGET_DIR": str(shared_target)}):
+                    packages.qualify(output=output, publish_dry_run=preflight)
+
+                self.assertEqual(len(private_hashes), len(packages.PUBLIC_PACKAGES))
+                self.assertEqual((output / "SHA256SUMS").read_text(), "".join(
+                    f"{digest}  {name}\n" for name, digest in sorted(private_hashes.items())))
+                self.assertEqual(json.loads((output / "RELEASE.json").read_text()), {
+                    "version": packages.RELEASE, "source_commit": commit,
+                    "mode": "publish-dry-run" if preflight else "package"})
+                for name, digest in private_hashes.items():
+                    self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)
+                    self.assertNotEqual(hashlib.sha256((candidate_directory(shared_target) / name).read_bytes()).hexdigest(), digest)
+
+
 class ArchiveAdmission(unittest.TestCase):
     """Malformed archives are rejected through valid tar storage before extraction."""
-    def inspect(self, *, name=packages.SCHEMA_OWNER, dependency="", extra=None, schemas=None, omit_license=False):
+    def inspect(self, *, name=packages.SCHEMA_OWNER, dependency="", extra=None, schemas=None, omit_license=False,
+                provenance=None, vcs=None):
         """Build bounded tar inputs with actual normalized manifest text and arbitrary member kinds."""
         workspace = packages.workspace_packages(metadata())
         package = workspace[name]
@@ -199,16 +314,34 @@ class ArchiveAdmission(unittest.TestCase):
                 add("Cargo.toml", manifest.encode())
                 add("README.md", b"readme")
                 if not omit_license: add("LICENSE", b"notices")
+                if vcs is not None: add(".cargo_vcs_info.json", json.dumps(vcs).encode())
                 for schema in packages.schema_inventory(package) if schemas is None else schemas:
                     add(schema, b"declaration")
                 if extra is not None: bundle.addfile(extra)
-            return packages.archive_manifest(archive, package, workspace)
+            return packages.archive_manifest(archive, package, workspace, provenance=provenance)
 
     def test_complete_owner_archive_is_accepted(self):
         self.assertEqual(self.inspect(), packages.SCHEMA_OWNER + "-" + packages.RELEASE)
 
+    def test_clean_archive_requires_the_exact_commit_member_path_and_dirty_state(self):
+        commit = "a" * 40
+        path = "crates/ui-contracts"
+        provenance = (commit, path)
+        vcs = {"git": {"sha1": commit}, "path_in_vcs": path}
+        self.inspect(provenance=provenance, vcs=vcs)
+        self.inspect(provenance=provenance, vcs={**vcs, "git": {"sha1": commit, "dirty": False}})
+        for incorrect in ({**vcs, "path_in_vcs": "crates/ui"},
+                          {**vcs, "git": {"sha1": "b" * 40}},
+                          {**vcs, "git": {"sha1": commit, "dirty": True}}):
+            with self.subTest(vcs=incorrect), self.assertRaisesRegex(ValueError, "archive provenance differs"):
+                self.inspect(provenance=provenance, vcs=incorrect)
+        with self.assertRaisesRegex(ValueError, "missing VCS provenance"):
+            self.inspect(provenance=provenance)
+
     def test_path_escape_link_and_required_input_fail_before_extraction(self):
+        prefix = packages.SCHEMA_OWNER + "-" + packages.RELEASE
         for name, kind in [("/outside", tarfile.REGTYPE), ("../outside", tarfile.REGTYPE),
+                           (prefix + "/./Cargo.toml", tarfile.REGTYPE), (prefix + "/./.cargo_vcs_info.json", tarfile.REGTYPE),
                            (packages.SCHEMA_OWNER + "-" + packages.RELEASE + "/link", tarfile.SYMTYPE)]:
             member = tarfile.TarInfo(name)
             member.type = kind
@@ -250,8 +383,9 @@ class ArchiveAdmission(unittest.TestCase):
             expected = packages.schema_inventory(workspace[name])
             for prefix in ("", "src/runtime/", "schemas/runtime/./"):
                 misplaced = prefix + packages.PRIVATE_CHOICE_SCHEMA
+                reason = "unsafe archive path" if "/./" in prefix else "private choice-menu schema ownership"
                 with self.subTest(name=name, misplaced=misplaced):
-                    with self.assertRaisesRegex(ValueError, "private choice-menu schema ownership"):
+                    with self.assertRaisesRegex(ValueError, reason):
                         self.inspect(name=name, schemas=expected | {misplaced})
         with self.assertRaisesRegex(ValueError, "missing private choice-menu schema"):
             self.inspect(name="neocogi-ui", schemas=set())

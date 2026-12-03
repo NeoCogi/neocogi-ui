@@ -56,15 +56,17 @@ python3 scripts/check_packages.py --publish-dry-run --stable-toolchain stable --
 ```
 
 The qualifier selects the pinned toolchain explicitly. Install Clippy for that
-toolchain before entering the external workspace. `--allow-dirty` permits
-iterative development; final release evidence requires a clean committed tree,
-including scripts and CI. `--offline` uses `cargo package` after dependencies are
-cached; it cannot combine with `--publish-dry-run`, which needs registry access.
-No mode uploads packages. The output directory must not already exist.
+toolchain before entering the external workspace. Final qualification requires
+a clean committed tree, including scripts and CI, and packages a private checkout
+of that commit. `--allow-dirty` uses the development checkout and produces
+provisional evidence. `--offline` uses `cargo package` after dependencies are
+cached. The `--publish-dry-run` mode requires registry access. Both modes leave
+registry state unchanged. Choose an output directory that does not exist.
 
-The gate creates real archives, checks safe regular members, exact schema paths
-and ownership, normalized registry dependencies, README and license presence, and
-extracts all three packages into a temporary workspace outside the checkout.
+The gate creates real archives in an invocation-owned Cargo target. It checks safe
+regular members, exact schema ownership, normalized registry dependencies, README
+and license presence, and checks the embedded commit and member path on clean runs.
+It extracts those same packages into a temporary workspace outside the checkout.
 Temporary source patches resolve same-version unpublished packages. Packaging
 uses checkout paths only for metadata resolution; subsequent compilation and
 nested test consumers use exclusively extracted source.
@@ -84,8 +86,10 @@ their generated Cargo children. Keeping it outside the checkout prevents
 trybuild from inheriting development `build-std` settings. Registry/Git caches
 are shared through a temporary Cargo home whose configuration contains only
 archive patches. All temporary compiled output is removed after the gate.
-On success, optional retained output contains the exact three archives and
-`SHA256SUMS`. GPU/SDL and actual browser execution are separate CI boundaries;
+On success, optional retained output contains the exact three archives,
+`SHA256SUMS`, and `RELEASE.json` with the qualification mode, version and source
+commit. A `null` source commit identifies a provisional `--allow-dirty` run.
+GPU/SDL and actual browser execution are separate CI boundaries;
 the archive consumer's logical renderer does not replace them.
 
 When `/tmp` is RAM-backed, set `TMPDIR` to an existing disk-backed scratch

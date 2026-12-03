@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Qualify real UI release archives and external consumers without uploading packages.
 
-Packaging resolves unpublished members locally without compiling checkout source.
+Packaging resolves unpublished members locally in an invocation-owned target.
+Clean qualification packages a private checkout of the selected Git commit.
 All subsequent internal code comes exclusively from inspected, extracted archives.
 Archive builds and their fixture children share one fresh external target directory,
 so generated Cargo workspaces cannot inherit the checkout's development configuration.
@@ -53,11 +54,11 @@ def exact_peer(owner, name, requirement, workspace):
     return peer
 
 
-def release_packages(workspace):
+def release_packages(workspace, *, root=ROOT):
     """Admit only the documented reusable package set and an exact registry dependency closure."""
     selected = {}
     for name, package in workspace.items():
-        path = Path(package["manifest_path"]).relative_to(ROOT)
+        path = Path(package["manifest_path"]).relative_to(root)
         public = path.parts[0] == "crates"
         if package["version"] != RELEASE:
             raise ValueError(f"workspace release version differs: {package['name']}")
@@ -86,8 +87,8 @@ def schema_inventory(package):
     return {path.relative_to(root).as_posix() for path in (root / "schemas").rglob("*.ncidl") if path.is_file()}
 
 
-def archive_manifest(archive, package, workspace):
-    """Reject unsafe paths, missing inputs and nonregistry normalized dependencies before extraction."""
+def archive_manifest(archive, package, workspace, *, provenance=None):
+    """Admit safe normalized contents and verify the release commit and member path when supplied."""
     package_name = package["name"]
     prefix = package_name + "-" + package["version"]
     with tarfile.open(archive) as bundle:
@@ -97,7 +98,8 @@ def archive_manifest(archive, package, workspace):
         has_private_choice = False
         for member in members:
             path = PurePosixPath(member.name)
-            if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != prefix:
+            if (path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != prefix
+                    or member.name != path.as_posix() or "\\" in member.name):
                 raise ValueError(f"unsafe archive path: {member.name}")
             if not (member.isfile() or member.isdir()) or member.name in names:
                 raise ValueError(f"nonregular or repeated archive member: {member.name}")
@@ -120,6 +122,19 @@ def archive_manifest(archive, package, workspace):
         identity = manifest["package"]
         if identity["name"] != package["name"] or identity["version"] != RELEASE:
             raise ValueError("archive identity differs from selected release")
+        if provenance is not None:
+            commit, path = provenance
+            vcs_entry = f"{prefix}/.cargo_vcs_info.json"
+            if vcs_entry not in names or not bundle.getmember(vcs_entry).isfile():
+                raise ValueError(f"missing VCS provenance for {package_name}")
+            try:
+                vcs = json.load(bundle.extractfile(vcs_entry))
+            except (UnicodeError, json.JSONDecodeError) as error:
+                raise ValueError(f"invalid VCS provenance for {package_name}") from error
+            git = vcs.get("git") if isinstance(vcs, dict) else None
+            if (not isinstance(git, dict) or git.get("sha1") != commit
+                    or git.get("dirty", False) is not False or vcs.get("path_in_vcs") != path):
+                raise ValueError(f"archive provenance differs from clean source {commit}: {package_name}")
         for table in [manifest, *manifest.get("target", {}).values()]:
             for group in ["dependencies", "build-dependencies", "dev-dependencies"]:
                 for alias, dependency in table.get(group, {}).items():
@@ -160,10 +175,10 @@ def provider_libraries(artifacts):
     return libraries
 
 
-def archive_command(cargo, packages, flags, resolution, *, allow_dirty, publish_dry_run):
+def archive_command(cargo, packages, flags, resolution, target, *, allow_dirty, publish_dry_run):
     """Construct a package or nonuploading publish preflight over exactly the admitted release."""
     command = [*cargo, "publish", "--dry-run"] if publish_dry_run else [*cargo, "package"]
-    command += ["--locked", "--no-verify", *flags, "--config", str(resolution)]
+    command += ["--locked", "--no-verify", *flags, "--config", str(resolution), "--target-dir", str(target)]
     if allow_dirty: command.append("--allow-dirty")
     for name in sorted(packages): command += ["-p", name]
     return command
@@ -181,7 +196,7 @@ def validation_environment(outside, packages, locations, toolchain, *, offline):
         raise ValueError("archive validation directory must be outside the checkout")
     home = outside / "cargo-home"
     home.mkdir()
-    original_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    original_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
     for name in ["registry", "git"]:
         if (original_home / name).exists():
             (home / name).symlink_to(original_home / name, target_is_directory=True)
@@ -192,30 +207,50 @@ def validation_environment(outside, packages, locations, toolchain, *, offline):
     return environment
 
 
+def committed_checkout(destination, commit):
+    """Materialize the exact release tree and its Git metadata without changing the caller's checkout."""
+    # A local shared clone borrows immutable Git objects without copying history.
+    # It has an independent index and worktree, so live source edits cannot enter the archives.
+    run(["git", "clone", "--quiet", "--shared", "--no-checkout", "--", str(ROOT), str(destination)])
+    run(["git", "checkout", "--quiet", "--detach", commit], cwd=destination)
+    return destination
+
+
 def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publish_dry_run=False):
     """Build actual archives, inspect them and execute only extracted internal implementation code."""
     if offline and publish_dry_run:
         raise ValueError("Cargo publication preflight needs registry access; omit --offline or use package mode")
-    if not allow_dirty and run(["git", "status", "--porcelain"], capture=True).strip():
-        raise ValueError("release qualification requires a clean committed tree; --allow-dirty is for development")
+    commit = None
+    if not allow_dirty:
+        if run(["git", "status", "--porcelain"], capture=True).strip():
+            raise ValueError("release qualification requires a clean committed tree; --allow-dirty is for development")
+        commit = run(["git", "rev-parse", "--verify", "HEAD"], capture=True).strip()
     if output and output.resolve().exists():
         raise ValueError(f"release output already exists: {output.resolve()}")
-    reconcile(check=True)
     flags = ["--offline"] if offline else []
-    toolchain = tomllib.loads((ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
-    cargo = ["cargo", "+" + toolchain]
-    metadata = json.loads(run([*cargo, "metadata", "--locked", "--format-version=1", *flags], capture=True))
-    workspace = workspace_packages(metadata)
-    packages = release_packages(workspace)
-    packaging_target = Path(metadata["target_directory"])
+    packaging_environment = os.environ.copy()
+    if "CARGO_HOME" in packaging_environment:
+        packaging_environment["CARGO_HOME"] = str(Path(packaging_environment["CARGO_HOME"]).resolve())
     with tempfile.TemporaryDirectory(prefix="neocogi-ui-release-") as temporary:
-        outside = Path(temporary)
+        outside = Path(temporary).resolve()
+        if outside.is_relative_to(ROOT.resolve()):
+            raise ValueError("archive validation directory must be outside the checkout")
+        source = committed_checkout(outside / "source", commit) if commit is not None else ROOT
+        reconcile(check=True, root=source)
+        toolchain = tomllib.loads((source / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+        cargo = ["cargo", "+" + toolchain]
+        metadata = json.loads(run([*cargo, "metadata", "--locked", "--format-version=1", *flags],
+                                  cwd=source, env=packaging_environment, capture=True))
+        workspace = workspace_packages(metadata)
+        packages = release_packages(workspace, root=source)
+        packaging_target = outside / "packaging-target"
         resolution = outside / "packaging.toml"
         resolution.write_text(patch_configuration(packages, {name: Path(p["manifest_path"]).parent for name, p in packages.items()}))
-        command = archive_command(cargo, packages, flags, resolution, allow_dirty=allow_dirty, publish_dry_run=publish_dry_run)
+        command = archive_command(cargo, packages, flags, resolution, packaging_target,
+                                  allow_dirty=allow_dirty, publish_dry_run=publish_dry_run)
         # No checkout code is compiled here. This resolution-only patch handles
         # exact internal registry edges before registry versions are uploaded.
-        run(command)
+        run(command, cwd=source, env=packaging_environment)
         # The pinned workspace publisher retains its upload candidates separately
         # from `cargo package` output; never inspect stale candidates from the other mode.
         archive_directory = packaging_target / "package"
@@ -224,8 +259,9 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
         inventory = {}
         for name, package in sorted(packages.items()):
             archive = archive_directory / f"{name}-{RELEASE}.crate"
-            prefix = archive_manifest(archive, package, workspace)
-            relative = Path(package["manifest_path"]).parent.relative_to(ROOT)
+            relative = Path(package["manifest_path"]).parent.relative_to(source)
+            provenance = (commit, relative.as_posix()) if commit is not None else None
+            prefix = archive_manifest(archive, package, workspace, provenance=provenance)
             parent = outside / relative.parent
             parent.mkdir(parents=True, exist_ok=True)
             with tarfile.open(archive) as bundle:
@@ -233,12 +269,13 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
             destination = outside / relative
             (parent / prefix).rename(destination)
             locations[name] = destination
-            inventory[archive.name] = hashlib.sha256(archive.read_bytes()).hexdigest()
-        shutil.copytree(ROOT / "scripts/package-consumer", outside / "consumer")
+            with archive.open("rb") as contents:
+                inventory[archive.name] = hashlib.file_digest(contents, "sha256").hexdigest()
+        shutil.copytree(source / "scripts/package-consumer", outside / "consumer")
         members = [str(path.relative_to(outside)) for path in locations.values()] + ["consumer"]
         manifest = "[workspace]\nresolver='3'\nmembers=" + json.dumps(members) + "\n" + patch_configuration(packages, locations)
         (outside / "Cargo.toml").write_text(manifest)
-        shutil.copyfile(ROOT / "Cargo.lock", outside / "Cargo.lock")
+        shutil.copyfile(source / "Cargo.lock", outside / "Cargo.lock")
         environment = validation_environment(outside, packages, locations, toolchain, offline=offline)
         # These commands have no repository .cargo/config.toml, scripts, assets,
         # authored schemas or source paths outside the extracted release set.
@@ -257,8 +294,12 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
         if output:
             output = output.resolve()
             output.mkdir(parents=True)
-            for filename in inventory: shutil.copyfile(archive_directory / filename, output / filename)
+            for filename in inventory:
+                shutil.copyfile(archive_directory / filename, output / filename)
             (output / "SHA256SUMS").write_text("".join(digest + "  " + name + "\n" for name, digest in sorted(inventory.items())))
+            receipt = {"version": RELEASE, "source_commit": commit,
+                       "mode": "publish-dry-run" if publish_dry_run else "package"}
+            (output / "RELEASE.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(f"PASS: {len(packages)} inspected archives, extracted tests and static/dynamic external consumers", flush=True)
 
 
