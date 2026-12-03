@@ -10,8 +10,9 @@ Rebuild hosts and providers together for COM ABI v3 and core generation 21.
 Persisted data uses NCB-v1 and UI component revision 7. Editable themes use COM JSON
 schema 3; plugin catalogs use descriptor revision 14. Qualify the prerelease
 archives before publishing them.
-All companion dependencies are published on crates.io; ordinary builds and
-registry/archive qualification use the committed registry checksums.
+All companion dependencies are published on crates.io. Ordinary builds use the
+committed lockfile. The release check uses it as the starting lockfile for the
+extracted workspace and its separate test app.
 
 ## Release boundary
 
@@ -32,8 +33,8 @@ regressions; they are not a fourth production schema owner. Retired crate names,
 separate provider DLLs and plugin identities have no compatibility wrappers.
 See [features](../guides/FEATURES.md) for ownership and service selection.
 
-The archive gate rejects any release set other than the exact three packages
-and resolves dependency aliases to package names. A public peer must have its
+The release check requires exactly the three public packages and resolves
+dependency aliases to package names. A public peer must have its
 workspace path and exact version in checkout metadata and its exact default-registry
 version in the normalized archive. Private workspace dependencies are rejected.
 Tests require no
@@ -43,11 +44,11 @@ test tooling and executed documentation examples derive into
 license notices from `LICENSE` and `LICENSES`. Authoritative originals remain in
 their repository locations; do not edit generated copies.
 
-## Qualification
+## Release checks
 
-Run the ordinary native and browser CI suites as well as the archive gate. On
-Ubuntu, install `libsdl2-dev` for the linked and dynamic archive consumers before
-running the gate.
+Run the ordinary native and browser CI suites as well as the release check. The
+release script uses the native Linux host toolchain in Ubuntu CI. Install
+`libsdl2-dev` for the linked and dynamic archive consumers before running it.
 
 ```sh
 python3 scripts/package_inputs.py
@@ -57,20 +58,21 @@ rustup component add clippy
 python3 scripts/check_packages.py --publish-dry-run --stable-toolchain stable --output /tmp/neocogi-ui-archives
 ```
 
-The qualifier selects the pinned toolchain explicitly. Install Clippy for that
-toolchain before entering the external workspace. Final qualification requires
+The script selects the pinned toolchain explicitly. Install Clippy for that
+toolchain before entering the external workspace. The final release check requires
 a clean committed tree, including scripts and CI, and packages a private checkout
 of that commit. `--allow-dirty` uses the development checkout and produces
 provisional evidence. `--offline` uses `cargo package` after dependencies are
 cached. The `--publish-dry-run` mode requires registry access. Both modes leave
 registry state unchanged. Choose an output directory that does not exist.
 
-The gate creates real archives in an invocation-owned Cargo target. It checks safe
-regular members, exact schema ownership, normalized registry dependencies, README
-and license presence, and checks the embedded commit and member path on clean runs.
+The script creates real archives in a private Cargo target using the
+selected source manifest and its top-level Cargo config. It checks safe regular
+members, exact schema ownership, normalized registry dependencies, README and
+license presence, and checks the embedded commit and member path on clean runs.
 It extracts those same packages into a temporary workspace outside the checkout.
 Temporary source patches resolve same-version unpublished packages. Cargo creates
-the normalized archives without compiling the checkout. The qualifier copies the
+the normalized archives without compiling the checkout. The script copies the
 lockfile and independent consumer from that same source checkout and compiles
 all three libraries from the extracted archives.
 
@@ -78,31 +80,39 @@ An independent acceptance application generates its own derived event contract,
 activates the one UI root, acquires all four typed services, derives appearance,
 processes button input, chooses a nested popup item through the public choice-menu
 interfaces, authenticates actual composed blocks and reads an owned event after
-widget removal. It runs against linked implementations and the real
-archived UI shared library, checking the complete descriptor version. Clippy and
-all-feature unit, integration and documentation tests execute from extracted
-packages. Optional stable qualification runs the linked consumer without the
-workspace's nightly settings; this does not establish an MSRV.
+widget removal. The script builds the app once with the pinned toolchain and its
+declared features. It selects its executable and the archived UI shared library
+from Cargo's artifact messages. It starts that executable in two processes, first
+with no arguments for linked registration and then with the shared-library path
+for dynamic loading. Both processes check the complete descriptor version.
+Clippy and all-feature unit, integration and documentation tests execute from
+extracted packages. With `--stable-toolchain`, the script also builds and directly
+runs the linked app using the selected stable toolchain.
 
-One fresh target under the temporary workspace is shared by archive tests and
-their generated Cargo children. Keeping it outside the checkout prevents
-trybuild from inheriting development `build-std` settings. Registry/Git caches
-are shared through a temporary Cargo home whose configuration contains only
-archive patches. All temporary compiled output is removed after the gate.
+Cargo commands use a temporary home with access to the existing registry and Git
+caches. After packaging, the home supplies only the extracted archive patches.
+Archive builds and generated Cargo children share one fresh target and a private
+temporary directory outside the checkout. The script rejects scratch locations
+with a `.cargo/config` or `.cargo/config.toml` in their ancestry. Cargo and the
+consumer inherit an explicit list of host settings for installed tools, native C
+tools and pkg-config, locale, network proxies and certificate paths. Builds and
+tests use Cargo's native host defaults, free of caller-supplied Cargo runners,
+targets, build directories, compiler wrappers and Rust flags. All temporary
+compiled output is removed after the check.
 On success, optional retained output contains the exact three archives,
-`SHA256SUMS`, and `RELEASE.json` with the qualification mode, version and source
+`SHA256SUMS`, and `RELEASE.json` with the check mode, version and source
 commit. A `null` source commit identifies a provisional `--allow-dirty` run.
 The archive consumer uses a logical renderer. Native GPU and browser execution
 run in their own CI jobs.
 
 When `/tmp` is RAM-backed, set `TMPDIR` to an existing disk-backed scratch
-directory outside the checkout. `CARGO_BUILD_JOBS=1` bounds concurrent compilation;
+directory outside the checkout. `CARGO_BUILD_JOBS=1` bounds concurrent compilation.
 `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_TEST_DEBUG=0` and `CARGO_INCREMENTAL=0`
 reduce temporary build storage. These settings propagate to nested test consumers.
 
 ## Publication
 
-Qualification does not change registry state. Before publishing, require successful
+The release check leaves registry state unchanged. Before publishing, require successful
 `Rust` and `WebGL demo` push workflows for the exact release commit on `master`,
 including every native/backend, macOS/Windows, browser, feature and archive job.
 The annotated release tag must identify that validated commit. Record those

@@ -32,6 +32,13 @@ def release(fixture):
     return packages.release_packages(packages.workspace_packages(fixture))
 
 
+def cargo_artifact(manifest, name, kind, path):
+    """Describe the relevant fields of one final Cargo compiler-artifact message."""
+    return {"reason": "compiler-artifact", "manifest_path": str(manifest), "profile": {"test": False},
+            "target": {"name": name, "kind": [kind], "crate_types": [kind]},
+            "executable": str(path) if kind == "bin" else None, "filenames": [str(path)]}
+
+
 class ReleaseSelection(unittest.TestCase):
     """Registry policy must reject incomplete, mixed or accidentally expanded releases."""
     def test_private_examples_and_exact_release_are_enforced(self):
@@ -119,7 +126,7 @@ class CommittedQualification(unittest.TestCase):
 class ValidationIsolation(unittest.TestCase):
     """Generated Cargo children must share archive sources without inheriting checkout policy."""
 
-    def test_private_target_and_archive_patches_preserve_the_callers_configuration(self):
+    def test_environment_owns_cargo_policy_and_preserves_host_settings(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             original = base / "original-home"
@@ -130,17 +137,32 @@ class ValidationIsolation(unittest.TestCase):
             config.write_text('[build]\nrustflags=["--cfg", "caller_setting"]\n')
             outside = base / "validation"
             outside.mkdir()
-            locations = {"owner": outside / "crates/owner"}
-            with patch.dict(os.environ, {"CARGO_HOME": str(original)}):
-                environment = packages.validation_environment(outside, {"owner"}, locations, "fixture-nightly", offline=True)
+            allowed = {
+                "PATH": "/bin", "HOME": str(base), "RUSTUP_HOME": str(base / "rustup"),
+                "CC": "gcc", "PKG_CONFIG_PATH": "/some/host/lib/pkgconfig",
+                "https_proxy": "http://proxy.example.invalid", "CARGO_HTTP_CAINFO": "/host/certs.pem",
+                "CARGO_BUILD_JOBS": "1", "CARGO_PROFILE_DEV_DEBUG": "0",
+                "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_INCREMENTAL": "0",
+            }
+            overrides = {
+                "CARGO_HOME": str(original), "CARGO_TARGET_DIR": "/other/target", "TMPDIR": "/other/tmp",
+                "CARGO_BUILD_BUILD_DIR": "/other/intermediates", "CARGO_BUILD_TARGET": "wasm32-unknown-unknown",
+                "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER": "/bin/true", "CARGO_PROFILE_DEV_RUSTFLAGS": "--help",
+                "RUSTFLAGS": "--help", "CARGO_ENCODED_RUSTFLAGS": "--help", "CARGO_BUILD_RUSTFLAGS": "--help",
+                "RUSTC": "/bin/true", "RUSTC_WRAPPER": "/bin/true", "RUSTUP_TOOLCHAIN": "other",
+                "CARGO_NET_OFFLINE": "false", "LD_PRELOAD": "/other/lib.so", "LD_LIBRARY_PATH": "/other/lib",
+            }
+            with patch.dict(os.environ, allowed | overrides, clear=True):
+                environment = packages.qualification_environment(outside, offline=True)
             home = Path(environment["CARGO_HOME"])
-            self.assertEqual(Path(environment["CARGO_TARGET_DIR"]), outside / "target")
-            self.assertEqual(environment["RUSTUP_TOOLCHAIN"], "fixture-nightly")
-            self.assertEqual(environment["CARGO_NET_OFFLINE"], "true")
+            self.assertEqual(environment, allowed | {
+                "CARGO_HOME": str(outside / "cargo-home"), "CARGO_TARGET_DIR": str(outside / "target"),
+                "TMPDIR": str(outside / "tmp"), "CARGO_NET_OFFLINE": "true",
+            })
+            self.assertTrue(Path(environment["TMPDIR"]).is_dir())
             for name in ("registry", "git"):
                 self.assertEqual((home / name).resolve(), original / name)
-            self.assertEqual(tomllib.loads((home / "config.toml").read_text()), {
-                "patch": {"crates-io": {"owner": {"path": str(locations["owner"])}}}})
+            self.assertFalse((home / "config.toml").exists())
             self.assertEqual(config.read_text(), '[build]\nrustflags=["--cfg", "caller_setting"]\n')
 
     def test_validation_inside_checkout_is_rejected_before_creating_configuration(self):
@@ -149,8 +171,30 @@ class ValidationIsolation(unittest.TestCase):
             with patch.object(packages, "ROOT", root):
                 for outside in (root, root / "target/generated"):
                     with self.subTest(outside=outside), self.assertRaisesRegex(ValueError, "outside the checkout"):
-                        packages.validation_environment(outside, {}, {}, "fixture-nightly", offline=True)
+                        packages.qualification_environment(outside, offline=True)
                     self.assertFalse((outside / "cargo-home").exists())
+
+    def test_configured_tmpdir_under_either_cargo_config_spelling_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            config_dir = base / "other-project/.cargo"
+            config_dir.mkdir(parents=True)
+            scratch = config_dir.parent / "scratch"
+            scratch.mkdir()
+            link = base / "tmp-link"
+            link.symlink_to(scratch, target_is_directory=True)
+            for name in ("config", "config.toml"):
+                with self.subTest(name=name):
+                    config = config_dir / name
+                    config.write_text('[target.\'cfg(unix)\']\nrunner="/bin/true"\n')
+                    with patch.dict(os.environ, {"TMPDIR": str(link)}), patch.object(packages.tempfile, "tempdir", None), \
+                            patch.object(packages, "reconcile") as prepare, patch.object(packages, "run") as run:
+                        with self.assertRaisesRegex(ValueError, "inherits Cargo configuration") as error:
+                            packages.qualify(allow_dirty=True)
+                        self.assertIn(str(config.resolve()), str(error.exception))
+                        prepare.assert_not_called()
+                        run.assert_not_called()
+                    config.unlink()
 
     def test_real_child_cargo_configuration_is_isolated_from_checkout_ancestors(self):
         toolchain = tomllib.loads((packages.ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
@@ -162,10 +206,8 @@ class ValidationIsolation(unittest.TestCase):
             outside = base / "validation"
             outside.mkdir()
             with patch.object(packages, "ROOT", checkout):
-                environment = packages.validation_environment(outside, {}, {}, toolchain, offline=True)
-            # Let the actual ancestor configuration decide the canary, independent of caller flags.
-            for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"):
-                environment.pop(name, None)
+                environment = packages.qualification_environment(outside, offline=True)
+            environment["RUSTUP_TOOLCHAIN"] = toolchain
             for directory, isolated in ((checkout / "target/tests/trybuild/canary", False),
                                         (Path(environment["CARGO_TARGET_DIR"]) / "tests/trybuild/canary", True)):
                 with self.subTest(isolated=isolated):
@@ -182,6 +224,30 @@ class ValidationIsolation(unittest.TestCase):
                         self.assertNotEqual(result.returncode, 0, result.stdout)
                         self.assertIn("checkout configuration leaked", result.stdout)
 
+    def test_inherited_runner_cannot_make_a_failing_cargo_test_pass(self):
+        toolchain = tomllib.loads((packages.ROOT / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            # Ask the selected toolchain for its host so this covers ARM64 and x86_64.
+            details = subprocess.check_output(["rustc", "+" + toolchain, "-vV"], cwd=workspace, text=True)
+            host = next(line.removeprefix("host: ") for line in details.splitlines() if line.startswith("host: "))
+            variable = f"CARGO_TARGET_{host.upper().replace('-', '_')}_RUNNER"
+            with patch.dict(os.environ, {variable: "/bin/true"}):
+                environment = packages.qualification_environment(workspace, offline=True)
+            environment["RUSTUP_TOOLCHAIN"] = toolchain
+            child = Path(environment["CARGO_TARGET_DIR"]) / "tests/trybuild/runner-canary"
+            (child / "src").mkdir(parents=True)
+            (child / "Cargo.toml").write_text('[package]\nname="runner-canary"\nversion="0.0.0"\nedition="2021"\n[workspace]\n')
+            (child / "src/lib.rs").write_text('#[test]\nfn canary() { panic!("runner canary executed"); }\n')
+            cargo = ["cargo", "test", "--quiet", "--lib"]
+            bypassed = subprocess.run(cargo, cwd=child, env=environment | {variable: "/bin/true"}, text=True,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            self.assertEqual(bypassed.returncode, 0, bypassed.stdout)
+            actual = subprocess.run(cargo, cwd=child, env=environment, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            self.assertNotEqual(actual.returncode, 0, actual.stdout)
+            self.assertIn("runner canary executed", actual.stdout)
+
 
 class ArchiveReceipt(unittest.TestCase):
     """Inspect, test and retain one set of files even while other invocations write the same version."""
@@ -194,8 +260,12 @@ class ArchiveReceipt(unittest.TestCase):
                 checkout.mkdir()
                 shared_target = base / "shared-target"
                 output = base / "receipt"
+                consumer_runs = base / "acceptance.jsonl"
+                executed = []
+                built_consumers = []
                 inputs = {"rust-toolchain.toml": '[toolchain]\nchannel="test-toolchain"\n',
-                          "Cargo.lock": "committed lock", "scripts/package-consumer/Cargo.toml": "committed consumer"}
+                          "Cargo.lock": "committed lock", "scripts/package-consumer/Cargo.toml": "committed consumer",
+                          ".cargo/config.toml": "[unstable]\nbindeps = true\n"}
                 for name, contents in inputs.items():
                     path = checkout / name
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -249,12 +319,24 @@ class ArchiveReceipt(unittest.TestCase):
                 def cargo_boundary(command, *, cwd=checkout, env=None, capture=False):
                     if command[0] == "git":
                         return real_run(command, cwd=cwd, env=env, capture=capture)
+                    if command[0] != "cargo":
+                        executed.append(command)
+                        return real_run(command, cwd=cwd, env=env, capture=capture)
+                    self.assertNotIn("CARGO_BUILD_TARGET", env)
+                    self.assertNotIn("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", env)
+                    self.assertEqual(Path(env["CARGO_HOME"]).parent, cwd)
+                    self.assertNotEqual(Path(env["CARGO_TARGET_DIR"]), shared_target)
+                    if command[2] in ("metadata", "package", "publish"):
+                        source = Path(command[command.index("--manifest-path") + 1]).parent
+                        self.assertEqual(source.parent, cwd)
+                        self.assertNotEqual(source, checkout)
+                        self.assertIn(str(source / ".cargo/config.toml"), command)
+                        self.assertFalse((Path(env["CARGO_HOME"]) / "config.toml").exists())
                     if command[2] == "metadata":
-                        self.assertNotEqual(cwd, checkout)
                         result = copy.deepcopy(fixture)
                         for entry in result["packages"]:
                             relative = Path(entry["manifest_path"]).relative_to(original_root)
-                            entry["manifest_path"] = str(cwd / relative)
+                            entry["manifest_path"] = str(source / relative)
                         result["target_directory"] = str(shared_target)
                         return json.dumps(result)
                     if command[2] in ("package", "publish"):
@@ -265,25 +347,59 @@ class ArchiveReceipt(unittest.TestCase):
                         for filename in ("Cargo.lock", "scripts/package-consumer/Cargo.toml"):
                             (checkout / filename).write_text("changed after snapshot")
                         candidates = candidate_directory(target)
-                        write_candidates(candidates, cwd, "tested package")
+                        write_candidates(candidates, source, "tested package")
                         private_hashes.update({path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                                for path in candidates.glob("*.crate")})
                     if command[2] == "build":
                         self.assertEqual((cwd / "crates/ui/README.md").read_text(), "tested package")
                         self.assertEqual((cwd / "Cargo.lock").read_text(), inputs["Cargo.lock"])
                         self.assertEqual((cwd / "consumer/Cargo.toml").read_text(), inputs["scripts/package-consumer/Cargo.toml"])
-                        return json.dumps({"reason": "compiler-artifact", "profile": {"test": False},
-                                           "target": {"crate_types": ["cdylib"]}, "filenames": ["/fixture/libnc_ui.so"],
-                                           "package_id": "fixture#neocogi-ui-dylib@" + packages.RELEASE})
+                        cargo_config = tomllib.loads((Path(env["CARGO_HOME"]) / "config.toml").read_text())
+                        self.assertEqual(cargo_config, {"patch": {"crates-io": {
+                            entry["name"]: {"path": str(cwd / Path(entry["manifest_path"]).relative_to(original_root).parent)}
+                            for entry in fixture["packages"][:-1]
+                        }}})
+                        target = Path(env["CARGO_TARGET_DIR"])
+                        target.mkdir(exist_ok=True)
+                        if "--workspace" in command:
+                            self.assertIn("--all-features", command)
+                            self.assertNotIn("--bins", command)
+                            library = target / "libnc_ui.so"
+                            library.touch()
+                            return json.dumps(cargo_artifact(cwd / "crates/ui-dylib/Cargo.toml", "nc_ui", "cdylib", library))
+                        self.assertNotIn("--all-features", command)
+                        self.assertEqual(command[command.index("--bin") + 1], packages.CONSUMER)
+                        executable = target / command[1].removeprefix("+")
+                        executable.write_text(
+                            "#!/usr/bin/env python3\n"
+                            "import json, os, sys\n"
+                            f"with open({str(consumer_runs)!r}, 'a') as output:\n"
+                            "    output.write(json.dumps([os.getpid(), os.environ['RUSTUP_TOOLCHAIN'], *sys.argv]) + '\\n')\n"
+                        )
+                        executable.chmod(0o700)
+                        built_consumers.append(executable)
+                        return json.dumps(cargo_artifact(cwd / "consumer/Cargo.toml", packages.CONSUMER, "bin", executable))
+                    self.assertNotEqual(command[2], "run")
                     if command[2] == "test":
                         write_candidates(candidate_directory(shared_target), checkout, "another invocation")
 
                 original_root = packages.ROOT
                 with patch.object(packages, "ROOT", checkout), patch.object(packages, "reconcile"), \
                         patch.object(packages, "run", side_effect=cargo_boundary), \
-                        patch.dict(os.environ, {"CARGO_TARGET_DIR": str(shared_target)}):
-                    packages.qualify(output=output, publish_dry_run=preflight)
+                        patch.dict(os.environ, {"CARGO_TARGET_DIR": str(shared_target), "CARGO_BUILD_TARGET": "other",
+                                                "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER": "/bin/true"}):
+                    packages.qualify(output=output, stable="stable-fixture", publish_dry_run=preflight)
 
+                pinned, stable = built_consumers
+                library = pinned.parent / "libnc_ui.so"
+                self.assertEqual(executed, [[pinned], [pinned, library], [stable]])
+                invocations = [json.loads(line) for line in consumer_runs.read_text().splitlines()]
+                self.assertEqual(len({invocation[0] for invocation in invocations}), 3)
+                self.assertEqual([invocation[1:] for invocation in invocations], [
+                    ["test-toolchain", str(pinned)],
+                    ["test-toolchain", str(pinned), str(library)],
+                    ["stable-fixture", str(stable)],
+                ])
                 self.assertEqual(len(private_hashes), len(packages.PUBLIC_PACKAGES))
                 self.assertEqual((output / "SHA256SUMS").read_text(), "".join(
                     f"{digest}  {name}\n" for name, digest in sorted(private_hashes.items())))
@@ -403,22 +519,54 @@ class ArchiveAdmission(unittest.TestCase):
                         self.inspect(dependency=header + 'implementation = { package="application", version="=' + packages.RELEASE + '" }\n')
 
 
-class ProviderArtifacts(unittest.TestCase):
-    """Cargo all-target output includes test harnesses carrying cdylib target metadata."""
-    def test_final_library_is_not_overwritten_by_a_test_executable(self):
-        for extension in ["so", "dylib", "dll"]:
-            library = {"reason": "compiler-artifact", "package_id": "path+file:///extracted/dylib#neocogi-ui-dylib@" + packages.RELEASE,
-                       "target": {"crate_types": ["cdylib"]}, "profile": {"test": False},
-                       "filenames": ["/output/libnc_ui." + extension, "/output/debug-sidecar"]}
-            harness = copy.deepcopy(library)
-            harness["profile"]["test"] = True
-            harness["filenames"] = ["/output/build/neocogi-ui-dylib/test-harness"]
-            for records in [[library, harness], [harness, library]]:
-                stream = "\n".join(json.dumps(record) for record in records)
-                self.assertEqual(packages.provider_libraries(stream), {"neocogi-ui-dylib": library["filenames"][0]})
-        library["filenames"] = ["/output/executable"]
-        with self.assertRaisesRegex(ValueError, "final provider library"):
-            packages.provider_libraries(json.dumps(library))
+class CargoArtifacts(unittest.TestCase):
+    """Only the final binary and cdylib for the expected targets reach native execution."""
+    def test_exact_manifest_name_and_kind_ignore_tests_and_other_targets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            manifest = target / "selected/Cargo.toml"
+            for name, kind, filename in [(packages.CONSUMER, "bin", packages.CONSUMER), ("nc_ui", "cdylib", "libnc_ui.so")]:
+                with self.subTest(kind=kind):
+                    path = target / filename
+                    path.touch()
+                    correct = cargo_artifact(manifest, name, kind, path)
+                    harness = dict(correct, profile={"test": True})
+                    other_manifest = dict(correct, manifest_path=str(target / "other/Cargo.toml"))
+                    other_target = dict(correct, target=dict(correct["target"], name="other"))
+                    wrong_kind = dict(correct, target=dict(correct["target"], kind=["example"]))
+                    if kind == "bin":
+                        correct["filenames"] = [str(target / "secondary-executable")]
+                    else:
+                        correct["filenames"].append(str(target / "debug-sidecar"))
+                    stream = "\n".join(json.dumps(record) for record in [
+                        {"reason": "build-script-executed"}, harness, other_manifest, correct, other_target, wrong_kind
+                    ])
+                    self.assertEqual(packages.selected_artifact(stream, manifest=manifest, name=name, kind=kind, target=target), path)
+
+    def test_artifact_must_be_unique_and_inside_private_target(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target = base / "target"
+            target.mkdir()
+            manifest = base / "selected/Cargo.toml"
+            path = target / "libnc_ui.so"
+            path.touch()
+            library = cargo_artifact(manifest, "nc_ui", "cdylib", path)
+            record = json.dumps(library)
+            other_path = base / "other.so"
+            other_path.touch()
+            link = target / "escaped.so"
+            link.symlink_to(other_path)
+            for stream, message in [
+                ("", "expected one Cargo cdylib artifact"),
+                (record + "\n" + record, "expected one Cargo cdylib artifact"),
+                (json.dumps(dict(library, filenames=[str(target / "plain")])), "one final Cargo cdylib output"),
+                (json.dumps(dict(library, filenames=[str(path), str(link)])), "one final Cargo cdylib output"),
+                (json.dumps(dict(library, filenames=[str(link)])), "outside the private target"),
+                (json.dumps(dict(library, filenames=[str(target / "missing.so")])), "missing or outside"),
+            ]:
+                with self.subTest(stream=stream), self.assertRaisesRegex(ValueError, message):
+                    packages.selected_artifact(stream, manifest=manifest, name="nc_ui", kind="cdylib", target=target)
 
 
 class DerivedInputs(unittest.TestCase):

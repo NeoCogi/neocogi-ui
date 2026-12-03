@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Qualify real UI release archives and external consumers without uploading packages.
+"""Build the UI release archives and test them with an external app, without uploading.
 
 Packaging resolves unpublished members locally in an invocation-owned target.
-Clean qualification packages a private checkout of the selected Git commit.
+The clean release check packages a private checkout of the selected Git commit.
 All subsequent internal code comes exclusively from inspected, extracted archives.
-Archive builds and their fixture children share one fresh external target directory,
-so generated Cargo workspaces cannot inherit the checkout's development configuration.
+Archive builds and fixture children use a fresh external target and explicit host
+environment. Linked and dynamic acceptance execute the Cargo-built consumer directly.
 """
 import argparse
 import hashlib
@@ -23,10 +23,24 @@ from package_inputs import reconcile
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 SCHEMA_OWNER = "neocogi-ui-contracts"
-PUBLIC_PACKAGES = {SCHEMA_OWNER, "neocogi-ui", "neocogi-ui-dylib"}
+PROVIDER = "neocogi-ui-dylib"
+CONSUMER = "neocogi-ui-package-consumer"
+PUBLIC_PACKAGES = {SCHEMA_OWNER, "neocogi-ui", PROVIDER}
 PRIVATE_CHOICE_SCHEMA = "neocogi/ui/runtime/internal/choice_menu.ncidl"
 PRIVATE_CHOICE_PARTS = PurePosixPath(PRIVATE_CHOICE_SCHEMA).parts
 PRIVATE_CHOICE_PATH = PurePosixPath("schemas/runtime") / PRIVATE_CHOICE_SCHEMA
+# The Ubuntu release check uses installed host tools and system libraries.
+# The script passes its Cargo settings to nested builds and tests.
+HOST_ENVIRONMENT = (
+    "HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE",
+    "RUSTUP_HOME", "RUSTUP_DIST_SERVER", "RUSTUP_UPDATE_ROOT",
+    "CC", "CXX", "AR", "RANLIB", "PKG_CONFIG", "PKG_CONFIG_PATH", "PKG_CONFIG_LIBDIR",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE",
+    "CARGO_HTTP_PROXY", "CARGO_HTTP_CAINFO", "CARGO_HTTP_PROXY_CAINFO",
+    "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG", "CARGO_INCREMENTAL",
+)
 
 
 def run(arguments, *, cwd=ROOT, env=None, capture=False):
@@ -159,20 +173,38 @@ def patch_configuration(packages, locations):
     return "[patch.crates-io]\n" + "".join(name + "={path=" + json.dumps(str(locations[name])) + "}\n" for name in sorted(packages))
 
 
-def provider_libraries(artifacts):
-    """Select final shared libraries, never similarly described Cargo test executables."""
-    libraries = {}
-    for line in artifacts.splitlines():
+def selected_artifact(messages, *, manifest, name, kind, target):
+    """Require one final artifact of the named target in the exact archive/consumer manifest."""
+    paths = []
+    for line in messages.splitlines():
         record = json.loads(line)
-        if (record.get("reason") != "compiler-artifact" or record.get("profile", {}).get("test")
-                or "cdylib" not in record["target"]["crate_types"]):
+        if (record.get("reason") != "compiler-artifact" or record.get("manifest_path") != str(manifest)
+                or record["profile"]["test"]):
             continue
-        name = record["package_id"].rsplit("#", 1)[-1].split("@", 1)[0]
-        shared = [path for path in record["filenames"] if Path(path).suffix in {".so", ".dylib", ".dll"}]
-        if len(shared) != 1:
-            raise ValueError(f"expected exactly one final provider library: {name}")
-        libraries[name] = shared[0]
-    return libraries
+        artifact = record["target"]
+        if artifact["name"] != name or artifact["kind"] != [kind] or artifact["crate_types"] != [kind]:
+            continue
+        if kind == "bin":
+            candidates = [record["executable"]] if record["executable"] else []
+        else:
+            candidates = [path for path in record["filenames"] if Path(path).suffix in {".so", ".dylib", ".dll"}]
+        if len(candidates) != 1:
+            raise ValueError(f"expected one final Cargo {kind} output for {name}")
+        paths.append(Path(candidates[0]))
+    if len(paths) != 1:
+        raise ValueError(f"expected one Cargo {kind} artifact for {name} from {manifest}")
+    path = paths[0]
+    if not path.is_absolute() or not path.resolve().is_relative_to(target.resolve()) or not path.is_file():
+        raise ValueError(f"Cargo artifact for {name} is missing or outside the private target: {path}")
+    return path
+
+
+def build_consumer(cargo, flags, *, outside, environment):
+    """Build the independent consumer with the features declared in its own manifest."""
+    messages = run([*cargo, "build", "-p", CONSUMER, "--bin", CONSUMER,
+                    "--message-format=json-render-diagnostics", *flags], cwd=outside, env=environment, capture=True)
+    return selected_artifact(messages, manifest=outside / "consumer/Cargo.toml", name=CONSUMER,
+                             kind="bin", target=Path(environment["CARGO_TARGET_DIR"]))
 
 
 def archive_command(cargo, packages, flags, resolution, target, *, allow_dirty, publish_dry_run):
@@ -184,24 +216,45 @@ def archive_command(cargo, packages, flags, resolution, target, *, allow_dirty, 
     return command
 
 
-def validation_environment(outside, packages, locations, toolchain, *, offline):
-    """Own archive-only configuration and a fresh target outside the development checkout.
+def source_arguments(source):
+    """Select source inputs and their own Cargo settings from a controlled working directory."""
+    arguments = ["--manifest-path", str(source / "Cargo.toml")]
+    for name in ("config", "config.toml"):
+        config = source / ".cargo" / name
+        if config.is_file():
+            arguments.extend(["--config", str(config)])
+            break
+    return arguments
+
+
+def qualification_environment(outside, *, offline):
+    """Own Cargo policy and all scratch output while reusing the caller's registry/Git caches.
 
     Trybuild creates child Cargo workspaces below CARGO_TARGET_DIR. Keeping that
-    directory in the checkout would let those children inherit .cargo/config.toml,
-    including build-std, even though their parent test ran against extracted sources.
-    Registry/Git caches may be shared; build policy and compiled outputs must not be.
+    target and TMPDIR under an ancestry free of Cargo config keeps generated
+    workspaces under the same policy as the extracted archive workspace.
     """
-    if outside.resolve().is_relative_to(ROOT.resolve()):
+    outside = outside.resolve()
+    if outside.is_relative_to(ROOT.resolve()):
         raise ValueError("archive validation directory must be outside the checkout")
+    # Cargo probes both spellings in every parent of its working directory.
+    for parent in (outside, *outside.parents):
+        for name in ("config", "config.toml"):
+            config = parent / ".cargo" / name
+            if config.exists():
+                raise ValueError(f"archive validation directory inherits Cargo configuration: {config}")
     home = outside / "cargo-home"
     home.mkdir()
+    scratch = outside / "tmp"
+    scratch.mkdir()
     original_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
     for name in ["registry", "git"]:
         if (original_home / name).exists():
             (home / name).symlink_to(original_home / name, target_is_directory=True)
-    (home / "config.toml").write_text(patch_configuration(packages, locations))
-    environment = dict(os.environ, CARGO_HOME=str(home), CARGO_TARGET_DIR=str(outside / "target"), RUSTUP_TOOLCHAIN=toolchain)
+    environment = {name: os.environ[name] for name in HOST_ENVIRONMENT if name in os.environ}
+    if "RUSTUP_HOME" in environment:
+        environment["RUSTUP_HOME"] = str(Path(environment["RUSTUP_HOME"]).resolve())
+    environment.update(CARGO_HOME=str(home), CARGO_TARGET_DIR=str(outside / "target"), TMPDIR=str(scratch))
     if offline:
         environment["CARGO_NET_OFFLINE"] = "true"
     return environment
@@ -228,29 +281,27 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
     if output and output.resolve().exists():
         raise ValueError(f"release output already exists: {output.resolve()}")
     flags = ["--offline"] if offline else []
-    packaging_environment = os.environ.copy()
-    if "CARGO_HOME" in packaging_environment:
-        packaging_environment["CARGO_HOME"] = str(Path(packaging_environment["CARGO_HOME"]).resolve())
     with tempfile.TemporaryDirectory(prefix="neocogi-ui-release-") as temporary:
         outside = Path(temporary).resolve()
-        if outside.is_relative_to(ROOT.resolve()):
-            raise ValueError("archive validation directory must be outside the checkout")
+        environment = qualification_environment(outside, offline=offline)
         source = committed_checkout(outside / "source", commit) if commit is not None else ROOT
         reconcile(check=True, root=source)
         toolchain = tomllib.loads((source / "rust-toolchain.toml").read_text())["toolchain"]["channel"]
+        environment["RUSTUP_TOOLCHAIN"] = toolchain
         cargo = ["cargo", "+" + toolchain]
-        metadata = json.loads(run([*cargo, "metadata", "--locked", "--format-version=1", *flags],
-                                  cwd=source, env=packaging_environment, capture=True))
+        source_flags = [*flags, *source_arguments(source)]
+        metadata = json.loads(run([*cargo, "metadata", "--locked", "--format-version=1", *source_flags],
+                                  cwd=outside, env=environment, capture=True))
         workspace = workspace_packages(metadata)
         packages = release_packages(workspace, root=source)
         packaging_target = outside / "packaging-target"
         resolution = outside / "packaging.toml"
         resolution.write_text(patch_configuration(packages, {name: Path(p["manifest_path"]).parent for name, p in packages.items()}))
-        command = archive_command(cargo, packages, flags, resolution, packaging_target,
+        command = archive_command(cargo, packages, source_flags, resolution, packaging_target,
                                   allow_dirty=allow_dirty, publish_dry_run=publish_dry_run)
         # No checkout code is compiled here. This resolution-only patch handles
         # exact internal registry edges before registry versions are uploaded.
-        run(command, cwd=source, env=packaging_environment)
+        run(command, cwd=outside, env=environment)
         # The pinned workspace publisher retains its upload candidates separately
         # from `cargo package` output; never inspect stale candidates from the other mode.
         archive_directory = packaging_target / "package"
@@ -273,23 +324,24 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
                 inventory[archive.name] = hashlib.file_digest(contents, "sha256").hexdigest()
         shutil.copytree(source / "scripts/package-consumer", outside / "consumer")
         members = [str(path.relative_to(outside)) for path in locations.values()] + ["consumer"]
-        manifest = "[workspace]\nresolver='3'\nmembers=" + json.dumps(members) + "\n" + patch_configuration(packages, locations)
+        manifest = "[workspace]\nresolver='3'\nmembers=" + json.dumps(members) + "\n"
         (outside / "Cargo.toml").write_text(manifest)
         shutil.copyfile(source / "Cargo.lock", outside / "Cargo.lock")
-        environment = validation_environment(outside, packages, locations, toolchain, offline=offline)
+        (Path(environment["CARGO_HOME"]) / "config.toml").write_text(patch_configuration(packages, locations))
         # These commands have no repository .cargo/config.toml, scripts, assets,
         # authored schemas or source paths outside the extracted release set.
-        artifacts = run([*cargo, "build", "--workspace", "--lib", "--bins", "--all-features", "--message-format=json-render-diagnostics", *flags], cwd=outside, env=environment, capture=True)
-        libraries = provider_libraries(artifacts)
-        run([*cargo, "run", "-p", "neocogi-ui-package-consumer", *flags], cwd=outside, env=environment)
-        required = ["neocogi-ui-dylib"]
-        if any(name not in libraries for name in required):
-            raise ValueError("real archived provider libraries missing from Cargo artifact output")
-        run([*cargo, "run", "-p", "neocogi-ui-package-consumer", *flags, "--", *[libraries[name] for name in required]], cwd=outside, env=environment)
-        run([*cargo, "clippy", "-p", "neocogi-ui-package-consumer", "--all-targets", *flags, "--", "-D", "warnings"], cwd=outside, env=environment)
+        artifacts = run([*cargo, "build", "--workspace", "--lib", "--all-features",
+                         "--message-format=json-render-diagnostics", *flags], cwd=outside, env=environment, capture=True)
+        library = selected_artifact(artifacts, manifest=locations[PROVIDER] / "Cargo.toml", name="nc_ui",
+                                    kind="cdylib", target=Path(environment["CARGO_TARGET_DIR"]))
+        executable = build_consumer(cargo, flags, outside=outside, environment=environment)
+        run([executable], cwd=outside, env=environment)
+        run([executable, library], cwd=outside, env=environment)
+        run([*cargo, "clippy", "-p", CONSUMER, "--all-targets", *flags, "--", "-D", "warnings"], cwd=outside, env=environment)
         if stable:
             stable_environment = dict(environment, RUSTUP_TOOLCHAIN=stable)
-            run(["cargo", "+" + stable, "run", "-p", "neocogi-ui-package-consumer", *flags], cwd=outside, env=stable_environment)
+            executable = build_consumer(["cargo", "+" + stable], flags, outside=outside, environment=stable_environment)
+            run([executable], cwd=outside, env=stable_environment)
         run([*cargo, "test", "--workspace", "--all-features", *flags], cwd=outside, env=environment)
         if output:
             output = output.resolve()
