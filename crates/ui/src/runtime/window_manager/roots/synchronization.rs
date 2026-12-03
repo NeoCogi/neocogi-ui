@@ -62,13 +62,15 @@ impl WindowManager {
     /// Resolves direct focus against the last placed owner tree, even after a popup close invalidates rendering.
     pub(crate) fn focus_widget(&mut self, window: &WindowHandle, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<(), SurfaceMutationError> {
         let owner = self.window_id(window)?;
-        if self.effective_widget_surface() != Some(SurfaceKey::Root(owner)) {
+        let surface = SurfaceKey::Root(owner);
+        if self.effective_widget_surface() != Some(surface) {
             return Err(SurfaceMutationError::IneligibleWidget);
         }
-        let SurfaceBody::Widgets { runtime, root, .. } = &mut self.root_node_mut(owner)?.surface.body else {
+        let SurfaceBody::Widgets { runtime, root, .. } = &self.root_node(owner)?.surface.body else {
             return Err(SurfaceMutationError::IneligibleWidget);
         };
-        if runtime.focus_widget(root, widget).ok_or(SurfaceMutationError::IneligibleWidget)? {
+        let node = runtime.resolve_focus_widget(root, widget).ok_or(SurfaceMutationError::IneligibleWidget)?;
+        if self.set_focus(Some(FocusTarget { surface, node })) {
             self.invalidate_ui_commit();
         }
         Ok(())

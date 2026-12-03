@@ -56,12 +56,11 @@
 //! recording. The production retained context owns it beside the GFX compositor. WindowManager chooses the eligible root, then the [`UiRuntime`]-owned
 //! input router chooses a node; neither invokes application widget-event subscribers.
 use bitflags::bitflags;
-use std::num::NonZeroU64;
 
 use crate::runtime::input::Input;
 use crate::runtime::menu::MenuBar;
 use crate::runtime::render::DisplayList;
-use crate::runtime::ui_node::{EffectiveFocus, RuntimeNodeId};
+use crate::runtime::ui_node::RuntimeNodeId;
 use crate::runtime::{Dimensioni, MouseButton, Node, Recti, Skin, SkinBundle, UiRuntime};
 use roots::{SurfaceForest, SurfaceKey, Tooltips};
 mod root_chrome;
@@ -216,6 +215,15 @@ pub enum LayerBinding {
     Modal,
 }
 
+/// Sole keyboard focus owner in the runtime: one concrete surface and one mounted node.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+struct FocusTarget {
+    /// Owning window or popup surface.
+    surface: SurfaceKey,
+    /// Process-unique mounted node inside `surface`.
+    node: RuntimeNodeId,
+}
+
 /// Backend- and application-state-independent retained window manager.
 pub(crate) struct WindowManager {
     /// First receiver failure from infallible native routing, surfaced at the COM phase boundary.
@@ -240,12 +248,12 @@ pub(crate) struct WindowManager {
     /// back to its owning window. Activation remains independent of stacking, so a user can focus
     /// a surface in a low layer without moving it over windows in a higher layer.
     active_surface: Option<SurfaceKey>,
-    /// Committed keyboard recipient and deferred-edit authority, derived from routing alone.
-    effective_focus: Option<EffectiveFocus>,
-    /// Next unused tenure, or None after permanent exhaustion.
-    next_focus_tenure: Option<NonZeroU64>,
-    /// A completed operation may have changed routing since the last ownership check.
-    focus_tenure_dirty: bool,
+    /// The sole widget in the entire UI that currently owns keyboard focus.
+    focused: Option<FocusTarget>,
+    /// The widget that last observed `focused == true` during an update traversal.
+    committed_focus: Option<FocusTarget>,
+    /// Evicted `committed_focus` awaiting targeted `FocusLost` lifecycle delivery.
+    pending_focus_lost: Option<FocusTarget>,
     /// Whether an unchorded Alt press is waiting for its matching release.
     ///
     /// A non-Alt key cancels this candidate so Alt+Down can reach a focused combo without first
@@ -259,8 +267,6 @@ pub(crate) struct WindowManager {
     window_cycle_key_down: bool,
     /// Ordered input state owned and consumed directly by this window manager.
     input: Input,
-    /// A consumed cancellation still needs a neutral widget update before another input can route.
-    cancel_needs_update: bool,
     /// One optional help overlay for the currently eligible pointer or keyboard target.
     tooltips: Tooltips,
     /// Dimensions of the most recent complete update/layout commit.
@@ -304,13 +310,12 @@ impl WindowManager {
             surfaces: SurfaceForest::new(),
             revoked_pointer_buttons: MouseButton::NONE,
             active_surface: None,
-            effective_focus: None,
-            next_focus_tenure: Some(NonZeroU64::MIN),
-            focus_tenure_dirty: false,
+            focused: None,
+            committed_focus: None,
+            pending_focus_lost: None,
             pending_menu_alt: false,
             window_cycle_key_down: false,
             input: Input::default(),
-            cancel_needs_update: false,
             tooltips: Tooltips::default(),
             ui_commit: None,
             dispatch_order_changed: true,
@@ -319,7 +324,6 @@ impl WindowManager {
 
     /// Invalidates the frame after a semantic surface change that may affect routing.
     pub(crate) fn invalidate_ui_commit(&mut self) {
-        self.focus_tenure_dirty = true;
         self.invalidate_input_commit();
     }
 

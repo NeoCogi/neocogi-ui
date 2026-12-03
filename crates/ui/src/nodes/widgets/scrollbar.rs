@@ -304,7 +304,7 @@ impl Widget for Scrollbar {
                 );
             }
             Some(UiInputEvent::MouseUp { button, .. }) if button.intersects(MouseButton::LEFT) => self.gesture = ScrollbarGesture::None,
-            Some(UiInputEvent::Cancel) => self.gesture = ScrollbarGesture::None,
+            Some(UiInputEvent::Cancel | UiInputEvent::CaptureLost) => self.gesture = ScrollbarGesture::None,
             _ => {}
         }
         if self.offset() != previous {

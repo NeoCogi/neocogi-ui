@@ -44,12 +44,16 @@ use super::*;
 /// `UiRuntime` begins its full mutable update traversal and lets layout or topology changes validate
 /// stale targets without re-entering widget code.
 pub(super) struct InputRouter {
-    /// Node that persistently receives keyboard and text input while it remains eligible.
-    focus: Option<RuntimeNodeId>,
     /// Deepest topmost node under the pointer for the current committed geometry.
     hover: Option<RuntimeNodeId>,
     /// Current owner and buttons admitted by its press.
     capture: Option<PointerCapture>,
+    /// Capture owner that last observed `active == true` during an update.
+    committed_capture: Option<RuntimeNodeId>,
+    /// Evicted capture owner awaiting targeted `CaptureLost` delivery.
+    pending_capture_lost: Option<RuntimeNodeId>,
+    /// Focus target requested by the most recent accepted pointer press in this tree.
+    requested_focus: Option<RuntimeNodeId>,
     /// Buttons awaiting one-way handoff after invalidation inside this tree.
     revoked: MouseButton,
     /// Whether this root is eligible for pointer routing during the current raw event.
@@ -68,9 +72,11 @@ impl Default for InputRouter {
     /// Creates an idle router with no transient targets or pending delivery.
     fn default() -> Self {
         Self {
-            focus: None,
             hover: None,
             capture: None,
+            committed_capture: None,
+            pending_capture_lost: None,
+            requested_focus: None,
             revoked: MouseButton::NONE,
             pointer_input_enabled: false,
             pointer_event_active: false,
@@ -117,6 +123,7 @@ impl InputRouter {
     pub(super) fn begin_update(&mut self) {
         self.routed_event = None;
         self.clicked = None;
+        self.requested_focus = None;
         self.pointer_event_active = false;
     }
 
@@ -128,30 +135,37 @@ impl InputRouter {
         self.pointer_input_enabled = pointer_input_enabled;
         self.pointer_event_active = event.is_pointer() || matches!(event, UiInputEvent::PointerLeft);
         self.clicked = None;
+        self.requested_focus = None;
         if self.pointer_event_active {
             // Pointer routing recomputes hover from current committed geometry for every event.
             self.hover = None;
         }
-        // The accepted press below applies the target's pointer focus policy to the remembered owner.
+        // The accepted press below records any requested keyboard focus for WindowManager.
     }
 
-    /// Clears every transient target while preserving no reference to a retained node.
-    pub(super) fn clear_transient_targets(&mut self) -> MouseButton {
-        // Widgets reconcile their private interaction modes from the next neutral update
-        // snapshot. Clearing router identities therefore needs no out-of-band widget callback.
-        self.focus = None;
-        self.clear_pointer_targets()
-    }
-
-    /// Clears pointer-derived targets while retaining this tree's keyboard focus identity.
+    /// Clears pointer-derived targets and queues CaptureLost if a committed capture was evicted.
     pub(super) fn clear_pointer_targets(&mut self) -> MouseButton {
-        // Modal exclusion and a competing surface gesture revoke capture and stale hover without
-        // erasing the control that should regain keyboard ownership when its scope is active again.
         self.hover = None;
         self.routed_event = None;
         self.clicked = None;
+        self.requested_focus = None;
         self.invalidate_pointer_capture();
         std::mem::replace(&mut self.revoked, MouseButton::NONE)
+    }
+
+    /// Returns the capture owner awaiting targeted `CaptureLost` delivery, if any.
+    pub(super) const fn pending_capture_lost(&self) -> Option<RuntimeNodeId> {
+        self.pending_capture_lost
+    }
+
+    /// Clears the pending `CaptureLost` marker after delivery completes.
+    pub(super) fn clear_pending_capture_lost(&mut self) {
+        self.pending_capture_lost = None;
+    }
+
+    /// Takes the focus target requested by the most recent accepted pointer press.
+    pub(super) fn take_requested_focus(&mut self) -> Option<RuntimeNodeId> {
+        self.requested_focus.take()
     }
 
     /// Reports live capture and any receipt still awaiting transfer to the surface manager.
@@ -178,10 +192,10 @@ impl InputRouter {
         self.routed_event = Some((node, event));
     }
 
-    /// Records an accepted pointer press and conditionally replaces the keyboard focus owner.
+    /// Records an accepted pointer press and conditionally requests keyboard focus from WindowManager.
     fn claim_pointer_press(&mut self, node: RuntimeNodeId, button: MouseButton, takes_keyboard_focus: bool) {
         if takes_keyboard_focus {
-            self.focus = Some(node);
+            self.requested_focus = Some(node);
         }
         // The clicked transition describes pointer targeting and is independent from focusability.
         if button.intersects(MouseButton::LEFT) {
@@ -203,6 +217,7 @@ impl InputRouter {
     pub(super) fn commit_interaction_snapshot(
         &mut self,
         id: RuntimeNodeId,
+        focused_node: Option<RuntimeNodeId>,
         prior_hovered: bool,
         input: InputSnapshot,
         opt: WidgetOption,
@@ -216,18 +231,16 @@ impl InputRouter {
         // Pointer events recompute hover during routing; keyboard-only updates preserve it.
         let hovered = if self.pointer_event_active { self.hover == Some(id) } else { prior_hovered };
 
-        // Active derives from router-owned capture rather than a widget-local drag flag. This lets
-        // capture invalidation reconcile every widget through the ordinary update traversal.
-        let focused = self.focus == Some(id);
+        // Active derives from router-owned capture; focus comes solely from WindowManager.
+        let focused = focused_node == Some(id);
+        let captured = self.capture.is_some_and(|capture| capture.target == id);
+        if captured {
+            self.committed_capture = Some(id);
+        }
         let active = self.capture.is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
             && input.mouse_buttons.intersects(MouseButton::LEFT);
         let clicked = self.clicked == Some(id);
         (hovered, focused, clicked, active)
-    }
-
-    /// Returns the authoritative focused identity for host input queries and routing tests.
-    pub(super) const fn focus_target(&self) -> Option<RuntimeNodeId> {
-        self.focus
     }
 
     /// Returns the geometric hit before the event may bubble to an ancestor.
@@ -268,12 +281,7 @@ impl InputRouter {
         }
 
         if event.is_focus_input() {
-            // Keyboard/text events have no meaningful rectangle. Deliver them only to the
-            // router-owned focus identity selected by an earlier pointer or programmatic
-            // transition.
-            if self.focus != Some(id) {
-                return RouteResult::Ignored;
-            }
+            // Keyboard/text events are delivered directly to the WindowManager-selected focus node.
             self.push_routed_event(id, event.clone());
             return RouteResult::Consumed;
         }
@@ -317,7 +325,6 @@ impl InputRouter {
     pub(super) fn sanitize_transient_targets(&mut self, roots: &mut [Node], root_transform: Transform) {
         // The transform remains owned by UiRuntime's committed layout. Passing it in keeps the
         // router independent of measurement, placement, and paint state.
-        self.focus = self.focus.filter(|id| contains_focusable_node_in(roots, *id, root_transform));
         self.hover = self.hover.filter(|id| contains_active_node_in(roots, *id, root_transform));
         if self
             .routed_event
@@ -332,7 +339,6 @@ impl InputRouter {
             self.invalidate_pointer_capture();
         }
 
-        debug_assert!(self.focus.is_none_or(|id| contains_focusable_node_in(roots, id, root_transform)));
         debug_assert!(self.hover.is_none_or(|id| contains_active_node_in(roots, id, root_transform)));
         debug_assert!(
             self.routed_event
@@ -345,48 +351,43 @@ impl InputRouter {
     /// Invalidates current capture after its retained target becomes externally ineligible.
     pub(super) fn invalidate_pointer_capture(&mut self) {
         // A subsequent drag/release belongs to the revoked gesture and must not fall through to a
-        // replacement target. Widgets reconcile private modes from a later neutral update.
+        // replacement target. If the owner already observed active capture, queue CaptureLost.
         if let Some(capture) = self.capture.take() {
             self.revoked |= capture.buttons;
+            if self.committed_capture == Some(capture.target) {
+                self.pending_capture_lost = self.committed_capture.take();
+            }
         }
     }
 
-    /// Routes one keyboard/text event to the focused node.
-    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], root_transform: Transform, style: &Skin, event: &UiInputEvent) -> bool {
-        // Sanitization is the single authoritative eligibility check for this transaction. It
-        // clears focus unless the identity still exists beneath active, intersecting ancestors and
-        // the target itself remains interactive and focusable.
-        self.sanitize_transient_targets(roots, root_transform);
-        let Some(focus) = self.focus else {
-            return false;
-        };
+    /// Returns whether `id` currently exists as an interactive, focusable node in this tree.
+    pub(super) fn is_focusable_node(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> bool {
+        contains_focusable_node_in(roots, id, root_transform)
+    }
 
-        // Keyboard and text events have no pointer target. Deliver directly by stable identity;
-        // the search also accumulates the target's current transform and inherited style without
-        // retaining either as parallel state between layout commits.
+    /// Routes one keyboard/text event directly to the WindowManager-owned focus target.
+    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, root_transform: Transform, style: &Skin, event: &UiInputEvent) -> bool {
+        self.sanitize_transient_targets(roots, root_transform);
+        if !contains_focusable_node_in(roots, focus, root_transform) {
+            return false;
+        }
         self.route_input_event_to_target(roots, focus, root_transform, style, event).is_consumed()
     }
 
-    /// Installs an already validated node as the remembered keyboard target.
-    pub(super) fn assign_focus(&mut self, id: RuntimeNodeId) -> bool {
-        self.focus.replace(id) != Some(id)
-    }
-
-    /// Advances persistent keyboard focus through eligible Tab stops in retained tree order.
-    pub(super) fn advance_focus(&mut self, roots: &mut [Node], root_transform: Transform, reverse: bool) -> bool {
+    /// Selects the next or previous eligible Tab stop in retained tree order.
+    pub(super) fn next_tab_stop(&mut self, roots: &mut [Node], root_transform: Transform, current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
         self.sanitize_transient_targets(roots, root_transform);
         self.tab_stops.clear();
         for root in roots.iter() {
             collect_tab_stops(root, root_transform, &mut self.tab_stops);
         }
         if self.tab_stops.is_empty() {
-            self.focus = None;
-            return false;
+            return None;
         }
 
         // A missing current identity starts at the direction-appropriate edge. Otherwise move one
         // position with explicit wrap so behavior does not depend on numeric node identities.
-        let current = self.focus.and_then(|focus| self.tab_stops.iter().position(|candidate| *candidate == focus));
+        let current = current.and_then(|focus| self.tab_stops.iter().position(|candidate| *candidate == focus));
         let next = match (current, reverse) {
             (Some(0), true) | (None, true) => self.tab_stops.len() - 1,
             (Some(index), true) => index - 1,
@@ -394,8 +395,7 @@ impl InputRouter {
             (Some(index), false) => index + 1,
             (None, false) => 0,
         };
-        self.focus = Some(self.tab_stops[next]);
-        true
+        Some(self.tab_stops[next])
     }
 
     /// Routes one pointer event to the capturing node, if there is one.
@@ -433,7 +433,11 @@ impl InputRouter {
             // without recording a revoked tail, independently of other held buttons.
             capture.buttons &= mouse_buttons;
             if capture.buttons.is_empty() {
+                let target = capture.target;
                 self.capture = None;
+                if self.committed_capture == Some(target) {
+                    self.committed_capture = None;
+                }
             }
         }
     }

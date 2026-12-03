@@ -37,9 +37,13 @@ use crate::support::{KeyEvent, MouseButton, Vec2i};
 pub enum UiInputEvent {
     /// The pointer left the drawable while any ongoing capture remains owned.
     PointerLeft,
-    /// Host focus or capture was lost. The manager consumes this boundary, clears transient
-    /// targets, and updates widgets with no routed event and no held buttons or modifiers.
+    /// Host focus or capture was lost. The manager consumes this boundary, revokes active
+    /// targets, and delivers targeted `FocusLost`/`CaptureLost` lifecycle events.
     Cancel,
+    /// Targeted lifecycle event delivered when this widget loses keyboard focus.
+    FocusLost,
+    /// Targeted lifecycle event delivered when this widget loses pointer capture without a release.
+    CaptureLost,
     /// Pointer moved without any mouse button held.
     MouseMove {
         /// Current pointer position in the receiver's routed local coordinate space.
@@ -96,7 +100,7 @@ impl UiInputEvent {
             Self::MouseMove { pos, .. } | Self::MouseDrag { pos, .. } | Self::MouseDown { pos, .. } | Self::MouseUp { pos, .. } | Self::Scroll { pos, .. } => {
                 Some(*pos)
             }
-            Self::Cancel | Self::PointerLeft | Self::Key { .. } | Self::Text { .. } => None,
+            Self::Cancel | Self::FocusLost | Self::CaptureLost | Self::PointerLeft | Self::Key { .. } | Self::Text { .. } => None,
         }
     }
 

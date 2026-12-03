@@ -105,9 +105,9 @@ impl WindowManager {
             // A modal root is the only mandatory fallback. Ordinary roots continue using the front
             // visible surface lazily until a pointer or window-cycle command selects one exactly.
             let fallback = modal.map(SurfaceKey::Root).filter(|surface| self.surface_can_receive_input(*surface));
-            self.focus_tenure_dirty |= self.active_surface != fallback;
             self.active_surface = fallback;
         }
+        self.reconcile_focus();
     }
 
     /// Rewrites menu trigger presentation from the deepest authoritative popup leaf.
@@ -268,6 +268,7 @@ impl WindowManager {
             }
         }
         self.pending_menu_alt = false;
+        self.reconcile_focus();
     }
 
     /// Opens one branch popup and selects an edge item for continued keyboard navigation.
@@ -309,6 +310,7 @@ impl WindowManager {
         let selected = self.menu_surface_mut(SurfaceKey::Root(root)).is_some_and(MenuSurface::focus_first);
         if selected {
             self.active_surface = Some(SurfaceKey::Root(root));
+            self.reconcile_focus();
         }
         selected
     }
@@ -612,14 +614,18 @@ impl WindowManager {
                         // Caption actions commit on release over the same button. Capture preserves
                         // pressed-state PNG selection and lets a drag outside cancel the action.
                         let node = self.root_node_mut(root).expect("chrome target must remain retained");
-                        node.surface.body.clear_transient_targets();
+                        node.restore_focus = None;
+                        node.surface.body.clear_pointer_targets();
                         node.root_mut().expect("chrome target must be a root").interaction = RootInteraction::Caption(button);
+                        self.clear_surface_focus(SurfaceKey::Root(root));
                         true
                     }
                     Some(RootChromePart::Resize(axis)) => {
                         let node = self.root_node_mut(root).expect("chrome target must remain retained");
-                        node.surface.body.clear_transient_targets();
+                        node.restore_focus = None;
+                        node.surface.body.clear_pointer_targets();
                         node.root_mut().expect("chrome target must be a root").interaction = RootInteraction::Resizing(axis);
+                        self.clear_surface_focus(SurfaceKey::Root(root));
                         true
                     }
                     Some(RootChromePart::Caption(_)) | Some(RootChromePart::Title) => {
@@ -627,8 +633,10 @@ impl WindowManager {
                         // press therefore treats their reserved geometry as ordinary title rather
                         // than activating an invisible close, zoom, or windowshade action.
                         let node = self.root_node_mut(root).expect("chrome target must remain retained");
-                        node.surface.body.clear_transient_targets();
+                        node.restore_focus = None;
+                        node.surface.body.clear_pointer_targets();
                         node.root_mut().expect("chrome target must be a root").interaction = RootInteraction::Moving;
+                        self.clear_surface_focus(SurfaceKey::Root(root));
                         true
                     }
                     None => false,

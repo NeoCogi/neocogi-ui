@@ -267,7 +267,6 @@ macro_rules! direct_widget_phase_impl {
                     state.in_hover_root,
                     state.hovered,
                     state.focused,
-                    state.effective_focus_tenure(),
                     state.clicked,
                     state.active,
                     crate::nodes::MouseButton::from_bits(u32::from(state.mouse_buttons)).ok_or(neocogi_com_sdk::NC_E_INVALID_ARG)?,

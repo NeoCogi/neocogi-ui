@@ -135,7 +135,8 @@ fn hidden_paste_expires_and_refocus_admits_a_fresh_paste() {
         if !skip_hidden_update {
             ui.update(SIZE).unwrap();
             assert_eq!(ui.text_input_area(), Ok(TextInputArea::None));
-            complete(&stale, "STALE").unwrap();
+            // Explicit FocusLost already ran on hide and dropped the pending receipt.
+            assert_eq!(complete(&stale, "STALE"), Err(UI_E_CLOSED));
         }
         window.set_visibility(Visibility::Visible).unwrap();
         key(&ui, KeyCode::Tab, 0);
@@ -184,6 +185,8 @@ fn disable_enable_between_updates_revokes_cut_acknowledgement() {
     window.set_options(WindowOptions::FRAME | WindowOptions::DISABLED).unwrap();
     window.set_options(WindowOptions::FRAME).unwrap();
     complete(&stale, "").unwrap();
+    // FocusLost clears selection when disabling; re-select before the fresh cut.
+    shortcut(&ui, 'a');
     shortcut(&ui, 'x');
     ui.update(SIZE).unwrap();
     assert_eq!(text.text().unwrap(), "selected");
@@ -296,7 +299,8 @@ fn collapsed_multiline_editor_cannot_apply_a_late_paste() {
     toggle.set_expanded(false).unwrap();
     ui.update(SIZE).unwrap();
     assert_eq!(ui.text_input_area(), Ok(TextInputArea::None));
-    complete(&stale, "STALE").unwrap();
+    // Explicit FocusLost already ran when the ancestor collapsed and dropped the pending receipt.
+    assert_eq!(complete(&stale, "STALE"), Err(UI_E_CLOSED));
 
     toggle.set_expanded(true).unwrap();
     key(&ui, KeyCode::Tab, 0);
@@ -347,6 +351,21 @@ fn same_root_menu_revokes_clipboard_authority_of_numeric_editor() {
     assert!(matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)));
 
     key(&ui, KeyCode::Function(10), 0);
+    // Closing the menu restores focus; re-enter numeric inline edit via Shift-click.
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Shift,
+            action: KeyAction::Pressed { repeat: false },
+            modifiers: 4,
+        }),
+        "",
+    )
+    .unwrap();
+    ui.input(UiInput::Pointer(position), "").unwrap();
+    ui.input(UiInput::Down { position, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Up { position, buttons: 1 }, "").unwrap();
+    key(&ui, KeyCode::Shift, 0);
+    shortcut(&ui, 'a');
     let _immediate = install(&mut ui, Some("7"));
     shortcut(&ui, 'v');
     key(&ui, KeyCode::Enter, 0);

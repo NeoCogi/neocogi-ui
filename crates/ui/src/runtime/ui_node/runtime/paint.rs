@@ -33,30 +33,24 @@
 use super::*;
 
 impl UiRuntime {
-    /// Paints one persistent root using the focus state selected by the owning keyboard scope.
+    /// Paints one persistent root using the single focused widget owned by WindowManager.
     pub(crate) fn paint_tree_root(
         &mut self,
         root: &mut Node,
         display_list: &mut DisplayList,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
-        focus_visible: bool,
+        focused_node: Option<RuntimeNodeId>,
         window_active: bool,
         root_enabled: bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
-        // Every runtime remembers focus independently, but only the manager-selected keyboard
-        // surface may present it. This prevents windows without activation and menu-suspended widgets from
-        // showing simultaneous carets, fills, or outlines. Activation remains available to custom
-        // widget paint code but does not rewrite the semantic state of enabled descendants.
-        // Focus is part of ControlState. Each control selects its semantic role, so traversal has
-        // no second paint pass and no widget-independent focus decoration.
         self.paint_node_ref(
             root,
             self.root_transform,
             display_list,
             style,
             atlas,
-            focus_visible,
+            focused_node,
             window_active,
             root_enabled,
         )?;
@@ -71,7 +65,7 @@ impl UiRuntime {
         display_list: &mut DisplayList,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
-        focus_visible: bool,
+        focused_node: Option<RuntimeNodeId>,
         window_active: bool,
         ancestors_enabled: bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
@@ -84,7 +78,7 @@ impl UiRuntime {
         let content_rect = frame_geometry.content_or_empty();
         let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
         let enabled = ancestors_enabled && matches!(node.state.participation, crate::runtime::ChildParticipation::Active);
-        let focused = focus_visible && node.state.focused;
+        let focused = enabled && focused_node == Some(node.id());
         let control_state = crate::runtime::ControlState::from_interaction(enabled, node.state.hovered, focused, node.state.active && node.state.hovered);
         if let Some(role) = frame_role {
             // Semantic framing belongs beneath the widget's own paint and descendant paint.
@@ -146,7 +140,7 @@ impl UiRuntime {
                         display_list,
                         style,
                         atlas.clone(),
-                        focus_visible,
+                        focused_node,
                         window_active,
                         enabled,
                     )?;

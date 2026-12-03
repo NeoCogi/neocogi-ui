@@ -31,7 +31,6 @@
 //! Authoritative retained-tree phase orchestration around an independent raw-input router.
 
 use super::*;
-use std::num::NonZeroU64;
 
 mod input_router;
 mod layout_traversal;
@@ -46,15 +45,6 @@ use crate::runtime::math::RectExt;
 // Re-exported into the private paint implementation and runtime tests through `super::*`.
 use crate::runtime::render::DisplayList;
 use crate::runtime::{Constraints, Dimensioni, MouseButton, Recti, Skin, UNCLIPPED_RECT, Vec2i};
-
-/// One effective keyboard recipient with its runtime-local deferred-edit authority.
-#[derive(Clone, Copy)]
-pub(crate) struct EffectiveFocus {
-    /// Process-unique mounted node selected by normal routing.
-    pub(crate) node: RuntimeNodeId,
-    /// Never reused by the issuing WindowManager after this focus ends.
-    pub(crate) tenure: NonZeroU64,
-}
 
 /// Coordinates retained measurement, layout, update, and paint for one root tree.
 ///
@@ -84,11 +74,6 @@ impl Default for UiRuntime {
 }
 
 impl UiRuntime {
-    /// Copies the router's remembered node after the existing eligibility reconciliation.
-    pub(crate) fn focus_target(&self) -> Option<RuntimeNodeId> {
-        self.input_router.focus_target()
-    }
-
     /// Returns the deepest hit selected by the last routed pointer event.
     pub(crate) fn hover_target(&self) -> Option<RuntimeNodeId> {
         self.input_router.hover_target()
@@ -110,27 +95,28 @@ impl UiRuntime {
         inspect_placed_widget(root, self.root_transform, &|node| node.data.widget.as_com_ref().same_object(widget), &|_, outer, _| outer)
     }
 
-    /// Assigns only an eligible placed identity and reports whether remembered focus changed.
-    pub(crate) fn focus_widget(&mut self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<bool> {
-        let id = inspect_placed_widget(
+    /// Resolves one eligible focusable widget identity without mutating focus ownership directly.
+    pub(crate) fn resolve_focus_widget(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<RuntimeNodeId> {
+        inspect_placed_widget(
             root,
             self.root_transform,
             &|node| node.data.widget.as_com_ref().same_object(widget) && node_interaction_config(node).1.is_focusable(),
             &|node, _, _| node.id(),
-        )?;
-        Some(self.input_router.assign_focus(id))
+        )
     }
 
-    /// Reports whether the current eligible focus owns a nested keyboard scope.
-    pub(crate) fn delegates_keyboard(&self, root: &Node) -> bool {
-        self.input_router
-            .focus_target()
-            .is_some_and(|target| focused_keyboard_scope(root, target, self.root_transform))
+    /// Returns whether `id` remains an interactive, focusable node in this tree's latest layout.
+    pub(crate) fn is_focusable(&self, root: &Node, id: RuntimeNodeId) -> bool {
+        InputRouter::is_focusable_node(std::slice::from_ref(root), id, self.root_transform)
+    }
+
+    /// Reports whether the given focused node owns a nested keyboard scope.
+    pub(crate) fn delegates_keyboard(&self, root: &Node, target: RuntimeNodeId) -> bool {
+        focused_keyboard_scope(root, target, self.root_transform)
     }
 
     /// Projects editable focus through the same transforms and eligibility gates as routing.
-    pub(crate) fn text_input_area(&self, root: &Node, style: &Skin) -> Option<Recti> {
-        let target = self.input_router.focus_target()?;
+    pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId, style: &Skin) -> Option<Recti> {
         Self::text_input_area_from(root, target, self.root_transform, style)
     }
 
@@ -172,16 +158,37 @@ impl UiRuntime {
         self.input_router.begin_input_event(pointer_input_enabled, event);
     }
 
-    /// Clears focus, hover, capture, and queued input while preserving retained node state.
-    pub(crate) fn clear_transient_targets(&mut self) -> MouseButton {
-        self.input_router.clear_transient_targets()
+    /// Revokes every pointer-derived target and queues CaptureLost if capture was active.
+    pub(crate) fn clear_pointer_targets(&mut self) -> MouseButton {
+        self.input_router.clear_pointer_targets()
     }
 
-    /// Revokes every pointer-derived target while preserving persistent keyboard focus.
-    pub(crate) fn clear_pointer_targets(&mut self) -> MouseButton {
-        // Manager-owned overlays and modal exclusion may preempt a gesture without erasing the
-        // application's independent keyboard target for this retained scope.
-        self.input_router.clear_pointer_targets()
+    /// Delivers a targeted `CaptureLost` event if this surface has an evicted capture owner.
+    pub(crate) fn flush_capture_lost(
+        &mut self,
+        root: &mut Node,
+        style: &Skin,
+        atlas: &crate::runtime::AtlasHandle,
+        input: InputSnapshot,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        let Some(id) = self.input_router.pending_capture_lost() else {
+            return Ok(false);
+        };
+        let delivered = self.deliver_lifecycle_event(root, self.root_transform, id, style, atlas, input, UiInputEvent::CaptureLost)?;
+        self.input_router.clear_pending_capture_lost();
+        Ok(delivered)
+    }
+
+    /// Delivers one targeted `FocusLost` event directly to `id` in this surface's tree.
+    pub(crate) fn deliver_focus_lost(
+        &mut self,
+        root: &mut Node,
+        id: RuntimeNodeId,
+        style: &Skin,
+        atlas: &crate::runtime::AtlasHandle,
+        input: InputSnapshot,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        self.deliver_lifecycle_event(root, self.root_transform, id, style, atlas, input, UiInputEvent::FocusLost)
     }
 
     /// Measures one persistent root node for auto-size without introducing a parallel projection.
@@ -216,23 +223,25 @@ impl UiRuntime {
         Ok(())
     }
 
-    /// Updates the eligible tree and reports whether sanitization revoked remembered focus.
+    /// Updates the eligible tree and reports whether `focused_node` actually observed `focused == true`.
     pub(crate) fn update_tree_root(
         &mut self,
         root: &mut Node,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
-        effective_focus: Option<EffectiveFocus>,
+        focused_node: Option<RuntimeNodeId>,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
-        let remembered = self.focus_target();
-        let focus_tenure = effective_focus.filter(|focus| Some(focus.node) == remembered).map(|focus| focus.tenure);
-        self.update_node_ref(root, self.root_transform, style, atlas, input, focus_tenure)?;
-        // Newly stale capture moves into the existing revoked-button handoff. Only a change of
-        // the remembered keyboard target can change effective focus from this tree update.
+        let mut observed_focus = false;
+        self.update_node_ref(root, self.root_transform, style, atlas, input, focused_node, &mut observed_focus)?;
         self.input_router.sanitize_transient_targets(std::slice::from_mut(root), self.root_transform);
-        Ok(remembered != self.focus_target())
+        Ok(observed_focus)
+    }
+
+    /// Takes the focus target requested by the most recent accepted pointer press in this tree.
+    pub(crate) fn take_requested_focus(&mut self) -> Option<RuntimeNodeId> {
+        self.input_router.take_requested_focus()
     }
 
     /// Returns whether this runtime accepts pointer hit routing for the current event.
@@ -263,14 +272,14 @@ impl UiRuntime {
             .route_captured_pointer_input_event(roots, self.root_transform, style, mouse_buttons, event)
     }
 
-    /// Routes keyboard or text input directly to the current valid focus owner.
-    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], style: &Skin, event: &UiInputEvent) -> bool {
-        self.input_router.route_focus_input_event(roots, self.root_transform, style, event)
+    /// Routes keyboard or text input directly to the WindowManager-owned focus node.
+    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> bool {
+        self.input_router.route_focus_input_event(roots, focus, self.root_transform, style, event)
     }
 
-    /// Moves keyboard focus to the next or previous eligible Tab stop.
-    pub(crate) fn advance_focus(&mut self, roots: &mut [Node], reverse: bool) -> bool {
-        self.input_router.advance_focus(roots, self.root_transform, reverse)
+    /// Selects the next or previous eligible Tab stop in retained tree order.
+    pub(crate) fn next_tab_stop(&mut self, roots: &mut [Node], current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
+        self.input_router.next_tab_stop(roots, self.root_transform, current, reverse)
     }
 
     /// Commits pointer-capture ownership after the selected target has classified an event.

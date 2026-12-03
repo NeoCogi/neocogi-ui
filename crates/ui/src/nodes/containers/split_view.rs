@@ -386,7 +386,7 @@ impl Widget for SplitView {
             (Drag::Active { offset }, Some(UiInputEvent::MouseDrag { pos, .. })) => {
                 self.move_divider(coordinate(self.settings.axis, *pos).saturating_sub(offset))
             }
-            (_, Some(UiInputEvent::MouseUp { .. } | UiInputEvent::Cancel)) => {
+            (_, Some(UiInputEvent::MouseUp { .. } | UiInputEvent::Cancel | UiInputEvent::CaptureLost)) => {
                 self.drag = Drag::Idle;
                 Ok(Change::NoChange)
             }

@@ -198,6 +198,7 @@ impl WindowManager {
                 menu_bar,
                 child_window_clip,
             }),
+            restore_focus: None,
         });
 
         // Each row vector becomes a direct child edge; recursion consumes only one parent's pending
@@ -484,6 +485,7 @@ impl WindowManager {
                 events,
                 focus_on_layout: false,
             }),
+            restore_focus: None,
         });
         self.invalidate_ui_commit();
         PopupHandle::new(id)
@@ -519,6 +521,7 @@ impl WindowManager {
             parent: Some(parent),
             surface: Surface::menu(String::new(), MenuSurface::new(rows, true)),
             kind: SurfaceKind::Popup(PopupState::Menu { trigger_slot }),
+            restore_focus: None,
         });
         // The parent is retained before recursion, satisfying the forest's sole structural invariant.
         for (trigger_slot, entries) in children {
@@ -535,6 +538,7 @@ impl WindowManager {
             parent: Some(parent),
             surface: Surface::menu(String::new(), MenuSurface::choices(rows, committed)),
             kind: SurfaceKind::Popup(PopupState::Menu { trigger_slot }),
+            restore_focus: None,
         });
         for (trigger_slot, entries) in children {
             self.register_choice_menu_popup(SurfaceKey::Popup(id), trigger_slot, entries, committed);
@@ -721,6 +725,7 @@ impl WindowManager {
         if mode == RootMode::Modal {
             self.active_surface = Some(SurfaceKey::Root(root));
         }
+        self.reconcile_active_surface();
         Ok(())
     }
 
@@ -855,6 +860,7 @@ impl WindowManager {
         *focus_on_layout |= focus_widgets;
         if !was_active {
             self.active_surface = Some(SurfaceKey::Popup(popup));
+            self.reconcile_active_surface();
         }
         self.invalidate_ui_commit();
         Ok(())

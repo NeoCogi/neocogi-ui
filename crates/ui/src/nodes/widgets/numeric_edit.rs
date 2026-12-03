@@ -259,6 +259,16 @@ pub(super) fn number_textbox_update(
     value: &mut Real,
     host: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetHostAbi>,
 ) -> bool {
+    if matches!(input, Some(UiInputEvent::FocusLost)) {
+        edit.text_editing.pending = None;
+        if edit.editing {
+            commit_finite_number(edit.buf.as_str(), value);
+            edit.editing = false;
+            edit.cursor = 0;
+        }
+        return false;
+    }
+
     let shift_click = matches!(input, Some(UiInputEvent::MouseDown { button, .. }) if button.intersects(MouseButton::LEFT))
         && ctx.modifiers().intersects(Modifiers::SHIFT)
         && ctx.hovered();

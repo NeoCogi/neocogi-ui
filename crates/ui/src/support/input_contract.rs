@@ -32,6 +32,8 @@ pub fn event(input: Option<&UiInputEvent>) -> (WidgetEvent, &[u8]) {
     let (event, text): (WidgetEvent, &[u8]) = match input {
         None => (WidgetEvent::None, &[]),
         Some(UiInputEvent::Cancel) => (WidgetEvent::Cancel, &[]),
+        Some(UiInputEvent::FocusLost) => (WidgetEvent::FocusLost, &[]),
+        Some(UiInputEvent::CaptureLost) => (WidgetEvent::CaptureLost, &[]),
         Some(UiInputEvent::PointerLeft) => (WidgetEvent::PointerLeft, &[]),
         Some(UiInputEvent::MouseMove { pos, delta }) => (
             WidgetEvent::Move {
@@ -92,7 +94,6 @@ pub fn snapshot(ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, keyboar
         screen: copied_rect(ctx.screen_content_rect()),
         hovered: ctx.hovered(),
         focused: ctx.focused(),
-        focus_tenure: ctx.focus_tenure().map_or(FocusTenure::None, |serial| FocusTenure::Active(serial.get())),
         clicked: ctx.clicked(),
         active: ctx.active(),
         action,
@@ -154,6 +155,8 @@ pub fn local_event(event: WidgetEvent, bytes: NcCopyFromBufferOffset<'_, u8>) ->
     Ok(Some(match event {
         WidgetEvent::None | WidgetEvent::PointerLeft => return Ok(None),
         WidgetEvent::Cancel => UiInputEvent::Cancel,
+        WidgetEvent::FocusLost => UiInputEvent::FocusLost,
+        WidgetEvent::CaptureLost => UiInputEvent::CaptureLost,
         WidgetEvent::Move { position, delta } => UiInputEvent::MouseMove {
             pos: point(position),
             delta: point(delta),

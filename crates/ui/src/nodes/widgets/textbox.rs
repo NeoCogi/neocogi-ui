@@ -220,8 +220,13 @@ pub(crate) fn textbox_update(
 ) -> TextboxUpdateOutcome {
     let mut outcome = TextboxUpdateOutcome::default();
     let r = ctx.local_rect();
+    if matches!(input, Some(UiInputEvent::FocusLost)) {
+        // Explicit blur resets caret to end, clears selection, and cancels any in-flight clipboard transfer.
+        editing.move_to(buf, cursor, buf.len(), false);
+        return outcome;
+    }
     if !ctx.focused() {
-        // Reset to end when blurred so refocusing starts from a predictable position.
+        // Keep the cursor at the end while the textbox lacks keyboard focus.
         editing.move_to(buf, cursor, buf.len(), false);
     }
     let mut cursor_pos = clamp_cursor_boundary(buf, *cursor);
@@ -249,7 +254,7 @@ pub(crate) fn textbox_update(
         _ => "",
     };
     // Clipboard failures do not abort the frame; any earlier completed receipt still reports its edit.
-    if let Ok(changed) = super::clipboard::advance(editing, host, buf, &mut cursor_pos, key_event, ReturnBehavior::Submit, ctx.focus_tenure()) {
+    if let Ok(changed) = super::clipboard::advance(editing, host, buf, &mut cursor_pos, key_event, ReturnBehavior::Submit, ctx.focused()) {
         outcome.changed |= changed;
     }
     let home_pressed = key_event.is_some_and(|event| event.is_pressed() && event.key == Key::Home);

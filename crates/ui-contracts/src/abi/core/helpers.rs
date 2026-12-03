@@ -167,14 +167,6 @@ pub fn decode_widget_event<'a>(event: WidgetEvent, text: neocogi_com_sdk::NcCopy
 }
 
 impl WidgetUpdate {
-    /// Decodes the runtime-local effective focus value for a validated update.
-    pub fn effective_focus_tenure(self) -> Option<std::num::NonZeroU64> {
-        match self.focus_tenure {
-            FocusTenure::None => None,
-            FocusTenure::Active(serial) => std::num::NonZeroU64::new(serial),
-        }
-    }
-
     /// Validates copied geometry and held-state tags before semantic mutation.
     pub fn validate(self) -> Result<(), NcStatus> {
         if self.rect.x != 0
@@ -185,7 +177,6 @@ impl WidgetUpdate {
             || self.screen.height != self.rect.height
             || self.clip.width < 0
             || self.clip.height < 0
-            || matches!(self.focus_tenure, FocusTenure::Active(serial) if !self.focused || serial == 0)
             || self.mouse_buttons & !7 != 0
             || self.modifiers & !15 != 0
             || self.action.raw() > WidgetAction::Collapse.raw()

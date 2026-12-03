@@ -6,7 +6,6 @@ use super::{
 use crate::nodes::{Key, KeyEvent, Modifiers};
 use neocogi_com_sdk::{ComPtr, ComRef, NcCopyFromBufferOffset, NcStatus, com_object};
 use neocogi_ui::abi::core::{IClipboardCompletion, IClipboardCompletionAbi, IWidgetHostAbi, MAX_CLIPBOARD_BYTES};
-use std::num::NonZeroU64;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 
 /// Meaning of one in-flight system clipboard request.
@@ -24,8 +23,6 @@ pub(super) enum Operation {
 pub(super) struct Pending {
     /// Interpretation of a successful completion.
     operation: Operation,
-    /// Effective keyboard ownership when the operation was admitted.
-    tenure: NonZeroU64,
     /// At most one copied platform receipt, owned exclusively by the editor.
     receive: Receiver<Result<String, NcStatus>>,
 }
@@ -62,8 +59,8 @@ pub(super) fn shortcut(key: Option<KeyEvent>) -> Option<Operation> {
 }
 
 impl Pending {
-    /// Starts one external operation and retains its completion up to the next compatible edit.
-    pub(super) fn request(host: ComRef<'_, IWidgetHostAbi>, operation: Operation, tenure: NonZeroU64, selected: &str) -> Result<Option<Self>, NcStatus> {
+    /// Starts one external operation and retains its completion up to the next compatible edit or FocusLost.
+    pub(super) fn request(host: ComRef<'_, IWidgetHostAbi>, operation: Operation, selected: &str) -> Result<Option<Self>, NcStatus> {
         let clipboard = match host.clipboard() {
             Ok(clipboard) => clipboard,
             Err(neocogi_com_sdk::NC_E_NOT_FOUND) => return Ok(None),
@@ -81,14 +78,7 @@ impl Pending {
             Operation::Copy | Operation::Cut => clipboard.write(NcCopyFromBufferOffset::new(0, selected.as_bytes()), completion.as_com_ref()),
         };
         request?;
-        Ok(Some(Self { operation, tenure, receive: receipts }))
-    }
-
-    /// Revokes ownership when the runtime reports a different effective focus tenure.
-    pub(super) fn check_tenure(pending: &mut Option<Self>, tenure: Option<NonZeroU64>) {
-        if pending.as_ref().is_some_and(|request| Some(request.tenure) != tenure) {
-            *pending = None;
-        }
+        Ok(Some(Self { operation, receive: receipts }))
     }
 
     /// Takes a completed receipt or restores the pending request on an empty queue.
@@ -119,10 +109,12 @@ pub(super) fn advance(
     cursor: &mut usize,
     key: Option<KeyEvent>,
     behavior: ReturnBehavior,
-    focus_tenure: Option<NonZeroU64>,
+    focused: bool,
 ) -> Result<bool, NcStatus> {
-    Pending::check_tenure(&mut editing.pending, focus_tenure);
-    let Some(tenure) = focus_tenure else { return Ok(false) };
+    if !focused {
+        editing.pending = None;
+        return Ok(false);
+    }
     let mut changed = receive(editing, text, cursor, behavior)?;
     let operation = shortcut(key);
     let Some(operation) = operation else { return Ok(changed) };
@@ -137,7 +129,7 @@ pub(super) fn advance(
             None => return Ok(changed),
         },
     };
-    editing.pending = match Pending::request(host, operation, tenure, selected) {
+    editing.pending = match Pending::request(host, operation, selected) {
         Ok(pending) => pending,
         Err(error) => return preserve_change(changed, error),
     };
@@ -263,7 +255,7 @@ mod tests {
                 &mut self.cursor,
                 key.map(|key| KeyEvent::pressed(Key::Character(key), Modifiers::CTRL)),
                 ReturnBehavior::Submit,
-                Some(NonZeroU64::MIN),
+                true,
             )
         }
     }

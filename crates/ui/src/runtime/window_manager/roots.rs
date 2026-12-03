@@ -505,23 +505,46 @@ impl SurfaceBody {
         }
     }
 
-    /// Clears pointer state while preserving application keyboard focus where applicable.
+    /// Clears pointer targets and queues CaptureLost if capture was active.
     fn clear_pointer_targets(&mut self) -> MouseButton {
         match self {
-            Self::Widgets { runtime, .. } => {
-                // Manager-owned overlays may preempt an application gesture while preserving the
-                // independent keyboard-focus identity retained by the application runtime.
-                runtime.clear_pointer_targets()
-            }
+            Self::Widgets { runtime, .. } => runtime.clear_pointer_targets(),
             Self::Menu(menu) => menu.clear_pointer_targets(),
         }
     }
 
-    /// Clears every transient input identity through the concrete body variant.
-    fn clear_transient_targets(&mut self) -> MouseButton {
+    /// Flushes a pending CaptureLost lifecycle event directly to the evicted capture owner.
+    fn flush_capture_lost(
+        &mut self,
+        style: &Skin,
+        atlas: &crate::runtime::AtlasHandle,
+        input: crate::runtime::input::InputSnapshot,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
         match self {
-            Self::Widgets { runtime, .. } => runtime.clear_transient_targets(),
-            Self::Menu(menu) => menu.clear_pointer_targets(),
+            Self::Widgets { root, runtime, .. } => runtime.flush_capture_lost(root, style, atlas, input),
+            Self::Menu(_) => Ok(false),
+        }
+    }
+
+    /// Delivers a targeted FocusLost lifecycle event directly to `id` in this widget tree.
+    fn deliver_focus_lost(
+        &mut self,
+        id: RuntimeNodeId,
+        style: &Skin,
+        atlas: &crate::runtime::AtlasHandle,
+        input: crate::runtime::input::InputSnapshot,
+    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        match self {
+            Self::Widgets { root, runtime, .. } => runtime.deliver_focus_lost(root, id, style, atlas, input),
+            Self::Menu(_) => Ok(false),
+        }
+    }
+
+    /// Returns whether `id` remains an interactive, focusable node in this tree.
+    fn is_focusable(&self, id: RuntimeNodeId) -> bool {
+        match self {
+            Self::Widgets { root, runtime, .. } => runtime.is_focusable(root, id),
+            Self::Menu(_) => false,
         }
     }
 
@@ -576,38 +599,31 @@ impl SurfaceBody {
         matches!(self, Self::Widgets { runtime, .. } if runtime.accepts_pointer_input())
     }
 
-    /// Routes one ordinary widget hit and records any resulting capture transition.
-    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent, mouse_buttons: MouseButton) -> Option<crate::runtime::ui_node::RuntimeNodeId> {
+    /// Routes one ordinary widget hit, records capture, and returns any requested focus target.
+    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent, mouse_buttons: MouseButton) -> Option<(RuntimeNodeId, Option<RuntimeNodeId>)> {
         let Self::Widgets { root, runtime, .. } = self else {
             return None;
         };
         // Capture changes only after the selected target and its ancestors classify the event.
         let (owner, result) = runtime.route_input_event_to_node_ref(root, style, event)?;
         runtime.update_pointer_capture(owner, result, event, mouse_buttons);
-        Some(owner)
+        let requested_focus = runtime.take_requested_focus();
+        Some((owner, requested_focus))
     }
 
-    /// Routes keyboard/text input only to application widget bodies.
-    fn route_focus(&mut self, style: &Skin, event: &UiInputEvent) {
+    /// Routes keyboard/text input directly to the WindowManager-owned focus node.
+    fn route_focus(&mut self, focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) {
         if let Self::Widgets { root, runtime, .. } = self {
-            runtime.route_focus_input_event(std::slice::from_mut(root), style, event);
+            runtime.route_focus_input_event(std::slice::from_mut(root), focus, style, event);
         }
     }
 
-    /// Advances focus inside a retained widget body and reports whether it contains a Tab stop.
-    fn advance_focus(&mut self, reverse: bool) -> bool {
+    /// Selects the next or previous eligible Tab stop in this widget body.
+    fn next_tab_stop(&mut self, current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
         let Self::Widgets { root, runtime, .. } = self else {
-            return false;
+            return None;
         };
-        runtime.advance_focus(std::slice::from_mut(root), reverse)
-    }
-
-    /// Copies the remembered widget focus from a body that participates in widget routing.
-    fn focus_target(&self) -> Option<RuntimeNodeId> {
-        match self {
-            Self::Widgets { runtime, .. } => runtime.focus_target(),
-            Self::Menu(_) => None,
-        }
+        runtime.next_tab_stop(std::slice::from_mut(root), current, reverse)
     }
 
     /// Returns the geometric pointer hit from this widget tree's router.
@@ -618,16 +634,16 @@ impl SurfaceBody {
         }
     }
 
-    /// Updates widgets and reports focus loss. Menus change only during direct routing.
+    /// Updates widgets and reports whether `focused_node` actually observed `focused == true`.
     fn update(
         &mut self,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: crate::runtime::input::InputSnapshot,
-        effective_focus: Option<EffectiveFocus>,
+        focused_node: Option<RuntimeNodeId>,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
         match self {
-            Self::Widgets { root, runtime, .. } => runtime.update_tree_root(root, style, atlas, input, effective_focus),
+            Self::Widgets { root, runtime, .. } => runtime.update_tree_root(root, style, atlas, input, focused_node),
             Self::Menu(_) => Ok(false),
         }
     }
@@ -638,14 +654,14 @@ impl SurfaceBody {
         display_list: &mut crate::runtime::render::DisplayList,
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
-        focus_visible: bool,
+        focused_node: Option<RuntimeNodeId>,
         window_active: bool,
         enabled: bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Widget and compact-menu bodies share explicit activation and enabled facts so neither
         // infers disabled presentation from focus, hover, or the concrete body variant.
         match self {
-            Self::Widgets { root, runtime, .. } => runtime.paint_tree_root(root, display_list, style, atlas.clone(), focus_visible, window_active, enabled),
+            Self::Widgets { root, runtime, .. } => runtime.paint_tree_root(root, display_list, style, atlas.clone(), focused_node, window_active, enabled),
             Self::Menu(menu) => menu.paint(display_list, style, atlas, window_active, enabled),
         }
     }
@@ -800,6 +816,8 @@ struct SurfaceNode {
     surface: Surface,
     /// Role-specific policy with no type erasure.
     kind: SurfaceKind,
+    /// Passive restore hint for when this surface regains keyboard activation; never exposed as focused while inactive.
+    restore_focus: Option<RuntimeNodeId>,
 }
 
 impl SurfaceNode {
@@ -849,9 +867,10 @@ impl SurfaceNode {
         buttons
     }
 
-    /// Hands off any revoked buttons while clearing every transient input identity.
+    /// Hands off any revoked buttons while clearing every transient input identity and restore hint.
     fn clear_transient_targets(&mut self) -> MouseButton {
-        self.clear_overlay_pointer_targets() | self.surface.body.clear_transient_targets()
+        self.restore_focus = None;
+        self.clear_pointer_targets()
     }
 
     /// Clears chrome and body pointer targets without erasing retained keyboard focus.

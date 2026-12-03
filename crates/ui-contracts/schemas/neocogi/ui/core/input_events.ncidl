@@ -4,6 +4,10 @@ enum WidgetEvent: u8 {
     None,
     /// Native focus or capture was lost.
     Cancel,
+    /// This widget lost keyboard focus (Cancel, Tab, click elsewhere, modal, menu, hide, or window switch).
+    FocusLost,
+    /// This widget lost pointer capture without a matching physical release.
+    CaptureLost,
     /// Pointer motion without held buttons.
     Move {
         /// Current local position.
@@ -49,14 +53,6 @@ enum WidgetEvent: u8 {
     PointerLeft,
 }
 
-/// Effective keyboard ownership for a single widget within its UI runtime.
-enum FocusTenure: u8 {
-    /// This update carries no authority to apply a deferred focused edit.
-    None,
-    /// Nonzero serial that stays equal only throughout uninterrupted effective focus.
-    Active(u64),
-}
-
 /// Router-owned geometry and interaction snapshot for one widget update.
 struct WidgetUpdate {
     /// Whether pointer hit tests belong to the currently hovered logical root.
@@ -69,10 +65,8 @@ struct WidgetUpdate {
     screen: Rect,
     /// Pointer currently hovers this surface.
     hovered: bool,
-    /// This widget is its surface's remembered keyboard target.
+    /// This widget is the runtime's sole keyboard focus owner.
     focused: bool,
-    /// Issued only to the effective keyboard recipient, which also has remembered focus.
-    focus_tenure: FocusTenure,
     /// An eligible primary-button press selected this surface in this transaction.
     clicked: bool,
     /// This surface owns pointer capture while the primary button is held.

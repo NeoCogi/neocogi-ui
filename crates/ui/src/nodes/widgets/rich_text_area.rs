@@ -186,11 +186,12 @@ impl RichTextArea {
         }
     }
 
-    /// Applies ready receipts and admits a shortcut while this editor owns effective focus.
+    /// Applies ready receipts and admits a shortcut while this editor owns keyboard focus.
     fn advance_clipboard(&mut self, ctx: &WidgetUpdateCtx<'_>, key: Option<KeyEvent>) -> Result<(), NcStatus> {
-        let tenure = ctx.focus_tenure();
-        Pending::check_tenure(&mut self.pending, tenure);
-        let Some(tenure) = tenure else { return Ok(()) };
+        if !ctx.focused() {
+            self.pending = None;
+            return Ok(());
+        }
         self.receive_clipboard()?;
         if let Some(operation) = clipboard::shortcut(key)
             && self.pending.is_none()
@@ -202,7 +203,7 @@ impl RichTextArea {
                 } else {
                     &self.edit.document.text[range]
                 };
-                self.pending = Pending::request(self.runtime.state.host(), operation, tenure, text).unwrap_or_default();
+                self.pending = Pending::request(self.runtime.state.host(), operation, text).unwrap_or_default();
                 // Native providers can complete synchronously while keeping browser completions deferred.
                 self.receive_clipboard()?;
             }
@@ -298,6 +299,11 @@ impl RichTextArea {
 
     /// Applies focused editor input after clipboard processing for the same runtime update.
     fn edit_input(&mut self, ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, key: Option<KeyEvent>) -> Result<Change, NcStatus> {
+        if matches!(input, Some(UiInputEvent::FocusLost | UiInputEvent::CaptureLost)) {
+            self.selecting = false;
+            self.pending = None;
+            return Ok(Change::NoChange);
+        }
         self.advance_clipboard(ctx, key)?;
         if !ctx.focused() {
             self.selecting = false;

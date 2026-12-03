@@ -59,7 +59,7 @@ fn pointer_focus_opt_out_preserves_existing_focus_and_capture() {
 
     owner.focus_widget(editor_ref.as_com_ref()).unwrap();
     fixture.frame(VIEW).unwrap();
-    let tenure = update(&edit).effective_focus_tenure().unwrap();
+    assert!(update(&edit).focused);
     let text_area = fixture.ui.text_input_area().unwrap();
     assert!(matches!(text_area, TextInputArea::Area(_)));
     pointer(&fixture.ui, point, true);
@@ -67,7 +67,7 @@ fn pointer_focus_opt_out_preserves_existing_focus_and_capture() {
     assert!(update(&button).clicked);
     assert!(update(&button).active);
     assert!(!update(&button).focused);
-    assert_eq!(update(&edit).effective_focus_tenure(), Some(tenure));
+    assert!(update(&edit).focused);
 
     fixture.ui.input(UiInput::Pointer(outside), "").unwrap();
     fixture.frame(VIEW).unwrap();
@@ -77,7 +77,7 @@ fn pointer_focus_opt_out_preserves_existing_focus_and_capture() {
     fixture.frame(VIEW).unwrap();
     assert!(matches!(button.borrow().updates.last().unwrap().1, WidgetEvent::Up { buttons: 1, .. }));
     assert!(!update(&button).active);
-    assert_eq!(update(&edit).effective_focus_tenure(), Some(tenure));
+    assert!(update(&edit).focused);
     assert_eq!(fixture.ui.text_input_area(), Ok(text_area));
 
     // Explicit focus remains available. Changing the policy alone preserves that focus.
@@ -124,14 +124,12 @@ fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     assert!(matches!(a.borrow().updates.last().unwrap().1, WidgetEvent::Up { buttons: 1, .. }));
     assert!(!update(&a).active);
     assert!(update(&a).focused);
-    assert!(update(&a).effective_focus_tenure().is_some());
     pointer(&fixture.ui, Point { x: 230, y: 30 }, true);
     fixture.frame(VIEW).unwrap();
     assert!(update(&b).active);
-    // The second window activates, and its remembered focus remains empty.
+    // The second window activates; the first window's widget is blurred via FocusLost.
     assert!(!update(&b).focused);
-    assert!(update(&a).focused);
-    assert!(update(&a).effective_focus_tenure().is_none());
+    assert!(!update(&a).focused);
     assert!(!update(&a).active);
 }
 

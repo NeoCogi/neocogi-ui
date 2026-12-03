@@ -470,12 +470,8 @@ impl core::ops::DerefMut for ContextTransaction<'_> {
 
 impl Drop for ContextTransaction<'_> {
     /// Reentry never receives the slot, so it is empty and unborrowed here.
-    /// Restores the engine and commits any focus change, including after a delivery error.
-    /// Terminal extraction leaves no engine or focus authority to restore.
+    /// Terminal extraction leaves no engine to restore.
     fn drop(&mut self) {
-        if let Some(context) = self.value.as_mut() {
-            context.window_manager.refresh_focus_tenure();
-        }
         *self.slot.borrow_mut() = self.value.take();
     }
 }
@@ -530,10 +526,10 @@ impl Runtime {
             context.window_manager.begin_update_cycle(dimensions)?;
             context.window_manager.event_result()?;
             storage.phase_result()?;
-            // This completes the interrupted scope before pending application work or a
-            // later input can give the same widget focus again.
-            let reconciled = context.window_manager.reconcile_cancelled_widgets()?;
-            if reconciled {
+            // Deliver any pending FocusLost/CaptureLost teardown (from a prior failed Cancel
+            // or from COM setters between updates) before application dispatch or queued input.
+            let flushed = context.window_manager.flush_revoked_targets()?;
+            if flushed {
                 context.window_manager.event_result()?;
                 storage.phase_result()?;
             }

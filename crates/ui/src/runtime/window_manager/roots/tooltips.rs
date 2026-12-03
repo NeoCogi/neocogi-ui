@@ -29,8 +29,8 @@ struct Trigger {
 enum Source {
     /// Last point over the anchor, even while the pointer crosses onto the tip.
     Pointer(Vec2i),
-    /// Existing runtime-local identity for uninterrupted keyboard focus.
-    Keyboard(NonZeroU64),
+    /// Keyboard focus owned by `WindowManager::focused`.
+    Keyboard,
 }
 
 impl Trigger {
@@ -38,11 +38,10 @@ impl Trigger {
     fn same_target(self, other: Self) -> bool {
         self.surface == other.surface
             && self.widget == other.widget
-            && match (self.source, other.source) {
-                (Source::Pointer(_), Source::Pointer(_)) => true,
-                (Source::Keyboard(a), Source::Keyboard(b)) => a == b,
-                _ => false,
-            }
+            && matches!(
+                (self.source, other.source),
+                (Source::Pointer(_), Source::Pointer(_)) | (Source::Keyboard, Source::Keyboard)
+            )
     }
 }
 
@@ -123,6 +122,13 @@ impl Tooltips {
     /// Clears pointer-derived help without affecting a keyboard tooltip.
     pub(super) fn leave_pointer(&mut self) {
         if self.phase.trigger_mut().is_some_and(|trigger| matches!(trigger.source, Source::Pointer(_))) {
+            self.phase = Phase::Idle;
+        }
+    }
+
+    /// Clears keyboard-derived help without affecting a pointer tooltip.
+    pub(super) fn clear_keyboard(&mut self) {
+        if self.phase.trigger_mut().is_some_and(|trigger| matches!(trigger.source, Source::Keyboard)) {
             self.phase = Phase::Idle;
         }
     }
@@ -259,13 +265,13 @@ impl WindowManager {
         }
     }
 
-    /// Starts keyboard help only after routing actually moves the effective focus.
+    /// Starts keyboard help only after routing actually moves focus.
     pub(super) fn observe_tooltip_focus(&mut self) {
-        if let Some((surface, focus)) = self.effective_widget_surface().zip(self.effective_focus) {
+        if let Some(target) = self.focused {
             self.tooltips.consider(Trigger {
-                surface,
-                widget: focus.node,
-                source: Source::Keyboard(focus.tenure),
+                surface: target.surface,
+                widget: target.node,
+                source: Source::Keyboard,
             });
         }
     }
@@ -330,9 +336,9 @@ impl WindowManager {
         let node = self.surfaces.node(trigger.surface)?;
         match trigger.source {
             Source::Pointer(point) if !self.pointer_hits_tooltip_anchor(trigger, point) => return None,
-            Source::Keyboard(tenure) => {
+            Source::Keyboard => {
                 if self.effective_widget_surface() != Some(trigger.surface)
-                    || self.effective_focus.is_none_or(|focus| focus.node != trigger.widget || focus.tenure != tenure)
+                    || self.focused != Some(FocusTarget { surface: trigger.surface, node: trigger.widget })
                 {
                     return None;
                 }

@@ -381,6 +381,10 @@ fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, 
         _ => None,
     };
 
+    if matches!(input, Some(UiInputEvent::FocusLost)) {
+        state.editing.pending = None;
+        return TextAreaUpdateOutcome::default();
+    }
     match super::clipboard::advance(
         &mut state.editing,
         state.runtime.state.host(),
@@ -388,7 +392,7 @@ fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, 
         &mut cursor_pos,
         key_event,
         ReturnBehavior::Newline { submit_on_ctrl: true },
-        ctx.focus_tenure(),
+        ctx.focused(),
     ) {
         Ok(true) => {
             outcome.changed = true;
