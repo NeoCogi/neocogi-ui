@@ -120,20 +120,22 @@ pub(super) struct NodeUpdateInput {
 }
 
 impl InputRouter {
+    /// Discards any staged routed event, revoking its button bits if it was a captured MouseDown.
+    fn drop_routed_event(&mut self, held_buttons: Option<MouseButton>) {
+        if let Some((_, UiInputEvent::MouseDown { button, .. }, RouteResult::Captured)) = self.routed_event.take() {
+            self.revoked |= held_buttons.map_or(button, |held| button & held);
+        }
+    }
+
     /// Clears event-local state before a new explicit UI update begins.
     ///
     /// Pointer capture intentionally survives this boundary because it describes interaction
     /// spanning several raw events. A routed event and click marker belong to exactly one update
     /// transaction and must never leak into a later call.
     pub(super) fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
-        let dropped_event = self.routed_event.take();
+        self.drop_routed_event(Some(mouse_buttons));
         self.clicked = None;
         self.requested_focus = None;
-        // If an earlier sibling failed before a routed MouseDown reached its target, capture
-        // was never installed; suppress the abandoned button's drag/release continuation.
-        if let Some((_, UiInputEvent::MouseDown { button, .. }, RouteResult::Captured)) = dropped_event {
-            self.revoked |= button & mouse_buttons;
-        }
         // If any held button in `self.capture` is no longer physically held (e.g. an earlier
         // sibling failed during a single- or multi-button MouseUp), invalidate capture and
         // queue CaptureLost so any recovery cycle notifies the owner cleanly.
@@ -161,7 +163,7 @@ impl InputRouter {
     /// Clears pointer-derived targets and queues CaptureLost if a committed capture was evicted.
     pub(super) fn clear_pointer_targets(&mut self) -> MouseButton {
         self.hover = None;
-        self.routed_event = None;
+        self.drop_routed_event(None);
         self.clicked = None;
         self.requested_focus = None;
         self.invalidate_pointer_capture();
@@ -394,7 +396,7 @@ impl InputRouter {
             .as_ref()
             .is_some_and(|(id, _, _)| !contains_active_node_in(roots, *id, root_transform))
         {
-            self.routed_event = None;
+            self.drop_routed_event(None);
         }
 
         let capture_valid = self.capture.is_none_or(|capture| contains_active_node_in(roots, capture.target, root_transform));
@@ -459,15 +461,17 @@ impl InputRouter {
         Some(self.tab_stops[next])
     }
 
-    /// Routes one pointer event to the capturing node, if there is one.
+    /// Routes one pointer event to the capturing node, returning whether a live capture claimed it.
     pub(super) fn route_captured_pointer_input_event(
         &mut self,
         roots: &mut [Node],
         root_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> Option<bool> {
-        let capture = self.capture?.target;
+    ) -> bool {
+        let Some(capture) = self.capture.map(|capture| capture.target) else {
+            return false;
+        };
         // Direct delivery will recompute hover from the captured node's clipped allocation.
         self.hover = None;
         let result = self.route_input_event_to_target(roots, capture, root_transform, style, event);
@@ -475,7 +479,7 @@ impl InputRouter {
             // The captured node could not receive its continuation; invalidate and queue CaptureLost.
             self.invalidate_pointer_capture();
         }
-        Some(result.is_consumed())
+        true
     }
 
     /// Routes one topmost ordinary hit and bubbles an ignored event only through its ancestors.
@@ -719,11 +723,29 @@ mod tests {
             pos: Vec2i::new(5, 5),
             button: MouseButton::LEFT,
         };
-        router.push_routed_event(id, up, RouteResult::Captured);
+        router.push_routed_event(id, up, RouteResult::Consumed);
         let second = router.prepare_node_update(id, None, snapshot(MouseButton::NONE), WidgetOption::NO_INTERACT);
         assert!(!second.active);
         assert!(matches!(second.event, Some(UiInputEvent::MouseUp { .. })));
         assert!(!router.is_left_captured_target(id));
+        assert!(router.pending_capture_lost().is_none());
+    }
+
+    #[test]
+    fn clear_and_sanitize_revoke_staged_captured_mouse_down_buttons() {
+        let mut router = InputRouter::default();
+        let id = RuntimeNodeId::allocate();
+        let down = UiInputEvent::MouseDown {
+            pos: Vec2i::new(5, 5),
+            button: MouseButton::LEFT,
+        };
+        router.push_routed_event(id, down.clone(), RouteResult::Captured);
+        assert_eq!(router.clear_pointer_targets().bits(), MouseButton::LEFT.bits());
+        assert!(router.pending_capture_lost().is_none());
+
+        router.push_routed_event(id, down, RouteResult::Captured);
+        router.sanitize_transient_targets(&mut [], Transform::root(Recti::default()));
+        assert_eq!(router.begin_update(MouseButton::LEFT).bits(), MouseButton::LEFT.bits());
         assert!(router.pending_capture_lost().is_none());
     }
 }

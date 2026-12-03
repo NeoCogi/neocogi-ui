@@ -427,7 +427,6 @@ impl WindowManager {
                                     .expect("captured window must remain retained")
                                     .body
                                     .route_captured_pointer(&style, event)
-                                    .is_some()
                             }
                         }
                         SurfaceKey::Popup(_) => self
@@ -435,8 +434,7 @@ impl WindowManager {
                             .surface_mut(surface)
                             .expect("captured popup must remain retained")
                             .body
-                            .route_captured_pointer(&style, event)
-                            .is_some(),
+                            .route_captured_pointer(&style, event),
                     };
                 }
             }

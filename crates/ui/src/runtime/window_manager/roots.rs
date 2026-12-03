@@ -597,9 +597,9 @@ impl SurfaceBody {
     }
 
     /// Routes drag continuation or release to the captured application node, if this is a widget body.
-    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Option<bool> {
+    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> bool {
         let Self::Widgets { root, runtime, .. } = self else {
-            return None;
+            return false;
         };
         runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, event)
     }

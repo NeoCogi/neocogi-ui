@@ -265,12 +265,7 @@ impl UiRuntime {
     }
 
     /// Routes drag/release continuation to the current capture owner, when one remains valid.
-    pub(crate) fn route_captured_pointer_input_event(
-        &mut self,
-        roots: &mut [Node],
-        style: &Skin,
-        event: &UiInputEvent,
-    ) -> Option<bool> {
+    pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], style: &Skin, event: &UiInputEvent) -> bool {
         // Supply committed layout state explicitly; InputRouter owns no measurement or transform.
         self.input_router
             .route_captured_pointer_input_event(roots, self.root_transform, style, event)

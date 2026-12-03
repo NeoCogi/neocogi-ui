@@ -1591,3 +1591,80 @@ fn sibling_disabling_target_during_mouse_down_pairs_press_with_capture_lost() {
     assert!(!painted_focused.get());
     assert_eq!(*events.borrow(), vec!["down", "focus_lost", "capture_lost"]);
 }
+
+/// Hiding a window after an aborted MouseDown revokes the abandoned button so drag/release do not leak to a lower window.
+#[test]
+fn hiding_window_after_aborted_mouse_down_suppresses_drag_and_release_on_lower_window() {
+    struct FailOnce(Rc<Cell<bool>>);
+    impl neocogi_ui::LeafContent for FailOnce {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 20 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if self.0.replace(false) {
+                Err(NC_E_INVALID_ARG)
+            } else {
+                Ok(GeometryChange::NoChange)
+            }
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct PointerEventLog(Rc<RefCell<Vec<&'static str>>>);
+    impl neocogi_ui::LeafContent for PointerEventLog {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 120, height: 100 })
+        }
+        fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            let tag = match event {
+                WidgetEvent::Down { .. } => Some("down"),
+                WidgetEvent::Drag { .. } => Some("drag"),
+                WidgetEvent::Up { .. } => Some("up"),
+                WidgetEvent::CaptureLost => Some("capture_lost"),
+                _ => None,
+            };
+            if let Some(tag) = tag {
+                self.0.borrow_mut().push(tag);
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let lower_events = Rc::new(RefCell::new(Vec::new()));
+    let lower_leaf = ui.widgets().leaf(PointerEventLog(lower_events.clone()), WidgetOptions::NONE).unwrap();
+    let _lower = ui.window("Lower", RECT, lower_leaf).unwrap();
+
+    let fail = Rc::new(Cell::new(false));
+    let upper_events = Rc::new(RefCell::new(Vec::new()));
+    let first = ui.widgets().leaf(FailOnce(fail.clone()), WidgetOptions::NONE).unwrap();
+    let second = ui.widgets().leaf(PointerEventLog(upper_events.clone()), WidgetOptions::NONE).unwrap();
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, first, LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
+    col.insert(1, second, LinearEdge::new(LayoutTrack::Fixed { extent: 60 })).unwrap();
+    let upper = ui.window("Upper", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Abort MouseDown on the upper window, then hide it before recovery.
+    fail.set(true);
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    upper.set_visibility(Visibility::Hidden).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Drag and release for the abandoned press must not leak to the revealed lower window.
+    ui.input(UiInput::Pointer(Point { x: pos.x + 5, y: pos.y }), "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Up { position: Point { x: pos.x + 5, y: pos.y }, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(upper_events.borrow().is_empty());
+    assert!(lower_events.borrow().is_empty(), "leaked pointer events to lower window: {:?}", lower_events.borrow());
+}
