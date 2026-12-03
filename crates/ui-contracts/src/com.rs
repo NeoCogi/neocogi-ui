@@ -716,7 +716,8 @@ impl Ui {
         )?))
     }
 
-    /// Creates a provider-owned font chooser targeting this UI's mounted rich editor.
+    /// Creates an exclusive font chooser targeting a rich editor mounted in the supplied window.
+    /// The chooser observes this UI's runtime and node factory weakly across sessions.
     pub fn font_dialog(
         &self,
         nodes: ComRef<'_, crate::abi::nodes::NodesPluginFactoryAbi>,

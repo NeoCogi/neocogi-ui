@@ -1276,3 +1276,78 @@ fn rejected_headers_preserve_modal_rows_selection_and_both_queues_before_path_ca
     assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
     assert!(completions.try_recv().is_err());
 }
+
+/// The real popup dismissal port returns the event owner and a specific delivery error.
+#[com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+struct RefusesPopupDismissal {
+    /// Number of valid dismissal facts handed to the receiver.
+    dismissals: Rc<std::cell::Cell<u32>>,
+}
+
+impl neocogi_ui::events::IEventReceiver for RefusesPopupDismissal {
+    /// Observes the typed dismissal before returning the exact status to the window transaction.
+    fn post(&mut self, origin: NcValueRef<'_, EventOrigin>, event: ComBox<IEventAbi>) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
+        assert!(matches!(origin.to_owned().unwrap(), EventOrigin::Service(_)));
+        assert!(event.query_weak::<IPopupDismissedEventAbi>().is_ok());
+        self.dismissals.set(self.dismissals.get() + 1);
+        Err((NC_E_INVALID_ARG, event))
+    }
+}
+
+/// Refused popup dismissal preserves a reusable picker and leaves its previous data intact.
+#[test]
+fn refused_popup_dismissal_keeps_picker_hidden_and_retryable() {
+    let mut fixture = Fixture::new();
+    let completions = session(&mut fixture);
+    let previous_dir = tempfile::tempdir().unwrap();
+    std::fs::write(previous_dir.path().join("previous.txt"), "previous").unwrap();
+    let mut previous = neocogi_ui::FileDialogRequest::new(previous_dir.path());
+    previous.title = "Previous request".into();
+    previous.filename = PathBuf::from("previous.txt");
+    fixture.handle.open(&previous).unwrap();
+    assert_eq!(fixture.handle.cancel(), Ok(true));
+    assert_eq!(completions.try_recv().unwrap(), None);
+    let window = fixture.handle.window().unwrap();
+    let old_root = fixture.file_root();
+    let old_selected = fixture.widget.with(|dialog| dialog.model.selected.clone()).unwrap();
+
+    let dismissals = Rc::new(std::cell::Cell::new(0));
+    let refusing = RefusesPopupDismissal::from_value(RefusesPopupDismissal { dismissals: dismissals.clone() }).query::<IEventReceiverAbi>().unwrap();
+    let mut popup = fixture.ui.popup_with_queue(
+        fixture.owner.as_com_ref(),
+        "dismissal receiver",
+        fixture.ui.widgets().button_unobserved("popup").unwrap(),
+        Some(refusing.as_com_ref()),
+    ).unwrap();
+    popup.show_at(Rect { x: 30, y: 30, width: 120, height: 80 }).unwrap();
+    let next_dir = tempfile::tempdir().unwrap();
+    std::fs::write(next_dir.path().join("next.txt"), "next").unwrap();
+    let mut next = neocogi_ui::FileDialogRequest::new(next_dir.path());
+    next.title = "Next request".into();
+    next.rect.x += 10;
+    next.filename = PathBuf::from("next.txt");
+
+    assert_eq!(fixture.handle.open(&next), Err(NC_E_INVALID_ARG));
+    assert_eq!(dismissals.get(), 1);
+    assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
+    assert_eq!(window.snapshot().unwrap().rect, previous.rect);
+    assert_eq!(window.title().unwrap().to_string().unwrap(), previous.title);
+    assert_eq!(fixture.file_root().as_raw().object, old_root.as_raw().object);
+    assert_eq!(fixture.widget.with(|dialog| dialog.model.selected.clone()).unwrap(), old_selected);
+    assert_eq!(fixture.handle.active(), Ok(false));
+    assert_eq!(fixture.handle.cancel(), Ok(false));
+    assert!(completions.try_recv().is_err());
+
+    fixture.handle.open(&next).unwrap();
+    assert_eq!(dismissals.get(), 1);
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Visible);
+    assert_eq!(window.snapshot().unwrap().rect, next.rect);
+    assert_eq!(window.title().unwrap().to_string().unwrap(), next.title);
+    assert_ne!(fixture.file_root().as_raw().object, old_root.as_raw().object);
+    assert_eq!(fixture.widget.with(|dialog| dialog.model.selected.clone()).unwrap(), Some(next_dir.path().join("next.txt")));
+    assert_eq!(fixture.handle.active(), Ok(true));
+    assert_eq!(fixture.handle.cancel(), Ok(true));
+    assert_eq!(completions.try_recv().unwrap(), None);
+    assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
+}

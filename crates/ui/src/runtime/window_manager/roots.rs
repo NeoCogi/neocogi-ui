@@ -705,6 +705,8 @@ struct RootState {
     unminimized_height: Option<i32>,
     /// Strong owner of the unified window geometry/lifecycle event stream.
     events: neocogi_ui::abi::core::EventPort,
+    /// Managed modals retain only a weak observation of their exclusive controller.
+    controller: Option<neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IModalControllerAbi>>,
     /// Optional uniquely owned bar; windows without a bar do not reserve its viewport state.
     /// One allocation per installed bar keeps that optional state out of every forest node.
     menu_bar: Option<Box<MenuSurface>>,

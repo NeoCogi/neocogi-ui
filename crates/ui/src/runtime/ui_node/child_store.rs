@@ -53,6 +53,18 @@ impl ChildStore {
         self.idle_nodes().map(|_| ())
     }
 
+    /// Walks currently attached nodes by COM identity without calling widget layout or behavior.
+    pub(super) fn contains_widget(&self, widget: neocogi_com_sdk::ComRef<'_, IWidgetAbi>) -> Result<bool, NcStatus> {
+        if let Some(nodes) = self.idle_nodes()? {
+            for node in nodes.iter() {
+                if node.data.contains_widget(widget)? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     /// Checks the actual owned descendants without entering any COM method.
     /// A checked-out traversal is busy: it must return ownership before removal.
     pub(super) fn ensure_idle(&self) -> Result<(), NcStatus> {

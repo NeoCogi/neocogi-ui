@@ -4,7 +4,7 @@ use crate::runtime::{
     PopupHandle, WindowHandle, Window,
     window_manager::{WindowManager, SurfaceMutationError, WindowOption, LayerBinding, ChildWindowClip},
 };
-use neocogi_com_sdk::{INcStringAbi, NcString};
+use neocogi_com_sdk::{ComBox, INcStringAbi, NcString, NcValueRef, WeakComBox, NC_E_DROPPED};
 use std::rc::Weak;
 
 /// Preserves the distinction between window and popup identities inside the implementation.
@@ -62,7 +62,12 @@ enum WindowPlacement {
     /// Visible structural child of an ordinary window.
     Child(WindowHandle),
     /// Initially hidden modal dialog owned by an ordinary window.
-    Dialog(WindowHandle),
+    Dialog {
+        /// Ordinary parent authenticated by the runtime mount registry.
+        parent: WindowHandle,
+        /// Optional exclusive controller whose expiry retires this modal.
+        controller: Option<WeakComBox<IModalControllerAbi>>,
+    },
 }
 
 /// Construction distinguishes window and popup contracts without erasing their queues.
@@ -108,7 +113,7 @@ impl RuntimeStorage {
             self.prune_mounts(&context.window_manager);
             match &placement {
                 Placement::Window(WindowPlacement::Root, _) => {}
-                Placement::Window(WindowPlacement::Child(parent) | WindowPlacement::Dialog(parent), _) => {
+                Placement::Window(WindowPlacement::Child(parent) | WindowPlacement::Dialog { parent, .. }, _) => {
                     if context.window_manager.window_layer(parent).map_err(status)? == LayerBinding::Modal {
                         return Err(UI_E_POLICY);
                     }
@@ -154,6 +159,32 @@ impl RuntimeStorage {
         self.mounts.borrow_mut().push(SurfaceMount { surface, identity: identity.clone() });
         self.pending.set(true);
         Ok(identity)
+    }
+
+    /// Creates a hidden modal after checking the event binding and any controller before mounting its root.
+    fn create_modal(
+        self: &Rc<Self>,
+        parent: ComRef<'_, IWindowAbi>,
+        title: NcCopyFromBufferOffset<'_, u8>,
+        rect: Rect,
+        root: ComBox<IWidgetAbi>,
+        events: NcValueRef<'_, EventBinding>,
+        controller: Option<WeakComBox<IModalControllerAbi>>,
+    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, ComBox<IWidgetAbi>)> {
+        let prepared = (|| {
+            let queue = events.to_owned()?.into_queue();
+            if controller.as_ref().is_some_and(|owner| !owner.is_alive()) {
+                return Err(NC_E_DROPPED);
+            }
+            let parent = self.parent(parent)?;
+            Ok(Placement::Window(WindowPlacement::Dialog { parent, controller }, queue))
+        })();
+        let placement = match prepared {
+            Ok(placement) => placement,
+            Err(status) => return Err((status, root)),
+        };
+        let surface = self.create(placement, title, rect, root)?;
+        Ok(surface.query::<IWindowAbi>().expect("constructed surface declares its public interface"))
     }
 }
 
@@ -208,17 +239,7 @@ impl IWindowManager for Runtime {
         root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
-        let prepared = (|| {
-            let queue = events.to_owned()?.into_queue();
-            Ok(Placement::Window(WindowPlacement::Dialog(self.storage.parent(parent)?), queue))
-        })();
-        let placement = match prepared {
-            Ok(placement) => placement,
-            Err(status) => return Err((status, root)),
-        };
-        let surface = self.storage.create(placement, title, rect, root)?;
-        // Construction chose this exact concrete class; publication cannot fail.
-        Ok(surface.query::<IWindowAbi>().expect("constructed surface declares its public interface"))
+        self.storage.create_modal(parent, title, rect, root, events, None)
     }
     /// Creates an independently typed popup with one authoritative parent edge in the forest.
     fn create_popup(
@@ -239,6 +260,43 @@ impl IWindowManager for Runtime {
         let surface = self.storage.create(placement, title, Rect::default(), root)?;
         // Construction chose this exact concrete class; publication cannot fail.
         Ok(surface.query::<IPopupAbi>().expect("constructed surface declares its public interface"))
+    }
+}
+
+impl IModalWindows for Runtime {
+    /// Authenticates the current mounted tree independently of active focus and layout visibility.
+    fn check_dialog_target(&self, parent: ComRef<'_, IWindowAbi>, target: ComRef<'_, IWidgetAbi>) -> Result<(), NcStatus> {
+        self.storage.open()?;
+        let parent = self.storage.parent(parent)?;
+        self.storage.context()?.window_manager.check_dialog_target(&parent, target)
+    }
+
+    /// Mounts a hidden modal with its weak controller in one validated creation transaction.
+    fn create_managed_dialog(
+        &self,
+        parent: ComRef<'_, IWindowAbi>,
+        title: NcCopyFromBufferOffset<'_, u8>,
+        rect: Rect,
+        root: ComBox<IWidgetAbi>,
+        events: NcValueRef<'_, EventBinding>,
+        binding: NcValueRef<'_, ModalControllerBinding>,
+    ) -> Result<ComPtr<IWindowAbi>, (NcStatus, ComBox<IWidgetAbi>)> {
+        let controller = match binding.to_owned() {
+            Ok(binding) => binding.controller,
+            Err(status) => return Err((status, root)),
+        };
+        self.storage.create_modal(parent, title, rect, root, events, Some(controller))
+    }
+
+    /// Returns the first refused dismissal before showing the dialog in the same context transaction.
+    fn show_dialog(&self, dialog: ComRef<'_, IWindowAbi>) -> Result<(), NcStatus> {
+        self.storage.factory.host.check_mutation()?;
+        let dialog = self.storage.parent(dialog)?;
+        let mut context = self.storage.context()?;
+        let result = context.window_manager.show_dialog(&dialog).map_err(status)?;
+        // Popup dismissal can change the frame even when the modal stays hidden.
+        self.storage.pending.set(true);
+        result
     }
 }
 
@@ -288,9 +346,14 @@ impl LogicalWindow {
             WindowPlacement::Child(parent) => manager
                 .create_child_window(&parent, window, None)
                 .expect("authenticated ordinary parent cannot change during an exclusive transaction"),
-            WindowPlacement::Dialog(parent) => manager
-                .create_dialog(&parent, window, None)
-                .expect("authenticated ordinary owner cannot change during an exclusive transaction"),
+            WindowPlacement::Dialog { parent, controller } => {
+                let window = manager.create_dialog(&parent, window, None)
+                    .expect("authenticated ordinary owner cannot change during an exclusive transaction");
+                if let Some(controller) = controller {
+                    manager.connect_modal_controller(&window, controller);
+                }
+                window
+            }
         };
         let local = Self::into_local(Self {
             runtime,

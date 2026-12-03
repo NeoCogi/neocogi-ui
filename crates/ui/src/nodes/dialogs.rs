@@ -4,7 +4,7 @@ use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::{ContentIcon, CrossSize, FlowDirection, LayoutTrack, LinearEdge};
 use neocogi_ui::{ScrollAreaWidget, TextBlockWidget, TextboxWidget};
 use neocogi_com_sdk::{
-    ComBox, WeakComBox, ComPtr, ComRef, WeakLocalBox, ComStringExt, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString, NC_E_INVALID_ARG,
+    ComBox, WeakComBox, WeakComPtr, ComPtr, ComRef, WeakLocalBox, ComStringExt, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString, NC_E_INVALID_ARG,
     com_object,
 };
 use std::{
@@ -75,6 +75,8 @@ struct Model {
     nodes: Rc<DialogNodes>,
     /// Stable hidden/reusable modal installed after the eventful root is mounted.
     window: Option<ComPtr<IWindowAbi>>,
+    /// Weak runtime authority for picker presentation without a mounted-owner cycle.
+    modals: WeakComPtr<IModalWindowsAbi>,
     /// Plain request state protected by the widget's existing COM borrow gate.
     request: Request,
     /// Exact committed native directory; lossy path-field display never replaces its identity.
@@ -311,6 +313,7 @@ impl FileDialog {
         queue: Option<ComPtr<neocogi_ui::events::IEventReceiverAbi>>,
     ) -> Result<WeakLocalBox<Self>, NcStatus> {
         services.host.check_mutation()?;
+        let modals = services.windows.query::<IModalWindowsAbi>()?.downgrade()?;
         let (children, events) = neocogi_ui::events::channel();
         let nodes = Rc::new(DialogNodes {
             queue: children,
@@ -494,6 +497,7 @@ impl FileDialog {
         let model = Model {
             nodes,
             window: None,
+            modals,
             request,
             directory: PathBuf::new(),
             path_dirty: false,
@@ -616,19 +620,28 @@ impl Model {
             UI_E_IO
         })?;
         let listing = self.candidate(&directory)?;
-        // Modal eligibility is checked before replacing existing request data.
-        self.window()?.set_visibility(Visibility::Visible)?;
-        self.install(directory, listing, true)?;
-        self.accept.set_label(action)?;
-        if !filename.as_os_str().is_empty() {
-            self.filename.set_text(&filename.to_string_lossy())?;
-            // Preserve native path identity even when its display is lossy.
-            self.selected = Some(self.directory.join(filename));
+        // Commit neither visibility nor request data if admission or popup dismissal delivery fails.
+        let window = self.window()?.clone();
+        let modals = self.modals.upgrade()?.ok_or(UI_E_CLOSED)?;
+        modals.show_dialog(window.as_com_ref())?;
+        let installed = (|| {
+            self.install(directory, listing, true)?;
+            self.accept.set_label(action)?;
+            if !filename.as_os_str().is_empty() {
+                self.filename.set_text(&filename.to_string_lossy())?;
+                // Preserve native path identity even when its display is lossy.
+                self.selected = Some(self.directory.join(filename));
+            }
+            window.set_title(NcCopyFromBufferOffset::new(0, title.as_bytes()))?;
+            window.set_rect(rect)?;
+            self.request.begin()
+        })();
+        if installed.is_err() {
+            // These operations use private built-in roles with no application callbacks.
+            // Hide commits before its private lifecycle event is delivered.
+            let _ = window.set_visibility(Visibility::Hidden);
         }
-        self.window()?.set_title(NcCopyFromBufferOffset::new(0, title.as_bytes()))?;
-        self.window()?.set_rect(rect)?;
-        self.request.begin()?;
-        Ok(())
+        installed
     }
 
     /// Handles one child message and completes any navigation before the next message.

@@ -10,6 +10,7 @@ The process itself may continue, including with other UI contexts.
 | --- | --- |
 | `IWindow::close()` while the runtime is live | Remove the selected window family and its widget owners. Publish `IWindowDestroyedEvent` for removed windows. Complete destruction even if posting fails, then report the delivery error. |
 | `IPopup::close()` while the runtime is live | Remove the selected popup subtree; ordinary active-popup dismissal can publish `IPopupDismissedEvent`. Retain normal delivery error handling. |
+| Managed modal controller release | At an idle update boundary, remove the modal and its owned popups through ordinary surface removal. Complete this reconciliation before routing later input. |
 | `Ui::close()` | Preflight the complete mounted tree and issued child collections, then consume the runtime context through ordinary Drop. No `Destroyed`, dismissal or synthetic cancellation is emitted by runtime teardown. |
 | Final runtime owner Drop | Release the owned context through the same ordinary field destruction, without lifecycle notifications. If explicit shutdown already consumed it, nothing is destroyed twice. |
 
@@ -93,6 +94,16 @@ next open-state check. It cannot commit a frame for a terminated context. Later
 application messages remain queued and can be handled separately by the
 application. A widget attempting to destroy its own active tree still receives
 Busy and must leave the decision to its behavioral parent.
+
+## Managed modal lifetime
+
+`IModalWindows::create_managed_dialog` attaches an exclusive controller's weak
+identity to the modal. Releasing that controller during a callback can leave
+the modal mounted until the callback returns. When the relevant tree is idle,
+the runtime removes the abandoned modal, releases its popups, and restores the
+ordinary input scope. A private modal queue must remain usable through removal.
+Ordinary lifecycle delivery errors still surface from update after the removal
+commits. Runtime shutdown drops these associations with the forest.
 
 ## Why the previous implementation was changed
 

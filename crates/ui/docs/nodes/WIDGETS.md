@@ -242,10 +242,14 @@ out plain text when a tooltip is ready to show.
 ## Standard font chooser
 
 `Ui::font_dialog` binds the opt-in `font-dialog` service to the caller's node
-factory, parent window, rich editor, and texture factory. The controller keeps
-a weak editor reference across sessions. Register the packaged fallback faces
-while idle before calling `open`. The controller owns those bytes, discovers
-installed outline fonts on Linux, and resolves the exact face and point size.
+factory, parent window, rich editor, and texture factory. The rich editor must
+be mounted in that window's content tree, including through nested containers.
+The controller observes the editor, runtime, and node factory weakly. Keep the
+runtime and factory alive to open the chooser or refresh its theme. Register
+the packaged fallback faces while idle before calling `open`. The controller
+owns those bytes, discovers installed outline fonts on Linux, and resolves the
+exact face and point size. Apply uses the bytes behind a matching ready preview.
+Early confirmation resolves the selected face once on the worker.
 
 Call `before_update` after installing a new theme and before routing input.
 Call `settle` when the application dispatcher would otherwise be idle. Each
@@ -254,7 +258,10 @@ or dismissal work. Call `after_update` after layout on the renderer owner to
 schedule or publish the latest preview or chosen glyph sheet. The worker owns
 its CPU data. Texture creation and the undoable Writer command happen on the
 controller's thread. Cancellation discards pending work and restores editor
-focus after the modal closes.
+focus after the modal closes. Dropping the controller during traversal schedules
+removal of its modal and owned popups at the next safe update boundary. The
+runtime completes that removal before routing later input, and the modal's
+private queue remains connected through removal.
 
 ## Geometry and external state
 

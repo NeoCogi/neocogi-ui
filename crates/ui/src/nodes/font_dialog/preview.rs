@@ -8,7 +8,7 @@ use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
 use neocogi_platform_contracts::render::{abi::ITextureFactoryAbi, source::initial_bytes};
 use neocogi_ui_contracts::*;
 
-use super::{catalog::Source, points_to_pixels, rect, rows::RowTheme};
+use super::{catalog::{FontSnapshot, Source}, points_to_pixels, rect, rows::RowTheme};
 use super::raster::{self, MAX_FONT_PREVIEW_HEIGHT, MAX_FONT_PREVIEW_WIDTH, MIN_FONT_PREVIEW_SIDE};
 
 const PREVIEW_TEXT: &str = "The quick brown fox jumps over the lazy dog.";
@@ -37,14 +37,20 @@ pub(super) struct Mask {
     coverage: Vec<u8>,
 }
 
+/// Completed coverage and the immutable source that produced it.
+pub(super) struct Sample {
+    snapshot: FontSnapshot,
+    mask: Mask,
+}
+
 impl Mask {
     /// Prepares one exact-size white coverage texture on the existing render owner.
-    fn upload(self, textures: &ComPtr<ITextureFactoryAbi>) -> Result<Image, NcStatus> {
+    fn upload(self, textures: &ComPtr<ITextureFactoryAbi>, snapshot: FontSnapshot) -> Result<Image, NcStatus> {
         let rgba = self.coverage.into_iter().flat_map(|alpha| [255, 255, 255, alpha]).collect::<Vec<_>>();
         let texture = textures
             .create_texture(self.size, initial_bytes(rgba).borrow()?)
             .map_err(|error| error.status)?;
-        Ok(Image { size: self.size, texture })
+        Ok(Image { size: self.size, texture, snapshot })
     }
 }
 
@@ -52,6 +58,8 @@ impl Mask {
 struct Image {
     size: Size,
     texture: ComPtr<ITextureAbi>,
+    /// Retained only as long as this preview can be accepted.
+    snapshot: FontSnapshot,
 }
 
 /// Paint states are explicit, including pressure or an unavailable face.
@@ -196,12 +204,12 @@ impl Preview {
     }
 
     /// The render owner uploads only a result that still belongs to this draft and session.
-    pub(super) fn complete(&self, textures: &ComPtr<ITextureFactoryAbi>, request: Request, mask: Result<Mask, PreviewFailure>) {
+    pub(super) fn complete(&self, textures: &ComPtr<ITextureFactoryAbi>, request: Request, sample: Result<Sample, PreviewFailure>) {
         if !self.matches(&request) {
             return;
         }
-        let display = match mask {
-            Ok(mask) => match mask.upload(textures) {
+        let display = match sample {
+            Ok(sample) => match sample.mask.upload(textures, sample.snapshot) {
                 Ok(image) => Display::Ready(Rc::new(image)),
                 Err(_) => Display::Message("Could not upload the font preview"),
             },
@@ -209,6 +217,17 @@ impl Preview {
             Err(PreviewFailure::Face) => Display::Message("No drawable preview for this font"),
         };
         self.pane.display.replace(display);
+    }
+
+    /// Returns the exact source behind a ready preview of the current choice. A prior face or size cannot supply it.
+    pub(super) fn snapshot(&self, source: &Source, points: u16) -> Option<FontSnapshot> {
+        let request = self.request.as_ref()?;
+        if request.source == *source && request.points == points
+            && let Display::Ready(image) = &*self.pane.display.borrow()
+        {
+            return Some(image.snapshot.clone());
+        }
+        None
     }
 
     pub(super) fn unavailable(&self) {
@@ -234,33 +253,38 @@ impl Preview {
 }
 
 /// Loads the exact face and fills one bounded plane on the worker.
-pub(super) fn rasterize(request: &Request) -> Result<Mask, PreviewFailure> {
-    let (bytes, index) = request.source.read().map_err(|_| PreviewFailure::Source)?;
+pub(super) fn rasterize(request: &Request) -> Result<Sample, PreviewFailure> {
+    let snapshot = request.source.snapshot().map_err(|_| PreviewFailure::Source)?;
     let pixels = points_to_pixels(request.points);
-    let font = raster::load(&bytes, index, pixels).map_err(|_| PreviewFailure::Face)?;
+    let font = raster::load(&snapshot.bytes, snapshot.index, pixels).map_err(|_| PreviewFailure::Face)?;
     let coverage = raster::preview::rasterize(&font, pixels, request.size, PREVIEW_TEXT).ok_or(PreviewFailure::Face)?;
-    Ok(Mask { size: request.size, coverage })
+    Ok(Sample { snapshot, mask: Mask { size: request.size, coverage } })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn coalesces_changes_and_rejects_previous_choice_session_and_bounds() {
-        let size = Size { width: 480, height: 64 };
+    /// A laid-out pane with no prior requests or upload state.
+    fn laid_out_preview(size: Size) -> Preview {
         let pane = Rc::new(PaneState {
             bounds: Cell::new(size),
             display: RefCell::new(Display::Empty),
         });
-        let mut preview = Preview {
+        Preview {
             pane,
             layout: None,
             request: None,
             revision: 0,
             ready_at: 0.,
             dispatched: false,
-        };
+        }
+    }
+
+    #[test]
+    fn coalesces_changes_and_rejects_previous_choice_session_and_bounds() {
+        let size = Size { width: 480, height: 64 };
+        let mut preview = laid_out_preview(size);
         let source = Source::Bundled(std::sync::Arc::from([0u8]), 0);
         preview.choose(4, Some((&source, 16)), 0.).unwrap();
         let first = preview.next(0.).unwrap();
@@ -279,5 +303,85 @@ mod tests {
         preview.choose(4, Some((&source, 16)), 2.).unwrap();
         assert!(!preview.matches(&current));
         assert!(preview.next(3.).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    mod installed {
+        use super::*;
+        use crate::nodes::font_dialog::{AppliedFont, FontChoice, cached_font, writer};
+        use neocogi_com_sdk::{ComBox, NcValueRef, NC_E_NOINTERFACE, com_object};
+        use neocogi_platform_contracts::render::abi::{
+            IRenderDriverBound, IRenderDriverIdentityAbi, ITextureCreationResultAbi, ITextureFactory,
+            InitialGpuData, RenderError, texture_creation_result,
+        };
+        use std::{fs, sync::Arc};
+
+        /// Texture used to exercise the real preview upload and Ready transition without a display.
+        #[com_object(interfaces(ITexture))]
+        struct TestTexture(Size);
+
+        impl IRenderDriverBound for TestTexture {
+            fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, NcStatus> { Err(NC_E_NOINTERFACE) }
+        }
+
+        impl ITexture for TestTexture {
+            fn size(&self) -> Result<Size, NcStatus> { Ok(self.0) }
+        }
+
+        /// A CPU factory that accepts the chooser's actual upload through the COM boundary.
+        #[com_object(interfaces(ITextureFactory))]
+        struct TestTextures;
+
+        impl IRenderDriverBound for TestTextures {
+            fn driver_identity(&self) -> Result<ComPtr<IRenderDriverIdentityAbi>, NcStatus> { Err(NC_E_NOINTERFACE) }
+        }
+
+        impl ITextureFactory for TestTextures {
+            fn create_texture_result(&self, size: Size, _: NcValueRef<'_, InitialGpuData>) -> Result<ComBox<ITextureCreationResultAbi>, NcStatus> {
+                Ok(texture_creation_result(TestTexture::from_value(TestTexture(size)).query().map_err(RenderError::from)))
+            }
+        }
+
+        #[test]
+        fn installed_preview_and_writer_share_bytes_and_do_not_reuse_replaced_faces() {
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("selected.ttf");
+            let regular = include_bytes!("../../../tests/package-inputs/assets/NORMAL.ttf");
+            let bold = include_bytes!("../../../tests/package-inputs/assets/BOLD.ttf");
+            fs::write(&path, regular).unwrap();
+            let source = Source::Installed { path: Arc::new(path.clone()), collection_index: 0 };
+            let pane = Size { width: 480, height: 64 };
+            let textures = TestTextures::from_value(TestTextures).query().unwrap();
+            let render_sample = |session| {
+                let mut preview = laid_out_preview(pane);
+                preview.choose(session, Some((&source, 16)), 0.).unwrap();
+                let request = preview.next(0.).unwrap();
+                let sample = rasterize(&request);
+                let coverage = sample.as_ref().ok().unwrap().mask.coverage.clone();
+                preview.complete(&textures, request, sample);
+                assert!(preview.observation().1);
+                assert!(preview.snapshot(&source, 20).is_none());
+                (preview, coverage)
+            };
+            let (first, regular_coverage) = render_sample(1);
+            let replacement = directory.path().join("replacement.ttf");
+            fs::write(&replacement, bold).unwrap();
+            fs::rename(replacement, path).unwrap();
+
+            let prepare = |previewed| writer::rasterize(FontChoice { source: source.clone(), previewed, points: 16 }).unwrap();
+            let accepted = prepare(first.snapshot(&source, 16));
+            let regular_font = raster::load(regular, 0, points_to_pixels(16)).unwrap();
+            let expected = raster::sheet::rasterize(&regular_font, points_to_pixels(16)).unwrap();
+            assert_eq!(accepted.sheet.pixels, expected.pixels, "Apply should keep the bytes behind the visible preview");
+            let old = [AppliedFont { revision: accepted.revision, key: 7, points: accepted.points }];
+
+            let (later, bold_coverage) = render_sample(2);
+            assert_ne!(bold_coverage, regular_coverage);
+            let replacement = prepare(later.snapshot(&source, 16));
+            assert_eq!(cached_font(&old, &replacement.revision, 16), None);
+            assert_eq!(cached_font(&old, &first.snapshot(&source, 16).unwrap().revision(), 16), Some(7));
+            assert_eq!(replacement.sheet.pixels, prepare(None).sheet.pixels);
+            assert_ne!(replacement.sheet.pixels, expected.pixels);
+        }
     }
 }

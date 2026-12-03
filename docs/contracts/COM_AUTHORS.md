@@ -994,6 +994,17 @@ request, selection and queues intact and returns before either native path is
 decoded. With a valid title, rectangle and decodable paths, the picker reports
 `UI_E_BUSY` if a request is already active.
 
+Once the request and full directory candidate are valid, opening the picker
+checks modal eligibility and dismisses the active popup before publishing the
+modal. If the popup receiver refuses `IPopupDismissedEvent`, the caller receives
+its status. The popup stays dismissed and the hidden picker stays idle with its
+prior listing, selection and presentation. Idle cancellation returns `false`.
+Retrying on the same picker can publish the validated request normally.
+
+The standard file picker and font chooser use `IModalWindows` on the supplied
+runtime identity. A runtime that supports either constructor must expose that
+projection along with `IWindowManager`.
+
 Directory reads are synchronous and transactional. Every directory entry and
 metadata lookup must succeed before either new column is published. Broken
 symlinks and unreadable entries reject the whole candidate. A failed initial

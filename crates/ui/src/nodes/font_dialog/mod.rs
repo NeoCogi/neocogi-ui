@@ -5,28 +5,30 @@ mod raster;
 mod rows;
 mod worker;
 mod writer;
+#[cfg(all(test, feature = "test-support"))]
+mod lifecycle_tests;
 
 use std::{
     cell::Cell,
     rc::Rc,
-    sync::{Arc, mpsc::Receiver},
+    sync::{Arc, mpsc::{self, Receiver, Sender}},
 };
 
 use neocogi_com_sdk::{
-    ComBox, ComInterface, ComPtr, ComRef, ComStringExt, NcCopyFromBufferOffset, NcStatus, WeakComBox, NC_E_DROPPED, NC_E_INVALID_ARG, NC_E_NOT_FOUND,
-    NC_E_OUT_OF_RANGE, com_object,
+    ComBox, ComInterface, ComPtr, ComRef, ComStringExt, NcCopyFromBufferOffset, NcStatus, NcValueRef, WeakComBox, WeakComPtr, NC_E_CLOSED,
+    NC_E_DROPPED, NC_E_INVALID_ARG, NC_E_NOT_FOUND, NC_E_OUT_OF_RANGE, com_object,
 };
 use neocogi_platform_contracts::render::abi::ITextureFactoryAbi;
 use neocogi_ui_contracts::{
-    events::{EventMessage, EventOrigin, IEventReceiverAbi},
+    events::{EventBinding, EventMessage, EventOrigin, IEventAbi, IEventReceiver, IEventReceiverAbi},
     abi::{
-        core::UiRuntimeAbi,
+        core::{IModalController, IModalControllerAbi, IModalWindowsAbi, ModalControllerBinding, UiRuntimeAbi},
         nodes::{FontDialogField, FontPreviewStatus, IFontDialog, IFontDialogAbi, UiFactoryAbi},
     },
     *,
 };
 
-use catalog::{Face, Family, Source};
+use catalog::{Face, Family, FontRevision, FontSnapshot, Source};
 use preview::Preview;
 use rows::{RowTheme, Selector};
 use worker::{Job, Reply, Worker};
@@ -43,12 +45,37 @@ fn points_to_pixels(points: u16) -> f32 {
     f32::from(points) * 96. / 72.
 }
 
-/// A confirmed choice identifies a face beyond the dialog's lifetime.
+/// Accepting a ready preview retains its immutable bytes. A choice submitted before the
+/// preview is ready resolves its selected locator on the worker.
 struct FontChoice {
-    /// Exact selected font source and collection face.
-    face: Face,
+    /// The selected locator, used only if the preview supplied no matching bytes.
+    source: Source,
+    /// Exact sample the user saw, when one has been delivered for this draft.
+    previewed: Option<FontSnapshot>,
     /// Point size before conversion to fractional drawable pixels.
     points: u16,
+}
+
+impl FontChoice {
+    /// Ready previews and bundled sources can reuse an editor sheet without scheduling more work.
+    fn known_revision(&self) -> Option<FontRevision> {
+        if let Some(previewed) = &self.previewed {
+            return Some(previewed.revision());
+        }
+        self.source.bundled_revision()
+    }
+}
+
+/// An editor-local font key indexed by the immutable input and selected size.
+struct AppliedFont {
+    revision: FontRevision,
+    points: u16,
+    key: u64,
+}
+
+/// Retrieves an editor key only when both encoded face and fractional size inputs match.
+fn cached_font(applied: &[AppliedFont], revision: &FontRevision, points: u16) -> Option<u64> {
+    applied.iter().find(|entry| entry.revision == *revision && entry.points == points).map(|entry| entry.key)
 }
 
 /// Modal acceptance holds Writer's input until the matching font is applied or cancelled.
@@ -56,15 +83,45 @@ enum Completion {
     Cancelled,
     Accepted(FontChoice),
     Preparing,
-    Prepared(FontChoice, writer::ReadyFont),
+    Cached(u64),
+    Prepared(FontRevision, u16, writer::ReadyFont),
     Rejected,
     Applied,
+}
+
+/// A session's private event port keeps the inbox connected until its window and controls retire.
+#[com_object(interfaces(IEventReceiver))]
+struct ChooserEventQueue {
+    /// Sends copied origins and transferred event owners to this modal's inbox.
+    send: Sender<EventMessage>,
+    /// The mounted producers keep this lease through runtime reconciliation after controller release.
+    _inbox: Rc<Receiver<EventMessage>>,
+}
+
+impl ChooserEventQueue {
+    /// Allocates one queue and inbox for the new modal session.
+    fn channel() -> Result<(ComPtr<IEventReceiverAbi>, Rc<Receiver<EventMessage>>), NcStatus> {
+        let (send, inbox) = mpsc::channel();
+        let inbox = Rc::new(inbox);
+        let queue = Self::from_value(Self { send, _inbox: inbox.clone() }).query()?;
+        Ok((queue, inbox))
+    }
+}
+
+impl IEventReceiver for ChooserEventQueue {
+    /// Keeps posting valid while the runtime removes the abandoned modal and its producers.
+    fn post(&mut self, origin: NcValueRef<'_, EventOrigin>, event: ComBox<IEventAbi>) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
+        let message = EventMessage::capture(origin, event)?;
+        self.send.send(message).map_err(|error| (NC_E_CLOSED, error.0.event))
+    }
 }
 
 /// All weak controls and draft values belong to the current modal only.
 struct Session {
     id: u64,
     window: ComPtr<IWindowAbi>,
+    /// Receives only facts from this modal and its controls.
+    inbox: Rc<Receiver<EventMessage>>,
     theme: Rc<Cell<RowTheme>>,
     families: Vec<Family>,
     filtered: Vec<usize>,
@@ -89,7 +146,7 @@ struct Session {
 struct FontDialog {
     session: Option<Session>,
     /// Reuse existing editor-owned sheets when a choice is repeated.
-    applied_fonts: Vec<(Source, u16, u64)>,
+    applied_fonts: Vec<AppliedFont>,
     next_session: u64,
     /// Fallback faces registered before the modal opens.
     bundled: Vec<Face>,
@@ -116,7 +173,7 @@ impl FontDialog {
     }
 
     /// Opens a hidden modal with its complete tree before assigning visible intent.
-    fn open(&mut self, ui: &Ui, owner: &ComPtr<IWindowAbi>, queue: &ComPtr<IEventReceiverAbi>) -> Result<(), NcStatus> {
+    fn open(&mut self, ui: &Ui, owner: &ComPtr<IWindowAbi>, modals: &ComPtr<IModalWindowsAbi>, binding: &ModalControllerBinding) -> Result<(), NcStatus> {
         if self.session.is_some() {
             return Ok(());
         }
@@ -126,12 +183,13 @@ impl FontDialog {
         if families.is_empty() {
             return Err(NC_E_NOT_FOUND);
         }
+        let (queue, inbox) = ChooserEventQueue::channel()?;
         let mut shell = column(ui)?;
         let mut selectors = ui.widgets().linear(FlowDirection::LeftToRight, CrossSize::Stretch)?;
         let search = ui.widgets().textbox_with_queue("", Some(queue.as_com_ref()))?;
         let search_handle = search.handle();
         let family = families.iter().position(|family| family.name.as_ref() == "Open Sans").unwrap_or(0);
-        let (family_rows, family_owner) = Selector::attach(ui, queue, theme.clone(), families.iter().map(|f| f.name.clone()).collect(), Some(family))?;
+        let (family_rows, family_owner) = Selector::attach(ui, &queue, theme.clone(), families.iter().map(|f| f.name.clone()).collect(), Some(family))?;
         append(
             &mut selectors,
             selector_column(ui, "Family", search, family_owner)?,
@@ -142,14 +200,14 @@ impl FontDialog {
         let mut style_value = label(ui, &families[family].faces[style].style)?;
         style_value.replace_flags(WidgetOptions::FRAME | WidgetOptions::NO_INTERACT)?;
         let style_value_handle = style_value.handle();
-        let (style_rows, style_owner) = Selector::attach(ui, queue, theme.clone(), families[family].styles(), Some(style))?;
+        let (style_rows, style_owner) = Selector::attach(ui, &queue, theme.clone(), families[family].styles(), Some(style))?;
         append(&mut selectors, selector_column(ui, "Style", style_value, style_owner)?, FLEX)?;
 
         let size = ui.widgets().textbox_with_queue(&INITIAL_SIZE.to_string(), Some(queue.as_com_ref()))?;
         let size_handle = size.handle();
         let (size_rows, size_owner) = Selector::attach(
             ui,
-            queue,
+            &queue,
             theme.clone(),
             SIZES.iter().map(|size| Arc::from(size.to_string())).collect(),
             size_index(INITIAL_SIZE),
@@ -183,14 +241,17 @@ impl FontDialog {
             width,
             height,
         );
-        let window = ui
-            .dialog_with_queue(owner.as_com_ref(), "Font", bounds, shell, Some(queue.as_com_ref()))
+        let events = EventBinding::from_queue(Some(queue.as_com_ref()))?;
+        let root = shell.into_interface().query::<IWidgetAbi>().map_err(|(status, _)| status)?;
+        let window = modals
+            .create_managed_dialog(owner.as_com_ref(), NcCopyFromBufferOffset::new(0, b"Font"), bounds, root, NcValueRef::new(&events)?, NcValueRef::new(binding)?)
             .map_err(|(status, _)| status)?;
         let filtered = (0..families.len()).collect();
         self.next_session = id;
         self.session = Some(Session {
             id,
             window,
+            inbox,
             theme,
             families,
             filtered,
@@ -211,7 +272,7 @@ impl FontDialog {
             catalog_requested: false,
         });
         let session = self.session.as_ref().expect("just mounted");
-        if let Err(status) = session.window.set_visibility(Visibility::Visible) {
+        if let Err(status) = modals.show_dialog(session.window.as_com_ref()) {
             self.cancel();
             self.close()?;
             return Err(status);
@@ -245,18 +306,17 @@ impl FontDialog {
         let Some(session) = &mut self.session else { return Ok(false) };
         let change = match session.completion.take() {
             Some(Completion::Accepted(choice)) => {
-                let Some((_, _, key)) = self
-                    .applied_fonts
-                    .iter()
-                    .find(|(source, points, _)| *source == choice.face.source && *points == choice.points)
+                let Some(key) = choice.known_revision()
+                    .and_then(|revision| cached_font(&self.applied_fonts, &revision, choice.points))
                 else {
                     session.completion = Some(Completion::Accepted(choice));
                     return Ok(false);
                 };
-                editor.as_interface_mut().apply_style_change(TextStyleChange::SetCustomFont(*key))
+                editor.as_interface_mut().apply_style_change(TextStyleChange::SetCustomFont(key))
             }
-            Some(Completion::Prepared(choice, sheet)) => sheet.apply(editor).map(|key| {
-                self.applied_fonts.push((choice.face.source, choice.points, key));
+            Some(Completion::Cached(key)) => editor.as_interface_mut().apply_style_change(TextStyleChange::SetCustomFont(key)),
+            Some(Completion::Prepared(revision, points, sheet)) => sheet.apply(editor).map(|key| {
+                self.applied_fonts.push(AppliedFont { revision, points, key });
             }),
             Some(Completion::Rejected) => {
                 session.resume_draft()?;
@@ -331,11 +391,9 @@ impl FontDialog {
     fn after_update(&mut self, textures: &ComPtr<ITextureFactoryAbi>, size: Size, seconds: f64) -> Result<(), NcStatus> {
         if let Some(session) = self.session.as_mut().filter(|session| session.completion.is_none()) {
             let window = session.window.snapshot()?.rect;
-            let choice = session.choice();
             session.preview.observe_layout(window, size);
-            session
-                .preview
-                .choose(session.id, choice.as_ref().map(|value| (&value.face.source, value.points)), seconds)?;
+            let choice = session.selected_face().map(|face| &face.source).zip(session.points).map(|(source, points)| (source.clone(), points));
+            session.preview.choose(session.id, choice.as_ref().map(|(source, points)| (source, *points)), seconds)?;
         }
         let reply = self.worker.as_mut().and_then(Worker::poll);
         match reply {
@@ -344,17 +402,22 @@ impl FontDialog {
                     session.preview.complete(textures, key, mask);
                 }
             }
-            Some(Reply::Writer(id, choice, sheet)) => {
+            Some(Reply::Writer(id, prepared)) => {
                 if let Some(session) = self
                     .session
                     .as_mut()
                     .filter(|session| session.id == id && matches!(session.completion, Some(Completion::Preparing)))
                 {
-                    if let Some(sheet) = sheet.and_then(|sheet| sheet.upload(textures).ok()) {
-                        session.completion = Some(Completion::Prepared(choice, sheet));
-                    } else {
-                        session.completion = Some(Completion::Rejected);
-                    }
+                    session.completion = Some(prepared.map_or(Completion::Rejected, |prepared| {
+                        if let Some(key) = cached_font(&self.applied_fonts, &prepared.revision, prepared.points) {
+                            Completion::Cached(key)
+                        } else {
+                            match prepared.sheet.upload(textures) {
+                                Ok(sheet) => Completion::Prepared(prepared.revision, prepared.points, sheet),
+                                Err(_) => Completion::Rejected,
+                            }
+                        }
+                    }));
                 }
             }
             #[cfg(target_os = "linux")]
@@ -480,26 +543,28 @@ impl FontDialog {
     }
 }
 
-/// Owner-thread controller with a private queue distinct from the application's event inbox.
-#[com_object(interfaces(neocogi_ui_contracts::abi::nodes::IFontDialog), ownership = exclusive)]
+/// Owner-thread controller that borrows construction authority only during active calls.
+#[com_object(interfaces(neocogi_ui_contracts::abi::nodes::IFontDialog, IModalController), ownership = exclusive)]
 struct DialogController {
-    /// Runtime and matching nodes used to build and restyle the modal.
-    ui: Ui,
+    /// Weak access to the runtime prevents the chooser from retaining any mounted tree.
+    runtime: WeakComPtr<UiRuntimeAbi>,
+    /// Weak access to this runtime's matching node provider.
+    factory: WeakComPtr<UiFactoryAbi>,
     /// Parent window used for geometry, modal ownership and focus restoration.
     owner: ComPtr<IWindowAbi>,
     /// Borrowed-lifetime writer target. The controller never owns the widget.
     editor: RichTextAreaWidget,
     /// Renderer capability used only at the post-layout publication boundary.
     textures: ComPtr<ITextureFactoryAbi>,
-    /// Current and future modal controls send through this queue.
-    queue: ComPtr<IEventReceiverAbi>,
-    /// Private, ordered events drained in the application's normal dispatch budget.
-    inbox: Receiver<EventMessage>,
+    /// The controller's own weak identity, initialized before publishing the exclusive handle.
+    binding: Option<ModalControllerBinding>,
     /// Selection, catalog and CPU work state owned by this controller.
     dialog: FontDialog,
 }
 
-/// Binds the chooser to the runtime pair and validates the editor's allocating host.
+impl IModalController for DialogController {}
+
+/// Checks both provider identity and the editor's membership in the supplied window.
 pub(super) fn create(
     runtime: ComRef<'_, UiRuntimeAbi>,
     factory: ComRef<'_, UiFactoryAbi>,
@@ -508,24 +573,43 @@ pub(super) fn create(
     textures: ComRef<'_, ITextureFactoryAbi>,
 ) -> Result<ComBox<IFontDialogAbi>, NcStatus> {
     let editor = RichTextAreaWidget::from_interface(editor);
-    let target_host = editor.node_interface()?.host()?;
-    let runtime_host = runtime.construction_host()?.host()?;
-    if !target_host.as_com_ref().same_object(runtime_host.as_com_ref()) {
-        return Err(UI_E_OWNER);
+    if !editor.as_interface().is_alive() {
+        return Err(NC_E_DROPPED);
     }
-    let ui = Ui::from_interfaces(runtime.try_add_ref()?, factory.try_add_ref()?)?;
-    let (queue, inbox) = neocogi_ui_contracts::events::channel();
-    DialogController::into_box(DialogController {
-        ui,
+    let runtime = runtime.try_add_ref()?;
+    let factory = factory.try_add_ref()?;
+    Ui::from_interfaces(runtime.clone(), factory.clone())?;
+    runtime.query::<IModalWindowsAbi>()?.check_dialog_target(owner, editor.node_interface()?.as_com_ref())?;
+    let mut controller = DialogController::into_local_box(DialogController {
+        runtime: runtime.downgrade()?,
+        factory: factory.downgrade()?,
         owner: owner.try_add_ref()?,
         editor,
         textures: textures.try_add_ref()?,
-        queue,
-        inbox,
+        binding: None,
         dialog: FontDialog::new(),
-    })
-    .query()
-    .map_err(|(status, _candidate)| status)
+    });
+    let binding = ModalControllerBinding { controller: controller.query::<IModalControllerAbi>()? };
+    controller.try_borrow_mut()?.binding = Some(binding);
+    controller.into_interface().map_err(|(status, _candidate)| status)
+}
+
+impl DialogController {
+    /// Retains a call-scoped facade for widget construction and resource reads.
+    fn ui(&self, runtime: ComPtr<UiRuntimeAbi>) -> Result<Ui, NcStatus> {
+        Ui::from_interfaces(runtime, self.factory.upgrade()?.ok_or(NC_E_DROPPED)?)
+    }
+
+    /// Revalidates the live editor against this chooser's exact ordinary window.
+    fn checked_target(&self) -> Result<(ComPtr<UiRuntimeAbi>, ComPtr<IModalWindowsAbi>), NcStatus> {
+        if !self.editor.as_interface().is_alive() {
+            return Err(NC_E_DROPPED);
+        }
+        let runtime = self.runtime.upgrade()?.ok_or(NC_E_DROPPED)?;
+        let modals = runtime.query::<IModalWindowsAbi>()?;
+        modals.check_dialog_target(self.owner.as_com_ref(), self.editor.node_interface()?.as_com_ref())?;
+        Ok((runtime, modals))
+    }
 }
 
 impl IFontDialog for DialogController {
@@ -560,10 +644,10 @@ impl IFontDialog for DialogController {
 
     /// Installs the complete modal before it can receive input.
     fn open(&mut self) -> Result<(), NcStatus> {
-        if !self.editor.as_interface().is_alive() {
-            return Err(NC_E_DROPPED);
-        }
-        self.dialog.open(&self.ui, &self.owner, &self.queue)
+        let (runtime, modals) = self.checked_target()?;
+        let ui = self.ui(runtime)?;
+        let binding = self.binding.as_ref().expect("published chooser has a weak controller binding");
+        self.dialog.open(&ui, &self.owner, &modals, binding)
     }
 
     /// Defers release until routed widget methods have returned.
@@ -574,8 +658,9 @@ impl IFontDialog for DialogController {
 
     /// Updates paint resources and adopts new catalog metadata before layout.
     fn before_update(&mut self, theme_changed: bool) -> Result<(), NcStatus> {
-        if theme_changed {
-            self.dialog.refresh_theme(&self.ui)?;
+        if theme_changed && self.dialog.session.is_some() {
+            let ui = self.ui(self.runtime.upgrade()?.ok_or(NC_E_DROPPED)?)?;
+            self.dialog.refresh_theme(&ui)?;
         }
         #[cfg(target_os = "linux")]
         self.dialog.publish_catalog()?;
@@ -584,11 +669,18 @@ impl IFontDialog for DialogController {
 
     /// Services one private event per call, then settles pending editing and scroll work.
     fn settle(&mut self) -> Result<bool, NcStatus> {
-        if !self.editor.as_interface().is_alive() {
-            self.dialog.cancel();
-            return self.dialog.close();
+        if self.dialog.session.is_none() {
+            return Ok(false);
         }
-        if let Ok(event) = self.inbox.try_recv() {
+        let _runtime = match self.checked_target() {
+            Ok((runtime, _)) => runtime,
+            Err(NC_E_DROPPED | UI_E_CLOSED | UI_E_OWNER) => {
+                self.dialog.cancel();
+                return self.dialog.close();
+            }
+            Err(status) => return Err(status),
+        };
+        if let Some(event) = self.dialog.session.as_ref().and_then(|session| session.inbox.try_recv().ok()) {
             self.dialog.handle(&event)?;
             return Ok(true);
         }
@@ -635,14 +727,6 @@ impl IFontDialog for DialogController {
     }
 }
 
-impl Drop for DialogController {
-    /// Retires an abandoned modal while its runtime is still retained.
-    fn drop(&mut self) {
-        self.dialog.cancel();
-        let _ = self.dialog.close();
-    }
-}
-
 /// Checks one label before allocating fallback metadata.
 fn face_label(field: NcCopyFromBufferOffset<'_, u8>) -> Result<&str, NcStatus> {
     if field.offset() != 0 || !(1..=256).contains(&field.len()) {
@@ -681,10 +765,12 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
 impl Session {
     /// Captures an exact, valid draft once before attempting close.
     fn accept(&mut self) -> Result<(), NcStatus> {
-        if let Some(choice) = self.choice() {
+        if let Some((face, points)) = self.selected_face().zip(self.points) {
+            let source = face.source.clone();
+            let previewed = self.preview.snapshot(&source, points);
             self.search.set_flags(WidgetOptions::NO_INTERACT)?;
             self.size.set_flags(WidgetOptions::NO_INTERACT)?;
-            self.completion = Some(Completion::Accepted(choice));
+            self.completion = Some(Completion::Accepted(FontChoice { source, previewed, points }));
             self.preview.message("Preparing font...");
         }
         Ok(())
@@ -696,14 +782,6 @@ impl Session {
         self.size.clear_flags(WidgetOptions::NO_INTERACT)?;
         self.preview.message("This font or size could not be applied");
         Ok(())
-    }
-
-    /// Resolves the current face and size from authoritative catalog indices.
-    fn choice(&self) -> Option<FontChoice> {
-        Some(FontChoice {
-            face: self.selected_face()?.clone(),
-            points: self.points?,
-        })
     }
 
     /// Filters metadata and invalidates events from the previous result set.

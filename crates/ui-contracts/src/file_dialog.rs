@@ -18,6 +18,9 @@
 //! Directory reads validate the complete candidate before publishing new rows; failure
 //! preserves the prior request/listing. Paths keep native bytes or UTF-16 units,
 //! independently of display labels. Save filenames must be a single component.
+//! If the active popup's dismissal receiver rejects its event, `open` returns that status.
+//! The popup remains dismissed and the picker stays hidden and idle with its previous listing.
+//! The caller can retry the request on the same picker.
 //! The picker returns a path; the application validates it, confirms overwrites,
 //! and performs any file writes.
 //!

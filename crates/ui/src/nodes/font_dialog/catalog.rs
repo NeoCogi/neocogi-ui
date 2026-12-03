@@ -1,5 +1,5 @@
 //! Metadata-only catalog and exact preview face locators.
-use std::{borrow::Cow, collections::BTreeMap, io, sync::Arc};
+use std::{collections::BTreeMap, io, sync::Arc};
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;
 
@@ -29,12 +29,26 @@ impl PartialEq for Source {
 }
 
 impl Source {
-    /// Reads only the chosen face's source. The encoded bytes are dropped after rasterization.
-    pub(super) fn read(&self) -> io::Result<(Cow<'_, [u8]>, u32)> {
+    /// Returns the already immutable bundled input without opening or hashing a file.
+    pub(super) fn bundled_revision(&self) -> Option<FontRevision> {
         match self {
-            Self::Bundled(font, index) => Ok((Cow::Borrowed(font), *index)),
+            Self::Bundled(bytes, index) => Some(FontRevision::Bundled(bytes.clone(), *index)),
+            #[cfg(target_os = "linux")]
+            Self::Installed { .. } => None,
+        }
+    }
+
+    /// Captures only the chosen face. Installed bytes and digest describe the same bounded read.
+    pub(super) fn snapshot(&self) -> io::Result<FontSnapshot> {
+        match self {
+            Self::Bundled(bytes, index) => Ok(FontSnapshot {
+                bytes: bytes.clone(), index: *index,
+                #[cfg(target_os = "linux")]
+                digest: None,
+            }),
             #[cfg(target_os = "linux")]
             Self::Installed { path, collection_index } => {
+                use sha2::{Digest, Sha256};
                 use std::io::Read;
                 let mut bytes = Vec::new();
                 let file = std::fs::File::open(path.as_path())?;
@@ -49,8 +63,54 @@ impl Source {
                 if bytes.len() > MAX_FONT_SOURCE_BYTES {
                     return Err(io::Error::new(io::ErrorKind::InvalidData, "font source exceeds preview byte limit"));
                 }
-                Ok((Cow::Owned(bytes), *collection_index))
+                let digest = Sha256::digest(&bytes).into();
+                Ok(FontSnapshot { bytes: bytes.into(), index: *collection_index, digest: Some(digest) })
             }
+        }
+    }
+}
+
+/// Exact encoded input shared between one preview and its accepted Writer operation.
+#[derive(Clone)]
+pub(super) struct FontSnapshot {
+    /// One bundled allocation or one bounded read of an installed font.
+    pub(super) bytes: Arc<[u8]>,
+    /// Face within the encoded collection.
+    pub(super) index: u32,
+    /// Installed revision identity, computed from the encoded bytes rather than file metadata.
+    #[cfg(target_os = "linux")]
+    digest: Option<[u8; 32]>,
+}
+
+impl FontSnapshot {
+    /// Identifies the raster input without retaining the contents of an installed file in the editor cache.
+    pub(super) fn revision(&self) -> FontRevision {
+        #[cfg(target_os = "linux")]
+        if let Some(digest) = self.digest {
+            return FontRevision::Installed(digest, self.index);
+        }
+        FontRevision::Bundled(self.bytes.clone(), self.index)
+    }
+}
+
+/// An applied font key is reusable only for the exact revision and collection face.
+pub(super) enum FontRevision {
+    /// The immutable bundled allocation and its collection index.
+    Bundled(Arc<[u8]>, u32),
+    /// A content digest and collection index, with no retained file bytes.
+    #[cfg(target_os = "linux")]
+    Installed([u8; 32], u32),
+}
+
+impl PartialEq for FontRevision {
+    /// Bundled allocations carry identity directly. Installed locations can be replaced in place.
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Bundled(left, a), Self::Bundled(right, b)) => Arc::ptr_eq(left, right) && a == b,
+            #[cfg(target_os = "linux")]
+            (Self::Installed(left, a), Self::Installed(right, b)) => left == right && a == b,
+            #[cfg(target_os = "linux")]
+            (Self::Bundled(..), Self::Installed(..)) | (Self::Installed(..), Self::Bundled(..)) => false,
         }
     }
 }

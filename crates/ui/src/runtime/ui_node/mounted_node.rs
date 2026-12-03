@@ -44,6 +44,17 @@ pub(crate) struct ComNode {
 }
 
 impl ComNode {
+    /// Searches current owned topology, including nodes that have never been laid out.
+    pub(crate) fn contains_widget(&self, widget: neocogi_com_sdk::ComRef<'_, IWidgetAbi>) -> Result<bool, NcStatus> {
+        if self.widget.as_com_ref().same_object(widget) {
+            return Ok(true);
+        }
+        match &self.layout {
+            NodeLayoutKind::Leaf(_) => Ok(false),
+            NodeLayoutKind::Branch { children, .. } => children.contains_widget(widget),
+        }
+    }
+
     /// Rejects recursive destruction before a thread-local topology edit commits.
     /// This inspects the existing borrow word and authoritative child collection;
     /// no second lifetime flag, ownership graph, or provider callback is needed.

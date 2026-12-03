@@ -118,6 +118,8 @@ interface IFileDialog {
     fn window(&self) -> Result<ComPtr<IWindow>>;
     /// Validates the window title, then the rectangle, before either native path is decoded.
     /// Reads and validates a complete native directory before changing request state or showing the modal.
+    /// A popup dismissal receiver's failure leaves a hidden picker idle with its previous request data.
+    /// The popup stays dismissed. Returns the receiver's status and allows retrying the same request.
     fn open(
         &mut self,
         title: &[u8],

@@ -104,7 +104,7 @@ impl IConstructionHost for ConstructionHost {
     }
 }
 
-#[com_object(UiRuntime)]
+#[com_object(interfaces(UiRuntime, IModalWindows))]
 /// One identity owns retained traversal, core construction authority and window-management policy.
 pub struct Runtime {
     /// Window handles use Weak references so retaining them cannot form a tree cycle.
@@ -177,6 +177,39 @@ impl RuntimeStorage {
     /// Removes surface projections whose authoritative forest entries were destroyed.
     fn prune_mounts(&self, manager: &crate::runtime::window_manager::WindowManager) {
         self.mounts.borrow_mut().retain(|mount| mount.surface.is_alive(manager));
+    }
+
+    /// Retires expired managed modals only when traversal and callback borrows have returned.
+    fn reconcile_modal_controllers(&self, context: &mut RuntimeContext) -> Result<bool, NcStatus> {
+        let manager = &mut context.window_manager;
+        let mut abandoned = manager.abandoned_dialogs();
+        if abandoned.is_empty() {
+            return Ok(false);
+        }
+        // Retirements have their own observable lifecycle. Settle any earlier failure
+        // before starting another edit, so teardown cannot replace its status.
+        let posted = manager.event_result();
+        let phase = self.phase_result();
+        posted.and(phase)?;
+        let settled = (|| {
+            while !abandoned.is_empty() {
+                for dialog in abandoned {
+                    // Destruction also retires owned popups and restores ordinary input scope.
+                    // If a subtree is busy its weak binding remains in the forest for retry.
+                    manager.destroy_window(&dialog).map_err(windows::status)?;
+                    self.pending.set(true);
+                    let posted = manager.event_result();
+                    let phase = self.phase_result();
+                    posted.and(phase)?;
+                }
+                // A destructor can release another controller, while the checked-out context
+                // prevents attaching more dialogs. Reach quiescence before routing another input.
+                abandoned = manager.abandoned_dialogs();
+            }
+            Ok(true)
+        })();
+        self.prune_mounts(manager);
+        settled
     }
 
     /// Drains setter changes throughout the forest, including hidden subtrees.
@@ -492,6 +525,7 @@ impl Runtime {
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
             storage.pending.set(true);
+            storage.reconcile_modal_controllers(&mut context)?;
             storage.collect_changes(&mut context)?;
             context.window_manager.begin_update_cycle(dimensions)?;
             context.window_manager.event_result()?;
@@ -518,6 +552,8 @@ impl Runtime {
                 storage.open()?;
                 let updated = {
                     let mut context = storage.context()?;
+                    // Begin can make a managed modal expire after dispatch already settled.
+                    storage.layout_after_modal_retirement(&mut context, dimensions)?;
                     let updated = context.window_manager.update_cycle_step(input.as_ref(), first)?;
                     context.window_manager.event_result()?;
                     storage.phase_result()?;
@@ -555,6 +591,8 @@ impl Runtime {
                 context.window_manager.commit_tooltip();
                 storage.phase_result()?;
             }
+            // A final input End or tooltip provider may release the controller before frame commit.
+            storage.layout_after_modal_retirement(&mut context, dimensions)?;
             context.window_manager.finish_update_cycle(dimensions);
         }
         storage.dimensions.set(size);
@@ -593,10 +631,12 @@ impl Runtime {
                 let origin = neocogi_ui::abi::core::EventOrigin::Widget(widget.clone().into_unknown());
                 let handled = self.storage.factory.state.event_origins.with_origin(origin, || widget.dispatch_next())??;
                 self.storage.open()?;
-                if self.storage.context()?.window_manager.take_dispatch_order_changed() {
+                let mut context = self.storage.context()?;
+                let retired = self.storage.reconcile_modal_controllers(&mut context)?;
+                if context.window_manager.take_dispatch_order_changed() {
                     self.storage.factory.state.dispatch_order_changed.set(true);
                 }
-                if handled || self.storage.factory.state.dispatch_order_changed.get() {
+                if handled || retired || self.storage.factory.state.dispatch_order_changed.get() {
                     progressed = true;
                     // Topology-changing callbacks must also count when they report no message.
                     // Otherwise a misbehaving widget could force unlimited rebuilds in one update.
@@ -625,11 +665,13 @@ impl Runtime {
                 ApplicationDispatch::Idle => {
                     // An empty-inbox callback may publish deferred geometry. Reconcile it
                     // before routing later input, even when no message was consumed.
-                    let surface_changed = self.storage.context()?.window_manager.take_dispatch_order_changed();
+                    let mut context = self.storage.context()?;
+                    let retired = self.storage.reconcile_modal_controllers(&mut context)?;
+                    let surface_changed = context.window_manager.take_dispatch_order_changed();
                     if surface_changed {
                         self.storage.factory.state.dispatch_order_changed.set(true);
                     }
-                    if surface_changed || self.storage.factory.state.changes_pending.get() || self.storage.factory.state.dispatch_order_changed.get() {
+                    if retired || surface_changed || self.storage.factory.state.changes_pending.get() || self.storage.factory.state.dispatch_order_changed.get() {
                         spend_dispatch_budget(remaining)?;
                     } else {
                         return Ok(());
@@ -661,7 +703,21 @@ impl RuntimeStorage {
     fn layout_boundary(&self, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.open()?;
         let mut context = self.context()?;
-        self.collect_changes(&mut context)?;
+        self.reconcile_modal_controllers(&mut context)?;
+        self.layout_context(&mut context, dimensions)
+    }
+
+    /// Rebuilds geometry if an input bookkeeping callback expired a modal outside ordinary dispatch.
+    fn layout_after_modal_retirement(&self, context: &mut RuntimeContext, dimensions: Dimensioni) -> Result<(), NcStatus> {
+        while self.reconcile_modal_controllers(context)? {
+            self.layout_context(context, dimensions)?;
+        }
+        Ok(())
+    }
+
+    /// Collects pending geometry with the same checked-out context that will use its layout.
+    fn layout_context(&self, context: &mut RuntimeContext, dimensions: Dimensioni) -> Result<(), NcStatus> {
+        self.collect_changes(context)?;
         context.window_manager.layout_update_cycle(dimensions)?;
         context.window_manager.event_result()?;
         self.phase_result()

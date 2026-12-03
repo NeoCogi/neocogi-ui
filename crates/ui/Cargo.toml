@@ -19,7 +19,7 @@ ui = ["dep:web-sys"]
 gfx = ["publisher", "dep:png"]
 publisher = []
 builder = ["gfx", "dep:fontdue"]
-font-dialog = ["ui", "dep:fontdue"]
+font-dialog = ["ui", "dep:fontdue", "dep:sha2"]
 skin = []
 theme-json = ["skin", "authoring"]
 authoring = []
@@ -43,6 +43,9 @@ neocogi-platform = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { workspace = true, features = ["Window", "Performance"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sha2 = { version = "0.10.9", default-features = false, optional = true }
 
 [build-dependencies]
 neocogi-ui-contracts = { workspace = true, features = ["build-support"] }

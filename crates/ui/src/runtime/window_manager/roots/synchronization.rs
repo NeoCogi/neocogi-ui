@@ -2,6 +2,23 @@
 use super::*;
 
 impl WindowManager {
+    /// Checks attachment in the ordinary owner's actual widget tree, before layout or focus exists.
+    pub(crate) fn check_dialog_target(
+        &self,
+        parent: &WindowHandle,
+        target: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
+        use neocogi_ui::abi::core::{UI_E_CLOSED, UI_E_OWNER, UI_E_POLICY};
+        let node = self.surfaces.root_node(parent.id()).ok_or(UI_E_CLOSED)?;
+        if node.root().expect("window has root policy").mode == RootMode::Modal {
+            return Err(UI_E_POLICY);
+        }
+        let SurfaceBody::Widgets { root, .. } = &node.surface.body else {
+            return Err(UI_E_OWNER);
+        };
+        if root.data.contains_widget(target)? { Ok(()) } else { Err(UI_E_OWNER) }
+    }
+
     /// Collects sticky widget changes even in hidden surfaces before a cache can be reused.
     /// Changes visit every tree; failures stop immediately and preserve retry invalidation.
     pub(crate) fn collect_widget_changes(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {

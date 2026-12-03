@@ -15,6 +15,25 @@ impl WindowManager {
             .events = events;
     }
 
+    /// Attaches an exclusive controller's weak identity before publishing a managed modal.
+    pub(crate) fn connect_modal_controller(
+        &mut self,
+        window: &WindowHandle,
+        controller: neocogi_com_sdk::WeakComBox<neocogi_ui::abi::core::IModalControllerAbi>,
+    ) {
+        let root = self.surfaces.root_node_mut(window.id()).and_then(SurfaceNode::root_mut).expect("new dialog remains registered");
+        debug_assert_eq!(root.mode, RootMode::Modal);
+        root.controller = Some(controller);
+    }
+
+    /// Copies expired managed-modal identities so runtime reconciliation can remove their subtrees.
+    pub(crate) fn abandoned_dialogs(&self) -> Vec<WindowHandle> {
+        self.surfaces.nodes.iter().filter_map(|node| match node.key {
+            SurfaceKey::Root(id) if node.root()?.controller.as_ref().is_some_and(|owner| !owner.is_alive()) => Some(WindowHandle::new(id)),
+            _ => None,
+        }).collect()
+    }
+
     /// Completes an application popup's delivery in its creating transaction,
     /// after ordinary COM allocation supplies its weak identity. No popup input
     /// or application call can occur before the factory exposes its capability.
@@ -175,6 +194,7 @@ impl WindowManager {
                 restore_rect: None,
                 unminimized_height: None,
                 events,
+                controller: None,
                 menu_bar,
                 child_window_clip,
             }),
@@ -659,6 +679,51 @@ impl WindowManager {
         self.set_window_visible_id(root, visible)
     }
 
+    /// Offers modal composition a delivery boundary before committing visibility.
+    /// The outer result is structural admission; the inner result is the exact receiver status.
+    pub(crate) fn show_dialog(&mut self, dialog: &WindowHandle) -> Result<Result<(), neocogi_com_sdk::NcStatus>, SurfaceMutationError> {
+        let root = self.window_id(dialog)?;
+        if self.root_node(root)?.root().expect("window has root policy").mode != RootMode::Modal {
+            return Err(SurfaceMutationError::InvalidDialogOwner);
+        }
+        self.prepare_modal_show(root)?;
+        let delivered = self.event_result();
+        if delivered.is_ok() {
+            self.show_window_root(root, RootMode::Modal)?;
+            self.invalidate_ui_commit();
+        }
+        Ok(delivered)
+    }
+
+    /// Validates the modal owner and retires input scopes that cannot coexist with this modal.
+    fn prepare_modal_show(&mut self, root: RootId) -> Result<(), SurfaceMutationError> {
+        let owner = match self.root_node(root)?.parent {
+            Some(SurfaceKey::Root(owner)) => owner,
+            _ => return Err(SurfaceMutationError::InvalidDialogOwner),
+        };
+        if !self.root_is_visible(owner) {
+            return Err(SurfaceMutationError::InvalidDialogOwner);
+        }
+        if self.active_menu_root().is_some_and(|menu_root| menu_root != root) {
+            self.finish_keyboard_menu(true);
+        }
+        if self.surfaces.active_modal_root() != Some(root) {
+            self.dismiss_active_popups();
+        }
+        Ok(())
+    }
+
+    /// Commits the shown root after any required popup and menu dismissal.
+    fn show_window_root(&mut self, root: RootId, mode: RootMode) -> Result<(), SurfaceMutationError> {
+        let (_, result) = self.root_node_mut(root)?.set_root_visible(true);
+        self.posted(result);
+        self.surfaces.move_root_to_front(root);
+        if mode == RootMode::Modal {
+            self.active_surface = Some(SurfaceKey::Root(root));
+        }
+        Ok(())
+    }
+
     /// Applies visibility policy to one already authenticated internal window identity.
     pub(super) fn set_window_visible_id(&mut self, root: RootId, visible: bool) -> Result<(), SurfaceMutationError> {
         let mode = self.root_node(root)?.root().expect("root lookup must return root policy").mode;
@@ -666,29 +731,9 @@ impl WindowManager {
             // Dialogs additionally require an effectively visible ordinary owner. Ordinary windows
             // may retain a true local bit beneath a hidden parent and recover with that parent.
             if mode == RootMode::Modal {
-                let owner = match self.root_node(root)?.parent {
-                    Some(SurfaceKey::Root(owner)) => owner,
-                    _ => return Err(SurfaceMutationError::InvalidDialogOwner),
-                };
-                if !self.root_is_visible(owner) {
-                    return Err(SurfaceMutationError::InvalidDialogOwner);
-                }
-                if self.active_menu_root().is_some_and(|menu_root| menu_root != root) {
-                    // A newly active modal owns the only keyboard scope; an underlying menu cannot
-                    // remain highlighted or consume keys through that boundary.
-                    self.finish_keyboard_menu(true);
-                }
-                if self.surfaces.active_modal_root() != Some(root) {
-                    self.dismiss_active_popups();
-                }
+                self.prepare_modal_show(root)?;
             }
-            let (_, result) = self.root_node_mut(root)?.set_root_visible(true);
-            self.posted(result);
-            self.surfaces.move_root_to_front(root);
-            if mode == RootMode::Modal {
-                // A newly visible dialog is the concrete keyboard surface for its modal group.
-                self.active_surface = Some(SurfaceKey::Root(root));
-            }
+            self.show_window_root(root, mode)?;
         } else {
             // Descendant children retain their own visibility intent, but every modal descendant is
             // explicitly closed so showing the family again cannot resurrect a dismissed dialog.

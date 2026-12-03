@@ -70,14 +70,16 @@ its catalog. The UI provider owns the chooser and its worker. Browser builds
 use the same chooser on the browser thread after the same debounce. Dynamic
 native builds load the chooser with `libnc_ui`.
 The preview uses 96 DPI and up to 512 × 128 physical pixels. At large sizes it can
-show a clipped glyph at the selected size. The chooser retains one current preview
-image and discards obsolete worker results before upload.
+show a clipped glyph at the selected size. The chooser retains the bytes behind the
+matching ready preview through Apply, even when an installed font file has since
+been replaced. If you confirm before that preview is ready, the worker reads the
+chosen face once for Apply. Obsolete preview results are discarded before upload.
 
 Accepted choices use separate immutable glyph sheets at the selected size. The
 editor shares their coordinates between wrapping, hit testing, and paint, and
 retains the sheets through undo, redo, and theme changes. The chooser prepares the
 font's printable Latin-1 glyphs with an underscore fallback and reuses an
-already admitted source and size for the lifetime of the editor. Each sheet is
+already admitted face revision and size for the lifetime of the editor. Each sheet is
 bounded to 2048 × 2048 pixels, and Writer admits at most 32 sheets or 32 MiB of
 RGBA payload. A choice that exceeds these limits leaves the dialog open.
 

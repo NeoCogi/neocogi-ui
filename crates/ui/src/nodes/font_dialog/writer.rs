@@ -4,7 +4,7 @@ use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus};
 use neocogi_platform_contracts::render::{abi::ITextureFactoryAbi, source::initial_bytes};
 use neocogi_ui_contracts::{ITextureAbi, RichTextAreaWidget, Size, TextFontMetrics, gfx::abi::AssetGlyph};
 
-use super::{FontChoice, points_to_pixels, raster};
+use super::{FontChoice, catalog::FontRevision, points_to_pixels, raster};
 
 /// One CPU sheet and the exact metrics used by the editor after upload.
 pub(super) struct Sheet {
@@ -16,6 +16,16 @@ pub(super) struct Sheet {
     pub(super) metrics: TextFontMetrics,
     /// Owned scalar records for the editor's custom font registration.
     pub(super) glyphs: Vec<AssetGlyph>,
+}
+
+/// A prepared Writer sheet and the exact revision and size that may reuse it later.
+pub(super) struct Prepared {
+    /// Content and collection face that produced the glyph sheet.
+    pub(super) revision: FontRevision,
+    /// Exact point size supplied to the rasterizer.
+    pub(super) points: u16,
+    /// CPU payload for the renderer, discarded when the editor already owns this key.
+    pub(super) sheet: Sheet,
 }
 
 /// A renderer-owned page waiting for the application's editing boundary.
@@ -49,9 +59,13 @@ impl Sheet {
 }
 
 /// Packs the exact selection into one owned CPU page for the render thread.
-pub(super) fn rasterize(choice: &FontChoice) -> Option<Sheet> {
-    let (bytes, index) = choice.face.source.read().ok()?;
+pub(super) fn rasterize(choice: FontChoice) -> Option<Prepared> {
+    let snapshot = match choice.previewed {
+        Some(previewed) => previewed,
+        None => choice.source.snapshot().ok()?,
+    };
     let pixels = points_to_pixels(choice.points);
-    let font = raster::load(&bytes, index, pixels).ok()?;
-    raster::sheet::rasterize(&font, pixels).ok()
+    let font = raster::load(&snapshot.bytes, snapshot.index, pixels).ok()?;
+    let sheet = raster::sheet::rasterize(&font, pixels).ok()?;
+    Some(Prepared { revision: snapshot.revision(), points: choice.points, sheet })
 }

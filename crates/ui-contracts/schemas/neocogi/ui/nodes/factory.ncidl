@@ -87,7 +87,7 @@ struct FontPreviewStatus {
 
 /// Weak editing target retained by the chooser across modal sessions.
 struct FontDialogTarget {
-    /// The existing mounted editor receives the accepted choice.
+    /// The editor must be mounted in the supplied ordinary owner's content tree.
     editor: WeakComBox<IRichTextArea>,
 }
 
@@ -103,6 +103,8 @@ enum FontDialogField: u8 {
 
 /// A reusable owner-thread modal that applies an exact font choice to one live rich editor.
 /// The provider owns rendering data, catalog discovery and worker scheduling for its lifetime.
+/// The caller owns runtime and construction lifetime. Releasing this exclusive controller
+/// schedules retirement of its modal at a safe update boundary.
 interface IFontDialog {
     /// Registers a named fallback face while idle. Labels are UTF-8 and at most 256 bytes.
     /// All inputs have offset zero. The chooser copies up to 64 faces and 16 MiB total.
@@ -133,6 +135,8 @@ interface NodesPluginFactory {
     /// Binds one concrete node interface to public services exposed by the supplied core runtime.
     fn bind(&self, runtime: &UiRuntime) -> Result<ComPtr<UiFactory>>;
     /// Binds one chooser to a matching runtime and node factory, its owner and texture provider.
-    /// The weak editor receives the choice on acceptance. Disabled providers return NOT_FOUND.
+    /// The weak editor must belong to the supplied window's live mounted content tree.
+    /// A matching runtime and node factory must remain alive for later construction.
+    /// Disabled providers return NOT_FOUND.
     fn create_font_dialog(&self, runtime: &UiRuntime, factory: &UiFactory, owner: &IWindow, target: &FontDialogTarget, textures: &ITextureFactory) -> Result<ComBox<IFontDialog>>;
 }

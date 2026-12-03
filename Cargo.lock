@@ -1040,6 +1040,7 @@ dependencies = [
  "neocogi-ui-contracts",
  "png",
  "rs-math3d",
+ "sha2",
  "tempfile",
  "web-sys",
 ]

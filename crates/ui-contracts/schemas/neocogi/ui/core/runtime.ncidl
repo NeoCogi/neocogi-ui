@@ -134,6 +134,29 @@ interface IWindowManager {
     ) -> Result<ComPtr<IWindow>>;
 }
 
+/// Exclusive controller whose last owning handle defines a managed dialog's lifetime.
+interface IModalController {}
+
+/// Weak lifetime observation carried when attaching a managed dialog.
+struct ModalControllerBinding {
+    /// The runtime retires the dialog when this controller has been released.
+    controller: WeakComBox<IModalController>,
+}
+
+/// Modal composition operations available on the same identity as UiRuntime.
+interface IModalWindows {
+    /// Requires a live ordinary parent and a widget in its current mounted content tree.
+    /// Membership is independent of layout and excludes other windows and popups.
+    fn check_dialog_target(&self, parent: &IWindow, target: &IWidget) -> Result<()>;
+    /// Creates a hidden modal. Runtime reconciliation removes its subtree at an idle update boundary
+    /// once the exclusive controller expires. A private receiver must remain usable until teardown.
+    fn create_managed_dialog(&self, parent: &IWindow, title: &[u8], rect: Rect, root: ComBox<IWidget>,
+        events: &EventBinding, binding: &ModalControllerBinding) -> Result<ComPtr<IWindow>>;
+    /// Dismisses any other active popup before publishing modal visibility. A dismissal delivery
+    /// failure returns its exact status and leaves a hidden dialog hidden; popup dismissal still commits.
+    fn show_dialog(&self, dialog: &IWindow) -> Result<()>;
+}
+
 /// Runtime-bound authority used to authenticate independently provided node factories.
 interface IConstructionHost {
     /// Returns the non-owning widget authority used by independently implemented node classes.
