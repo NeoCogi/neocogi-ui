@@ -110,25 +110,26 @@ restored parent surface, keeping popup dismissal stateless. Without an active po
 transition likewise remains available to the focused application widget.
 
 At the window level, `Ctrl+F6` and `Ctrl+Shift+F6` cycle forward and backward through visible
-ordinary roots. Each root's runtime keeps its focused ID while not selected; modal dialogs and open
-intrinsic menus retain their narrower keyboard scopes instead of participating in the cycle.
+ordinary roots. Each surface keeps only a passive restore hint while not selected; modal dialogs
+and open intrinsic menus retain their narrower keyboard scopes instead of participating in the cycle.
 
-In a widget update, `WidgetUpdate.focused` indicates the locally remembered target.
-`WidgetUpdate.focus_tenure` carries a nonzero serial only for the effective keyboard recipient.
-It stays equal across ordinary updates for that recipient and changes when the same node regains
-effective focus after a committed interruption. Surface visibility and keyboard-scope changes
-take effect at the manager transaction boundary. Layout-driven eligibility changes take effect
-when layout commits. A widget can use the serial to discard delayed edits even when traversal
-skips every update during the interruption. [Clipboard editing](TYPOGRAPHY.md)
+`WindowManager` owns the runtime's sole keyboard focus target. In a widget update, `WidgetUpdate.focused`
+is `true` only for that single active keyboard recipient (never on an inactive, modal-blocked, or
+menu-suspended surface). Whenever focus or pointer capture is revoked—including by `Cancel`, modal/menu
+activation, window switching, hiding, disabling, `Tab`, pointer clicks, or programmatic `focus_widget`—the
+runtime delivers a targeted `WidgetEvent::FocusLost` or `WidgetEvent::CaptureLost` directly to the evicted
+node before any later application dispatch or input event, regardless of whether its owning surface is
+currently hidden or behind a modal. Widgets use `FocusLost` to reset transient edit state (such as textbox
+carets, inline numeric edits, and pending clipboard transfers) without polling `!ctx.focused()` or relying
+on a separate focus-tenure serial. [Clipboard editing](TYPOGRAPHY.md)
 
-Paint exposes focus only for the manager-selected keyboard surface even though every window runtime
-retains its own target. Focused controls, disclosure rows, and menus resolve the focused state of
-their own semantic role; there is no widget-independent outline pass or hidden frame geometry.
-Active titles and framed windows likewise select their explicit active chrome state. Deactivated windows
-retain their remembered widget focus and
-enabled client presentation while their frame and title select `ChromeState::Base`. Only an
-explicit `WindowOptions::DISABLED` resolves the chrome, intrinsic menu, client backgrounds, child
-appearances, text, and icons through the theme's `disabled` state.
+Paint exposes focus directly from the manager's sole focus target. Focused controls, disclosure rows,
+and menus resolve the focused state of their own semantic role; there is no widget-independent outline
+pass or hidden frame geometry. Active titles and framed windows likewise select their explicit active
+chrome state. Deactivated windows keep their passive restore hint and enabled client presentation while
+their frame and title select `ChromeState::Base`. Only an explicit `WindowOptions::DISABLED` resolves
+the chrome, intrinsic menu, client backgrounds, child appearances, text, and icons through the theme's
+`disabled` state.
 
 ## Phase and regression validation
 

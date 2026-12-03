@@ -158,7 +158,7 @@ fn failed_begin_handler_and_end_close_scopes_and_allow_next_input_recovery() {
     }
 }
 
-/// A consumed cancellation revokes editing authority and makes blur observable before a quick refocus.
+/// After cancellation, a textbox handles focus loss before queued input can focus it again.
 #[test]
 fn cancel_revokes_text_focus_even_when_begin_and_end_fail() {
     /// Sources that can give a cancelled editor focus again on recovery.
@@ -313,4 +313,205 @@ fn cancel_recovery_updates_new_windows_in_the_eventless_frame() {
     app.update(&ui, SIZE).unwrap();
     assert_eq!(app.state().trace, ["cancel", "end", "mounted"]);
     assert_eq!(updates.get(), 1);
+}
+
+/// A2 regression: opening a modal and cancelling (successfully or with Begin/End failure)
+/// resets a background textbox's cursor and commits an in-progress number edit before refocus.
+#[test]
+fn modal_cancel_resets_background_textbox_cursor_and_commits_number_edit() {
+    let press = |key| UiInput::Key(KeyStroke {
+        key,
+        action: neocogi_ui::KeyAction::Pressed { repeat: false },
+        modifiers: 0,
+    });
+    for failure in [Failure::None, Failure::Both] {
+        // 1. Textbox cursor behind modal
+        {
+            let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+            let text = ui.widgets().textbox_unobserved("before").unwrap();
+            let observed = text.handle();
+            let target = text.node_interface().unwrap();
+            let window = ui.window("A2 textbox", RECT, text).unwrap();
+            ui.input(press(KeyCode::Tab), "").unwrap();
+            ui.input(press(KeyCode::Home), "").unwrap();
+            ui.update(SIZE).unwrap();
+            assert_eq!(observed.cursor().unwrap(), 0);
+
+            let blocker = ui.widgets().button_unobserved("Modal").unwrap();
+            let dialog = ui.dialog(window.as_com_ref(), "Dialog", RECT, blocker).unwrap();
+            dialog.set_visibility(Visibility::Visible).unwrap();
+            ui.update(SIZE).unwrap();
+
+            let (_, messages) = std::sync::mpsc::channel();
+            let app = TestApp::new(State { ui: ui.clone(), trace: Vec::new(), failure }, messages, State::handle)
+                .with_input_boundary(State::boundary);
+            ui.input(UiInput::Cancel, "").unwrap();
+            if matches!(failure, Failure::Both) {
+                assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+            } else {
+                app.update(&ui, SIZE).unwrap();
+            }
+
+            // Close modal and immediately refocus textbox before any unfocused update.
+            dialog.set_visibility(Visibility::Hidden).unwrap();
+            window.focus_widget(target.as_com_ref()).unwrap();
+            ui.input(UiInput::Text, "+new").unwrap();
+            app.update(&ui, SIZE).unwrap();
+            assert_eq!(observed.text().unwrap(), "before+new");
+        }
+
+        // 2. Number inline edit behind modal
+        {
+            let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+            let number = ui
+                .widgets()
+                .number_unobserved(neocogi_ui::NumberOptions { value: 10.0, step: 1.0, precision: 0 })
+                .unwrap();
+            let observed = number.handle();
+            let target = number.node_interface().unwrap();
+            let window = ui.window("A2 number", RECT, number).unwrap();
+            ui.update(SIZE).unwrap();
+
+            let point = Point { x: RECT.x + 40, y: RECT.y + 40 };
+            ui.input(
+                UiInput::Key(KeyStroke {
+                    key: KeyCode::Shift,
+                    action: neocogi_ui::KeyAction::Pressed { repeat: false },
+                    modifiers: 4,
+                }),
+                "",
+            )
+            .unwrap();
+            ui.input(UiInput::Pointer(point), "").unwrap();
+            ui.input(UiInput::Down { position: point, buttons: 1 }, "").unwrap();
+            ui.input(UiInput::Up { position: point, buttons: 1 }, "").unwrap();
+            ui.input(
+                UiInput::Key(KeyStroke {
+                    key: KeyCode::Shift,
+                    action: neocogi_ui::KeyAction::Released,
+                    modifiers: 0,
+                }),
+                "",
+            )
+            .unwrap();
+            ui.input(
+                UiInput::Key(KeyStroke {
+                    key: KeyCode::Character('a' as u32),
+                    action: neocogi_ui::KeyAction::Pressed { repeat: false },
+                    modifiers: 2,
+                }),
+                "",
+            )
+            .unwrap();
+            ui.input(UiInput::Text, "42").unwrap();
+            ui.update(SIZE).unwrap();
+            // Still uncommitted while editing.
+            assert_eq!(observed.value().unwrap(), 10.0);
+
+            let blocker = ui.widgets().button_unobserved("Modal").unwrap();
+            let dialog = ui.dialog(window.as_com_ref(), "Dialog", RECT, blocker).unwrap();
+            dialog.set_visibility(Visibility::Visible).unwrap();
+            ui.update(SIZE).unwrap();
+
+            let (_, messages) = std::sync::mpsc::channel();
+            let app = TestApp::new(State { ui: ui.clone(), trace: Vec::new(), failure }, messages, State::handle)
+                .with_input_boundary(State::boundary);
+            ui.input(UiInput::Cancel, "").unwrap();
+            if matches!(failure, Failure::Both) {
+                assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+            } else {
+                app.update(&ui, SIZE).unwrap();
+            }
+
+            dialog.set_visibility(Visibility::Hidden).unwrap();
+            window.focus_widget(target.as_com_ref()).unwrap();
+            app.update(&ui, SIZE).unwrap();
+            assert_eq!(observed.value().unwrap(), 42.0);
+        }
+    }
+}
+
+/// Rapid focus swap (`focus(B)` -> `focus(A)`) and hide/show+refocus between updates both
+/// deliver explicit `FocusLost` before new input so the cursor resets cleanly.
+#[test]
+fn rapid_focus_swap_and_hidden_refocus_deliver_explicit_focus_lost() {
+    let press = |key| UiInput::Key(KeyStroke {
+        key,
+        action: neocogi_ui::KeyAction::Pressed { repeat: false },
+        modifiers: 0,
+    });
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let text = ui.widgets().textbox_unobserved("before").unwrap();
+    let observed = text.handle();
+    let text_ref = text.node_interface().unwrap();
+    let other = ui.widgets().button_unobserved("Other").unwrap();
+    let other_ref = other.node_interface().unwrap();
+    let mut column = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    column.insert(0, text, LinearEdge::new(LayoutTrack::Content)).unwrap();
+    column.insert(1, other, LinearEdge::new(LayoutTrack::Content)).unwrap();
+    let window = ui.window("Rapid focus", RECT, column).unwrap();
+
+    ui.input(press(KeyCode::Tab), "").unwrap();
+    ui.input(press(KeyCode::Home), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.cursor().unwrap(), 0);
+
+    // Swap focus away and back before any update runs.
+    window.focus_widget(other_ref.as_com_ref()).unwrap();
+    window.focus_widget(text_ref.as_com_ref()).unwrap();
+    ui.input(UiInput::Text, "+1").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.text().unwrap(), "before+1");
+
+    // Move cursor to start again, hide, show, and refocus before any update runs.
+    ui.input(press(KeyCode::Home), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.cursor().unwrap(), 0);
+    window.set_visibility(Visibility::Hidden).unwrap();
+    window.set_visibility(Visibility::Visible).unwrap();
+    window.focus_widget(text_ref.as_com_ref()).unwrap();
+    ui.input(UiInput::Text, "+2").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.text().unwrap(), "before+1+2");
+}
+
+/// Custom leaf receives explicit `FocusLost` and `CaptureLost` lifecycle events across COM.
+#[test]
+fn custom_leaf_receives_explicit_focus_lost_and_capture_lost() {
+    struct LifecycleProbe(Rc<std::cell::RefCell<Vec<&'static str>>>);
+    impl neocogi_ui::LeafContent for LifecycleProbe {
+        const KEYBOARD: u16 = 1; // FOCUSABLE
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 40 })
+        }
+        fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            match event {
+                WidgetEvent::FocusLost => self.0.borrow_mut().push("focus_lost"),
+                WidgetEvent::CaptureLost => self.0.borrow_mut().push("capture_lost"),
+                _ => {}
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let events = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let leaf = ui.widgets().leaf(LifecycleProbe(events.clone()), WidgetOptions::NONE).unwrap();
+    let _window = ui.window("Lifecycle probe", RECT, leaf).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Press inside leaf to acquire both focus and left-button capture.
+    let inside = Point { x: RECT.x + 30, y: RECT.y + 40 };
+    ui.input(UiInput::Pointer(inside), "").unwrap();
+    ui.input(UiInput::Down { position: inside, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(events.borrow().is_empty());
+
+    // Cancel must deliver both FocusLost and CaptureLost directly.
+    ui.input(UiInput::Cancel, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(*events.borrow(), ["focus_lost", "capture_lost"]);
 }

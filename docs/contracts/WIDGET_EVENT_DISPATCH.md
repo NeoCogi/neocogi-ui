@@ -152,12 +152,14 @@ After Begin, the runtime routes that input and settles all descendant and
 application messages before End. End is attempted even if Begin, routing or
 dispatch fails; the first failure remains authoritative. A failed Begin consumes
 the attempted input without routing it. Consuming Cancel always revokes retained
-focus and capture within its Begin/End scope, including when Begin or pre-route
-cleanup fails. A failed Cancel still owes widgets an eventless update. On recovery
-that update runs after initial layout and before application dispatch or input,
-so a queued input or application handler resumes after the widget update. A
-recovery cycle with no raw input still performs its ordinary eventless update
-after application and descendant work settles.
+focus, restore hints, and capture within its Begin/End scope, including when Begin or pre-route
+cleanup fails. Any evicted focus or capture owner is queued for targeted
+`WidgetEvent::FocusLost` / `WidgetEvent::CaptureLost` delivery across all retained
+surfaces (including surfaces currently behind a modal or hidden). On recovery,
+pending teardown deliveries flush after initial layout and before application dispatch
+or input, so a queued input or application handler resumes after the evicted widget
+has observed blur/capture loss. A recovery cycle with no raw input still performs
+its ordinary eventless update after application and descendant work settles.
 Later input stays queued on failure. An eventless
 update and initial pending-work dispatch have no input scope. One consumed scope
 charges one unit of the shared dispatch budget when an application is present,
