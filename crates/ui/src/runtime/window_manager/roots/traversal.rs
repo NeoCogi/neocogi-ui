@@ -53,6 +53,11 @@ impl WindowManager {
         Ok(flushed)
     }
 
+    /// Reports whether any surface still has an unflushed `FocusLost` or `CaptureLost` target.
+    pub(crate) fn has_pending_revoked_targets(&self) -> bool {
+        self.pending_focus_lost.is_some() || self.surfaces.nodes.iter().any(|node| node.surface.body.has_pending_capture_lost())
+    }
+
     /// Applies the owned input, or exactly one initial eventless update when no raw event is pending.
     /// Returning releases all traversal borrows before the caller dispatches application events.
     pub(crate) fn update_cycle_step(&mut self, event: Option<&UiInputEvent>, first: bool) -> Result<bool, neocogi_com_sdk::NcStatus> {

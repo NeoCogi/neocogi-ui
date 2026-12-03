@@ -664,13 +664,21 @@ impl Runtime {
             }
             let reconciled = {
                 let mut context = self.storage.context()?;
-                context.reconcile_choice_menus()?
+                let reconciled = context.reconcile_choice_menus()?;
+                if reconciled {
+                    context.window_manager.event_result()?;
+                    self.storage.phase_result()?;
+                }
+                reconciled
             };
-            self.storage.refresh_dispatch_widgets(widgets)?;
-            let mut progressed = reconciled;
             if reconciled {
+                // Re-run layout and lifecycle flush so any popup-induced FocusLost/CaptureLost
+                // settles before building or visiting widget dispatchers.
                 spend_dispatch_budget(remaining)?;
+                continue;
             }
+            self.storage.refresh_dispatch_widgets(widgets)?;
+            let mut progressed = false;
             for mut widget in widgets.iter() {
                 // Selection checks the actual receiver's liveness. Every error
                 // from its behavior propagates, including errors from dependencies.
@@ -682,10 +690,16 @@ impl Runtime {
                 if context.window_manager.take_dispatch_order_changed() {
                     self.storage.factory.state.dispatch_order_changed.set(true);
                 }
-                if handled || retired || self.storage.factory.state.dispatch_order_changed.get() {
+                let revoked_pending = context.window_manager.has_pending_revoked_targets();
+                if handled
+                    || retired
+                    || revoked_pending
+                    || self.storage.factory.state.changes_pending.get()
+                    || self.storage.factory.state.dispatch_order_changed.get()
+                {
                     progressed = true;
-                    // Topology-changing callbacks must also count when they report no message.
-                    // Otherwise a misbehaving widget could force unlimited rebuilds in one update.
+                    // Topology-changing or lifecycle-revoking callbacks must also count when they
+                    // report no message, so later dispatchers never run before layout/blur settles.
                     spend_dispatch_budget(remaining)?;
                     // Reconsider descendants after every delivered message.
                     // No later cached widget may run against outdated topology.
@@ -709,15 +723,21 @@ impl Runtime {
             match delivered {
                 ApplicationDispatch::MessageHandled | ApplicationDispatch::PendingChangesApplied => spend_dispatch_budget(remaining)?,
                 ApplicationDispatch::Idle => {
-                    // An empty-inbox callback may publish deferred geometry. Reconcile it
-                    // before routing later input, even when no message was consumed.
+                    // An empty-inbox callback may publish deferred geometry or revoke focus/capture.
+                    // Reconcile and flush it before routing later input or committing the frame.
                     let mut context = self.storage.context()?;
                     let retired = self.storage.reconcile_modal_controllers(&mut context)?;
                     let surface_changed = context.window_manager.take_dispatch_order_changed();
                     if surface_changed {
                         self.storage.factory.state.dispatch_order_changed.set(true);
                     }
-                    if retired || surface_changed || self.storage.factory.state.changes_pending.get() || self.storage.factory.state.dispatch_order_changed.get() {
+                    let revoked_pending = context.window_manager.has_pending_revoked_targets();
+                    if retired
+                        || surface_changed
+                        || revoked_pending
+                        || self.storage.factory.state.changes_pending.get()
+                        || self.storage.factory.state.dispatch_order_changed.get()
+                    {
                         spend_dispatch_budget(remaining)?;
                     } else {
                         return Ok(());

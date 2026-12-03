@@ -257,8 +257,9 @@ impl InputRouter {
     ) -> NodeUpdateInput {
         let routed = self.routed_event.take_if(|(recipient, _, _)| *recipient == id);
 
-        // A non-interactive node observes a neutral snapshot and never acquires new capture or
-        // receives fresh routed input, even if an earlier sibling disabled it during this update.
+        // A node whose resolved update policy carries NO_INTERACT observes a neutral snapshot and
+        // never acquires new capture or receives fresh routed input. Mounted COM widgets refresh
+        // their copied policy after update / at layout, so peer flag mutations take effect on teardown.
         if opt.intersects(WidgetOption::NO_INTERACT) {
             let mut event = None;
             if let Some((_, raw, result)) = routed {
