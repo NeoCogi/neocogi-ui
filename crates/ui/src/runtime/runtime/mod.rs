@@ -9,7 +9,7 @@ use std::{
     rc::Rc,
 };
 use crate::runtime::ui_node::paint_service::{Metrics, PaintService};
-use crate::runtime::{Dimensioni, runtime_context::RuntimeContext};
+use crate::runtime::{Dimensioni, UiInputEvent, runtime_context::RuntimeContext};
 pub(crate) mod choices;
 mod dispatch_widgets;
 mod menus;
@@ -520,7 +520,7 @@ impl Runtime {
         let storage = &self.storage;
         storage.factory.state.error.set(None);
         let dimensions = Dimensioni::new(size.width, size.height);
-        {
+        let mut first = {
             let mut context = storage.context()?;
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
@@ -530,12 +530,19 @@ impl Runtime {
             context.window_manager.begin_update_cycle(dimensions)?;
             context.window_manager.event_result()?;
             storage.phase_result()?;
-        }
+            // This completes the interrupted scope before pending application work or a
+            // later input can give the same widget focus again.
+            let reconciled = context.window_manager.reconcile_cancelled_widgets()?;
+            if reconciled {
+                context.window_manager.event_result()?;
+                storage.phase_result()?;
+            }
+            !reconciled
+        };
         // All retained traversal ownership is back in storage before entering the
         // application. A handler can remove/create windows or edit ordinary topology.
         let mut remaining = EVENT_DISPATCH_LIMIT;
         self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
-        let mut first = true;
         loop {
             if remaining == 0 {
                 return Err(UI_E_EVENT_LIMIT);
@@ -545,15 +552,32 @@ impl Runtime {
             // callback never overlaps a traversal borrow, and queued event owners can
             // preserve these markers when a later handler aborts the update.
             let attempted = (|| -> Result<bool, NcStatus> {
-                if let (Some(input), Some(mut owner)) = (&input, dispatcher) {
+                let begin = if let (Some(input), Some(mut owner)) = (&input, dispatcher) {
                     let (event, _) = crate::runtime::ui_node::input_contract::event(Some(input));
-                    owner.input_boundary(InputBoundary::Begin { event })?;
+                    owner.input_boundary(InputBoundary::Begin { event })
+                } else {
+                    Ok(())
+                };
+                let cancelling = matches!(input, Some(UiInputEvent::Cancel));
+                if !cancelling {
+                    begin?;
                 }
-                storage.open()?;
                 let updated = {
-                    let mut context = storage.context()?;
+                    let mut context = storage
+                        .open()
+                        .and_then(|()| storage.context())
+                        .map_err(|status| begin.err().unwrap_or(status))?;
                     // Begin can make a managed modal expire after dispatch already settled.
-                    storage.layout_after_modal_retirement(&mut context, dimensions)?;
+                    let ready = begin.and_then(|()| storage.layout_after_modal_retirement(&mut context, dimensions));
+                    let cancelled = if cancelling {
+                        // Dequeue cleared the held input. The retained scope must also end
+                        // even if Begin or pre-route modal retirement has already failed.
+                        context.window_manager.cancel_input_scope();
+                        context.window_manager.event_result().and(storage.phase_result())
+                    } else {
+                        Ok(())
+                    };
+                    ready.and(cancelled)?;
                     let updated = context.window_manager.update_cycle_step(input.as_ref(), first)?;
                     context.window_manager.event_result()?;
                     storage.phase_result()?;
@@ -699,6 +723,7 @@ impl RuntimeStorage {
     fn phase_result(&self) -> Result<(), NcStatus> {
         self.factory.state.error.take().map_or(Ok(()), Err)
     }
+
     /// Collects callback edits and publishes layout before any subsequent input can be routed.
     fn layout_boundary(&self, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.open()?;

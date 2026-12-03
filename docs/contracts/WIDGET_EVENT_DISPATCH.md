@@ -151,15 +151,21 @@ these hooks. The default Rust processor/host hook does nothing.
 After Begin, the runtime routes that input and settles all descendant and
 application messages before End. End is attempted even if Begin, routing or
 dispatch fails; the first failure remains authoritative. A failed Begin consumes
-the attempted input without routing it; later input stays queued. An eventless
+the attempted input without routing it. Consuming Cancel always revokes retained
+focus and capture within its Begin/End scope, including when Begin or pre-route
+cleanup fails. A failed Cancel still owes widgets an eventless update. On recovery
+that update runs after initial layout and before application dispatch or input,
+so a queued input or application handler resumes after the widget update.
+Later input stays queued on failure. An eventless
 update and initial pending-work dispatch have no input scope. One consumed scope
 charges one unit of the shared dispatch budget when an application is present,
 including inputs that post no messages.
 
 Revoking pointer capture transfers the owner's still-held button mask to the surface
 manager. A continuation drops those bits and routes any remaining bits in one event.
-Each matching release retires its bit. A new press rearms its own bits after outside
-dismissal and preemption, and Cancel clears every revoked bit. The input boundary
+Each matching release retires its bit. Cancel transfers its active captures to the
+same filter, and a new press rearms its own bits after outside dismissal and preemption.
+The input boundary
 continues to report the full normalized raw input consumed by the runtime.
 
 Applications that defer decoding can enqueue these markers in the same owned

@@ -261,3 +261,36 @@ fn input_begin_reconciles_chained_chooser_releases_before_routing() {
     assert_eq!(hidden.visibility(), Err(UI_E_CLOSED));
     assert_eq!(text(&editor), "A after both close");
 }
+
+/// A failed modal lifecycle post during preparation cannot skip the consumed Cancel.
+#[test]
+fn failed_modal_retirement_still_cancels_remembered_writer_focus() {
+    let ui = crate::nodes::bind_builtin_nodes(crate::nodes::test_support::create_runtime(crate::nodes::test_support::test_atlas())).unwrap();
+    let writer = writer(&ui);
+    let editor = writer.handle();
+    let owner = mount_writer(&ui, writer);
+    focus_writer(&ui, &owner, &editor);
+    let chooser = open(&ui, &owner, &editor);
+    let modal = chooser.window().unwrap();
+    let (send, _unused) = mpsc::channel::<()>();
+    let refuse = neocogi_ui_contracts::test_event_queue!(IPopupAbi, (), send, |_queue, _origin, event| {
+        match event.query_weak::<IPopupDismissedEventAbi>() {
+            Ok(_) => return Err(NC_E_INVALID_ARG),
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE) => (),
+            Err(status) => return Err(status),
+        }
+    }).unwrap();
+    let mut popup = ui.popup_with_queue(
+        modal.as_com_ref(), "Refusing dismissal", ui.widgets().button_unobserved("Popup").unwrap(), Some(refuse.as_com_ref()),
+    ).unwrap();
+    popup.show_at(Rect { x: 30, y: 30, width: 128, height: 72 }).unwrap();
+    let app = ReleaseOnInput::from_value(ReleaseOnInput { chooser: Some(chooser) }).query::<IApplicationDispatcherAbi>().unwrap();
+
+    ui.input(UiInput::Cancel, "").unwrap();
+    ui.input(UiInput::Text, " stale").unwrap();
+    assert_eq!(ui.update_with_events(VIEWPORT, app.as_com_ref()), Err(NC_E_INVALID_ARG));
+    assert_eq!(modal.snapshot(), Err(UI_E_CLOSED));
+    assert_eq!(popup.visibility(), Err(UI_E_CLOSED));
+    ui.update_with_events(VIEWPORT, app.as_com_ref()).unwrap();
+    assert_eq!(text(&editor), "A");
+}

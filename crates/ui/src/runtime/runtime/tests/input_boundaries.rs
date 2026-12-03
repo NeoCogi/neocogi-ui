@@ -48,6 +48,9 @@ impl State {
                     WidgetEvent::Key(key) if key.key == KeyCode::Space => "space",
                     WidgetEvent::Text => "text",
                     WidgetEvent::PointerLeft => "exit",
+                    WidgetEvent::Cancel => "cancel",
+                    WidgetEvent::Down { .. } => "down",
+                    WidgetEvent::Up { .. } => "up",
                     _ => panic!("unexpected fixture input"),
                 });
                 match self.failure {
@@ -153,4 +156,105 @@ fn failed_begin_handler_and_end_close_scopes_and_allow_next_input_recovery() {
         assert_eq!(state.trace.iter().filter(|&&entry| entry == "end").count(), 2);
         window.close().unwrap();
     }
+}
+
+/// A consumed cancellation revokes editing authority and makes blur observable before a quick refocus.
+#[test]
+fn cancel_revokes_text_focus_even_when_begin_and_end_fail() {
+    /// Sources that can give a cancelled editor focus again on recovery.
+    enum Refocus {
+        /// The first focus-changing raw input is Tab.
+        Tab,
+        /// An application dispatch hook requests focus before the next raw input.
+        Dispatch,
+    }
+    for (failure, stale_text, refocus) in [
+        (Failure::None, false, Refocus::Tab),
+        (Failure::Both, false, Refocus::Tab),
+        (Failure::Both, true, Refocus::Tab),
+        (Failure::Both, false, Refocus::Dispatch),
+    ] {
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+        let owned = ui.widgets().textbox_unobserved("before").unwrap();
+        let observed = owned.handle();
+        let window = ui.window("Cancel routing", RECT, owned).unwrap();
+        let press = |key| UiInput::Key(KeyStroke { key, action: neocogi_ui::KeyAction::Pressed { repeat: false }, modifiers: 0 });
+        ui.input(press(KeyCode::Tab), "").unwrap();
+        ui.input(press(KeyCode::Home), "").unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(observed.cursor().unwrap(), 0);
+
+        let (_, messages) = std::sync::mpsc::channel();
+        let app = TestApp::with_context(
+            State { ui: ui.clone(), trace: Vec::new(), failure },
+            messages,
+            State::handle,
+            (window, observed.node_interface().unwrap(), matches!(refocus, Refocus::Dispatch)),
+            |state, (window, widget, refocus)| {
+                use neocogi_ui::events::ApplyOutcome;
+                if *refocus && state.trace == ["cancel", "end"] {
+                    window.focus_widget(widget.as_com_ref())?;
+                    state.trace.push("refocus");
+                    Ok(ApplyOutcome::ChangesApplied)
+                } else {
+                    Ok(ApplyOutcome::NothingPending)
+                }
+            },
+        ).with_input_boundary(|state, boundary, _| state.boundary(boundary, &()));
+        ui.input(UiInput::Cancel, "").unwrap();
+        let mut expected = vec!["cancel", "end"];
+        if stale_text {
+            ui.input(UiInput::Text, "+stale").unwrap();
+            expected.extend(["text", "end"]);
+        }
+        match refocus {
+            Refocus::Tab => {
+                ui.input(press(KeyCode::Tab), "").unwrap();
+                expected.extend(["tab", "end"]);
+            }
+            Refocus::Dispatch => expected.push("refocus"),
+        }
+        ui.input(UiInput::Text, "+new").unwrap();
+        expected.extend(["text", "end"]);
+
+        if matches!(failure, Failure::Both) {
+            assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+            assert_eq!(app.state().trace, ["cancel", "end"]);
+            assert_eq!(observed.text().unwrap(), "before");
+        }
+        app.update(&ui, SIZE).unwrap();
+        assert_eq!(app.state().trace, expected);
+        assert_eq!(observed.text().unwrap(), "before+new");
+    }
+}
+
+/// A rejected Cancel discards the old caption release and allows a fresh press on the same button.
+#[test]
+fn rejected_cancel_revokes_caption_capture_and_preserves_a_fresh_press() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let (queue, messages) = neocogi_ui::events::channel();
+    let body = ui.widgets().button_unobserved("live").unwrap();
+    let _window = ui.window_with_queue("Caption cancel", RECT, body, Some(queue.as_com_ref())).unwrap();
+    let close = Point { x: RECT.x + RECT.width - 10, y: RECT.y + 10 };
+    let press = || ui.input(UiInput::Down { position: close, buttons: 1 }, "").unwrap();
+    let release = || ui.input(UiInput::Up { position: close, buttons: 1 }, "").unwrap();
+
+    press();
+    ui.update(SIZE).unwrap();
+    let app = TestApp::new(State { ui: ui.clone(), trace: Vec::new(), failure: Failure::Begin }, messages, |state, event| {
+        if event.query::<IWindowCloseRequestedEventAbi>()?.is_some() {
+            state.trace.push("close");
+        }
+        Ok(())
+    }).with_input_boundary(State::boundary);
+    ui.input(UiInput::Cancel, "").unwrap();
+    release();
+    assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().trace, ["cancel", "end", "up", "end"]);
+
+    press();
+    release();
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().trace, ["cancel", "end", "up", "end", "down", "end", "up", "close", "end"]);
 }

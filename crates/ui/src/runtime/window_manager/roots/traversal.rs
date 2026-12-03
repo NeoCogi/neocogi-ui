@@ -19,15 +19,44 @@ impl WindowManager {
         self.input.pop_event()
     }
 
+    /// Revokes retained focus and gestures after the raw input queue consumes Cancel.
+    /// Scope teardown may post popup dismissal events before End sees the committed state.
+    pub(crate) fn cancel_input_scope(&mut self) {
+        self.finish_keyboard_menu(true);
+        self.tooltips.clear();
+        self.window_cycle_key_down = false;
+        for node in &mut self.surfaces.nodes {
+            self.revoked_pointer_buttons |= node.clear_transient_targets();
+        }
+        self.focus_tenure_dirty = true;
+        self.cancel_needs_update = true;
+    }
+
+    /// Lets widget-local interaction state observe the lost scope before it can regain focus.
+    /// On failure the next cycle retries this pass before consuming another input.
+    pub(crate) fn reconcile_cancelled_widgets(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        if !self.cancel_needs_update {
+            return Ok(false);
+        }
+        let atlas = self.bundle.atlas().clone();
+        self.update_eligible_widget_trees(&atlas, self.input.snapshot())?;
+        self.cancel_needs_update = false;
+        Ok(true)
+    }
+
     /// Applies the owned input, or exactly one initial eventless update when no raw event is pending.
     /// Returning releases all traversal borrows before the caller dispatches application events.
     pub(crate) fn update_cycle_step(&mut self, event: Option<&UiInputEvent>, first: bool) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        let atlas = self.bundle.atlas().clone();
         if let Some(event) = event {
-            let input = self.input.snapshot();
-            self.update_for_event(&atlas, event, input)?;
+            if matches!(event, UiInputEvent::Cancel) {
+                self.reconcile_cancelled_widgets()?;
+            } else {
+                let atlas = self.bundle.atlas().clone();
+                self.update_for_event(&atlas, event, self.input.snapshot())?;
+            }
             Ok(true)
         } else if first {
+            let atlas = self.bundle.atlas().clone();
             let input = self.input.snapshot();
             self.update_eligible_widget_trees(&atlas, input)?;
             Ok(true)
@@ -200,20 +229,6 @@ impl WindowManager {
             for node in &mut self.surfaces.nodes {
                 // Refresh hover snapshots with no recipient and preserve each capture owner.
                 node.surface.body.begin_input_event(false, event);
-            }
-            self.update_eligible_widget_trees(atlas, input)?;
-            return Ok(());
-        }
-        if matches!(event, UiInputEvent::Cancel) {
-            // Cancellation has no recipient and must never become a synthetic mouse release.
-            // Editors still receive the ordinary update so they can finish their blur policy.
-            self.finish_keyboard_menu(true);
-            self.tooltips.clear();
-            self.pending_menu_alt = false;
-            self.window_cycle_key_down = false;
-            self.revoked_pointer_buttons = MouseButton::NONE;
-            for node in &mut self.surfaces.nodes {
-                node.clear_transient_targets();
             }
             self.update_eligible_widget_trees(atlas, input)?;
             return Ok(());

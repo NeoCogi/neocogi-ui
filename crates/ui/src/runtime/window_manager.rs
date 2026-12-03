@@ -259,6 +259,8 @@ pub(crate) struct WindowManager {
     window_cycle_key_down: bool,
     /// Ordered input state owned and consumed directly by this window manager.
     input: Input,
+    /// A consumed cancellation still needs a neutral widget update before another input can route.
+    cancel_needs_update: bool,
     /// One optional help overlay for the currently eligible pointer or keyboard target.
     tooltips: Tooltips,
     /// Dimensions of the most recent complete update/layout commit.
@@ -308,6 +310,7 @@ impl WindowManager {
             pending_menu_alt: false,
             window_cycle_key_down: false,
             input: Input::default(),
+            cancel_needs_update: false,
             tooltips: Tooltips::default(),
             ui_commit: None,
             dispatch_order_changed: true,
