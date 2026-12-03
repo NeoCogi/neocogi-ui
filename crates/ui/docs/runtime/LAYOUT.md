@@ -89,16 +89,18 @@ Key transitions carry logical identity, pressed/released state, modifiers and re
 Composed UTF-8 text is a separate authoritative input channel. WidgetUpdate copies held
 button/modifier state after applying the current event; events remain FIFO.
 
-Keyboard focus persists after a pointer release and is independent of pointer capture. A widget
-runtime owns one focused node ID; nested containers do not maintain competing mutable focus
-pointers. Routing walks the retained tree to that identity and rejects it when an ancestor is no
-longer eligible. Within the active surface, `Tab` and `Shift+Tab` replace the ID with the next
-enabled, visible `TAB_STOP` surface in retained sibling order and wrap at the ends.
-Hidden, clipped, disabled, and pointer-focus-only surfaces are skipped. A modal dialog suspends
-ordinary-window traversal. A menu uses the common active surface identity plus its concrete
-container's selected direct-child slot; it suspends widget key/text delivery without discarding the
-focused node ID that will resume when the menu closes. Custom widgets opt into focus, traversal, and
-the shared Windows-style action mapping through `WidgetProperties::keyboard`; their default behavior
+Keyboard focus persists after a pointer release and is independent of pointer capture.
+`WindowManager` owns the runtime's single focused target (`(surface, node)`); individual
+widget runtimes and nested containers do not maintain competing mutable focus pointers.
+Routing walks the active surface's retained tree to that identity and rejects it when an
+ancestor is no longer eligible. Within the active surface, `Tab` and `Shift+Tab` replace
+the focused node with the next enabled, visible `TAB_STOP` widget in retained sibling
+order and wrap at the ends. Hidden, clipped, disabled, and pointer-focus-only widgets are
+skipped. Opening a modal dialog, opening a menu, disabling a window, or switching windows
+blurs the previously focused widget via `WidgetEvent::FocusLost`; each surface keeps only
+a passive restore hint that re-acquires focus when its scope becomes active again unless
+`Cancel` or hide cleared it. Custom widgets opt into focus, traversal, and the shared
+Windows-style action mapping through `WidgetProperties::keyboard`; their default behavior
 is keyboard-inert.
 
 An application-addressable popup is a concrete keyboard surface. A widget popup selects its first

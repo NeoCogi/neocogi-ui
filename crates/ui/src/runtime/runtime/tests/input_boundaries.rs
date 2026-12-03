@@ -515,3 +515,251 @@ fn custom_leaf_receives_explicit_focus_lost_and_capture_lost() {
     ui.update(SIZE).unwrap();
     assert_eq!(*events.borrow(), ["focus_lost", "capture_lost"]);
 }
+
+/// Pointer menu open and in-dispatch modal show flush FocusLost before frame commit.
+#[test]
+fn menu_click_and_dispatch_modal_flush_focus_lost_before_commit() {
+    // 1. Clicking a menu bar heading commits an in-progress Number edit in that same update.
+    {
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+        let number = ui
+            .widgets()
+            .number_unobserved(neocogi_ui::NumberOptions { value: 10.0, step: 1.0, precision: 0 })
+            .unwrap();
+        let observed = number.handle();
+        let window = ui.window("Menu flush", RECT, number).unwrap();
+        let menus = ui.menus().unwrap();
+        let bar = menus.create("").unwrap();
+        bar.submenu("File").unwrap().item("Action").unwrap();
+        menus.attach_bar(window.as_com_ref(), &bar).unwrap();
+        ui.update(SIZE).unwrap();
+
+        let num_pos = Point { x: RECT.x + 60, y: RECT.y + 80 };
+        ui.input(
+            UiInput::Key(KeyStroke {
+                key: KeyCode::Shift,
+                action: neocogi_ui::KeyAction::Pressed { repeat: false },
+                modifiers: 4,
+            }),
+            "",
+        )
+        .unwrap();
+        ui.input(UiInput::Pointer(num_pos), "").unwrap();
+        ui.input(UiInput::Down { position: num_pos, buttons: 1 }, "").unwrap();
+        ui.input(UiInput::Up { position: num_pos, buttons: 1 }, "").unwrap();
+        ui.input(
+            UiInput::Key(KeyStroke {
+                key: KeyCode::Shift,
+                action: neocogi_ui::KeyAction::Released,
+                modifiers: 0,
+            }),
+            "",
+        )
+        .unwrap();
+        ui.input(
+            UiInput::Key(KeyStroke {
+                key: KeyCode::Character('a' as u32),
+                action: neocogi_ui::KeyAction::Pressed { repeat: false },
+                modifiers: 2,
+            }),
+            "",
+        )
+        .unwrap();
+        ui.input(UiInput::Text, "42").unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(observed.value().unwrap(), 10.0);
+
+        // Click the "File" menu bar heading inside the window chrome.
+        let menu_pos = Point { x: RECT.x + 20, y: RECT.y + 30 };
+        ui.input(UiInput::Pointer(menu_pos), "").unwrap();
+        ui.input(UiInput::Down { position: menu_pos, buttons: 1 }, "").unwrap();
+        ui.input(UiInput::Up { position: menu_pos, buttons: 1 }, "").unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(observed.value().unwrap(), 42.0);
+    }
+
+    // 2. A NO_POINTER_FOCUS button Clicked handler opening a modal blurs the textbox in the same update.
+    {
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+        let (send, messages) = std::sync::mpsc::channel();
+        let queue = neocogi_ui::test_event_queue!(neocogi_ui::ButtonAbi, (), send, |_q, _o, _e| ()).unwrap();
+        let text = ui.widgets().textbox_unobserved("before").unwrap();
+        let observed = text.handle();
+        let button = ui.widgets().button_with_queue("Open modal", Some(queue.as_com_ref())).unwrap();
+        let mut button_node = button.node_interface().unwrap();
+        button_node.set_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+        let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+        col.insert(0, text, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+        col.insert(1, button, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+        let window = ui.window("Dispatch modal", RECT, col).unwrap();
+        let blocker = ui.widgets().button_unobserved("Modal").unwrap();
+        let dialog = ui.dialog(window.as_com_ref(), "Dialog", RECT, blocker).unwrap();
+
+        let press = |key| UiInput::Key(KeyStroke {
+            key,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        });
+        ui.input(press(KeyCode::Tab), "").unwrap();
+        ui.input(press(KeyCode::Home), "").unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(observed.cursor().unwrap(), 0);
+
+        let app = TestApp::new(dialog, messages, |dialog, ()| dialog.set_visibility(Visibility::Visible));
+        let btn_pos = Point { x: RECT.x + 40, y: RECT.y + 65 };
+        ui.input(UiInput::Pointer(btn_pos), "").unwrap();
+        ui.input(UiInput::Down { position: btn_pos, buttons: 1 }, "").unwrap();
+        ui.input(UiInput::Up { position: btn_pos, buttons: 1 }, "").unwrap();
+        app.update(&ui, SIZE).unwrap();
+        assert_eq!(observed.cursor().unwrap(), 6);
+    }
+}
+
+/// CaptureLost preserves focused=true and FocusLost preserves active=true.
+#[test]
+fn capture_lost_preserves_focus_and_focus_lost_preserves_capture() {
+    type LifecycleLog = Rc<std::cell::RefCell<Vec<(&'static str, bool, bool)>>>;
+    struct StateProbe(LifecycleLog);
+    impl neocogi_ui::LeafContent for StateProbe {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            match event {
+                WidgetEvent::FocusLost => self.0.borrow_mut().push(("focus_lost", state.focused, state.active)),
+                WidgetEvent::CaptureLost => self.0.borrow_mut().push(("capture_lost", state.focused, state.active)),
+                _ => {}
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let log = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let leaf = ui.widgets().leaf(StateProbe(log.clone()), WidgetOptions::NONE).unwrap();
+    let other = ui.widgets().button_unobserved("Other").unwrap();
+    let mut other_node = other.node_interface().unwrap();
+    other_node.set_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, leaf, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    col.insert(1, other, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let window = ui.window("Lifecycle flags", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Left-press leaf -> focused + active. Right-press NO_POINTER_FOCUS sibling -> CaptureLost with focused=true.
+    let leaf_pos = Point { x: RECT.x + 30, y: RECT.y + 35 };
+    let other_pos = Point { x: RECT.x + 30, y: RECT.y + 70 };
+    ui.input(UiInput::Pointer(leaf_pos), "").unwrap();
+    ui.input(UiInput::Down { position: leaf_pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Pointer(other_pos), "").unwrap();
+    ui.input(UiInput::Down { position: other_pos, buttons: 2 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(*log.borrow(), [("capture_lost", true, false)]);
+
+    // Release buttons, re-capture leaf with left press, then move focus away while holding left button.
+    log.borrow_mut().clear();
+    ui.input(UiInput::Up { position: other_pos, buttons: 3 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Pointer(leaf_pos), "").unwrap();
+    ui.input(UiInput::Down { position: leaf_pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    window.focus_widget(other_node.as_com_ref()).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(*log.borrow(), [("focus_lost", false, true)]);
+}
+
+/// committed_focus latches even when a later sibling fails update().
+#[test]
+fn committed_focus_latches_even_when_later_sibling_fails_update() {
+    struct FocusObserver(Rc<Cell<u32>>);
+    impl neocogi_ui::LeafContent for FocusObserver {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if matches!(event, WidgetEvent::FocusLost) {
+                self.0.set(self.0.get() + 1);
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct FailOnce(Rc<Cell<bool>>);
+    impl neocogi_ui::LeafContent for FailOnce {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if self.0.replace(false) {
+                Err(NC_E_INVALID_ARG)
+            } else {
+                Ok(GeometryChange::NoChange)
+            }
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let blurs = Rc::new(Cell::new(0));
+    let fail = Rc::new(Cell::new(false));
+    let observer = ui.widgets().leaf(FocusObserver(blurs.clone()), WidgetOptions::NONE).unwrap();
+    let observer_ref = observer.node_interface().unwrap();
+    let failing = ui.widgets().leaf(FailOnce(fail.clone()), WidgetOptions::NONE).unwrap();
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, observer, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    col.insert(1, failing, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let window = ui.window("Committed focus latch", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Focus observer and trigger a sibling failure on the same update that commits observer's focus.
+    window.focus_widget(observer_ref.as_com_ref()).unwrap();
+    fail.set(true);
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+
+    // Cancel must still deliver FocusLost to observer.
+    ui.input(UiInput::Cancel, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(blurs.get(), 1);
+}
+
+/// bring_to_front round-trip between two modals blurs the displaced modal's textbox.
+#[test]
+fn bring_window_to_front_round_trip_blurs_previous_modal_focus() {
+    let press = |key| UiInput::Key(KeyStroke {
+        key,
+        action: neocogi_ui::KeyAction::Pressed { repeat: false },
+        modifiers: 0,
+    });
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let base = ui.widgets().button_unobserved("Base").unwrap();
+    let window = ui.window("Base", RECT, base).unwrap();
+
+    let text = ui.widgets().textbox_unobserved("before").unwrap();
+    let observed = text.handle();
+    let d1 = ui.dialog(window.as_com_ref(), "D1", RECT, text).unwrap();
+    let b2 = ui.widgets().button_unobserved("D2").unwrap();
+    let d2 = ui.dialog(window.as_com_ref(), "D2", RECT, b2).unwrap();
+
+    d2.set_visibility(Visibility::Visible).unwrap();
+    d1.set_visibility(Visibility::Visible).unwrap();
+    ui.input(press(KeyCode::Tab), "").unwrap();
+    ui.input(press(KeyCode::Home), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.cursor().unwrap(), 0);
+
+    d2.raise().unwrap();
+    d1.raise().unwrap();
+    ui.input(UiInput::Text, "+new").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.text().unwrap(), "before+new");
+}

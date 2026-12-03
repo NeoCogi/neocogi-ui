@@ -56,13 +56,12 @@ shortcuts leave the editor unchanged.
 Each editor retains at most one pending request and one receipt, bounded to
 1 MiB of UTF-8 text. Cut deletes only after a successful write acknowledgement.
 Editing, moving the selection, or closing the widget cancels the pending receipt.
-A receipt can change the editor only during the same uninterrupted effective
-keyboard focus in which the operation started. Hiding or disabling its surface,
-moving to another control or window, or entering a menu, popup, or modal can
-end that focus. A remembered Tab target can resume with a new focus tenure,
-even when the editor received no update during the interruption. A delayed
-clipboard write can still finish at the platform after focus moves. The old
-acknowledgement can no longer delete the editor's selection.
+A receipt can change the editor only while it remains continuously focused.
+Hiding or disabling its surface, moving to another control or window, or entering
+a menu, popup, or modal delivers `WidgetEvent::FocusLost` and cancels the pending
+receipt, even when the editor's surface is skipped by ordinary updates during the
+interruption. A delayed clipboard write can still finish at the platform after
+focus moves; the old acknowledgement can no longer delete the editor's selection.
 Accepted cut/paste mutations participate in ordinary undo history and newline
 normalization. Clipboard denial or an unavailable browser capability preserves
 both text and the current UI frame. Browser access depends on the browser's

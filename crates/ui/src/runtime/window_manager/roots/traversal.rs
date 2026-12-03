@@ -46,7 +46,8 @@ impl WindowManager {
             self.pending_focus_lost = None;
         }
         for node in &mut self.surfaces.nodes {
-            flushed |= node.surface.body.flush_capture_lost(&style, &atlas, input)?;
+            let surface_focus = self.focused.filter(|target| target.surface == node.key).map(|target| target.node);
+            flushed |= node.surface.body.flush_capture_lost(surface_focus, &style, &atlas, input)?;
         }
         Ok(flushed)
     }
@@ -81,6 +82,11 @@ impl WindowManager {
 
     /// Publishes a renderable commit only after every input/callback/layout boundary has completed successfully.
     pub(crate) fn finish_update_cycle(&mut self, dimensions: Dimensioni) {
+        debug_assert!(self.pending_focus_lost.is_none(), "pending FocusLost must be flushed before frame commit");
+        debug_assert!(
+            self.surfaces.nodes.iter().all(|node| !node.surface.body.has_pending_capture_lost()),
+            "pending CaptureLost must be flushed before frame commit"
+        );
         self.ui_commit = Some(dimensions);
     }
 
@@ -97,21 +103,24 @@ impl WindowManager {
         // shared visible order so modal scope and popup ownership have one eligibility policy.
         let style = self.bundle.skin().clone();
         let modal = self.surfaces.active_modal_root();
-        let mut observed_focus = false;
         for index in 0..self.surfaces.visible_order.len() {
             let key = self.surfaces.visible_order[index];
             if self.surface_is_eligible(key, modal) {
                 let surface_focus = focused.filter(|target| target.surface == key).map(|target| target.node);
-                observed_focus |= self
+                let mut observed = false;
+                let result = self
                     .surfaces
                     .surface_mut(key)
                     .expect("visible update surface must remain retained")
                     .body
-                    .update(&style, atlas.clone(), input, surface_focus)?;
+                    .update(&style, atlas.clone(), input, surface_focus, &mut observed);
+                // Latch committed_focus before propagating any later sibling/surface error,
+                // matching InputRouter::committed_capture and the non-rollback error contract.
+                if observed {
+                    self.committed_focus = focused;
+                }
+                result?;
             }
-        }
-        if observed_focus {
-            self.committed_focus = focused;
         }
         self.reconcile_active_surface();
         Ok(())

@@ -40,6 +40,7 @@ impl UiRuntime {
         node: &mut Node,
         parent_transform: Transform,
         target: RuntimeNodeId,
+        focused_node: Option<RuntimeNodeId>,
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         input: InputSnapshot,
@@ -55,12 +56,12 @@ impl UiRuntime {
         let child_transform = parent_transform.push(node.state.layout);
 
         if node.id() == target {
-            if matches!(event, UiInputEvent::FocusLost) {
-                node.state.focused = false;
-            }
-            if matches!(event, UiInputEvent::CaptureLost) {
-                node.state.active = false;
-            }
+            // Preserve the independent non-revoked lifecycle state: CaptureLost must not blur
+            // a still-focused editor, and FocusLost must not cancel an active pointer drag.
+            let focused = !matches!(event, UiInputEvent::FocusLost) && focused_node == Some(target);
+            let active = !matches!(event, UiInputEvent::CaptureLost) && self.input_router.is_left_captured(target, input.mouse_buttons);
+            node.state.focused = focused;
+            node.state.active = active;
             let local_clip = screen_clip.relative_to(screen_origin);
             let content_clip = local_clip
                 .positive_intersection(content_rect)
@@ -74,9 +75,9 @@ impl UiRuntime {
                 atlas,
                 false,
                 false,
+                focused,
                 false,
-                false,
-                false,
+                active,
                 input.mouse_buttons,
                 input.modifiers,
             );
@@ -91,7 +92,7 @@ impl UiRuntime {
             let found = node
                 .with_children_mut(|children| {
                     for child in children.iter_mut() {
-                        if self.deliver_lifecycle_event(child, child_transform, target, style, atlas, input, event.clone())? {
+                        if self.deliver_lifecycle_event(child, child_transform, target, focused_node, style, atlas, input, event.clone())? {
                             return Ok::<bool, neocogi_com_sdk::NcStatus>(true);
                         }
                     }

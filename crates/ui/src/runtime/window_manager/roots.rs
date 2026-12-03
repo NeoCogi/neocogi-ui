@@ -513,15 +513,24 @@ impl SurfaceBody {
         }
     }
 
+    /// Reports whether this body has an unflushed CaptureLost delivery.
+    fn has_pending_capture_lost(&self) -> bool {
+        match self {
+            Self::Widgets { runtime, .. } => runtime.has_pending_capture_lost(),
+            Self::Menu(_) => false,
+        }
+    }
+
     /// Flushes a pending CaptureLost lifecycle event directly to the evicted capture owner.
     fn flush_capture_lost(
         &mut self,
+        focused_node: Option<RuntimeNodeId>,
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         input: crate::runtime::input::InputSnapshot,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
         match self {
-            Self::Widgets { root, runtime, .. } => runtime.flush_capture_lost(root, style, atlas, input),
+            Self::Widgets { root, runtime, .. } => runtime.flush_capture_lost(root, focused_node, style, atlas, input),
             Self::Menu(_) => Ok(false),
         }
     }
@@ -634,17 +643,18 @@ impl SurfaceBody {
         }
     }
 
-    /// Updates widgets and reports whether `focused_node` actually observed `focused == true`.
+    /// Updates widgets and sets `*observed_focus = true` as soon as `focused_node` observes `focused == true`.
     fn update(
         &mut self,
         style: &Skin,
         atlas: crate::runtime::AtlasHandle,
         input: crate::runtime::input::InputSnapshot,
         focused_node: Option<RuntimeNodeId>,
-    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        observed_focus: &mut bool,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         match self {
-            Self::Widgets { root, runtime, .. } => runtime.update_tree_root(root, style, atlas, input, focused_node),
-            Self::Menu(_) => Ok(false),
+            Self::Widgets { root, runtime, .. } => runtime.update_tree_root(root, style, atlas, input, focused_node, observed_focus),
+            Self::Menu(_) => Ok(()),
         }
     }
 

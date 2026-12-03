@@ -299,9 +299,13 @@ impl RichTextArea {
 
     /// Applies focused editor input after clipboard processing for the same runtime update.
     fn edit_input(&mut self, ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, key: Option<KeyEvent>) -> Result<Change, NcStatus> {
-        if matches!(input, Some(UiInputEvent::FocusLost | UiInputEvent::CaptureLost)) {
+        if matches!(input, Some(UiInputEvent::FocusLost)) {
             self.selecting = false;
             self.pending = None;
+            return Ok(Change::NoChange);
+        }
+        if matches!(input, Some(UiInputEvent::CaptureLost)) {
+            self.selecting = false;
             return Ok(Change::NoChange);
         }
         self.advance_clipboard(ctx, key)?;

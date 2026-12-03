@@ -916,7 +916,9 @@ impl WindowManager {
     /// Raises one authenticated window inside its structural layer.
     pub fn bring_window_to_front(&mut self, window: &WindowHandle) -> Result<(), SurfaceMutationError> {
         let root = self.window_id(window)?;
-        self.bring_window_to_front_id(root)
+        self.bring_window_to_front_id(root)?;
+        self.reconcile_active_surface();
+        Ok(())
     }
 
     /// Raises one already authenticated internal window identity inside its structural layer.

@@ -605,7 +605,7 @@ impl Runtime {
                 break;
             }
         }
-        {
+        let final_flushed = {
             let mut context = storage.context()?;
             if context.window_manager.tooltip_needs_update() {
                 // Read the selected foreign provider under the same phase rules as other observations.
@@ -615,8 +615,17 @@ impl Runtime {
             }
             // A final input End or tooltip provider may release the controller before frame commit.
             storage.layout_after_modal_retirement(&mut context, dimensions)?;
-            context.window_manager.finish_update_cycle(dimensions);
+            let flushed = context.window_manager.flush_revoked_targets()?;
+            if flushed {
+                context.window_manager.event_result()?;
+                storage.phase_result()?;
+            }
+            flushed
+        };
+        if final_flushed {
+            self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
         }
+        storage.context()?.window_manager.finish_update_cycle(dimensions);
         storage.dimensions.set(size);
         storage.pending.set(false);
         Ok(())
@@ -638,13 +647,22 @@ impl Runtime {
                 return Err(UI_E_EVENT_LIMIT);
             }
             self.storage.layout_boundary(dimensions)?;
+            let flushed = {
+                let mut context = self.storage.context()?;
+                let flushed = context.window_manager.flush_revoked_targets()?;
+                if flushed {
+                    context.window_manager.event_result()?;
+                    self.storage.phase_result()?;
+                }
+                flushed
+            };
             let reconciled = {
                 let mut context = self.storage.context()?;
                 context.reconcile_choice_menus()?
             };
             self.storage.refresh_dispatch_widgets(widgets)?;
-            let mut progressed = reconciled;
-            if reconciled {
+            let mut progressed = flushed || reconciled;
+            if flushed || reconciled {
                 spend_dispatch_budget(remaining)?;
             }
             for mut widget in widgets.iter() {

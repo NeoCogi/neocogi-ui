@@ -163,10 +163,16 @@ impl UiRuntime {
         self.input_router.clear_pointer_targets()
     }
 
+    /// Reports whether this surface has an unflushed CaptureLost delivery.
+    pub(crate) const fn has_pending_capture_lost(&self) -> bool {
+        self.input_router.pending_capture_lost().is_some()
+    }
+
     /// Delivers a targeted `CaptureLost` event if this surface has an evicted capture owner.
     pub(crate) fn flush_capture_lost(
         &mut self,
         root: &mut Node,
+        focused_node: Option<RuntimeNodeId>,
         style: &Skin,
         atlas: &crate::runtime::AtlasHandle,
         input: InputSnapshot,
@@ -174,7 +180,7 @@ impl UiRuntime {
         let Some(id) = self.input_router.pending_capture_lost() else {
             return Ok(false);
         };
-        let delivered = self.deliver_lifecycle_event(root, self.root_transform, id, style, atlas, input, UiInputEvent::CaptureLost)?;
+        let delivered = self.deliver_lifecycle_event(root, self.root_transform, id, focused_node, style, atlas, input, UiInputEvent::CaptureLost)?;
         self.input_router.clear_pending_capture_lost();
         Ok(delivered)
     }
@@ -188,7 +194,7 @@ impl UiRuntime {
         atlas: &crate::runtime::AtlasHandle,
         input: InputSnapshot,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        self.deliver_lifecycle_event(root, self.root_transform, id, style, atlas, input, UiInputEvent::FocusLost)
+        self.deliver_lifecycle_event(root, self.root_transform, id, None, style, atlas, input, UiInputEvent::FocusLost)
     }
 
     /// Measures one persistent root node for auto-size without introducing a parallel projection.
@@ -223,7 +229,7 @@ impl UiRuntime {
         Ok(())
     }
 
-    /// Updates the eligible tree and reports whether `focused_node` actually observed `focused == true`.
+    /// Updates the eligible tree and sets `*observed_focus = true` as soon as `focused_node` observes `focused == true`.
     pub(crate) fn update_tree_root(
         &mut self,
         root: &mut Node,
@@ -231,12 +237,12 @@ impl UiRuntime {
         atlas: crate::runtime::AtlasHandle,
         input: InputSnapshot,
         focused_node: Option<RuntimeNodeId>,
-    ) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        observed_focus: &mut bool,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
-        let mut observed_focus = false;
-        self.update_node_ref(root, self.root_transform, style, atlas, input, focused_node, &mut observed_focus)?;
+        self.update_node_ref(root, self.root_transform, style, atlas, input, focused_node, observed_focus)?;
         self.input_router.sanitize_transient_targets(std::slice::from_mut(root), self.root_transform);
-        Ok(observed_focus)
+        Ok(())
     }
 
     /// Takes the focus target requested by the most recent accepted pointer press in this tree.

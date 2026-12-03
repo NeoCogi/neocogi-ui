@@ -299,8 +299,9 @@ impl<'a> WidgetUpdateCtx<'a> {
 
     /// Returns whether this widget owns pointer capture while the left button is held.
     ///
-    /// Widgets that retain a local drag mode must reconcile it from this value on every update.
-    /// A `false` value is the complete capture-loss signal; no separate lifecycle callback runs.
+    /// When capture is revoked without a matching physical release (for example on `Cancel`,
+    /// modal preemption, or a competing press), the runtime also delivers a targeted
+    /// `UiInputEvent::CaptureLost` event to the evicted owner.
     pub fn active(&self) -> bool {
         // UiRuntime commits this immutable capture snapshot before calling Widget::update.
         self.common.active

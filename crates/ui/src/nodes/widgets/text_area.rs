@@ -361,6 +361,12 @@ fn textarea_layout(bounds: Recti, atlas: &AtlasHandle, state: &TextEditor, font:
 
 /// Applies multiline editing and requests parent-owned scrolling when the caret moves.
 fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, state: &mut TextEditor, font: FontId) -> TextAreaUpdateOutcome {
+    if matches!(input, Some(UiInputEvent::FocusLost)) {
+        // Check FocusLost before taking `state.reveal_caret` so a programmatic caret reveal
+        // scheduled prior to blur survives until the next ordinary update.
+        state.editing.pending = None;
+        return TextAreaUpdateOutcome::default();
+    }
     // External cursor and text setters schedule reveal without fabricating an input event.
     let mut outcome = TextAreaUpdateOutcome::default();
     let mut ensure_visible = std::mem::take(&mut state.reveal_caret);
@@ -381,10 +387,6 @@ fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, 
         _ => None,
     };
 
-    if matches!(input, Some(UiInputEvent::FocusLost)) {
-        state.editing.pending = None;
-        return TextAreaUpdateOutcome::default();
-    }
     match super::clipboard::advance(
         &mut state.editing,
         state.runtime.state.host(),

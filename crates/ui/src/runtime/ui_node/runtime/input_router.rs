@@ -28,17 +28,18 @@
 // POSSIBILITY OF SUCH DAMAGE.
 //
 
-//! Input target selection plus persistent focus and transient pointer-target lifecycle.
+//! Input target selection and transient pointer-target lifecycle within one surface tree.
 
 use super::*;
 
 /// Per-tree state machine that turns normalized raw input into one node-local delivery.
 ///
-/// `WindowManager` chooses which retained root may receive an input event. `InputRouter` then owns
-/// every decision inside that root: hit testing, ancestor bubbling, focus, hover, pointer capture,
-/// and staging the sole [`UiInputEvent`] consumed by the subsequent widget update traversal. It
-/// never invokes application subscribers or handles semantic [`crate::runtime::WidgetEvent`] payloads;
-/// those belong to the application's standard message channel.
+/// `WindowManager` chooses which retained root may receive an input event and owns the runtime's
+/// sole keyboard focus target. `InputRouter` owns intra-tree pointer hit testing, ancestor
+/// bubbling, hover, pointer capture, Tab-stop enumeration, and staging the sole [`UiInputEvent`]
+/// consumed by the subsequent widget update traversal. It never invokes application subscribers
+/// or handles semantic [`crate::runtime::WidgetEvent`] payloads; those belong to the application's
+/// standard message channel.
 ///
 /// The router stores node identities rather than widget borrows. This lets routing finish before
 /// `UiRuntime` begins its full mutable update traversal and lets layout or topology changes validate
@@ -156,6 +157,13 @@ impl InputRouter {
     /// Returns the capture owner awaiting targeted `CaptureLost` delivery, if any.
     pub(super) const fn pending_capture_lost(&self) -> Option<RuntimeNodeId> {
         self.pending_capture_lost
+    }
+
+    /// Returns whether `id` currently owns active left-button pointer capture.
+    pub(super) fn is_left_captured(&self, id: RuntimeNodeId, mouse_buttons: MouseButton) -> bool {
+        self.capture
+            .is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
+            && mouse_buttons.intersects(MouseButton::LEFT)
     }
 
     /// Clears the pending `CaptureLost` marker after delivery completes.
