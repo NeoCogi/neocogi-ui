@@ -520,7 +520,7 @@ impl Runtime {
         let storage = &self.storage;
         storage.factory.state.error.set(None);
         let dimensions = Dimensioni::new(size.width, size.height);
-        let mut first = {
+        {
             let mut context = storage.context()?;
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
@@ -537,12 +537,14 @@ impl Runtime {
                 context.window_manager.event_result()?;
                 storage.phase_result()?;
             }
-            !reconciled
-        };
+        }
         // All retained traversal ownership is back in storage before entering the
         // application. A handler can remove/create windows or edit ordinary topology.
         let mut remaining = EVENT_DISPATCH_LIMIT;
         self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
+        // The recovery pass above belongs to the interrupted cancellation. The new cycle
+        // still needs its ordinary update after dispatch may have mounted or changed widgets.
+        let mut first = true;
         loop {
             if remaining == 0 {
                 return Err(UI_E_EVENT_LIMIT);

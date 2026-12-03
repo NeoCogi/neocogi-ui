@@ -155,7 +155,9 @@ the attempted input without routing it. Consuming Cancel always revokes retained
 focus and capture within its Begin/End scope, including when Begin or pre-route
 cleanup fails. A failed Cancel still owes widgets an eventless update. On recovery
 that update runs after initial layout and before application dispatch or input,
-so a queued input or application handler resumes after the widget update.
+so a queued input or application handler resumes after the widget update. A
+recovery cycle with no raw input still performs its ordinary eventless update
+after application and descendant work settles.
 Later input stays queued on failure. An eventless
 update and initial pending-work dispatch have no input scope. One consumed scope
 charges one unit of the shared dispatch budget when an application is present,

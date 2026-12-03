@@ -258,3 +258,59 @@ fn rejected_cancel_revokes_caption_capture_and_preserves_a_fresh_press() {
     app.update(&ui, SIZE).unwrap();
     assert_eq!(app.state().trace, ["cancel", "end", "up", "end", "down", "end", "up", "close", "end"]);
 }
+
+/// Counts ordinary updates of a leaf that appears after the cancelled scope has been reconciled.
+struct RecoveryLeaf(Rc<Cell<u32>>);
+
+impl neocogi_ui::LeafContent for RecoveryLeaf {
+    /// Gives the fixture a fixed, visible allocation in the new window.
+    fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+        Ok(Size { width: 20, height: 20 })
+    }
+
+    /// The fresh widget must see the ordinary eventless update after mounting.
+    fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+        assert!(matches!(event, WidgetEvent::None));
+        self.0.set(self.0.get() + 1);
+        Ok(GeometryChange::NoChange)
+    }
+
+    /// This fixture observes update delivery without painting anything.
+    fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+        Ok(())
+    }
+}
+
+/// Recovery dispatch can add widgets after the old scope's neutral update even with no queued input.
+#[test]
+fn cancel_recovery_updates_new_windows_in_the_eventless_frame() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let body = ui.widgets().button_unobserved("Existing window").unwrap();
+    let _window = ui.window("Existing window", RECT, body).unwrap();
+    let updates = Rc::new(Cell::new(0));
+    let (_, messages) = std::sync::mpsc::channel();
+    let app = TestApp::with_context(
+        State { ui: ui.clone(), trace: Vec::new(), failure: Failure::Begin },
+        messages,
+        State::handle,
+        updates.clone(),
+        |state, updates| {
+            use neocogi_ui::events::ApplyOutcome;
+            if state.trace == ["cancel", "end"] {
+                let leaf = state.ui.widgets().leaf(RecoveryLeaf(updates.clone()), WidgetOptions::NONE)?;
+                state.ui.window("New on recovery", RECT, leaf).map_err(|(status, _)| status)?;
+                state.trace.push("mounted");
+                Ok(ApplyOutcome::ChangesApplied)
+            } else {
+                Ok(ApplyOutcome::NothingPending)
+            }
+        },
+    ).with_input_boundary(|state, boundary, _| state.boundary(boundary, &()));
+
+    ui.input(UiInput::Cancel, "").unwrap();
+    assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(updates.get(), 0);
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(app.state().trace, ["cancel", "end", "mounted"]);
+    assert_eq!(updates.get(), 1);
+}
