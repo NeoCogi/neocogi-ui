@@ -144,10 +144,9 @@ impl UiRuntime {
         Self::default()
     }
 
-    /// Clears update-cycle metrics before the initial synchronization layout.
+    /// Clears event-local routing state before the initial synchronization layout.
     pub(crate) fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
-        // InputRouter independently clears event-local delivery while preserving focus/capture;
-        // UiRuntime resets only traversal metrics owned by the remaining runtime phases.
+        // InputRouter clears event-local delivery while preserving live pointer capture.
         self.input_router.begin_update(mouse_buttons)
     }
 
@@ -270,12 +269,11 @@ impl UiRuntime {
         &mut self,
         roots: &mut [Node],
         style: &Skin,
-        mouse_buttons: MouseButton,
         event: &UiInputEvent,
     ) -> Option<bool> {
         // Supply committed layout state explicitly; InputRouter owns no measurement or transform.
         self.input_router
-            .route_captured_pointer_input_event(roots, self.root_transform, style, mouse_buttons, event)
+            .route_captured_pointer_input_event(roots, self.root_transform, style, event)
     }
 
     /// Routes keyboard or text input directly to the WindowManager-owned focus node.

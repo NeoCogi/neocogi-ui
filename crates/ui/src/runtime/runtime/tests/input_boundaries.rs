@@ -1464,3 +1464,130 @@ fn sibling_disabling_captured_widget_during_mouse_up_does_not_emit_spurious_capt
     ui.update(SIZE).unwrap();
     assert_eq!(capture_lost.get(), 0);
 }
+
+/// Disabling a target widget via NO_INTERACT during its MouseDown traversal pairs the observed press with CaptureLost and suppresses drag/release.
+#[test]
+fn sibling_disabling_target_during_mouse_down_pairs_press_with_capture_lost() {
+    struct Disabler {
+        armed: Rc<Cell<bool>>,
+        target: Rc<RefCell<Option<neocogi_com_sdk::WeakComBox<neocogi_ui::IWidgetAbi>>>>,
+    }
+    impl neocogi_ui::LeafContent for Disabler {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 20 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if self.armed.replace(false)
+                && let Some(target) = self.target.borrow_mut().as_mut()
+            {
+                target.set_flags(WidgetOptions::NO_INTERACT)?;
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct PressProbe {
+        saw_active: Rc<Cell<bool>>,
+        saw_focused: Rc<Cell<bool>>,
+        painted_active: Rc<Cell<bool>>,
+        painted_focused: Rc<Cell<bool>>,
+        events: Rc<RefCell<Vec<&'static str>>>,
+    }
+    impl neocogi_ui::LeafContent for PressProbe {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if state.active {
+                self.saw_active.set(true);
+            }
+            if state.focused {
+                self.saw_focused.set(true);
+            }
+            let tag = match event {
+                WidgetEvent::Down { .. } => Some("down"),
+                WidgetEvent::Drag { .. } => Some("drag"),
+                WidgetEvent::Up { .. } => Some("up"),
+                WidgetEvent::CaptureLost => Some("capture_lost"),
+                WidgetEvent::FocusLost => Some("focus_lost"),
+                _ => None,
+            };
+            if let Some(tag) = tag {
+                self.events.borrow_mut().push(tag);
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, state: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            self.painted_active.set(state.active);
+            self.painted_focused.set(state.focused);
+            Ok(())
+        }
+    }
+
+    let (renderer, _) = renderer();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let armed = Rc::new(Cell::new(false));
+    let target_slot = Rc::new(RefCell::new(None));
+    let saw_active = Rc::new(Cell::new(false));
+    let saw_focused = Rc::new(Cell::new(false));
+    let painted_active = Rc::new(Cell::new(true));
+    let painted_focused = Rc::new(Cell::new(true));
+    let events = Rc::new(RefCell::new(Vec::new()));
+
+    let first = ui
+        .widgets()
+        .leaf(
+            Disabler {
+                armed: armed.clone(),
+                target: target_slot.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    let second = ui
+        .widgets()
+        .leaf(
+            PressProbe {
+                saw_active: saw_active.clone(),
+                saw_focused: saw_focused.clone(),
+                painted_active: painted_active.clone(),
+                painted_focused: painted_focused.clone(),
+                events: events.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    *target_slot.borrow_mut() = Some(second.node_interface().unwrap());
+
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, first, LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
+    col.insert(1, second, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let _window = ui.window("Disable on press", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Arm the earlier sibling to set NO_INTERACT on the target during its MouseDown update.
+    // Because ComNode refreshes properties after the node's update, the press is observed once
+    // and then immediately torn down with paired FocusLost + CaptureLost before paint.
+    armed.set(true);
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.render(SIZE, renderer.as_com_ref()).unwrap();
+
+    // Follow-up drag and release must be suppressed with no further events.
+    ui.input(UiInput::Pointer(Point { x: pos.x + 5, y: pos.y }), "").unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Up { position: Point { x: pos.x + 5, y: pos.y }, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(saw_active.get());
+    assert!(saw_focused.get());
+    assert!(!painted_active.get());
+    assert!(!painted_focused.get());
+    assert_eq!(*events.borrow(), vec!["down", "focus_lost", "capture_lost"]);
+}

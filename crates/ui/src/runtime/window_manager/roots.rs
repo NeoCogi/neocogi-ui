@@ -597,11 +597,11 @@ impl SurfaceBody {
     }
 
     /// Routes drag continuation or release to the captured application node, if this is a widget body.
-    fn route_captured_pointer(&mut self, style: &Skin, mouse_buttons: MouseButton, event: &UiInputEvent) -> Option<bool> {
+    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Option<bool> {
         let Self::Widgets { root, runtime, .. } = self else {
             return None;
         };
-        runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, mouse_buttons, event)
+        runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, event)
     }
 
     /// Returns whether a widget runtime accepts an ordinary pointer hit for the staged event.

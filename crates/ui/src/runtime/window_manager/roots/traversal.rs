@@ -426,7 +426,7 @@ impl WindowManager {
                                     .surface_mut(surface)
                                     .expect("captured window must remain retained")
                                     .body
-                                    .route_captured_pointer(&style, input.mouse_buttons, event)
+                                    .route_captured_pointer(&style, event)
                                     .is_some()
                             }
                         }
@@ -435,7 +435,7 @@ impl WindowManager {
                             .surface_mut(surface)
                             .expect("captured popup must remain retained")
                             .body
-                            .route_captured_pointer(&style, input.mouse_buttons, event)
+                            .route_captured_pointer(&style, event)
                             .is_some(),
                     };
                 }

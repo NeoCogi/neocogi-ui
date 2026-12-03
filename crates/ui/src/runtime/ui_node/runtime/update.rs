@@ -128,25 +128,17 @@ impl UiRuntime {
             .positive_intersection(content_rect)
             .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
 
-        // Commit any staged routed event's pointer-capture transition at the exact moment this
-        // target is reached, so an earlier sibling error never leaves phantom capture state.
+        // Atomically consume any staged event, commit its capture transition, and snapshot
+        // interaction flags under one NO_INTERACT gate before invoking user code.
         let (opt, _keyboard) = node_interaction_config(node);
-        let id = node.id();
-        let routed = self.input_router.take_routed_event(id);
-        if let Some((ref raw_event, result)) = routed {
-            self.input_router.update_pointer_capture(id, result, raw_event, input.mouse_buttons);
-        }
-        // Snapshot interaction before invoking user code so all reads during this update are stable.
-        let (hovered, focused, clicked, active) = self
-            .input_router
-            .commit_interaction_snapshot(id, focused_node, input, opt);
-        if focused {
+        let update = self.input_router.prepare_node_update(node.id(), focused_node, input, opt);
+        if update.focused {
             *observed_focus = true;
         }
 
         // Only the preselected recipient takes the routed event; all other nodes still receive their
         // normal eventless update in parent-first order.
-        let event = routed.map(|(event, _)| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
+        let event = update.event.map(|event| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
         let accepts_pointer_input = self.input_router.accepts_pointer_input();
         let screen_content_rect = content_rect.translated(screen_origin);
         let screen_content_clip = content_clip.translated(screen_origin);
@@ -156,10 +148,10 @@ impl UiRuntime {
             style,
             &atlas,
             accepts_pointer_input,
-            hovered,
-            focused,
-            clicked,
-            active,
+            update.hovered,
+            update.focused,
+            update.clicked,
+            update.active,
             input.mouse_buttons,
             input.modifiers,
         );

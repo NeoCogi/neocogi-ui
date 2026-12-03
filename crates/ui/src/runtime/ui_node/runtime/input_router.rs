@@ -110,10 +110,19 @@ impl RouteResult {
     }
 }
 
+/// Atomic interaction state and optional routed event delivered to one node during update.
+pub(super) struct NodeUpdateInput {
+    pub(super) hovered: bool,
+    pub(super) focused: bool,
+    pub(super) clicked: bool,
+    pub(super) active: bool,
+    pub(super) event: Option<UiInputEvent>,
+}
+
 impl InputRouter {
     /// Clears event-local state before a new explicit UI update begins.
     ///
-    /// Focus and capture intentionally survive this boundary because they describe interaction
+    /// Pointer capture intentionally survives this boundary because it describes interaction
     /// spanning several raw events. A routed event and click marker belong to exactly one update
     /// transaction and must never leak into a later call.
     pub(super) fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
@@ -220,44 +229,80 @@ impl InputRouter {
         }
     }
 
-    /// Takes the pending raw event and its route classification only when `node` is its recipient.
-    pub(super) fn take_routed_event(&mut self, node: RuntimeNodeId) -> Option<(UiInputEvent, RouteResult)> {
-        // Leave the event intact while unrelated nodes update; traversal order cannot redirect it.
-        if self.routed_event.as_ref().is_some_and(|(recipient, _, _)| *recipient == node) {
-            self.routed_event.take().map(|(_, event, result)| (event, result))
-        } else {
-            None
-        }
-    }
-
     /// Returns whether `id` received the current one-update click transition.
     pub(super) fn is_clicked(&self, id: RuntimeNodeId) -> bool {
         self.clicked == Some(id)
     }
 
-    /// Commits the interaction snapshot exposed to one node during the full-tree update.
-    pub(super) fn commit_interaction_snapshot(
+    /// Retires released pointer buttons from any live capture without recording a revoked tail.
+    fn retire_released_capture_buttons(&mut self, mouse_buttons: MouseButton) {
+        if let Some(capture) = self.capture.as_mut() {
+            capture.buttons &= mouse_buttons;
+            if capture.buttons.is_empty() {
+                self.capture = None;
+            }
+        }
+    }
+
+    /// Atomically consumes any staged routed event for `id`, commits its pointer-capture
+    /// transition, and returns the consistent interaction snapshot and event for this update.
+    pub(super) fn prepare_node_update(
         &mut self,
         id: RuntimeNodeId,
         focused_node: Option<RuntimeNodeId>,
         input: InputSnapshot,
         opt: WidgetOption,
-    ) -> (bool, bool, bool, bool) {
-        // A disabled surface must observe a completely neutral snapshot even if its identity was
-        // selected before a state change disabled it.
+    ) -> NodeUpdateInput {
+        let routed = self.routed_event.take_if(|(recipient, _, _)| *recipient == id);
+
+        // A non-interactive node observes a neutral snapshot and never acquires new capture or
+        // receives fresh routed input, even if an earlier sibling disabled it during this update.
         if opt.intersects(WidgetOption::NO_INTERACT) {
-            return (false, false, false, false);
+            let mut event = None;
+            if let Some((_, raw, result)) = routed {
+                match raw {
+                    UiInputEvent::MouseDown { button, .. } if result == RouteResult::Captured => {
+                        self.revoked |= button & input.mouse_buttons;
+                    }
+                    UiInputEvent::MouseUp { .. } if self.capture.is_some_and(|c| c.target == id) => {
+                        self.retire_released_capture_buttons(input.mouse_buttons);
+                        event = Some(raw);
+                    }
+                    _ => {}
+                }
+            }
+            return NodeUpdateInput {
+                hovered: false,
+                focused: false,
+                clicked: false,
+                active: false,
+                event,
+            };
         }
 
-        // Hover is owned authoritatively by InputRouter (preserved across non-pointer updates
-        // and cleared immediately by Cancel, modal exclusion, or PointerLeft).
-        let hovered = self.hover == Some(id);
+        let event = routed.map(|(_, raw, result)| {
+            if let UiInputEvent::MouseDown { button, .. } = raw
+                && result == RouteResult::Captured
+                && !button.is_empty()
+            {
+                if let Some(capture) = self.capture.as_mut().filter(|capture| capture.target == id) {
+                    capture.buttons |= button;
+                } else {
+                    self.invalidate_pointer_capture();
+                    self.capture = Some(PointerCapture { target: id, buttons: button });
+                }
+            }
+            self.retire_released_capture_buttons(input.mouse_buttons);
+            raw
+        });
 
-        // Active derives directly from router-owned capture; focus comes solely from WindowManager.
-        let focused = focused_node == Some(id);
-        let active = self.is_left_captured(id, input.mouse_buttons);
-        let clicked = self.clicked == Some(id);
-        (hovered, focused, clicked, active)
+        NodeUpdateInput {
+            hovered: self.hover == Some(id),
+            focused: focused_node == Some(id),
+            clicked: self.clicked == Some(id),
+            active: self.is_left_captured(id, input.mouse_buttons),
+            event,
+        }
     }
 
     /// Returns the geometric hit before the event may bubble to an ancestor.
@@ -420,7 +465,6 @@ impl InputRouter {
         roots: &mut [Node],
         root_transform: Transform,
         style: &Skin,
-        mouse_buttons: MouseButton,
         event: &UiInputEvent,
     ) -> Option<bool> {
         let capture = self.capture?.target;
@@ -428,33 +472,10 @@ impl InputRouter {
         self.hover = None;
         let result = self.route_input_event_to_target(roots, capture, root_transform, style, event);
         if !result.is_consumed() {
-            // No routed event was staged for update_node_ref; retire any released buttons now.
-            self.update_pointer_capture(capture, result, event, mouse_buttons);
+            // The captured node could not receive its continuation; invalidate and queue CaptureLost.
+            self.invalidate_pointer_capture();
         }
         Some(result.is_consumed())
-    }
-
-    /// Applies runtime pointer-capture ownership at the moment the target consumes its routed event.
-    pub(super) fn update_pointer_capture(&mut self, owner: RuntimeNodeId, result: RouteResult, event: &UiInputEvent, mouse_buttons: MouseButton) {
-        if let UiInputEvent::MouseDown { button, .. } = event
-            && result == RouteResult::Captured
-            && !button.is_empty()
-        {
-            if let Some(capture) = self.capture.as_mut().filter(|capture| capture.target == owner) {
-                capture.buttons |= *button;
-            } else {
-                self.invalidate_pointer_capture();
-                self.capture = Some(PointerCapture { target: owner, buttons: *button });
-            }
-        }
-        if let Some(capture) = self.capture.as_mut() {
-            // A routed release has reached its owner. Retire released bits without recording
-            // a revoked tail, independently of other held buttons.
-            capture.buttons &= mouse_buttons;
-            if capture.buttons.is_empty() {
-                self.capture = None;
-            }
-        }
     }
 
     /// Routes one topmost ordinary hit and bubbles an ignored event only through its ancestors.
@@ -646,4 +667,63 @@ fn collect_tab_stops(node: &Node, parent_transform: Transform, output: &mut Vec<
             collect_tab_stops(child, child_transform, output);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot(mouse_buttons: MouseButton) -> InputSnapshot {
+        InputSnapshot {
+            mouse_pos: Vec2i::new(5, 5),
+            mouse_buttons,
+            modifiers: crate::runtime::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn prepare_node_update_skips_capture_and_delivery_when_node_is_no_interact_on_mouse_down() {
+        let mut router = InputRouter::default();
+        let id = RuntimeNodeId::allocate();
+        let down = UiInputEvent::MouseDown {
+            pos: Vec2i::new(5, 5),
+            button: MouseButton::LEFT,
+        };
+        router.push_routed_event(id, down, RouteResult::Captured);
+
+        let update = router.prepare_node_update(id, Some(id), snapshot(MouseButton::LEFT), WidgetOption::NO_INTERACT);
+        assert!(!update.hovered);
+        assert!(!update.focused);
+        assert!(!update.clicked);
+        assert!(!update.active);
+        assert!(update.event.is_none());
+        assert!(!router.is_left_captured_target(id));
+        assert!(router.pending_capture_lost().is_none());
+        assert_eq!(router.begin_update(MouseButton::LEFT).bits(), MouseButton::LEFT.bits());
+    }
+
+    #[test]
+    fn prepare_node_update_retires_live_capture_without_capture_lost_when_no_interact_on_mouse_up() {
+        let mut router = InputRouter::default();
+        let id = RuntimeNodeId::allocate();
+        let down = UiInputEvent::MouseDown {
+            pos: Vec2i::new(5, 5),
+            button: MouseButton::LEFT,
+        };
+        router.push_routed_event(id, down, RouteResult::Captured);
+        let first = router.prepare_node_update(id, None, snapshot(MouseButton::LEFT), WidgetOption::NONE);
+        assert!(first.active);
+        assert!(router.is_left_captured_target(id));
+
+        let up = UiInputEvent::MouseUp {
+            pos: Vec2i::new(5, 5),
+            button: MouseButton::LEFT,
+        };
+        router.push_routed_event(id, up, RouteResult::Captured);
+        let second = router.prepare_node_update(id, None, snapshot(MouseButton::NONE), WidgetOption::NO_INTERACT);
+        assert!(!second.active);
+        assert!(matches!(second.event, Some(UiInputEvent::MouseUp { .. })));
+        assert!(!router.is_left_captured_target(id));
+        assert!(router.pending_capture_lost().is_none());
+    }
 }
