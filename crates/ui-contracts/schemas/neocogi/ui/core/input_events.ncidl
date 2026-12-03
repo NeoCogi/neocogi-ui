@@ -2,7 +2,8 @@
 enum WidgetEvent: u8 {
     /// Ordinary eventless update, including animation or state synchronization.
     None,
-    /// Native focus or capture was lost.
+    /// Native focus or capture was lost; observed in the input boundary and never delivered to a widget.
+    /// Widgets receive targeted FocusLost and CaptureLost lifecycle events instead.
     Cancel,
     /// This widget lost keyboard focus (Cancel, Tab, click elsewhere, modal, menu, hide, or window switch).
     FocusLost,

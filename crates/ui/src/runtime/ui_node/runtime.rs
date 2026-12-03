@@ -374,7 +374,7 @@ fn contains_active_node(node: &Node, id: RuntimeNodeId, parent_transform: Transf
         return false;
     }
     if node.id() == id {
-        return true;
+        return !node.data.policy().0.intersects(WidgetOption::NO_INTERACT);
     }
     if !node_children_visible(node) {
         return false;

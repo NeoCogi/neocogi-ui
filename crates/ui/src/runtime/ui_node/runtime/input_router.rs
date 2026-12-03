@@ -126,6 +126,14 @@ impl InputRouter {
         self.clicked = None;
         self.requested_focus = None;
         self.pointer_event_active = false;
+        // If an earlier sibling failed during a MouseUp update, capture was cleared by routing
+        // while committed_capture stayed set. Promote it to CaptureLost so any recovery cycle
+        // (eventless update, MouseMove, Key, or Cancel) notifies the former owner cleanly.
+        if self.capture.is_none()
+            && let Some(committed) = self.committed_capture.take()
+        {
+            self.pending_capture_lost = Some(committed);
+        }
     }
 
     /// Establishes routing policy and event-local flags for one normalized raw input event.

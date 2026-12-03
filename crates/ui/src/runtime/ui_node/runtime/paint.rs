@@ -78,8 +78,11 @@ impl UiRuntime {
         let content_rect = frame_geometry.content_or_empty();
         let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
         let enabled = ancestors_enabled && matches!(node.state.participation, crate::runtime::ChildParticipation::Active);
+        let hovered = enabled
+            && !node.data.policy().0.intersects(WidgetOption::NO_INTERACT)
+            && self.input_router.hover_target() == Some(node.id());
         let focused = enabled && focused_node == Some(node.id());
-        let control_state = crate::runtime::ControlState::from_interaction(enabled, node.state.hovered, focused, node.state.active && node.state.hovered);
+        let control_state = crate::runtime::ControlState::from_interaction(enabled, hovered, focused, node.state.active && hovered);
         if let Some(role) = frame_role {
             // Semantic framing belongs beneath the widget's own paint and descendant paint.
             // A container frame describes noninteractive structure rather than a selectable control, so
@@ -114,7 +117,7 @@ impl UiRuntime {
                 style,
                 &atlas,
                 enabled,
-                node.state.hovered,
+                hovered,
                 focused,
                 node.state.clicked,
                 node.state.active,
