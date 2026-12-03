@@ -582,9 +582,10 @@ impl SurfaceBody {
     }
 
     /// Starts an update cycle for widget bodies; concrete menus have no traversal runtime.
-    fn begin_update(&mut self) {
-        if let Self::Widgets { runtime, .. } = self {
-            runtime.begin_update();
+    fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
+        match self {
+            Self::Widgets { runtime, .. } => runtime.begin_update(mouse_buttons),
+            Self::Menu(_) => MouseButton::NONE,
         }
     }
 
@@ -608,14 +609,13 @@ impl SurfaceBody {
         matches!(self, Self::Widgets { runtime, .. } if runtime.accepts_pointer_input())
     }
 
-    /// Routes one ordinary widget hit, records capture, and returns any requested focus target.
-    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent, mouse_buttons: MouseButton) -> Option<(RuntimeNodeId, Option<RuntimeNodeId>)> {
+    /// Routes one ordinary widget hit and returns any requested focus target.
+    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Option<(RuntimeNodeId, Option<RuntimeNodeId>)> {
         let Self::Widgets { root, runtime, .. } = self else {
             return None;
         };
-        // Capture changes only after the selected target and its ancestors classify the event.
-        let (owner, result) = runtime.route_input_event_to_node_ref(root, style, event)?;
-        runtime.update_pointer_capture(owner, result, event, mouse_buttons);
+        // Capture transitions commit when update_node_ref delivers the staged event to `owner`.
+        let (owner, _result) = runtime.route_input_event_to_node_ref(root, style, event)?;
         let requested_focus = runtime.take_requested_focus();
         Some((owner, requested_focus))
     }

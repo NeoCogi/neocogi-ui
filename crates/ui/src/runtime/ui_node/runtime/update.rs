@@ -60,7 +60,6 @@ impl UiRuntime {
             // a still-focused editor, and FocusLost must not cancel an active pointer drag.
             let focused = !matches!(event, UiInputEvent::FocusLost) && focused_node == Some(target);
             let active = !matches!(event, UiInputEvent::CaptureLost) && self.input_router.is_left_captured(target, input.mouse_buttons);
-            node.state.active = active;
             let local_clip = screen_clip.relative_to(screen_origin);
             let content_clip = local_clip
                 .positive_intersection(content_rect)
@@ -129,23 +128,25 @@ impl UiRuntime {
             .positive_intersection(content_rect)
             .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
 
-        // Snapshot interaction before invoking user code so all reads during this update are stable.
+        // Commit any staged routed event's pointer-capture transition at the exact moment this
+        // target is reached, so an earlier sibling error never leaves phantom capture state.
         let (opt, _keyboard) = node_interaction_config(node);
         let id = node.id();
+        let routed = self.input_router.take_routed_event(id);
+        if let Some((ref raw_event, result)) = routed {
+            self.input_router.update_pointer_capture(id, result, raw_event, input.mouse_buttons);
+        }
+        // Snapshot interaction before invoking user code so all reads during this update are stable.
         let (hovered, focused, clicked, active) = self
             .input_router
             .commit_interaction_snapshot(id, focused_node, input, opt);
-        node.state.active = active;
         if focused {
             *observed_focus = true;
         }
 
         // Only the preselected recipient takes the routed event; all other nodes still receive their
         // normal eventless update in parent-first order.
-        let event = self
-            .input_router
-            .take_routed_event(id)
-            .map(|event| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
+        let event = routed.map(|(event, _)| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
         let accepts_pointer_input = self.input_router.accepts_pointer_input();
         let screen_content_rect = content_rect.translated(screen_origin);
         let screen_content_clip = content_clip.translated(screen_origin);
@@ -158,7 +159,7 @@ impl UiRuntime {
             hovered,
             focused,
             clicked,
-            node.state.active,
+            active,
             input.mouse_buttons,
             input.modifiers,
         );

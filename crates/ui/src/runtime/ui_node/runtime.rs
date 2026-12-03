@@ -145,10 +145,10 @@ impl UiRuntime {
     }
 
     /// Clears update-cycle metrics before the initial synchronization layout.
-    pub(crate) fn begin_update(&mut self) {
+    pub(crate) fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
         // InputRouter independently clears event-local delivery while preserving focus/capture;
         // UiRuntime resets only traversal metrics owned by the remaining runtime phases.
-        self.input_router.begin_update();
+        self.input_router.begin_update(mouse_buttons)
     }
 
     /// Starts input routing for one normalized raw event in this retained tree.
@@ -286,11 +286,6 @@ impl UiRuntime {
     /// Selects the next or previous eligible Tab stop in retained tree order.
     pub(crate) fn next_tab_stop(&mut self, roots: &mut [Node], current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
         self.input_router.next_tab_stop(roots, self.root_transform, current, reverse)
-    }
-
-    /// Commits pointer-capture ownership after the selected target has classified an event.
-    pub(crate) fn update_pointer_capture(&mut self, owner: RuntimeNodeId, result: input_router::RouteResult, event: &UiInputEvent, mouse_buttons: MouseButton) {
-        self.input_router.update_pointer_capture(owner, result, event, mouse_buttons);
     }
 
     /// Routes one ordinary pointer hit to the deepest topmost application node.

@@ -115,8 +115,6 @@ pub(crate) struct NodeRuntime {
     id: RuntimeNodeId,
     /// Persistent layout result for traversal.
     pub(crate) layout: NodeLayout,
-    /// Mouse left button is held down while this node owns pointer capture.
-    pub(crate) active: bool,
     /// Parent-layout result consumed uniformly by traversal and dispatch.
     pub(crate) participation: ChildParticipation,
     /// Persistent preferred sizes owned directly by this retained node.
@@ -203,7 +201,6 @@ impl Node {
             state: NodeRuntime {
                 id: RuntimeNodeId::allocate(),
                 layout: NodeLayout::default(),
-                active: false,
                 participation: ChildParticipation::Active,
                 measurement: MeasurementCache::new(),
                 placed: false,

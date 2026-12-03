@@ -6,9 +6,10 @@ impl WindowManager {
     pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.ui_commit = None;
         self.tooltips.begin_update();
+        let mouse_buttons = self.input.snapshot().mouse_buttons;
         for node in &mut self.surfaces.nodes {
             // Hidden surfaces retain coherent staged state without receiving ordinary updates.
-            node.surface.body.begin_update();
+            self.revoked_pointer_buttons |= node.surface.body.begin_update(mouse_buttons);
         }
         self.layout_update_cycle(dimensions)
     }
@@ -115,7 +116,7 @@ impl WindowManager {
                     .body
                     .update(&style, atlas.clone(), input, surface_focus, &mut observed);
                 // Latch committed_focus before propagating any later sibling/surface error,
-                // matching InputRouter::committed_capture and the non-rollback error contract.
+                // matching capture commit semantics and the non-rollback error contract.
                 if observed {
                     self.committed_focus = focused;
                 }
@@ -455,7 +456,7 @@ impl WindowManager {
                 if !handled {
                     let body = &mut self.surfaces.surface_mut(surface).expect("pointer surface must remain retained").body;
                     if body.accepts_pointer_input() {
-                        let requested_focus = body.route_pointer(&style, event, input.mouse_buttons).and_then(|(_, req)| req);
+                        let requested_focus = body.route_pointer(&style, event).and_then(|(_, req)| req);
                         if matches!(event, UiInputEvent::MouseMove { .. }) {
                             tooltip_hover = body.hover_target();
                         }

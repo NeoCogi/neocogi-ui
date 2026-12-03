@@ -81,8 +81,8 @@ impl UiRuntime {
         let interactive = enabled && !node.data.policy().0.intersects(WidgetOption::NO_INTERACT);
         let hovered = interactive && self.input_router.hover_target() == Some(node.id());
         let clicked = interactive && self.input_router.is_clicked(node.id());
-        let active = interactive && node.state.active;
-        let focused = enabled && focused_node == Some(node.id());
+        let active = interactive && self.input_router.is_left_captured_target(node.id());
+        let focused = interactive && focused_node == Some(node.id());
         let control_state = crate::runtime::ControlState::from_interaction(enabled, hovered, focused, active && hovered);
         if let Some(role) = frame_role {
             // Semantic framing belongs beneath the widget's own paint and descendant paint.

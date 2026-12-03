@@ -48,9 +48,8 @@ pub(super) struct InputRouter {
     /// Deepest topmost node under the pointer for the current committed geometry.
     hover: Option<RuntimeNodeId>,
     /// Current owner and buttons admitted by its press.
+    /// Mutated only when the target widget actually consumes its staged event in `update_node_ref`.
     capture: Option<PointerCapture>,
-    /// Capture owner that last observed `active == true` during an update.
-    committed_capture: Option<RuntimeNodeId>,
     /// Evicted capture owner awaiting targeted `CaptureLost` delivery.
     pending_capture_lost: Option<RuntimeNodeId>,
     /// Focus target requested by the most recent accepted pointer press in this tree.
@@ -61,8 +60,8 @@ pub(super) struct InputRouter {
     pointer_input_enabled: bool,
     /// Node receiving the one-update `clicked` transition from the current pointer press.
     clicked: Option<RuntimeNodeId>,
-    /// Sole localized raw event waiting for its selected node's update.
-    routed_event: Option<(RuntimeNodeId, UiInputEvent)>,
+    /// Sole localized raw event and its route classification waiting for its selected node's update.
+    routed_event: Option<(RuntimeNodeId, UiInputEvent, RouteResult)>,
     /// Allocation-reusing retained-order workspace for sequential keyboard traversal.
     tab_stops: Vec<RuntimeNodeId>,
 }
@@ -73,7 +72,6 @@ impl Default for InputRouter {
         Self {
             hover: None,
             capture: None,
-            committed_capture: None,
             pending_capture_lost: None,
             requested_focus: None,
             revoked: MouseButton::NONE,
@@ -118,20 +116,22 @@ impl InputRouter {
     /// Focus and capture intentionally survive this boundary because they describe interaction
     /// spanning several raw events. A routed event and click marker belong to exactly one update
     /// transaction and must never leak into a later call.
-    pub(super) fn begin_update(&mut self) {
+    pub(super) fn begin_update(&mut self, mouse_buttons: MouseButton) -> MouseButton {
         let dropped_event = self.routed_event.take();
         self.clicked = None;
         self.requested_focus = None;
-        // If an earlier sibling failed during a MouseUp update (single- or multi-button),
-        // capture may already be cleared or still hold surviving buttons while committed_capture
-        // stayed set. Invalidate capture so any recovery cycle delivers CaptureLost cleanly.
-        let aborted_release = matches!(
-            dropped_event,
-            Some((id, UiInputEvent::MouseUp { .. })) if self.committed_capture == Some(id)
-        );
-        if self.capture.is_none() || aborted_release {
+        // If an earlier sibling failed before a routed MouseDown reached its target, capture
+        // was never installed; suppress the abandoned button's drag/release continuation.
+        if let Some((_, UiInputEvent::MouseDown { button, .. }, RouteResult::Captured)) = dropped_event {
+            self.revoked |= button & mouse_buttons;
+        }
+        // If any held button in `self.capture` is no longer physically held (e.g. an earlier
+        // sibling failed during a single- or multi-button MouseUp), invalidate capture and
+        // queue CaptureLost so any recovery cycle notifies the owner cleanly.
+        if self.capture.is_some_and(|capture| !mouse_buttons.contains(capture.buttons)) {
             self.invalidate_pointer_capture();
         }
+        std::mem::replace(&mut self.revoked, MouseButton::NONE)
     }
 
     /// Establishes routing policy and event-local flags for one normalized raw input event.
@@ -166,9 +166,13 @@ impl InputRouter {
 
     /// Returns whether `id` currently owns active left-button pointer capture.
     pub(super) fn is_left_captured(&self, id: RuntimeNodeId, mouse_buttons: MouseButton) -> bool {
+        self.is_left_captured_target(id) && mouse_buttons.intersects(MouseButton::LEFT)
+    }
+
+    /// Returns whether `id` is the current left-button pointer capture owner (for paint).
+    pub(super) fn is_left_captured_target(&self, id: RuntimeNodeId) -> bool {
         self.capture
             .is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
-            && mouse_buttons.intersects(MouseButton::LEFT)
     }
 
     /// Clears the pending `CaptureLost` marker after delivery completes.
@@ -197,12 +201,12 @@ impl InputRouter {
         self.pointer_input_enabled
     }
 
-    /// Records one routed event for consumption by exactly one node during widget update.
-    pub(super) fn push_routed_event(&mut self, node: RuntimeNodeId, event: UiInputEvent) {
+    /// Records one routed event and its route classification for consumption by its target node during update.
+    pub(super) fn push_routed_event(&mut self, node: RuntimeNodeId, event: UiInputEvent, result: RouteResult) {
         // Multiple recipients would make delivery depend on update order and would violate the
         // target-first rule that prevents ignored hits from exposing covered siblings.
         debug_assert!(self.routed_event.is_none(), "one input event was routed to more than one recipient");
-        self.routed_event = Some((node, event));
+        self.routed_event = Some((node, event, result));
     }
 
     /// Records an accepted pointer press and conditionally requests keyboard focus from WindowManager.
@@ -216,11 +220,11 @@ impl InputRouter {
         }
     }
 
-    /// Takes the pending raw event only when `node` is its preselected recipient.
-    pub(super) fn take_routed_event(&mut self, node: RuntimeNodeId) -> Option<UiInputEvent> {
+    /// Takes the pending raw event and its route classification only when `node` is its recipient.
+    pub(super) fn take_routed_event(&mut self, node: RuntimeNodeId) -> Option<(UiInputEvent, RouteResult)> {
         // Leave the event intact while unrelated nodes update; traversal order cannot redirect it.
-        if self.routed_event.as_ref().is_some_and(|(recipient, _)| *recipient == node) {
-            self.routed_event.take().map(|(_, event)| event)
+        if self.routed_event.as_ref().is_some_and(|(recipient, _, _)| *recipient == node) {
+            self.routed_event.take().map(|(_, event, result)| (event, result))
         } else {
             None
         }
@@ -249,17 +253,9 @@ impl InputRouter {
         // and cleared immediately by Cancel, modal exclusion, or PointerLeft).
         let hovered = self.hover == Some(id);
 
-        // Active derives from router-owned capture; focus comes solely from WindowManager.
+        // Active derives directly from router-owned capture; focus comes solely from WindowManager.
         let focused = focused_node == Some(id);
-        let captured = self.capture.is_some_and(|capture| capture.target == id);
-        if captured {
-            self.committed_capture = Some(id);
-        } else if self.committed_capture == Some(id) {
-            // Clear committed_capture only when the former owner actually observes its release.
-            self.committed_capture = None;
-        }
-        let active = self.capture.is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
-            && input.mouse_buttons.intersects(MouseButton::LEFT);
+        let active = self.is_left_captured(id, input.mouse_buttons);
         let clicked = self.clicked == Some(id);
         (hovered, focused, clicked, active)
     }
@@ -303,7 +299,7 @@ impl InputRouter {
 
         if event.is_focus_input() {
             // Keyboard/text events are delivered directly to the WindowManager-selected focus node.
-            self.push_routed_event(id, event.clone());
+            self.push_routed_event(id, event.clone(), RouteResult::Consumed);
             return RouteResult::Consumed;
         }
 
@@ -313,25 +309,26 @@ impl InputRouter {
         match event {
             UiInputEvent::MouseDown { button, .. } if event_hits_rect => {
                 // The option affects only keyboard focus assignment for this accepted press.
-                // Returning Captured independently establishes pointer ownership.
+                // Returning Captured independently establishes pointer ownership when update runs.
                 let takes_keyboard_focus = keyboard.is_focusable() && !opt.intersects(WidgetOption::NO_POINTER_FOCUS);
                 self.claim_pointer_press(id, *button, takes_keyboard_focus);
-                self.push_routed_event(id, event.clone());
+                self.push_routed_event(id, event.clone(), RouteResult::Captured);
                 RouteResult::Captured
             }
             UiInputEvent::MouseDrag { .. } if captured || event_hits_rect => {
                 // An uncaptured drag can be consumed under the pointer but does not create capture.
-                self.push_routed_event(id, event.clone());
-                if captured { RouteResult::Captured } else { RouteResult::Consumed }
+                let result = if captured { RouteResult::Captured } else { RouteResult::Consumed };
+                self.push_routed_event(id, event.clone(), result);
+                result
             }
             UiInputEvent::MouseUp { .. } if captured || event_hits_rect => {
-                // Routing releases capture after the recipient observes this event during update.
-                self.push_routed_event(id, event.clone());
+                // Routing releases capture when the recipient observes this event during update.
+                self.push_routed_event(id, event.clone(), RouteResult::Consumed);
                 RouteResult::Consumed
             }
             UiInputEvent::MouseMove { .. } | UiInputEvent::Scroll { .. } if event_hits_rect => {
                 // Hover and wheel delivery are hit-based and never acquire capture.
-                self.push_routed_event(id, event.clone());
+                self.push_routed_event(id, event.clone(), RouteResult::Consumed);
                 RouteResult::Consumed
             }
             _ => RouteResult::Ignored,
@@ -350,7 +347,7 @@ impl InputRouter {
         if self
             .routed_event
             .as_ref()
-            .is_some_and(|(id, _)| !contains_active_node_in(roots, *id, root_transform))
+            .is_some_and(|(id, _, _)| !contains_active_node_in(roots, *id, root_transform))
         {
             self.routed_event = None;
         }
@@ -364,21 +361,18 @@ impl InputRouter {
         debug_assert!(
             self.routed_event
                 .as_ref()
-                .is_none_or(|(id, _)| contains_active_node_in(roots, *id, root_transform))
+                .is_none_or(|(id, _, _)| contains_active_node_in(roots, *id, root_transform))
         );
         debug_assert!(self.capture.is_none() || capture_valid);
     }
 
     /// Invalidates current capture after its retained target becomes externally ineligible.
     pub(super) fn invalidate_pointer_capture(&mut self) {
-        // A subsequent drag/release belongs to the revoked gesture and must not fall through to a
-        // replacement target. If any committed capture owner has not yet observed release (including
-        // after an aborted MouseUp update), queue CaptureLost so it cannot stay pressed.
+        // Because `self.capture` is mutated only when the target runs `update_node_ref`,
+        // any live capture is guaranteed to have been observed by its owner and owes CaptureLost.
         if let Some(capture) = self.capture.take() {
             self.revoked |= capture.buttons;
-        }
-        if let Some(committed) = self.committed_capture.take() {
-            self.pending_capture_lost = Some(committed);
+            self.pending_capture_lost = Some(capture.target);
         }
     }
 
@@ -433,11 +427,14 @@ impl InputRouter {
         // Direct delivery will recompute hover from the captured node's clipped allocation.
         self.hover = None;
         let result = self.route_input_event_to_target(roots, capture, root_transform, style, event);
-        self.update_pointer_capture(capture, result, event, mouse_buttons);
+        if !result.is_consumed() {
+            // No routed event was staged for update_node_ref; retire any released buttons now.
+            self.update_pointer_capture(capture, result, event, mouse_buttons);
+        }
         Some(result.is_consumed())
     }
 
-    /// Applies runtime pointer-capture ownership from one routed event result.
+    /// Applies runtime pointer-capture ownership at the moment the target consumes its routed event.
     pub(super) fn update_pointer_capture(&mut self, owner: RuntimeNodeId, result: RouteResult, event: &UiInputEvent, mouse_buttons: MouseButton) {
         if let UiInputEvent::MouseDown { button, .. } = event
             && result == RouteResult::Captured
@@ -451,10 +448,8 @@ impl InputRouter {
             }
         }
         if let Some(capture) = self.capture.as_mut() {
-            // A routed release already reached its owner. Retire those bits
-            // without recording a revoked tail, independently of other held buttons.
-            // `committed_capture` stays set until the owner actually runs update() and observes
-            // the release, so an earlier sibling error cannot leave the widget stuck pressed.
+            // A routed release has reached its owner. Retire released bits without recording
+            // a revoked tail, independently of other held buttons.
             capture.buttons &= mouse_buttons;
             if capture.buttons.is_empty() {
                 self.capture = None;
