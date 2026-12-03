@@ -763,3 +763,150 @@ fn bring_window_to_front_round_trip_blurs_previous_modal_focus() {
     ui.update(SIZE).unwrap();
     assert_eq!(observed.text().unwrap(), "before+new");
 }
+
+/// Disabling an individual focused widget clears its restore hint so re-enabling does not auto-focus it.
+#[test]
+fn disabled_widget_does_not_reclaim_focus_on_reenable() {
+    let press = |key| UiInput::Key(KeyStroke {
+        key,
+        action: neocogi_ui::KeyAction::Pressed { repeat: false },
+        modifiers: 0,
+    });
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let text = ui.widgets().textbox_unobserved("before").unwrap();
+    let observed = text.handle();
+    let mut node = text.node_interface().unwrap();
+    let _window = ui.window("Disable widget", RECT, text).unwrap();
+
+    ui.input(press(KeyCode::Tab), "").unwrap();
+    ui.update(SIZE).unwrap();
+    node.set_flags(WidgetOptions::NO_INTERACT).unwrap();
+    ui.update(SIZE).unwrap();
+
+    node.clear_flags(WidgetOptions::NO_INTERACT).unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Text, "+ghost").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(observed.text().unwrap(), "before");
+}
+
+/// If an earlier sibling fails during MouseUp, a subsequent Cancel still delivers CaptureLost.
+#[test]
+fn aborted_mouse_up_followed_by_cancel_delivers_capture_lost() {
+    struct FailOnce(Rc<Cell<bool>>);
+    impl neocogi_ui::LeafContent for FailOnce {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 20 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if self.0.replace(false) {
+                Err(NC_E_INVALID_ARG)
+            } else {
+                Ok(GeometryChange::NoChange)
+            }
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct CaptureProbe {
+        active: Rc<Cell<bool>>,
+        capture_lost: Rc<Cell<u32>>,
+    }
+    impl neocogi_ui::LeafContent for CaptureProbe {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            self.active.set(state.active);
+            if matches!(event, WidgetEvent::CaptureLost) {
+                self.capture_lost.set(self.capture_lost.get() + 1);
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let fail = Rc::new(Cell::new(false));
+    let active = Rc::new(Cell::new(false));
+    let capture_lost = Rc::new(Cell::new(0));
+    let first = ui.widgets().leaf(FailOnce(fail.clone()), WidgetOptions::NONE).unwrap();
+    let second = ui
+        .widgets()
+        .leaf(
+            CaptureProbe {
+                active: active.clone(),
+                capture_lost: capture_lost.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, first, LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
+    col.insert(1, second, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let _window = ui.window("Aborted MouseUp", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Press second leaf to acquire capture.
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(active.get());
+
+    // Fail during MouseUp before second leaf can observe release.
+    fail.set(true);
+    ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert!(active.get());
+
+    // Cancel must still deliver CaptureLost and clear active state.
+    ui.input(UiInput::Cancel, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(!active.get());
+    assert_eq!(capture_lost.get(), 1);
+}
+
+/// Synchronous disable/re-enable while holding capture delivers FocusLost(false) then CaptureLost(false).
+#[test]
+fn disable_enable_round_trip_delivers_unfocused_capture_lost() {
+    type LifecycleLog = Rc<std::cell::RefCell<Vec<(&'static str, bool, bool)>>>;
+    struct StateProbe(LifecycleLog);
+    impl neocogi_ui::LeafContent for StateProbe {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            match event {
+                WidgetEvent::FocusLost => self.0.borrow_mut().push(("focus_lost", state.focused, state.active)),
+                WidgetEvent::CaptureLost => self.0.borrow_mut().push(("capture_lost", state.focused, state.active)),
+                _ => {}
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let log = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let leaf = ui.widgets().leaf(StateProbe(log.clone()), WidgetOptions::NONE).unwrap();
+    let window = ui.window("Disable capture", RECT, leaf).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 40 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+
+    window.set_options(WindowOptions::FRAME | WindowOptions::DISABLED).unwrap();
+    window.set_options(WindowOptions::FRAME).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(*log.borrow(), [("focus_lost", false, false), ("capture_lost", false, false)]);
+}

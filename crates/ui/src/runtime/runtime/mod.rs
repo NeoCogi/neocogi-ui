@@ -656,13 +656,19 @@ impl Runtime {
                 }
                 flushed
             };
+            if flushed {
+                // Re-run layout before choice-menu reconciliation or widget dispatchers so any
+                // geometry change from FocusLost/CaptureLost (e.g. a committed numeric edit) is settled.
+                spend_dispatch_budget(remaining)?;
+                continue;
+            }
             let reconciled = {
                 let mut context = self.storage.context()?;
                 context.reconcile_choice_menus()?
             };
             self.storage.refresh_dispatch_widgets(widgets)?;
-            let mut progressed = flushed || reconciled;
-            if flushed || reconciled {
+            let mut progressed = reconciled;
+            if reconciled {
                 spend_dispatch_budget(remaining)?;
             }
             for mut widget in widgets.iter() {

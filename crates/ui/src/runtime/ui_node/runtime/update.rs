@@ -60,7 +60,6 @@ impl UiRuntime {
             // a still-focused editor, and FocusLost must not cancel an active pointer drag.
             let focused = !matches!(event, UiInputEvent::FocusLost) && focused_node == Some(target);
             let active = !matches!(event, UiInputEvent::CaptureLost) && self.input_router.is_left_captured(target, input.mouse_buttons);
-            node.state.focused = focused;
             node.state.active = active;
             let local_clip = screen_clip.relative_to(screen_origin);
             let content_clip = local_clip
@@ -137,7 +136,6 @@ impl UiRuntime {
             .input_router
             .commit_interaction_snapshot(id, focused_node, node.state.hovered, input, opt);
         node.state.hovered = hovered;
-        node.state.focused = focused;
         node.state.clicked = clicked;
         node.state.active = active;
         if focused {
@@ -160,7 +158,7 @@ impl UiRuntime {
             &atlas,
             accepts_pointer_input,
             node.state.hovered,
-            node.state.focused,
+            focused,
             node.state.clicked,
             node.state.active,
             input.mouse_buttons,

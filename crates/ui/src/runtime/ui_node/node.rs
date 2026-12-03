@@ -117,11 +117,9 @@ pub(crate) struct NodeRuntime {
     pub(crate) layout: NodeLayout,
     /// Cursor is hovering this node.
     pub(crate) hovered: bool,
-    /// This node currently owns focus.
-    pub(crate) focused: bool,
     /// Mouse was pressed on this node during the current input transaction.
     pub(crate) clicked: bool,
-    /// Mouse is held down while this node owns focus.
+    /// Mouse left button is held down while this node owns pointer capture.
     pub(crate) active: bool,
     /// Parent-layout result consumed uniformly by traversal and dispatch.
     pub(crate) participation: ChildParticipation,
@@ -210,7 +208,6 @@ impl Node {
                 id: RuntimeNodeId::allocate(),
                 layout: NodeLayout::default(),
                 hovered: false,
-                focused: false,
                 clicked: false,
                 active: false,
                 participation: ChildParticipation::Active,

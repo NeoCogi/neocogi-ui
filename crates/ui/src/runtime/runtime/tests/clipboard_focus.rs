@@ -239,6 +239,26 @@ fn synchronous_modal_and_popup_round_trip_expire_ready_receipts() {
     }
 }
 
+/// Opening and hiding a temporary front window before update still revokes a ready paste.
+#[test]
+fn temporary_front_window_round_trip_expires_ready_paste() {
+    let (ui, requests) = fixture();
+    let editor = ui.widgets().textbox_unobserved("before").unwrap();
+    let text = editor.handle();
+    let _window = ui.window("Background", RECT, editor).unwrap();
+    key(&ui, KeyCode::Tab, 0);
+    shortcut(&ui, 'v');
+    ui.update(SIZE).unwrap();
+    complete(&read(&requests), "STALE").unwrap();
+
+    let temp_body = ui.widgets().button_unobserved("Temp").unwrap();
+    let temp = ui.window("Temp", RECT, temp_body).unwrap();
+    temp.set_visibility(Visibility::Hidden).unwrap();
+    ui.input(UiInput::Text, "+current").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(text.text().unwrap(), "before+current");
+}
+
 /// Host Cancel, node traversal, and window cycling each end the previous effective clipboard authority.
 #[test]
 fn input_scope_changes_revoke_a_ready_paste() {

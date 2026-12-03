@@ -46,7 +46,7 @@ impl WindowManager {
             self.pending_focus_lost = None;
         }
         for node in &mut self.surfaces.nodes {
-            let surface_focus = self.focused.filter(|target| target.surface == node.key).map(|target| target.node);
+            let surface_focus = self.committed_focus.filter(|target| target.surface == node.key).map(|target| target.node);
             flushed |= node.surface.body.flush_capture_lost(surface_focus, &style, &atlas, input)?;
         }
         Ok(flushed)
@@ -953,12 +953,17 @@ impl WindowManager {
         if valid.is_some() {
             return;
         }
-        let restored = self
-            .surfaces
-            .node(surface)
-            .and_then(|node| node.restore_focus)
+        let restore_candidate = self.surfaces.node(surface).and_then(|node| node.restore_focus);
+        let restored = restore_candidate
             .filter(|&id| self.surfaces.surface(surface).is_some_and(|s| s.body.is_focusable(id)))
             .map(|node| FocusTarget { surface, node });
+        if restore_candidate.is_some() && restored.is_none() {
+            // A widget disabled, hidden, clipped, or removed inside the active surface drops its
+            // restore hint so re-enabling it later cannot silently reclaim focus on its own.
+            if let Some(node) = self.surfaces.node_mut(surface) {
+                node.restore_focus = None;
+            }
+        }
         self.set_focus(restored);
     }
 

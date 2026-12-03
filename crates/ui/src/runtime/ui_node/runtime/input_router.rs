@@ -244,6 +244,9 @@ impl InputRouter {
         let captured = self.capture.is_some_and(|capture| capture.target == id);
         if captured {
             self.committed_capture = Some(id);
+        } else if self.committed_capture == Some(id) {
+            // Clear committed_capture only when the former owner actually observes its release.
+            self.committed_capture = None;
         }
         let active = self.capture.is_some_and(|capture| capture.target == id && capture.buttons.intersects(MouseButton::LEFT))
             && input.mouse_buttons.intersects(MouseButton::LEFT);
@@ -359,12 +362,13 @@ impl InputRouter {
     /// Invalidates current capture after its retained target becomes externally ineligible.
     pub(super) fn invalidate_pointer_capture(&mut self) {
         // A subsequent drag/release belongs to the revoked gesture and must not fall through to a
-        // replacement target. If the owner already observed active capture, queue CaptureLost.
+        // replacement target. If any committed capture owner has not yet observed release (including
+        // after an aborted MouseUp update), queue CaptureLost so it cannot stay pressed.
         if let Some(capture) = self.capture.take() {
             self.revoked |= capture.buttons;
-            if self.committed_capture == Some(capture.target) {
-                self.pending_capture_lost = self.committed_capture.take();
-            }
+        }
+        if let Some(committed) = self.committed_capture.take() {
+            self.pending_capture_lost = Some(committed);
         }
     }
 
@@ -439,13 +443,11 @@ impl InputRouter {
         if let Some(capture) = self.capture.as_mut() {
             // A routed release already reached its owner. Retire those bits
             // without recording a revoked tail, independently of other held buttons.
+            // `committed_capture` stays set until the owner actually runs update() and observes
+            // the release, so an earlier sibling error cannot leave the widget stuck pressed.
             capture.buttons &= mouse_buttons;
             if capture.buttons.is_empty() {
-                let target = capture.target;
                 self.capture = None;
-                if self.committed_capture == Some(target) {
-                    self.committed_capture = None;
-                }
             }
         }
     }

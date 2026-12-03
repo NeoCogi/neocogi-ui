@@ -206,6 +206,7 @@ impl WindowManager {
         for (trigger_slot, entries) in menu_popups.into_iter().enumerate() {
             self.register_menu_popup(SurfaceKey::Root(id), trigger_slot, entries);
         }
+        self.reconcile_active_surface();
         self.invalidate_ui_commit();
         WindowHandle::new(id)
     }
@@ -660,6 +661,7 @@ impl WindowManager {
             return Err(SurfaceMutationError::ManagedLayer);
         }
         self.surfaces.set_root_layer(root, layer);
+        self.reconcile_active_surface();
         self.invalidate_ui_commit();
         Ok(())
     }
