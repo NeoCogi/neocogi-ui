@@ -160,6 +160,45 @@ impl SolidGeometry {
         Ok(SolidTriangleRange::new(start, self.triangles.len()))
     }
 
+    /// Validates, translates, and appends one COM colored-triangle batch directly into the retained
+    /// arena, rolling back on any invalid vertex without allocating a temporary scratch vector.
+    pub fn append_colored_triangles(
+        &mut self,
+        vertices: &[neocogi_ui::abi::core::ColoredVertex],
+        offset: Vec2i,
+    ) -> Result<Option<SolidTriangleRange>, NcStatus> {
+        if !vertices.len().is_multiple_of(3) {
+            return Err(NC_E_INVALID_ARG);
+        }
+        let offset = WidePoint::new(geometry::wide_integer(offset.x), geometry::wide_integer(offset.y));
+        let start = self.triangles.len();
+        self.triangles.reserve(vertices.len() / 3);
+        for triangle in vertices.as_chunks::<3>().0 {
+            let mut converted = [SolidVertex {
+                position: Vec2f::new(0.0, 0.0),
+                color: rs_math3d::color4b(0, 0, 0, 0),
+            }; 3];
+            for (slot, vertex) in converted.iter_mut().zip(triangle) {
+                let position = match geometry::wide_fractional_point(Vec2f::new(vertex.x, vertex.y))
+                    .and_then(|point| translated(point, offset))
+                {
+                    Ok(position) => position,
+                    Err(status) => {
+                        self.triangles.truncate(start);
+                        return Err(status);
+                    }
+                };
+                let [r, g, b, a] = vertex.rgba.to_le_bytes();
+                *slot = SolidVertex {
+                    position,
+                    color: rs_math3d::color4b(r, g, b, a),
+                };
+            }
+            self.triangles.push(SolidTriangle::from(converted));
+        }
+        Ok(SolidTriangleRange::new(start, self.triangles.len()))
+    }
+
     /// Normalizes and expands one line entirely in checked fixed-point math.
     pub fn append_line(&mut self, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2i) -> Result<Option<SolidTriangleRange>, NcStatus> {
         let Some(points) = Self::line_points(from, to, width)? else {
