@@ -39,6 +39,8 @@ mod paint;
 mod update;
 
 use input_router::InputRouter;
+pub(crate) use input_router::TargetCleanup;
+use super::placement::{PlacementBatch, PlacementState};
 
 use crate::runtime::input::InputSnapshot;
 use crate::runtime::math::RectExt;
@@ -52,10 +54,8 @@ use crate::runtime::{Constraints, Dimensioni, MouseButton, Recti, Skin, UNCLIPPE
 /// with the authoritative tree and committed transform at explicit routing boundaries, then runs
 /// the complete update traversal that consumes the router's one staged node-local event.
 pub(crate) struct UiRuntime {
-    /// Stateless geometry recursion can be owned by a scoped COM layout invocation.
-    geometry: LayoutTraversal,
     /// Transform from root body coordinates into screen coordinates.
-    root_transform: Transform,
+    root_transform: PlacementState<Transform>,
     /// Independent state machine for raw-input targeting and transient interaction ownership.
     input_router: InputRouter,
 }
@@ -63,8 +63,7 @@ pub(crate) struct UiRuntime {
 impl Default for UiRuntime {
     fn default() -> Self {
         Self {
-            geometry: LayoutTraversal {},
-            root_transform: Transform::root(UNCLIPPED_RECT),
+            root_transform: PlacementState::new(Transform::root(UNCLIPPED_RECT)),
             input_router: InputRouter::default(),
         }
     }
@@ -78,25 +77,25 @@ impl UiRuntime {
 
     /// Reuses ordinary pointer hit testing after layout without staging a widget update.
     pub(crate) fn hit_test(&self, root: &Node, point: Vec2i) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
-        self.input_router.hit_test_pointer_node_ref(root, self.root_transform, point)
+        self.input_router.hit_test_pointer_node_ref(root, self.root_transform.working(), point)
     }
 
     /// Observes one eligible anchor while its child store is borrowed. The caller can
     /// copy geometry or acquire a weak projection, then invoke its methods outside the walk.
     pub(crate) fn inspect_tooltip_anchor<T>(&self, root: &Node, id: RuntimeNodeId, inspect: impl Fn(&Node, Recti) -> T) -> Result<Option<T>, neocogi_com_sdk::NcStatus> {
-        inspect_placed_widget(root, self.root_transform, &|node| node.id() == id, &|node, _, clipped| inspect(node, clipped))
+        inspect_placed_widget(root, self.root_transform.working(), &|node| node.id() == id, &|node, _, clipped| inspect(node, clipped))
     }
 
     /// Reads the complete outer bounds of a visible interactive widget in this tree.
     pub(crate) fn widget_anchor(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
-        inspect_placed_widget(root, self.root_transform, &|node| node.data.widget.as_com_ref().same_object(widget), &|_, outer, _| outer)
+        inspect_placed_widget(root, self.root_transform.working(), &|node| node.data.widget.as_com_ref().same_object(widget), &|_, outer, _| outer)
     }
 
     /// Resolves one eligible focusable widget identity without mutating focus ownership directly.
     pub(crate) fn resolve_focus_widget(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
         inspect_placed_widget(
             root,
-            self.root_transform,
+            self.root_transform.working(),
             &|node| node.data.widget.as_com_ref().same_object(widget) && node_interaction_config(node).1.is_focusable(),
             &|node, _, _| node.id(),
         )
@@ -104,12 +103,12 @@ impl UiRuntime {
 
     /// Returns whether `id` remains an interactive, focusable node in this tree's latest layout.
     pub(crate) fn is_focusable(&self, root: &Node, id: RuntimeNodeId) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        contains_focusable_node_in(std::slice::from_ref(root), id, self.root_transform)
+        contains_focusable_node_in(std::slice::from_ref(root), id, self.root_transform.working())
     }
 
     /// Reports whether the given focused node owns a nested keyboard scope.
     pub(crate) fn delegates_keyboard(&self, root: &Node, target: RuntimeNodeId) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        contains_input_node_in(std::slice::from_ref(root), target, self.root_transform, |node| {
+        contains_input_node_in(std::slice::from_ref(root), target, self.root_transform.working(), |node| {
             let (options, keyboard) = node_interaction_config(node);
             !options.intersects(WidgetOption::NO_INTERACT) && keyboard.contains(KeyboardBehavior::KEYBOARD_SCOPE)
         })
@@ -117,7 +116,7 @@ impl UiRuntime {
 
     /// Projects editable focus through the same transforms and eligibility gates as routing.
     pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
-        Self::text_input_area_from(root, target, self.root_transform)
+        Self::text_input_area_from(root, target, self.root_transform.working())
     }
 
     /// Finds the focused editor's clipped committed content rectangle.
@@ -130,10 +129,10 @@ impl UiRuntime {
             if options.intersects(WidgetOption::NO_INTERACT) || !keyboard.contains(KeyboardBehavior::TEXT_INPUT) {
                 return Ok(None);
             }
-            let outer = parent.resolve(node.state.layout.allocation);
-            return Ok(node.state.layout.content.translated(Vec2i::new(outer.x, outer.y)).positive_intersection(parent.clip));
+            let outer = parent.resolve(node.state.layout().allocation);
+            return Ok(node.state.layout().content.translated(Vec2i::new(outer.x, outer.y)).positive_intersection(parent.clip));
         }
-        let child_parent = parent.push(node.state.layout);
+        let child_parent = parent.push(node.state.layout());
         if child_parent.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
             for child in children.iter() {
                 if let Some(area) = Self::text_input_area_from(child, target, child_parent)? {
@@ -184,7 +183,7 @@ impl UiRuntime {
         let Some(id) = self.input_router.pending_capture_lost() else {
             return Ok(false);
         };
-        let delivered = self.deliver_lifecycle_event(root, self.root_transform, id, focused_node, style, atlas, input, UiInputEvent::CaptureLost)?;
+        let delivered = self.deliver_lifecycle_event(root, self.root_transform.working(), id, focused_node, style, atlas, input, UiInputEvent::CaptureLost)?;
         self.input_router.clear_pending_capture_lost();
         Ok(delivered)
     }
@@ -198,7 +197,7 @@ impl UiRuntime {
         atlas: &crate::runtime::AtlasHandle,
         input: InputSnapshot,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        self.deliver_lifecycle_event(root, self.root_transform, id, None, style, atlas, input, UiInputEvent::FocusLost)
+        self.deliver_lifecycle_event(root, self.root_transform.working(), id, None, style, atlas, input, UiInputEvent::FocusLost)
     }
 
     /// Measures one persistent root node for auto-size without introducing a parallel projection.
@@ -211,10 +210,10 @@ impl UiRuntime {
         atlas: &crate::runtime::AtlasHandle,
         constraints: Constraints,
     ) -> Result<Dimensioni, neocogi_com_sdk::NcStatus> {
-        self.geometry.measure_node(root, style, atlas, constraints)
+        root.measure(style, atlas, constraints)
     }
 
-    /// Lays out one persistent root node at its authoritative screen-space rectangle.
+    /// Stages root geometry and prepares any transient targets the placement will revoke.
     pub(crate) fn layout_tree_root(
         &mut self,
         root: &mut Node,
@@ -222,13 +221,20 @@ impl UiRuntime {
         atlas: crate::runtime::AtlasHandle,
         outer: Recti,
         viewport: Recti,
-    ) -> Result<(), neocogi_com_sdk::NcStatus> {
-        // Root layout establishes the transform reused by subsequent routing, update, and paint.
-        self.root_transform = Transform::root(viewport);
-        self.geometry.layout_node_ref(root, style, &atlas, outer)?;
-        // Layout may hide or remove the current transient target, so validate identities now.
-        self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform)?;
-        Ok(())
+        batch: &PlacementBatch,
+    ) -> Result<Option<TargetCleanup>, neocogi_com_sdk::NcStatus> {
+        let transform = Transform::root(viewport);
+        let previous = self.root_transform.working().clip;
+        if (previous.x, previous.y, previous.width, previous.height) != (viewport.x, viewport.y, viewport.width, viewport.height) {
+            self.root_transform.stage(Some(&batch.outcome()), transform);
+        }
+        LayoutTraversal { batch: batch.clone() }.layout_node_ref(root, style, &atlas, outer)?;
+        self.input_router.target_cleanup(std::slice::from_ref(root), transform)
+    }
+
+    /// Applies only targets selected by the successful geometry segment.
+    pub(crate) fn apply_target_cleanup(&mut self, cleanup: TargetCleanup) {
+        self.input_router.apply_target_cleanup(cleanup);
     }
 
     /// Updates the eligible tree and sets `*observed_focus = true` as soon as `focused_node` observes `focused == true`.
@@ -242,8 +248,8 @@ impl UiRuntime {
         observed_focus: &mut bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
-        self.update_node_ref(root, self.root_transform, style, atlas, input, focused_node, observed_focus)?;
-        self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform)?;
+        self.update_node_ref(root, self.root_transform.working(), style, atlas, input, focused_node, observed_focus)?;
+        self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform.working())?;
         Ok(())
     }
 
@@ -264,24 +270,24 @@ impl UiRuntime {
 
     /// Hands the manager locally invalidated buttons before routing the next continuation.
     pub(crate) fn take_revoked_pointer_buttons(&mut self, root: &Node) -> Result<MouseButton, neocogi_com_sdk::NcStatus> {
-        self.input_router.take_revoked_pointer_buttons(std::slice::from_ref(root), self.root_transform)
+        self.input_router.take_revoked_pointer_buttons(std::slice::from_ref(root), self.root_transform.working())
     }
 
     /// Routes drag/release continuation to the current capture owner, when one remains valid.
     pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Supply committed layout state explicitly; InputRouter owns no measurement or transform.
         self.input_router
-            .route_captured_pointer_input_event(roots, self.root_transform, event)
+            .route_captured_pointer_input_event(roots, self.root_transform.working(), event)
     }
 
     /// Routes keyboard or text input directly to the WindowManager-owned focus node.
     pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        self.input_router.route_focus_input_event(roots, focus, self.root_transform, event)
+        self.input_router.route_focus_input_event(roots, focus, self.root_transform.working(), event)
     }
 
     /// Selects the next or previous eligible Tab stop in retained tree order.
     pub(crate) fn next_tab_stop(&mut self, roots: &mut [Node], current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
-        self.input_router.next_tab_stop(roots, self.root_transform, current, reverse)
+        self.input_router.next_tab_stop(roots, self.root_transform.working(), current, reverse)
     }
 
     /// Routes one ordinary pointer hit to the deepest topmost application node.
@@ -290,7 +296,7 @@ impl UiRuntime {
         node: &mut Node,
         event: &UiInputEvent,
     ) -> Result<Option<(RuntimeNodeId, input_router::RouteResult)>, neocogi_com_sdk::NcStatus> {
-        self.input_router.route_input_event_to_node_ref(node, self.root_transform, event)
+        self.input_router.route_input_event_to_node_ref(node, self.root_transform.working(), event)
     }
 }
 
@@ -308,10 +314,10 @@ fn inspect_placed_widget<T>(
         if node.data.policy().0.intersects(WidgetOption::NO_INTERACT) {
             return Ok(None);
         }
-        let outer = parent.resolve(node.state.layout.allocation);
-        return Ok(parent.visible(node.state.layout.allocation).map(|clip| inspect(node, outer, clip)));
+        let outer = parent.resolve(node.state.layout().allocation);
+        return Ok(parent.visible(node.state.layout().allocation).map(|clip| inspect(node, outer, clip)));
     }
-    let transform = parent.push(node.state.layout);
+    let transform = parent.push(node.state.layout());
     if transform.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
         for child in children.iter() {
             if let Some(value) = inspect_placed_widget(child, transform, matches, inspect)? {
@@ -349,7 +355,7 @@ fn contains_input_node_in<'a>(
         if node.id() == id {
             return Ok(admissible(node));
         }
-        let child_transform = parent.push(node.state.layout);
+        let child_transform = parent.push(node.state.layout());
         if child_transform.clip.has_positive_area()
             && let Some(children) = node.data.try_children()?
             && contains_input_node_in(children.iter(), id, child_transform, admissible)?
@@ -363,14 +369,14 @@ fn contains_input_node_in<'a>(
 /// Returns whether parent layout allows update and paint traversal through this node.
 fn node_is_visible(node: &Node) -> bool {
     matches!(
-        node.state.participation,
+        node.state.participation(),
         crate::runtime::ChildParticipation::Active | crate::runtime::ChildParticipation::Disabled
     )
 }
 
 /// Returns whether parent layout allows the input router to enter this node's subtree.
 fn node_accepts_input(node: &Node) -> bool {
-    matches!(node.state.participation, crate::runtime::ChildParticipation::Active)
+    matches!(node.state.participation(), crate::runtime::ChildParticipation::Active)
 }
 
 /// Resolves the semantic role used by a node's optional shared frame geometry.

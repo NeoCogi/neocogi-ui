@@ -71,6 +71,10 @@ impl ScrollComposition for WindowScrollArea {
     fn scroll_model(&self) -> &ScrollModel {
         &self.model
     }
+    fn scroll_editor(&self) -> neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IChildrenEditorAbi> {
+        self.editor.as_com_ref()
+    }
+
     fn viewport_insets(&self, skin: &Skin) -> SliceInsets {
         match self.placement {
             Placement::Independent => SliceInsets::uniform(skin.metrics().padding.max(0)),

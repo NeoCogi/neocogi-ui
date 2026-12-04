@@ -34,7 +34,8 @@ use std::rc::Rc;
 
 use bitflags::bitflags;
 
-use crate::nodes::widgets::{Scrollbar, ScrollbarAxis, ScrollbarParameters};
+use crate::nodes::widgets::{ScrollValues, Scrollbar, ScrollbarAxis, ScrollbarParameters};
+use crate::runtime::placement::{PlacementOutcome, PlacementState};
 use crate::nodes::{
     ChildParticipation, ContainerWidget, Dimensioni, FrameRole, MeasureCtx, Recti, UiInputEvent, Vec2i, Widget, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx,
 };
@@ -210,6 +211,49 @@ pub(crate) struct ScrollAreaGeometry {
     corner: Option<Recti>,
 }
 
+/// Converged viewport and the exact two managed ranges it was computed with.
+pub(crate) struct ScrollPlacement {
+    /// Complete local geometry and clamped translation.
+    geometry: ScrollAreaGeometry,
+    /// Horizontal range and applied offset for the candidate track.
+    horizontal: ScrollValues,
+    /// Vertical range and applied offset for the candidate track.
+    vertical: ScrollValues,
+}
+
+/// Exact independent requests observed before calculating a placement.
+pub(crate) struct ScrollPlacementRequest {
+    /// Requested translation. The rich editor can change the candidate to reveal a caret.
+    pub(crate) offset: Vec2i,
+    /// Axis revisions seen alongside those requests.
+    horizontal: Option<u64>,
+    vertical: Option<u64>,
+}
+
+impl ScrollPlacement {
+    /// Calculates ranges and clamped offsets without changing any reader's view.
+    fn new(mut geometry: ScrollAreaGeometry, extent: Dimensioni, requested: Vec2i) -> Self {
+        let horizontal = geometry.horizontal.map_or(ScrollValues::default(), |_| ScrollValues::new(geometry.viewport.width, extent.width, requested.x));
+        let vertical = geometry.vertical.map_or(ScrollValues::default(), |_| ScrollValues::new(geometry.viewport.height, extent.height, requested.y));
+        geometry.offset = Vec2i::new(horizontal.offset, vertical.offset);
+        Self { geometry, horizontal, vertical }
+    }
+}
+
+/// Supplies a provisional translation only to the paired synchronous ScrollSurface.
+struct SurfaceOffset<'a> {
+    /// Private projection inaccessible to public scrolling observers.
+    slot: &'a std::cell::Cell<Option<Vec2i>>,
+    /// Suspended translation for a possible nested call.
+    previous: Option<Vec2i>,
+}
+
+impl Drop for SurfaceOffset<'_> {
+    fn drop(&mut self) {
+        self.slot.set(self.previous);
+    }
+}
+
 /// Returns the nearest non-negative offset that reveals one interval inside a viewport.
 fn offset_to_reveal_interval(offset: i32, viewport_len: i32, interval_start: i32, interval_len: i32) -> i32 {
     // A zero-size viewport cannot reveal content. Preserve the existing request so a later layout
@@ -247,7 +291,9 @@ pub(crate) struct ScrollModel {
     /// Parent-controlled enablement determines wheel routing and structural participation.
     enabled: std::cell::Cell<bool>,
     /// One copied committed geometry summary, shared with caret reveal requests.
-    geometry: std::cell::Cell<ScrollAreaGeometry>,
+    geometry: PlacementState<ScrollAreaGeometry>,
+    /// Scoped translation passed only to the paired native scroll surface.
+    surface_offset: std::cell::Cell<Option<Vec2i>>,
     /// Enablement changes persist independently of ordinary update participation.
     dirty: std::cell::Cell<bool>,
 }
@@ -258,7 +304,8 @@ impl ScrollModel {
             horizontal,
             vertical,
             enabled: std::cell::Cell::new(enabled),
-            geometry: std::cell::Cell::default(),
+            geometry: PlacementState::default(),
+            surface_offset: std::cell::Cell::new(None),
             dirty: std::cell::Cell::new(false),
         })
     }
@@ -283,7 +330,7 @@ impl ScrollModel {
     }
     /// Returns the viewport and translation from the same successful placement.
     pub(crate) fn committed_view(&self) -> (Recti, Vec2i) {
-        let geometry = self.geometry.get();
+        let geometry = self.geometry.published();
         (geometry.viewport, geometry.offset)
     }
 
@@ -300,7 +347,7 @@ impl ScrollModel {
     pub(crate) fn com_info(&self) -> neocogi_ui::abi::core::ScrollInfo {
         let requested = self.offset();
         let maximum = self.maximum();
-        let geometry = self.geometry.get();
+        let geometry = self.geometry.published();
         let viewport = geometry.viewport;
         neocogi_ui::abi::core::ScrollInfo {
             requested: neocogi_ui::abi::core::Point { x: requested.x, y: requested.y },
@@ -335,7 +382,7 @@ impl ScrollModel {
         if !self.enabled.get() {
             return;
         }
-        self.set_offset(self.offset_for_reveal(self.geometry.get().viewport, rect));
+        self.set_offset(self.offset_for_reveal(self.geometry.published().viewport, rect));
     }
 
     /// Resolves a caret against the candidate viewport before placing its scrollbars.
@@ -354,8 +401,8 @@ impl ScrollModel {
         if !enabled {
             self.horizontal.deactivate();
             self.vertical.deactivate();
-            self.geometry.set(ScrollAreaGeometry {
-                surface: self.geometry.get().surface,
+            self.geometry.replace(ScrollAreaGeometry {
+                surface: self.geometry.published().surface,
                 ..ScrollAreaGeometry::default()
             });
         }
@@ -393,7 +440,7 @@ impl ScrollModel {
     /// Paints the scroll panel and its noninteractive corner under both bars.
     pub(crate) fn paint_panel(&self, ctx: &mut WidgetPaintCtx<'_>) {
         let fallback = ctx.local_rect();
-        let geometry = self.geometry.get();
+        let geometry = self.geometry.published();
         // Before first placement the summary is empty; direct widget tests use the supplied local
         // rectangle while ordinary traversal always paints committed geometry.
         let surface = if geometry.surface.width > 0 || geometry.surface.height > 0 {
@@ -423,8 +470,8 @@ impl ScrollModel {
         let enabled = self.enabled.get();
         let bars_usable = enabled && bar_size > 0 && surface.width > 0 && surface.height > 0;
         let initial = BarPresence::axes(
-            bars_usable && self.geometry.get().horizontal.is_some(),
-            bars_usable && self.geometry.get().vertical.is_some(),
+            bars_usable && self.geometry.published().horizontal.is_some(),
+            bars_usable && self.geometry.published().vertical.is_some(),
         );
         // Measurement preserves the runtime's exact-key cache and has no placement effects.
         let (presence, BarLayout { body, view, extent }) = resolve_bars(initial, |presence| {
@@ -463,41 +510,51 @@ impl ScrollModel {
         ))
     }
 
-    /// Installs ranges and places the two independently interactive children.
+    /// Places each structural track using the eligibility of its candidate range.
     pub(crate) fn place_bars(
-        &self,
         ctx: &mut ContainerLayoutCtx<'_>,
         [horizontal_index, vertical_index]: [usize; 2],
-        geometry: ScrollAreaGeometry,
-        extent: Dimensioni,
-        requested: Vec2i,
+        placement: &ScrollPlacement,
     ) -> Result<(), NcStatus> {
-        if let Some(vertical_track) = geometry.vertical {
-            self.vertical.install(geometry.viewport.height, extent.height, requested.y);
-            ctx.set_child_participation(vertical_index, managed_bar_participation(self.vertical.maximum()))?;
-            ctx.layout_child(vertical_index, vertical_track)?;
-        } else {
-            // Hidden participation removes the retained bar from all ordinary runtime phases.
-            self.vertical.deactivate();
-            ctx.set_child_participation(vertical_index, ChildParticipation::Hidden)?;
+        for (index, track, range) in [
+            (vertical_index, placement.geometry.vertical, placement.vertical),
+            (horizontal_index, placement.geometry.horizontal, placement.horizontal),
+        ] {
+            if let Some(track) = track {
+                ctx.set_child_participation(index, managed_bar_participation(range.maximum()))?;
+                ctx.layout_child(index, track)?;
+            } else {
+                ctx.set_child_participation(index, ChildParticipation::Hidden)?;
+            }
         }
-
-        if let Some(horizontal_track) = geometry.horizontal {
-            self.horizontal.install(geometry.viewport.width, extent.width, requested.x);
-            ctx.set_child_participation(horizontal_index, managed_bar_participation(self.horizontal.maximum()))?;
-            ctx.layout_child(horizontal_index, horizontal_track)?;
-        } else {
-            self.horizontal.deactivate();
-            ctx.set_child_participation(horizontal_index, ChildParticipation::Hidden)?;
-        }
-
         Ok(())
     }
 
-    /// Publishes the viewport and clamped offsets after child placement succeeds.
-    pub(crate) fn commit_geometry(&self, mut geometry: ScrollAreaGeometry) {
-        geometry.offset = self.offset();
-        self.geometry.set(geometry);
+    /// Takes one request snapshot before the parent enters foreign measurement callbacks.
+    pub(crate) fn placement_request(&self) -> ScrollPlacementRequest {
+        let (x, horizontal) = self.horizontal.placement_request();
+        let (y, vertical) = self.vertical.placement_request();
+        ScrollPlacementRequest { offset: Vec2i::new(x, y), horizontal, vertical }
+    }
+
+    /// Prepares ranges and remembers which independent requests this attempt will settle.
+    pub(crate) fn prepare_placement(geometry: ScrollAreaGeometry, extent: Dimensioni, request: ScrollPlacementRequest) -> ScrollPlacement {
+        let mut placement = ScrollPlacement::new(geometry, extent, request.offset);
+        placement.horizontal.request_revision = request.horizontal;
+        placement.vertical.request_revision = request.vertical;
+        placement
+    }
+
+    /// Stages the two axes and viewport together after the owner has placed all children.
+    pub(crate) fn stage_placement(&self, outcome: Option<&PlacementOutcome>, placement: ScrollPlacement) {
+        self.horizontal.stage(outcome, placement.horizontal);
+        self.vertical.stage(outcome, placement.vertical);
+        self.geometry.stage(outcome, placement.geometry);
+    }
+
+    /// Exposes the proposed translation only while the nested surface is executing placement.
+    fn place_surface_offset(&self, offset: Vec2i) -> SurfaceOffset<'_> {
+        SurfaceOffset { slot: &self.surface_offset, previous: self.surface_offset.replace(Some(offset)) }
     }
 
     /// Drains every shared semantic marker; layout range installation does not create a new request.
@@ -577,6 +634,10 @@ impl ScrollComposition for ScrollArea {
     fn scroll_model(&self) -> &ScrollModel {
         &self.model
     }
+
+    fn scroll_editor(&self) -> neocogi_com_sdk::ComRef<'_, IChildrenEditorAbi> {
+        self.editor.as_com_ref()
+    }
 }
 
 /// The transform boundary between the viewport and its ordinary content node.
@@ -613,6 +674,7 @@ impl ContainerWidget for ScrollSurface {
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
         // Re-measure with the exact viewport width selected after scrollbar convergence so wrapped
         // content and the final allocation use the same horizontal constraint.
+        ctx.placement_outcome(self.editor.as_com_ref())?;
         let preferred = ctx.measure_child(
             0,
             crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(rect.width), crate::nodes::AvailableSpace::Unbounded),
@@ -621,9 +683,8 @@ impl ContainerWidget for ScrollSurface {
         // still win when larger, preserving overflow and its associated scrollbar range.
         let content_rect = Recti::new(0, 0, rect.width.max(preferred.width).max(0), rect.height.max(preferred.height).max(0));
         ctx.layout_child(0, content_rect)?;
-        // Read clamped values only after range configuration and translate descendants without
-        // changing their stable content-local allocations.
-        let offset = self.model.offset();
+        // Translation for the paired native surface is provisional until the enclosing pass settles.
+        let offset = self.model.surface_offset.get().unwrap_or_else(|| self.model.committed_view().1);
         ctx.set_children_viewport(rect, Vec2i::new(-offset.x, -offset.y));
         ctx.set_content_size(Dimensioni::new(content_rect.width, content_rect.height));
         ctx.set_child_overflow_propagation(false);
@@ -647,6 +708,9 @@ pub(crate) trait ScrollComposition: Widget {
 
     /// Borrows the scalar model already shared with the surface and both scrollbar children.
     fn scroll_model(&self) -> &ScrollModel;
+
+    /// Authenticates this composition as the scoped layout receiver.
+    fn scroll_editor(&self) -> neocogi_com_sdk::ComRef<'_, IChildrenEditorAbi>;
 
     /// Ordinary scrolling widgets keep control padding inside their own frame.
     fn viewport_insets(&self, skin: &crate::nodes::Skin) -> crate::nodes::SliceInsets {
@@ -713,26 +777,29 @@ impl<T: ScrollComposition> ContainerWidget for T {
     /// Places Skin-padded content and any required scrollbars inside the local surface.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
         let model = self.scroll_model();
+        let outcome = ctx.placement_outcome(self.scroll_editor())?;
         let padding = self.viewport_insets(ctx.skin());
         let bar_size = ctx.skin().metrics().scrollbar_size.max(0);
-        let requested = model.offset();
+        let request = model.placement_request();
         let (geometry, extent) = model.measure_viewport(rect, padding, bar_size, self.reserve_corner(), |width| {
             ctx.measure_child(
                 Self::SURFACE,
                 crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(width), crate::nodes::AvailableSpace::Unbounded),
             )
         })?;
-        let view = geometry.viewport;
-        model.place_bars(ctx, [Self::HORIZONTAL, Self::VERTICAL], geometry, extent, requested)?;
+        let placement = ScrollModel::prepare_placement(geometry, extent, request);
+        ScrollModel::place_bars(ctx, [Self::HORIZONTAL, Self::VERTICAL], &placement)?;
 
-        let offset = model.offset();
-        // The child reads the clamped offset when assigning its content. Invalidate unchanged
-        // child rectangles when only the translation changes.
-        if offset.x != model.geometry.get().offset.x || offset.y != model.geometry.get().offset.y {
+        let offset = placement.geometry.offset;
+        let committed = model.committed_view().1;
+        if offset.x != committed.x || offset.y != committed.y {
             ctx.child_placement_changed(Self::SURFACE)?;
         }
-        ctx.layout_child(Self::SURFACE, view)?;
-        model.commit_geometry(geometry);
+        {
+            let _translation = model.place_surface_offset(offset);
+            ctx.layout_child(Self::SURFACE, geometry.viewport)?;
+        }
+        model.stage_placement(outcome.as_ref(), placement);
         // The parent clips the three structural children to its surface. Scrolling translation is
         // owned exclusively by the nested scroll surface.
         ctx.set_children_viewport(rect, Vec2i::default());
@@ -889,6 +956,35 @@ impl neocogi_ui::abi::nodes::ScrollArea for ScrollArea {
 #[cfg(all(test, feature = "test-support"))]
 mod resolution_tests {
     use super::*;
+
+    /// A request issued after candidate preparation cannot discard an axis of a successful layout.
+    #[test]
+    fn request_between_placement_and_settlement_preserves_the_committed_range() {
+        let model = ScrollModel::new(Rc::default(), Rc::default(), true);
+        let batch = crate::runtime::placement::PlacementBatch::default();
+        let geometry = |height| ScrollAreaGeometry {
+            viewport: Recti::new(0, 0, 88, height),
+            vertical: Some(Recti::new(88, 0, 12, height)),
+            ..ScrollAreaGeometry::default()
+        };
+        let extent = Dimensioni::new(40, 300);
+        model.stage_placement(None, ScrollModel::prepare_placement(geometry(100), extent, model.placement_request()));
+        model.set_offset(Vec2i::new(0, 120));
+
+        let pass = batch.begin();
+        model.stage_placement(Some(&batch.outcome()), ScrollModel::prepare_placement(geometry(250), extent, model.placement_request()));
+        model.set_offset(Vec2i::new(0, 180));
+        model.set_offset(Vec2i::new(0, 120));
+        pass.commit_segment();
+        drop(pass);
+
+        let failed_followup = batch.begin();
+        model.stage_placement(Some(&batch.outcome()), ScrollModel::prepare_placement(geometry(280), extent, model.placement_request()));
+        drop(failed_followup);
+        let info = model.com_info();
+        assert_eq!((info.viewport.height, info.maximum.y, info.requested.y), (250, 50, 120));
+        assert_eq!(model.committed_view().1.y, 50);
+    }
 
     /// Distinguishable candidate records detect accidentally reusing the last probe's geometry.
     fn geometry(state: BarPresence) -> BarLayout {

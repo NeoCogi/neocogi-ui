@@ -34,7 +34,7 @@ use neocogi_com_sdk::NcStatus;
 
 use crate::runtime::{AtlasHandle, Constraints, Dimensioni, Skin};
 
-use super::{ChildParticipation, NodeLayout, RuntimeNodeId};
+use super::{ChildParticipation, NodeLayout, RuntimeNodeId, placement::{PlacementOutcome, PlacementState}};
 
 /// One preferred-size result associated with an exact installed skin generation.
 struct MeasurementEntry {
@@ -53,35 +53,17 @@ struct MeasurementEntry {
 struct MeasurementCache {
     /// Most recent successful preferences for this node, bounded to four constraint keys.
     entries: Vec<MeasurementEntry>,
-    /// Set until placement succeeds even when preferred-size measurement can be reused.
-    layout_dirty: bool,
 }
 
 impl MeasurementCache {
     /// Starts without cached geometry; the first traversal must measure and place.
     fn new() -> Self {
-        Self { entries: Vec::new(), layout_dirty: true }
+        Self { entries: Vec::new() }
     }
 
     /// Retains allocation while discarding preferences and the placement commit.
     fn invalidate(&mut self) {
         self.entries.clear();
-        self.layout_dirty = true;
-    }
-
-    /// Invalidates placement alone for changed child transforms or dependent allocations.
-    fn invalidate_layout(&mut self) {
-        self.layout_dirty = true;
-    }
-
-    /// Reports whether placement has yet to commit for the current inputs.
-    fn layout_is_dirty(&self) -> bool {
-        self.layout_dirty
-    }
-
-    /// Records successful placement after the complete container result is installed.
-    fn validate_layout(&mut self) {
-        self.layout_dirty = false;
     }
 
     /// Returns a retained result only for the exact constraints and complete skin generation.
@@ -112,13 +94,22 @@ use super::Transform;
 pub(crate) struct NodeRuntime {
     /// Private process-unique runtime identity.
     id: RuntimeNodeId,
-    /// Persistent layout result for traversal.
-    pub(crate) layout: NodeLayout,
-    /// Parent-layout result consumed uniformly by traversal and dispatch.
-    pub(crate) participation: ChildParticipation,
+    /// Placement and its reuse validity share one geometry outcome.
+    placement: PlacementState<NodePlacement>,
     /// Persistent preferred sizes owned directly by this retained node.
     measurement: MeasurementCache,
-    /// Whether this node has received its first authoritative allocation.
+}
+
+/// Geometry and participation certified by the same layout segment.
+#[derive(Clone, Copy)]
+struct NodePlacement {
+    /// Allocated geometry and viewport for this attempt.
+    layout: NodeLayout,
+    /// Participation chosen by the direct parent.
+    participation: ChildParticipation,
+    /// Whether the current measurement and exact allocation can reuse this placement.
+    revision: Option<crate::runtime::theme::SkinRevision>,
+    /// New clipped nodes still get an update before their first authoritative allocation.
     placed: bool,
 }
 
@@ -128,26 +119,48 @@ impl NodeRuntime {
         self.id
     }
 
-    /// Writes layout as the source of truth.
-    pub(crate) fn set_layout(&mut self, layout: NodeLayout) {
-        self.layout = layout;
+    /// Reads geometry under the engine checkout, including candidates in this layout segment.
+    pub(crate) fn layout(&self) -> NodeLayout {
+        self.placement.working().layout
     }
 
+    /// Resolves the direct parent's participation within the current engine checkout.
+    pub(crate) fn participation(&self) -> ChildParticipation {
+        self.placement.working().participation
+    }
+
+    /// Stages a changed participation without touching unchanged children on a cache hit.
+    pub(crate) fn set_participation(&mut self, participation: ChildParticipation, outcome: impl FnOnce() -> PlacementOutcome) {
+        let mut placement = self.placement.working();
+        if placement.participation != participation {
+            placement.participation = participation;
+            self.placement.stage(Some(&outcome()), placement);
+        }
+    }
+
+    /// Stages complete geometry and its placement-cache validity together.
+    pub(crate) fn set_layout(&mut self, layout: NodeLayout, revision: crate::runtime::theme::SkinRevision, outcome: &PlacementOutcome) {
+        let mut placement = self.placement.working();
+        placement.layout = layout;
+        placement.revision = Some(revision);
+        placement.placed = true;
+        self.placement.stage(Some(outcome), placement);
+    }
+
+    /// Semantic changes invalidate even if a later layout segment aborts.
     pub(crate) fn invalidate_measurement(&mut self) {
         self.measurement.invalidate();
+        self.placement.edit(|placement| placement.revision = None);
     }
 
+    /// Keeps the preceding published geometry but forces retry if the new placement aborts.
     pub(crate) fn invalidate_layout(&mut self) {
-        self.measurement.invalidate_layout();
+        self.placement.edit(|placement| placement.revision = None);
     }
 
-    pub(crate) fn layout_is_dirty(&self) -> bool {
-        self.measurement.layout_is_dirty()
-    }
-
-    pub(crate) fn validate_layout(&mut self) {
-        self.measurement.validate_layout();
-        self.placed = true;
+    /// Tests the current placement-cache authority.
+    pub(crate) fn layout_is_dirty(&self, revision: crate::runtime::theme::SkinRevision) -> bool {
+        self.placement.working().revision != Some(revision)
     }
 }
 
@@ -199,10 +212,13 @@ impl Node {
         Self {
             state: NodeRuntime {
                 id: RuntimeNodeId::allocate(),
-                layout: NodeLayout::default(),
-                participation: ChildParticipation::Active,
+                placement: PlacementState::new(NodePlacement {
+                    layout: NodeLayout::default(),
+                    participation: ChildParticipation::Active,
+                    revision: None,
+                    placed: false,
+                }),
                 measurement: MeasurementCache::new(),
-                placed: false,
             },
             data: widget,
         }
@@ -216,13 +232,13 @@ impl Node {
     /// Tests the committed outer allocation for positive overlap with the inherited viewport.
     /// Input and paint cannot observe pending geometry outside the committed clip.
     pub(crate) fn intersects_clip(&self, parent_transform: Transform) -> bool {
-        parent_transform.visible(self.state.layout.allocation).is_some()
+        parent_transform.visible(self.state.layout().allocation).is_some()
     }
 
     /// Includes new and directly mutated descendants in eventless updates before layout commits.
     /// The router still requires a positive clipped allocation for ordinary input.
     pub(crate) fn should_update(&self, parent_transform: Transform) -> bool {
-        !self.state.placed || self.data.is_measurement_dirty() || self.intersects_clip(parent_transform)
+        !self.state.placement.working().placed || self.data.is_measurement_dirty() || self.intersects_clip(parent_transform)
     }
 
     /// Resolves framing once for measurement, placement, input, and paint.
@@ -311,11 +327,6 @@ impl Node {
     /// Marks this node as the local source of a preferred-size invalidation.
     pub(crate) fn mark_measurement_dirty(&mut self) {
         self.data.mark_measurement_dirty();
-    }
-
-    /// Writes layout as the source of truth.
-    pub(crate) fn set_layout(&mut self, layout: NodeLayout) {
-        self.state.set_layout(layout);
     }
 
     /// Uses the cached layout capability without querying an interface again.

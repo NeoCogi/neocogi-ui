@@ -119,6 +119,7 @@ mod runtime_context;
 #[cfg(all(test, feature = "test-support"))]
 mod test_support;
 mod ui_node;
+pub(crate) use ui_node::placement;
 mod window_manager;
 
 /// Provider-neutral resource, geometry and backend imports; one definition lives in support.

@@ -37,22 +37,12 @@ use crate::runtime::math::RectExt;
 /// Geometry recursion contains no input router, runtime owner or borrowed tree.
 /// Errors travel through ordinary results; this traversal owns no shared error state.
 #[derive(Clone)]
-pub(crate) struct LayoutTraversal {}
+pub(crate) struct LayoutTraversal {
+    /// Concrete manager segment carried by every recursive placement scope.
+    pub(in crate::runtime::ui_node) batch: crate::runtime::placement::PlacementBatch,
+}
 
 impl LayoutTraversal {
-    /// Measures one already-borrowed node through the authoritative private node path.
-    pub(crate) fn measure_node(
-        &self,
-        node: &mut Node,
-        style: &Skin,
-        atlas: &crate::runtime::AtlasHandle,
-        constraints: Constraints,
-    ) -> Result<Dimensioni, NcStatus> {
-        // Node::measure is the only place that adds frame geometry; containers receive the same
-        // content-only measurement contract whether reached here or through Children.
-        node.measure(style, atlas, constraints)
-    }
-
     /// Assigns one exact parent-owned rectangle through direct widget/container dispatch.
     pub(crate) fn layout_node_ref(&mut self, node: &mut Node, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti) -> Result<Dimensioni, NcStatus> {
         let frame_role = node_frame_role(node);
@@ -74,40 +64,40 @@ impl LayoutTraversal {
         preferred_content: Dimensioni,
         measurement_cached: bool,
     ) -> Result<Dimensioni, NcStatus> {
-        let previous = node.state.layout.allocation;
+        let previous = node.state.layout().allocation;
         let same_allocation = previous.x == outer.x && previous.y == outer.y && previous.width == outer.width && previous.height == outer.height;
-        if measurement_cached && same_allocation && !node.state.layout_is_dirty() {
+        if measurement_cached && same_allocation && !node.state.layout_is_dirty(style.revision()) {
             return Ok(Dimensioni::new(outer.width, outer.height));
         }
+        node.state.invalidate_layout();
         let insets = crate::runtime::ui_node::frame::frame_insets(frame_role, style);
         let content = crate::runtime::ui_node::frame::content_layout(Dimensioni::new(outer.width, outer.height), insets);
         let viewport = Recti::new(0, 0, content.width, content.height);
-        node.set_layout(NodeLayout::from_parts(outer, content));
+        let mut layout = NodeLayout::from_parts(outer, content);
 
         if node.is_container() {
             let size = neocogi_ui::abi::core::Size { width: content.width, height: content.height };
-            node.data.place(self, size, &mut node.state)?;
+            node.data.place(self, size, &mut node.state, &mut layout)?;
 
             // A provider can narrow its child viewport. The runtime owns the limit and
             // composes the frame origin only when traversing children.
-            let layout = &mut node.state.layout;
             layout.children.clip = layout.children.clip.positive_intersection(viewport).unwrap_or_default();
 
             // Active and disabled children can contribute logical overflow even when clipped.
             // Hidden children retain their old allocation but do not contribute.
             if layout.propagate_child_overflow && let Some(children) = node.data.try_children()? {
                 let overflow = child_overflow_size(&children);
-                let size = &mut node.state.layout.content_size;
+                let size = &mut layout.content_size;
                 size.width = size.width.max(overflow.width);
                 size.height = size.height.max(overflow.height);
             }
         } else {
-            node.state.layout.content_size = Dimensioni::new(
+            layout.content_size = Dimensioni::new(
                 content.width.max(preferred_content.width),
                 content.height.max(preferred_content.height),
             );
         }
-        node.state.validate_layout();
+        node.state.set_layout(layout, style.revision(), &self.batch.outcome());
         Ok(Dimensioni::new(outer.width, outer.height))
     }
 }
@@ -128,7 +118,7 @@ fn child_overflow_size(children: &Children) -> Dimensioni {
     let mut right = 0;
     let mut bottom = 0;
     for child in children.iter().filter(|child| node_is_visible(child)) {
-        let layout = child.state.layout;
+        let layout = child.state.layout();
         let allocation = layout.allocation;
         right = right.max(child_content_end(allocation.x, allocation.width, layout.content.x, layout.content_size.width));
         bottom = bottom.max(child_content_end(allocation.y, allocation.height, layout.content.y, layout.content_size.height));

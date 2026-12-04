@@ -137,6 +137,18 @@ struct ContainerProbe {
     paint: Cell<Option<WidgetPaint>>,
     /// Insets every assigned child relative to this policy's content origin.
     padding: Cell<i32>,
+    /// Optionally overrides the fixed 30-pixel row in a placement probe.
+    slot_height: Cell<Option<i32>>,
+    /// Observes another capability after the first child returns to this generated provider.
+    after_first_place: RefCell<Option<Box<dyn Fn()>>>,
+    /// Optional one-shot operation before measuring any children.
+    measure_probe: RefCell<Option<TopologyProbe>>,
+    /// Optional one-shot operation while this placement's token is active.
+    place_probe: RefCell<Option<TopologyProbe>>,
+    /// One provider-private placement dependency consumed before settling the enclosing pass.
+    child_placement_changed: Cell<bool>,
+    /// Injects malformed complete placement after its children have returned.
+    invalid_geometry: Cell<bool>,
     /// Permits probing an Active child that has never received an allocation.
     omit_placement: Cell<bool>,
     /// Injects a fallible preferred-size call.
@@ -291,6 +303,9 @@ impl IContainerLayout for TestContainer {
         self.state.readable()?;
         self.observe(scope, layout);
         self.probe.measures.set(self.probe.measures.get() + 1);
+        if let Some(probe) = self.probe.measure_probe.take() {
+            probe()?;
+        }
         assert_eq!(self.editor()?.clear(), Err(UI_E_BUSY));
         assert_eq!(layout.set_participation(scope, 0, LayoutParticipation::Active), Err(UI_E_BUSY));
         assert_eq!(layout.child_content_size(scope, 0), Err(UI_E_BUSY));
@@ -327,11 +342,15 @@ impl IContainerLayout for TestContainer {
         self.observe(scope, layout);
         self.probe.placements.set(self.probe.placements.get() + 1);
         self.probe.placement_size.set(Some(content));
+        if let Some(probe) = self.probe.place_probe.take() {
+            probe()?;
+        }
         if self.probe.omit_placement.get() {
             return Ok(ContainerGeometry::new(content));
         }
         let count = layout.child_count(scope)?;
         let padding = self.probe.padding.get();
+        let slot_height = self.probe.slot_height.get().unwrap_or(30);
         for index in 0..count {
             let participation = if self.probe.hidden.get() {
                 LayoutParticipation::Hidden
@@ -339,11 +358,14 @@ impl IContainerLayout for TestContainer {
                 LayoutParticipation::Active
             };
             layout.set_participation(scope, index, participation)?;
+            if index == 0 && self.probe.child_placement_changed.take() {
+                layout.child_placement_changed(scope, index)?;
+            }
             let rect = Rect {
                 x: padding,
-                y: padding + index as i32 * 30,
+                y: padding + index as i32 * slot_height,
                 width: (content.width - padding * 2).max(0),
-                height: 30,
+                height: slot_height,
             };
             match layout.place_child(scope, index, rect) {
                 Err(error) if let Some(output) = self.probe.failed_child_output.get() => {
@@ -366,6 +388,9 @@ impl IContainerLayout for TestContainer {
             let content_size = layout.child_content_size(scope, index)?;
             assert!(content_size.height >= 0);
             self.probe.child_content_size.set(Some(content_size));
+            if index == 0 && let Some(observe) = self.probe.after_first_place.borrow().as_ref() {
+                observe();
+            }
         }
         if self.probe.abandon.get() {
             let view = self.editor()?.view()?;
@@ -382,7 +407,11 @@ impl IContainerLayout for TestContainer {
         if self.probe.fail_place.get() {
             return Err(self.probe.child_failure.get().unwrap_or(NC_E_INVALID_ARG));
         }
-        Ok(ContainerGeometry::new(content))
+        let mut geometry = ContainerGeometry::new(content);
+        if self.probe.invalid_geometry.get() {
+            geometry.viewport.width = -1;
+        }
+        Ok(geometry)
     }
     /// Concrete application policy can filter an event after geometric target selection.
     fn accepts_event(&self, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
@@ -1790,13 +1819,17 @@ fn managed_scrollbar_uses_placed_eligibility_for_first_press_and_zero_range() {
         let identity = view.query::<IUnknown>().unwrap().as_raw().object as usize;
         let branch = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
         let mut vertical = view.child(2).unwrap();
+        let mut range = vertical.query::<neocogi_ui::abi::nodes::ScrollbarAbi>().unwrap();
+        let initial_range = range.range().unwrap();
+        assert_eq!(range.set_lengths(20, 100), Err(UI_E_POLICY));
+        assert_eq!(range.range(), Ok(initial_range));
         let initial = Rect { x: 0, y: 0, width: 100, height: 200 };
         let window = ui.window("first track press", initial, scroll).unwrap();
         window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
         let size = Size { width: 100, height: 200 };
         ui.update(size).unwrap();
         assert_eq!(observable.info().unwrap().visible_scrollbars, ScrollbarPresence::None);
-        assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Hidden);
+        assert_eq!(branch.test_checkout().get(2).unwrap().state.participation(), crate::runtime::ChildParticipation::Hidden);
 
         let press = || {
             let position = Point { x: 94, y: 94 };
@@ -1811,11 +1844,15 @@ fn managed_scrollbar_uses_placed_eligibility_for_first_press_and_zero_range() {
         assert_eq!((after.viewport.width, after.viewport.height), (88, 100));
         if responsive {
             assert_eq!((after.requested.y, after.maximum.y), (0, 0));
-            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Disabled);
+            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation(), crate::runtime::ChildParticipation::Disabled);
         } else {
             assert_eq!(after.maximum.y, 70);
             assert!(after.requested.y > 0);
-            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Active);
+            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation(), crate::runtime::ChildParticipation::Active);
+            let applied = range.range().unwrap();
+            observable.set_offset(Point { x: 0, y: 180 }).unwrap();
+            assert_eq!(observable.info().unwrap().requested.y, 180);
+            assert_eq!(range.range(), Ok(applied));
             vertical.set_flags(WidgetOptions::NO_INTERACT).unwrap();
             observable.set_offset(Point { x: 0, y: 0 }).unwrap();
             press();
@@ -1823,6 +1860,181 @@ fn managed_scrollbar_uses_placed_eligibility_for_first_press_and_zero_range() {
             assert!(vertical.requested_flags().unwrap().contains(WidgetOptions::NO_INTERACT));
         }
     }
+}
+
+/// Enclosing provider failure keeps scrollbar ranges, requests and allocated nodes on one old attempt.
+#[test]
+fn enclosing_placement_failure_preserves_public_scroll_snapshot_and_exact_retry() {
+    struct Tall;
+    impl neocogi_ui::LeafContent for Tall {
+        fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 50, height: 300 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    for failure in ["invalid parent", "later sibling"] {
+        let (rt, storage) = runtime_with_child_store_access();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+        let content = ui.widgets().leaf(Tall, WidgetOptions::NONE).unwrap();
+        let mut owner = ui.widgets().scroll_area(content, true).unwrap();
+        owner.clear_flags(WidgetOptions::FRAME).unwrap();
+        let mut observed = owner.handle();
+        let (mut parent, editor, probe) = container(&rt, Rc::default());
+        parent.replace_flags(WidgetOptions::NONE).unwrap();
+        probe.slot_height.set(Some(100));
+        editor.insert(0, owner.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+        let (later, _, later_probe) = container(&rt, Rc::default());
+        editor.insert(1, later).unwrap();
+        let window = mount(&rt, parent).unwrap();
+        window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+        window.set_rect(Rect { height: 300, ..RECT }).unwrap();
+        ui.update(SIZE).unwrap();
+        observed.set_offset(Point { x: 0, y: 120 }).unwrap();
+        ui.update(SIZE).unwrap();
+        let before = observed.info().unwrap();
+        assert_eq!((before.requested.y, before.maximum.y, before.viewport.height), (120, 210, 90));
+        let states = Rc::new(RefCell::new(Vec::new()));
+        let observations = states.clone();
+        let observer = observed.clone();
+        *probe.after_first_place.borrow_mut() = Some(Box::new(move || observations.borrow_mut().push(observer.info().unwrap())));
+        probe.slot_height.set(Some(250));
+        probe.invalid_geometry.set(failure == "invalid parent");
+        later_probe.fail_place.set(failure == "later sibling");
+        later_probe.child_failure.set(Some(NC_E_OUT_OF_RANGE));
+        window.set_rect(Rect { height: 301, ..RECT }).unwrap();
+
+        let expected = if failure == "invalid parent" { NC_E_INVALID_ARG } else { NC_E_OUT_OF_RANGE };
+        assert_eq!(ui.update(SIZE), Err(expected));
+        assert_eq!(*states.borrow(), [before]);
+        assert_eq!(observed.info(), Ok(before));
+        let children = hold_child_checkout(&storage, &editor);
+        assert_eq!(children.get(0).unwrap().state.layout().allocation.height, 100);
+        drop(children);
+
+        // Commit an unrelated pass while the scroll subtree is hidden, then retry its exact edit.
+        window.set_visibility(Visibility::Hidden).unwrap();
+        let (independent, _, _) = container(&rt, Rc::default());
+        let _other = mount(&rt, independent).unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(observed.info(), Ok(before));
+        probe.invalid_geometry.set(false);
+        later_probe.fail_place.set(false);
+        window.set_visibility(Visibility::Visible).unwrap();
+        ui.update(SIZE).unwrap();
+        let after = observed.info().unwrap();
+        assert_eq!((after.requested.y, after.maximum.y, after.viewport.height), (60, 60, 240));
+        assert!(states.borrow().iter().all(|&state| state == before));
+    }
+}
+
+/// A retained token used during an independent runtime's update keeps its original layout outcome.
+#[test]
+fn nested_runtime_commit_cannot_publish_an_outer_layout_candidate() {
+    let (outer, storage) = runtime_with_child_store_access();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(outer.clone()).unwrap();
+    let content = ui.widgets().text_block(&"carriage\n".repeat(50), TextWrapping::None).unwrap();
+    let scroll = ui.widgets().scroll_area(content, true).unwrap();
+    let observed = scroll.handle();
+    let scopes = RetainedScopes::default();
+    let (root, children, parent_probe) = container(&outer, scopes.clone());
+    children.insert(0, scroll.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    let window = mount(&outer, root).unwrap();
+    outer.update(SIZE).unwrap();
+    let previous = observed.info().unwrap();
+
+    let nested = runtime();
+    let (root, _, nested_probe) = container(&nested, Rc::default());
+    let _nested_window = mount(&nested, root).unwrap();
+    let nested_placed = Rc::new(Cell::new(false));
+    let visited = nested_placed.clone();
+    *nested_probe.measure_probe.borrow_mut() = Some(Box::new(move || {
+        let (layout, scope) = scopes.borrow().last().unwrap().clone();
+        layout.place_child(scope, 0, Rect { x: 0, y: 0, width: 100, height: 120 })?;
+        visited.set(true);
+        Ok(())
+    }));
+    *parent_probe.place_probe.borrow_mut() = Some(Box::new(move || {
+        nested.update(SIZE)?;
+        assert!(nested_placed.get());
+        assert_eq!(observed.info(), Ok(previous));
+        Err(NC_E_OUT_OF_RANGE)
+    }));
+    window.set_rect(Rect { height: RECT.height + 1, ..RECT }).unwrap();
+    assert_eq!(outer.update(SIZE), Err(NC_E_OUT_OF_RANGE));
+    let checkout = hold_child_checkout(&storage, &children);
+    assert_eq!(checkout.get(0).unwrap().state.layout().allocation.height, 30);
+}
+
+/// A new measurement can be retained after an abort without validating the old placement.
+#[test]
+fn same_allocation_retries_placement_after_new_skin_measurement_survives_an_abort() {
+    let (rt, _) = runtime_with_child_store_access();
+    let mut rt = rt;
+    rt.set_render_host(
+        neocogi_ui::gfx::testing::host().as_com_ref(),
+        neocogi_ui::gfx::testing::framebuffer().as_com_ref(),
+    ).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let content = ui.widgets().text_block(&"line\n".repeat(70), TextWrapping::None).unwrap();
+    let mut scroll = ui.widgets().scroll_area(content, true).unwrap();
+    scroll.clear_flags(WidgetOptions::FRAME).unwrap();
+    let observed = scroll.handle();
+    let (parent, editor, probe) = container(&rt, Rc::default());
+    probe.slot_height.set(Some(100));
+    editor.insert(0, scroll.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    let _first = mount(&rt, parent).unwrap();
+    let (later, _, failing) = container(&rt, Rc::default());
+    let _later = mount(&rt, later).unwrap();
+    rt.update(SIZE).unwrap();
+    let previous = observed.info().unwrap();
+    assert_eq!(previous.viewport.height, 90);
+
+    let base = rt.assets().unwrap();
+    let mut data = neocogi_ui::assets::AssetData::read(base.as_com_ref()).unwrap();
+    data.tables.metrics.padding = 1;
+    let assets = data.into_revision(base.as_com_ref()).unwrap();
+    rt.install_assets(assets.as_com_ref()).unwrap();
+    failing.fail_place.set(true);
+    assert_eq!(rt.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(observed.info(), Ok(previous));
+    failing.fail_place.set(false);
+    rt.update(SIZE).unwrap();
+    assert_eq!(observed.info().unwrap().viewport.height, 98);
+}
+
+/// A provider's one-shot dependency invalidation remains effective after a later root fails.
+#[test]
+fn one_shot_child_placement_invalidation_survives_an_enclosing_abort() {
+    let (rt, storage) = runtime_with_child_store_access();
+    let (parent, children, probe) = container(&rt, Rc::default());
+    let (nested, content, nested_probe) = container(&rt, Rc::default());
+    content.insert(0, button(&rt).query::<IWidgetAbi>().unwrap()).unwrap();
+    children.insert(0, nested).unwrap();
+    let first = mount(&rt, parent).unwrap();
+    let (later, _, failing) = container(&rt, Rc::default());
+    let last = mount(&rt, later).unwrap();
+    rt.update(SIZE).unwrap();
+    let leaf_x = || hold_child_checkout(&storage, &content).get(0).unwrap().state.layout().allocation.x;
+    assert_eq!(leaf_x(), 0);
+
+    nested_probe.padding.set(4);
+    probe.child_placement_changed.set(true);
+    first.set_rect(Rect { x: RECT.x + 1, ..RECT }).unwrap();
+    last.set_rect(Rect { x: RECT.x + 1, ..RECT }).unwrap();
+    failing.fail_place.set(true);
+    assert_eq!(rt.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(leaf_x(), 0);
+    assert!(!probe.child_placement_changed.get());
+
+    failing.fail_place.set(false);
+    rt.update(SIZE).unwrap();
+    assert_eq!(leaf_x(), 4);
 }
 
 /// A refused dismissal consumes the outside press before the revealed filter can run.

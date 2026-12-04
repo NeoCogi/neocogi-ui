@@ -226,6 +226,8 @@ struct FocusTarget {
 
 /// Backend- and application-state-independent retained window manager.
 pub(crate) struct WindowManager {
+    /// Reusable owner of exact geometry outcomes passed explicitly to nested layout scopes.
+    placement: crate::runtime::placement::PlacementBatch,
     /// Reusable operation storage for window-manager frame and chrome drawing.
     display_list: DisplayList,
     /// Atomic resolved skin and atlas shared by every retained surface and chrome part.
@@ -291,6 +293,7 @@ impl WindowManager {
         // Retained identities come from the process-wide allocator, so manager construction needs
         // no local namespace or counter that could collide with another Context.
         Self {
+            placement: crate::runtime::placement::PlacementBatch::default(),
             display_list: DisplayList::new(),
             bundle,
             surfaces: SurfaceForest::new(),

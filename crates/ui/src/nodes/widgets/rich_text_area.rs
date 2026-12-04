@@ -709,6 +709,7 @@ impl ContainerWidget for RichTextArea {
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
         let skin = ctx.skin();
         let atlas = ctx.atlas();
+        let mut request = self.model.placement_request();
         let mut candidate = None;
         let (geometry, extent) = self.model.measure_viewport(
             rect,
@@ -731,18 +732,17 @@ impl ContainerWidget for RichTextArea {
             self.layout = candidate.filter(|layout| layout.width == width);
             self.ensure_layout(skin, atlas, width);
         }
-        let requested = if self.reveal_caret && self.model.enabled() && geometry.viewport.width > 0 && geometry.viewport.height > 0 {
+        if self.reveal_caret && self.model.enabled() && geometry.viewport.width > 0 && geometry.viewport.height > 0 {
             let caret = self
                 .layout
                 .as_ref()
                 .expect("placed layout")
                 .caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
-            self.model.offset_for_reveal(geometry.viewport, caret)
-        } else {
-            self.model.offset()
-        };
-        self.model.place_bars(ctx, [0, 1], geometry, extent, requested)?;
-        self.model.commit_geometry(geometry);
+            request.offset = self.model.offset_for_reveal(geometry.viewport, caret);
+        }
+        let placement = ScrollModel::prepare_placement(geometry, extent, request);
+        ScrollModel::place_bars(ctx, [0, 1], &placement)?;
+        self.model.stage_placement(None, placement);
         if geometry.viewport.width > 0 && geometry.viewport.height > 0 {
             self.reveal_caret = false;
         }

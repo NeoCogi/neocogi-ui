@@ -31,11 +31,16 @@ pub(crate) struct ChildStore {
 }
 
 impl ChildStore {
+    /// Canonical read capability identity used to authenticate native placement authority.
+    pub(super) fn identity(&self) -> usize {
+        self.identity.get()
+    }
+
     /// Reads committed geometry after a real COM traversal, including zero-clipped children
     /// whose update callbacks intentionally do not run. No runtime authority is exported.
     #[cfg(all(test, feature = "test-support"))]
     pub(crate) fn committed_allocations(self: &Rc<Self>) -> Vec<crate::runtime::Recti> {
-        self.take().unwrap().iter().map(|node| node.state.layout.allocation).collect()
+        self.take().unwrap().iter().map(|node| node.state.layout().allocation).collect()
     }
 
     /// Borrows stored nodes without entering a widget. A checked-out collection

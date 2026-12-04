@@ -194,6 +194,9 @@ impl WindowManager {
 
     /// Lays out the reusable parent-first visible traversal and commits inherited surface clips.
     pub(super) fn layout(&mut self, viewport: Recti, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let batch = self.placement.clone();
+        let placement = batch.begin();
+        let mut cleanups = Vec::new();
         self.sync_menu_presentation();
         let style = self.bundle.skin().clone();
         let modal = self.surfaces.active_modal_root();
@@ -216,6 +219,7 @@ impl WindowManager {
             let clip = self.resolved_surface_clip(key, viewport);
             if let SurfaceKey::Popup(popup) = key {
                 let Some((request, allow_overlap)) = self.resolved_popup_placement(key) else {
+                    self.commit_geometry_segment(&placement, &mut cleanups);
                     let keep = self.surfaces.popup_depth(popup).expect("visible popup has an active depth");
                     let dismissed = self.commit_popup_suffix(keep);
                     self.sync_menu_presentation();
@@ -229,7 +233,7 @@ impl WindowManager {
             }
             let node = self.surfaces.node_mut(key).expect("visible surface must remain retained");
             let previous_buttons = node.pointer_gesture_buttons();
-            let result = node.layout(&style, atlas, clip);
+            let result = node.layout(&style, atlas, clip, &batch);
             let buttons = node.pointer_gesture_buttons();
             // Layout can first revoke a menu track and then fail another part of the
             // surface allocation. Capture ownership must follow that first transition.
@@ -245,10 +249,30 @@ impl WindowManager {
                     self.set_focus(Some(FocusTarget { surface: key, node: target }));
                 }
             }
-            result?;
+            if let Some(cleanup) = result? {
+                cleanups.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
+                cleanups.push((key, cleanup));
+            }
             index += 1;
         }
-        self.validate_focus()
+        self.validate_focus()?;
+        self.commit_geometry_segment(&placement, &mut cleanups);
+        Ok(())
+    }
+
+    /// Publishes the checked segment and applies its already selected widget revocations.
+    fn commit_geometry_segment(
+        &mut self,
+        placement: &crate::runtime::placement::PlacementPass,
+        cleanups: &mut Vec<(SurfaceKey, TargetCleanup)>,
+    ) {
+        placement.commit_segment();
+        for (key, cleanup) in cleanups.drain(..) {
+            let body = &mut self.surfaces.surface_mut(key).expect("geometry segment retains its surfaces").body;
+            let previous = body.pointer_gesture_buttons();
+            body.apply_layout_cleanup(cleanup);
+            self.revoked_pointer_buttons |= previous - body.pointer_gesture_buttons();
+        }
     }
 
     /// Test-only observation of committed popup allocations after real public runtime updates.

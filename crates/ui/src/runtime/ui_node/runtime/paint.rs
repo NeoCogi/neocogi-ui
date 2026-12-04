@@ -46,7 +46,7 @@ impl UiRuntime {
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.paint_node_ref(
             root,
-            self.root_transform,
+            self.root_transform.working(),
             display_list,
             style,
             atlas,
@@ -71,11 +71,11 @@ impl UiRuntime {
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Record the outer frame and then use the content allocation committed by placement.
         let frame_role = node_frame_role(node);
-        let screen_rect = parent_transform.resolve(node.state.layout.allocation);
+        let screen_rect = parent_transform.resolve(node.state.layout().allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let content_rect = node.state.layout.content;
-        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
-        let enabled = ancestors_enabled && matches!(node.state.participation, crate::runtime::ChildParticipation::Active);
+        let content_rect = node.state.layout().content;
+        let screen_clip = parent_transform.visible(node.state.layout().allocation).unwrap_or_default();
+        let enabled = ancestors_enabled && matches!(node.state.participation(), crate::runtime::ChildParticipation::Active);
         let interactive = enabled && !node.data.policy().0.intersects(WidgetOption::NO_INTERACT);
         let hovered = interactive && self.input_router.hover_target() == Some(node.id());
         let clicked = interactive && self.input_router.is_clicked(node.id());
@@ -100,7 +100,7 @@ impl UiRuntime {
                 crate::runtime::ui_node::frame::frame_visual(style, role, frame_state).patch,
             )?;
         }
-        let child_transform = parent_transform.push(node.state.layout);
+        let child_transform = parent_transform.push(node.state.layout());
         let local_clip = screen_clip.relative_to(screen_origin);
         let content_clip = local_clip
             .positive_intersection(content_rect)

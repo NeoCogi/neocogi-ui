@@ -170,6 +170,7 @@ impl ComNode {
         traversal: &mut crate::runtime::ui_node::LayoutTraversal,
         content: Size,
         current: &mut crate::runtime::ui_node::NodeRuntime,
+        layout: &mut crate::runtime::ui_node::NodeLayout,
     ) -> Result<(), NcStatus> {
         let NodeLayoutKind::Branch { policy, children, .. } = &self.layout else {
             return Ok(());
@@ -177,10 +178,10 @@ impl ComNode {
         let _phase = Observation::begin(&self.services.state);
         match self.services.layout.place(children, policy, traversal, content) {
             Ok(output) => {
-                current.layout.content_size = Dimensioni::new(output.content.width, output.content.height);
-                current.layout.children.clip = local_rect(output.viewport);
-                current.layout.children.offset = crate::runtime::Vec2i::new(output.offset_x, output.offset_y);
-                current.layout.propagate_child_overflow = output.propagate_overflow;
+                layout.content_size = Dimensioni::new(output.content.width, output.content.height);
+                layout.children.clip = local_rect(output.viewport);
+                layout.children.offset = crate::runtime::Vec2i::new(output.offset_x, output.offset_y);
+                layout.propagate_child_overflow = output.propagate_overflow;
                 Ok(())
             }
             Err(error) => {

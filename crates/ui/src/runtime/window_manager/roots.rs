@@ -46,6 +46,8 @@ pub(super) use tooltips::Tooltips;
 use super::*;
 use crate::runtime::menu::{MenuAction, MenuEntry, MenuSlot, MenuSurface};
 use crate::runtime::math::RectExt;
+use crate::runtime::ui_node::TargetCleanup;
+use crate::runtime::placement::PlacementBatch;
 use crate::runtime::{MouseButton, Node, UiInputEvent, Vec2i, rect};
 
 use super::root_chrome::{
@@ -307,7 +309,8 @@ impl Surface {
         clip: Recti,
         minimized_content_height: Option<i32>,
         managed_size: bool,
-    ) -> Result<(), neocogi_com_sdk::NcStatus> {
+        batch: &PlacementBatch,
+    ) -> Result<Option<TargetCleanup>, neocogi_com_sdk::NcStatus> {
         // Commit the inherited surface boundary before any concrete body sees it. Every later
         // manager-owned hit or paint path reads this same snapshot until the next complete layout.
         self.clip = clip;
@@ -365,8 +368,7 @@ impl Surface {
             // paint, and hit testing subsequently read the MenuSurface's matching committed rect.
             bar.layout(rect, clip);
         }
-        self.body.layout(style, atlas, self.geometry.body, clip)?;
-        Ok(())
+        self.body.layout(style, atlas, self.geometry.body, clip, batch)
     }
 
     /// Measures popup content at its permitted width, then fits and commits one outer allocation.
@@ -510,14 +512,20 @@ impl SurfaceBody {
     }
 
     /// Commits one body allocation through the concrete variant.
-    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti, viewport: Recti) -> Result<(), neocogi_com_sdk::NcStatus> {
+    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, rect: Recti, viewport: Recti, batch: &PlacementBatch) -> Result<Option<TargetCleanup>, neocogi_com_sdk::NcStatus> {
         match self {
-            Self::Widgets { root, runtime, .. } => runtime.layout_tree_root(root, style, atlas.clone(), rect, viewport),
+            Self::Widgets { root, runtime, .. } => runtime.layout_tree_root(root, style, atlas.clone(), rect, viewport, batch),
             Self::Menu(menu) => {
                 menu.layout(rect, viewport);
-                Ok(())
+                Ok(None)
             }
         }
+    }
+
+    /// Applies a checked transient-target revocation after its geometry commits.
+    fn apply_layout_cleanup(&mut self, cleanup: TargetCleanup) {
+        let Self::Widgets { runtime, .. } = self else { unreachable!("only widget bodies prepare target cleanup") };
+        runtime.apply_target_cleanup(cleanup);
     }
 
     /// Reports an active capture or a removed target's still-unconsumed gesture tail.
@@ -1051,7 +1059,7 @@ impl SurfaceNode {
     }
 
     /// Lays out this node and its optional root-owned menu bar through concrete bodies.
-    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, viewport: Recti) -> Result<(), neocogi_com_sdk::NcStatus> {
+    fn layout(&mut self, style: &Skin, atlas: &crate::runtime::AtlasHandle, viewport: Recti, batch: &PlacementBatch) -> Result<Option<TargetCleanup>, neocogi_com_sdk::NcStatus> {
         let (maximized, unminimized_height) = self
             .root()
             .map(|root| (root.restore_rect.is_some(), root.unminimized_height))
@@ -1077,7 +1085,7 @@ impl SurfaceNode {
             SurfaceKind::Popup(_) => None,
         };
         let minimized_content_height = unminimized_height.map(|_| style.window_chrome().minimized_content_height);
-        self.surface.layout(
+        let cleanup = self.surface.layout(
             menu_bar,
             frame_kind,
             style,
@@ -1085,12 +1093,13 @@ impl SurfaceNode {
             viewport,
             minimized_content_height,
             maximized || unminimized_height.is_some(),
+            batch,
         )?;
         if maximized || unminimized_height.is_some() {
             // Managed size modes keep caption actions but expose no conflicting resize regions.
             self.surface.geometry = self.surface.geometry.without_resize();
         }
-        Ok(())
+        Ok(cleanup)
     }
 }
 

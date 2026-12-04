@@ -42,6 +42,7 @@ pub(crate) mod layout_service;
 pub(crate) mod mounted_node;
 pub(crate) mod node_factory;
 pub(crate) mod paint_service;
+pub(crate) mod placement;
 pub(crate) mod widget_host;
 pub use layout::{AvailableSpace, Constraints};
 pub use neocogi_ui::support::{Change, KeyboardBehavior, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx};
@@ -57,7 +58,7 @@ pub(crate) use node::NodeRuntime;
 pub(crate) use mounted_node::ComNode;
 pub(crate) use widget_host::{HostState, Observation, WidgetHost};
 mod runtime;
-pub(crate) use runtime::{UiRuntime, LayoutTraversal};
+pub(crate) use runtime::{UiRuntime, LayoutTraversal, TargetCleanup};
 /// The engine's one replaceable revision, shared by independently allocated core services.
 /// One receiver cannot exclusively own their shared slot, which never exposes runtime storage.
 /// Each revision is immutable and locally owned through Rc, so a service can

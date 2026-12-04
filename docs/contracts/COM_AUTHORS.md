@@ -687,8 +687,22 @@ while excluding input. Setter-change collection visits hidden owned descendants.
 Managed scrollbars take their ordinary eligibility from their parent's
 placement. An absent track is hidden. A visible zero-range track paints in the
 disabled state, and a visible positive-range track can receive input in the
-same update that places it. Requested widget flags still apply. A standalone
-scrollbar derives its eligibility from its own range.
+same update that places it. Requested widget flags still apply. The parent
+owns managed lengths, so a direct `set_lengths` on a managed bar returns
+`UI_E_POLICY`. A standalone scrollbar owns its range and eligibility.
+
+Within the packaged runtime, ScrollArea, WindowScrollArea, and TextArea
+publish their managed ranges, applied translation, viewport, and retained
+node allocations through the manager's enclosing layout result. A parent can
+read a child's proposed extent through its active layout service. A scrolling observer
+reads the most recent successful placement and any explicit scroll request.
+A failed enclosing placement leaves the preceding range and viewport intact,
+and the request remains available for the next attempt. An offset request
+received after a candidate has been prepared remains pending without changing
+that candidate's derived range. Disabling scrolling
+still resets its public ranges and viewport synchronously. A separately
+implemented layout service has authority over its own publication contract.
+RichTextArea settles its scroll projection at the end of its own placement.
 
 Report every changed measurement or placement dependency through a truthful
 update result or sticky setter marker. This includes shared scrolling offsets,

@@ -190,6 +190,10 @@ impl crate::nodes::ScrollComposition for TextArea {
     fn scroll_model(&self) -> &crate::nodes::ScrollModel {
         &self.model
     }
+
+    fn scroll_editor(&self) -> neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IChildrenEditorAbi> {
+        self.editor.as_com_ref()
+    }
 }
 
 impl crate::nodes::widget_object::WidgetAlgorithm for TextArea {

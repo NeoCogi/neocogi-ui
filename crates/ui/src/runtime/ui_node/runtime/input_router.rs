@@ -93,6 +93,16 @@ struct PointerCapture {
     buttons: MouseButton,
 }
 
+/// Revocations selected by geometry validation. Applying them needs no traversal or callback.
+pub(crate) struct TargetCleanup {
+    /// The old hover no longer intersects its eligible placement.
+    hover: bool,
+    /// A routed event is still staged for a target that cannot receive it.
+    routed: bool,
+    /// The observed capture owner is no longer eligible.
+    capture: bool,
+}
+
 /// Router-internal result of delivering one input event to an already-selected node.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum RouteResult {
@@ -347,21 +357,37 @@ impl InputRouter {
     /// container state borrow is active. A replacement node cannot inherit a stale target because
     /// every owning node has a fresh ID.
     pub(super) fn sanitize_transient_targets(&mut self, roots: &[Node], root_transform: Transform) -> Result<(), NcStatus> {
+        if let Some(cleanup) = self.target_cleanup(roots, root_transform)? {
+            self.apply_target_cleanup(cleanup);
+        }
+        Ok(())
+    }
+
+    /// Prepares revocation against one geometry projection while leaving live input state intact.
+    pub(super) fn target_cleanup(&self, roots: &[Node], root_transform: Transform) -> Result<Option<TargetCleanup>, NcStatus> {
         // A failed store lookup leaves these identities intact for recovery.
         let active = |id| contains_active_node_in(roots, id, root_transform);
         let keep_hover = self.hover.map(active).transpose()?.unwrap_or(true);
         let keep_routed = self.routed_event.as_ref().map(|(id, _, _)| active(*id)).transpose()?.unwrap_or(true);
         let keep_capture = self.capture.map(|capture| active(capture.target)).transpose()?.unwrap_or(true);
-        if !keep_hover {
+        Ok((!keep_hover || !keep_routed || !keep_capture).then_some(TargetCleanup {
+            hover: !keep_hover,
+            routed: !keep_routed,
+            capture: !keep_capture,
+        }))
+    }
+
+    /// Applies a selected revocation only after the geometry producing it has committed.
+    pub(super) fn apply_target_cleanup(&mut self, cleanup: TargetCleanup) {
+        if cleanup.hover {
             self.hover = None;
         }
-        if !keep_routed {
+        if cleanup.routed {
             self.drop_routed_event(None);
         }
-        if !keep_capture {
+        if cleanup.capture {
             self.invalidate_pointer_capture();
         }
-        Ok(())
     }
 
     /// Invalidates current capture after its retained target becomes externally ineligible.
@@ -447,7 +473,7 @@ impl InputRouter {
         if !node_accepts_input(node) {
             return Ok(None);
         }
-        let child_transform = parent_transform.push(node.state.layout);
+        let child_transform = parent_transform.push(node.state.layout());
         // Children paint after their parent, so test them in reverse paint order.
         if child_transform.clip.contains_point(pos) && let Some(children) = node.data.try_children()? {
             for child in children.iter().rev().filter(|child| child.intersects_clip(child_transform)) {
@@ -468,7 +494,7 @@ impl InputRouter {
         }
 
         // Allocations are parent-local while the inherited clip is already in screen space.
-        parent_transform.visible(node.state.layout.allocation).is_some_and(|rect| rect.contains_point(pos))
+        parent_transform.visible(node.state.layout().allocation).is_some_and(|rect| rect.contains_point(pos))
     }
 
     /// Routes to one selected target, then bubbles an ignored result through ancestors only.
@@ -486,7 +512,7 @@ impl InputRouter {
         }
 
         // Follow the unique target path without revisiting sibling hit testing.
-        let child_transform = parent_transform.push(current.state.layout);
+        let child_transform = parent_transform.push(current.state.layout());
         let mut routed = None;
         if child_transform.clip.has_positive_area() && let Some(mut children) = current.data.try_children()? {
             for child in children.iter_mut().filter(|child| child.intersects_clip(child_transform)) {
@@ -542,7 +568,7 @@ impl InputRouter {
             return self.route_input_event_to_node_only_ref(current, parent_transform, event).map(Some);
         }
         // Children share the transform produced by their current parent layout.
-        let child_parent = parent_transform.push(current.state.layout);
+        let child_parent = parent_transform.push(current.state.layout());
         if child_parent.clip.has_positive_area() && let Some(mut children) = current.data.try_children()? {
             for child in children.iter_mut().filter(|child| child.intersects_clip(child_parent)) {
                 if let Some(result) = self.route_input_event_to_target_from(child, target, child_parent, event)? {
@@ -556,11 +582,11 @@ impl InputRouter {
     /// Routes an event to exactly one borrowed node without traversing descendants.
     fn route_input_event_to_node_only_ref(&mut self, node: &mut Node, parent_transform: Transform, event: &UiInputEvent) -> Result<RouteResult, NcStatus> {
         // Filtering and staging consume the same committed content geometry as layout and paint.
-        let screen_rect = parent_transform.resolve(node.state.layout.allocation);
+        let screen_rect = parent_transform.resolve(node.state.layout().allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
         let local_rect = Recti::new(0, 0, screen_rect.width, screen_rect.height);
-        let content_rect = node.state.layout.content;
-        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
+        let content_rect = node.state.layout().content;
+        let screen_clip = parent_transform.visible(node.state.layout().allocation).unwrap_or_default();
         let local_clip = screen_clip.relative_to(screen_origin);
         let content_clip = local_clip
             .positive_intersection(content_rect)
@@ -610,7 +636,7 @@ fn collect_tab_stops(node: &Node, parent_transform: Transform, output: &mut Vec<
     if !options.intersects(WidgetOption::NO_INTERACT) && keyboard.is_tab_stop() {
         output.push(node.id());
     }
-    let child_transform = parent_transform.push(node.state.layout);
+    let child_transform = parent_transform.push(node.state.layout());
     if child_transform.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
         for child in children.iter() {
             collect_tab_stops(child, child_transform, output)?;

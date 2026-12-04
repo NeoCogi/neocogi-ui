@@ -106,6 +106,19 @@ impl<'a> ContainerLayoutCtx<'a> {
     pub(crate) fn geometry(&self) -> ContainerGeometry {
         self.geometry
     }
+
+    /// Obtains the exact native outcome for this provider's own child collection.
+    pub(crate) fn placement_outcome(
+        &self,
+        children: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IChildrenEditorAbi>,
+    ) -> Result<Option<crate::runtime::placement::PlacementOutcome>, NcStatus> {
+        let view = children.view()?.query::<neocogi_com_sdk::IUnknown>()?;
+        crate::runtime::placement::provider_outcome(
+            self.layout.service.as_raw().object as usize,
+            self.layout.scope.invocation,
+            view.as_raw().object as usize,
+        )
+    }
     /// Returns the skin used for measurement and placement in this invocation.
     pub fn skin(&self) -> &Skin {
         self.skin

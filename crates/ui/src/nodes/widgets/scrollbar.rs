@@ -55,6 +55,7 @@
 //! The widget owns range state, input, events, and paint while its parent remains responsible for
 //! allocating the track. Shared geometry keeps paint, dragging, and track clicks consistent.
 use crate::nodes::math::clamp_i64_to_i32;
+use crate::runtime::placement::{PlacementOutcome, PlacementState};
 use crate::nodes::{Dimensioni, MouseButton, Recti, UiInputEvent, Widget, WidgetOption, WidgetPaintCtx, WidgetUpdateCtx};
 #[cfg(all(test, feature = "test-support"))]
 use crate::nodes::Vec2i;
@@ -137,13 +138,39 @@ enum ScrollbarGesture {
 
 /// Coherent copied values shared by a real scrollbar and its co-packaged scroll layout.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct ScrollValues {
+pub(crate) struct ScrollValues {
     /// Nonnegative length visible through the viewport.
     viewport: i32,
     /// Nonnegative full content extent.
     content: i32,
     /// Nonnegative requested offset, clamped when a new authoritative range installs.
+    pub(crate) offset: i32,
+    /// Explicit request examined by this particular placement, when one exists.
+    pub(crate) request_revision: Option<u64>,
+}
+
+/// Distinguishes an accepted request from a newer request for the same offset.
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ScrollRequest {
+    /// Never reused within this axis, including after a synchronous disable.
+    revision: u64,
+    /// Nonnegative authored offset before placement normalization.
     offset: i32,
+}
+
+impl ScrollValues {
+    /// Normalizes one range and its applied offset independently of publication.
+    pub(crate) fn new(viewport: i32, content: i32, requested: i32) -> Self {
+        let viewport = viewport.max(0);
+        let content = content.max(0);
+        let offset = requested.clamp(0, scrollbar_max_scroll(content, viewport));
+        Self { viewport, content, offset, request_revision: None }
+    }
+
+    /// Derives maximum from the same pair that determines thumb geometry.
+    pub(crate) fn maximum(self) -> i32 {
+        scrollbar_max_scroll(self.content, self.viewport)
+    }
 }
 
 /// Concrete scalar model has no widget, parent, runtime or child-collection references.
@@ -152,36 +179,61 @@ struct ScrollValues {
 #[derive(Default)]
 pub(crate) struct ScrollAxisState {
     /// The complete range publishes in one copied assignment.
-    values: std::cell::Cell<ScrollValues>,
+    values: PlacementState<ScrollValues>,
+    /// Independently authored offset, potentially beyond the previous committed range.
+    request: std::cell::Cell<Option<ScrollRequest>>,
+    /// Most recent request generation, retained even when the request settles.
+    request_revision: std::cell::Cell<u64>,
     /// Semantic requests persist until the containing scroll layout collects them.
     dirty: std::cell::Cell<bool>,
 }
 impl ScrollAxisState {
+    /// Settles a normalized result and consumes only the request it actually examined.
+    fn values(&self) -> ScrollValues {
+        let (values, committed) = self.values.publish();
+        if committed && self.request.get().map(|request| request.revision) == values.request_revision {
+            self.request.set(None);
+        }
+        values
+    }
+
+    /// Captures the exact semantic offset and its revision before entering providers.
+    pub(crate) fn placement_request(&self) -> (i32, Option<u64>) {
+        let values = self.values();
+        self.request.get().map_or((values.offset, None), |request| (request.offset, Some(request.revision)))
+    }
+
     /// Returns the current request; layout may still clamp it against newly measured content.
     pub(crate) fn offset(&self) -> i32 {
-        self.values.get().offset
+        self.placement_request().0
     }
     /// Derives the maximum instead of retaining a second copy of the range.
     pub(crate) fn maximum(&self) -> i32 {
-        let values = self.values.get();
-        scrollbar_max_scroll(values.content, values.viewport)
+        self.values().maximum()
     }
     /// Records an ordinary semantic request, including requests above an old range.
     pub(crate) fn request_offset(&self, offset: i32) {
-        let mut values = self.values.get();
         let offset = offset.max(0);
-        if values.offset != offset {
-            values.offset = offset;
-            self.values.set(values);
+        if self.offset() != offset {
+            let revision = self.request_revision.get().checked_add(1).expect("scroll request revision exhausted");
+            self.request_revision.set(revision);
+            self.request.set(Some(ScrollRequest { revision, offset }));
             self.dirty.set(true);
         }
     }
-    /// Installs parent-derived geometry without creating another layout request from its own output.
+    /// Installs a synchronous explicit range without creating another request from its own output.
     pub(crate) fn install(&self, viewport: i32, content: i32, requested: i32) {
-        let viewport = viewport.max(0);
-        let content = content.max(0);
-        let offset = requested.clamp(0, scrollbar_max_scroll(content, viewport));
-        self.values.set(ScrollValues { viewport, content, offset });
+        self.request.set(None);
+        self.values.replace(ScrollValues::new(viewport, content, requested));
+    }
+
+    /// Adopts its parent's range at the same outcome as the enclosing scroll viewport.
+    pub(crate) fn stage(&self, outcome: Option<&PlacementOutcome>, values: ScrollValues) {
+        self.values();
+        self.values.stage(outcome, values);
+        if outcome.is_none() && self.request.get().map(|request| request.revision) == values.request_revision {
+            self.request.set(None);
+        }
     }
     /// Clears a hidden structural bar's derived range and interaction offset.
     pub(crate) fn deactivate(&self) {
@@ -238,9 +290,11 @@ impl Scrollbar {
     pub fn set_lengths(&mut self, viewport_len: i32, content_len: i32) {
         // Normalize both external lengths together before deriving a maximum. This prevents paint
         // and pointer input from observing a partially updated range.
-        let previous = self.axis_state.values.get();
-        self.axis_state.install(viewport_len, content_len, previous.offset);
-        if self.axis_state.values.get() != previous {
+        let previous = self.axis_state.values();
+        let requested = self.axis_state.offset();
+        self.axis_state.install(viewport_len, content_len, requested);
+        let next = self.axis_state.values();
+        if (next.viewport, next.content, next.offset) != (previous.viewport, previous.content, requested) {
             self.axis_state.dirty.set(true);
         }
     }
@@ -268,8 +322,9 @@ impl Scrollbar {
     fn geometry(&self, track: Recti, style: ScrollbarStyle) -> ScrollbarGeometry {
         // The retained node allocation is the standalone widget's authoritative track. Range and
         // offset remain semantic state, so no containing layout must write widget-local rectangles.
-        let values = self.axis_state.values.get();
-        ScrollbarGeometry::new(self.axis, track, values.viewport, values.content, values.offset, style)
+        let values = self.axis_state.values();
+        let offset = if self.managed { values.offset } else { self.axis_state.offset() };
+        ScrollbarGeometry::new(self.axis, track, values.viewport, values.content, offset, style)
     }
 }
 
@@ -386,7 +441,7 @@ impl crate::nodes::widget_object::HostedWidget for Scrollbar {
 impl Scrollbar {
     /// Copies range metadata without introducing a second source of scrollbar truth.
     pub(crate) fn com_lengths(&self) -> (i32, i32) {
-        let values = self.axis_state.values.get();
+        let values = self.axis_state.values();
         (values.viewport, values.content)
     }
 }
@@ -518,16 +573,16 @@ impl neocogi_ui::abi::nodes::Scrollbar for Scrollbar {
     /// Reads all range fields from one consistent semantic snapshot.
     fn range(&self) -> Result<ScrollRange, NcStatus> {
         self.runtime().state.readable()?;
-        let (viewport, content) = self.com_lengths();
+        let values = self.axis_state.values();
         let axis = match self.axis() {
             crate::nodes::ScrollbarAxis::Horizontal => ScrollAxis::Horizontal,
             crate::nodes::ScrollbarAxis::Vertical => ScrollAxis::Vertical,
         };
         Ok(ScrollRange {
             axis,
-            viewport,
-            content,
-            offset: self.offset(),
+            viewport: values.viewport,
+            content: values.content,
+            offset: if self.managed { values.offset } else { self.offset() },
         })
     }
     /// Validates both lengths before clamping the existing offset in one commit.
@@ -536,9 +591,12 @@ impl neocogi_ui::abi::nodes::Scrollbar for Scrollbar {
         if viewport < 0 || content < 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        let previous = self.axis_state.values.get();
+        if self.managed {
+            return Err(neocogi_ui::abi::core::UI_E_POLICY);
+        }
+        let previous = (self.com_lengths(), self.offset());
         self.set_lengths(viewport, content);
-        if self.axis_state.values.get() != previous {
+        if (self.com_lengths(), self.offset()) != previous {
             self.runtime_mut().state.record_change(neocogi_ui::abi::core::GeometryChange::Changed);
         }
         Ok(())

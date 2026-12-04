@@ -73,7 +73,7 @@ mod list_item;
 mod number;
 mod numeric_edit;
 mod scrollbar;
-pub(crate) use scrollbar::ScrollAxisState;
+pub(crate) use scrollbar::{ScrollAxisState, ScrollValues};
 mod clipboard;
 mod editing;
 mod slider;

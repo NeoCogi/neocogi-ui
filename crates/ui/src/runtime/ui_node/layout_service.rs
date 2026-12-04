@@ -147,7 +147,7 @@ impl ILayoutService for Layout {
         access.placement()?;
         let index = access.index(index)?;
         access.children(|_, children| {
-            let size = children.get(index).expect("validated scoped index").state.layout.content_size;
+            let size = children.get(index).expect("validated scoped index").state.layout().content_size;
             Ok(Size { width: size.width, height: size.height })
         })
     }
@@ -163,8 +163,9 @@ impl ILayoutService for Layout {
         };
         access.placement()?;
         let index = access.index(index)?;
-        access.children(|_, children| {
-            children.get_mut(index).expect("validated scoped index").state.participation = participation;
+        access.children(|frame, children| {
+            let traversal = frame.placement.as_ref().expect("checked placement");
+            children.get_mut(index).expect("validated scoped index").state.set_participation(participation, || traversal.batch.outcome());
             Ok(())
         })
     }
@@ -244,7 +245,11 @@ impl LayoutService {
     ) -> Result<ContainerGeometry, NcStatus> {
         let guard = self.begin(children, Some(traversal.clone()))?;
         let mut policy = policy.clone();
-        let result = policy.place(guard.scope, content, self.service.as_com_ref());
+        let service = self.service.as_com_ref();
+        let result = {
+            let _provider = super::placement::PlacementProvider::enter(service.as_raw().object as usize, guard.scope.invocation, children.identity(), &traversal.batch)?;
+            policy.place(guard.scope, content, service)
+        };
         let geometry = guard.finish(result)?;
         children.open()?;
         geometry.validate()?;

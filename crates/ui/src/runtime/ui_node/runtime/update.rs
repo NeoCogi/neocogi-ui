@@ -46,11 +46,11 @@ impl UiRuntime {
         input: InputSnapshot,
         event: UiInputEvent,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        let screen_rect = parent_transform.resolve(node.state.layout.allocation);
+        let screen_rect = parent_transform.resolve(node.state.layout().allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let content_rect = node.state.layout.content;
-        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
-        let child_transform = parent_transform.push(node.state.layout);
+        let content_rect = node.state.layout().content;
+        let screen_clip = parent_transform.visible(node.state.layout().allocation).unwrap_or_default();
+        let child_transform = parent_transform.push(node.state.layout());
 
         if node.id() == target {
             // Preserve the independent non-revoked lifecycle state: CaptureLost must not revoke
@@ -105,11 +105,11 @@ impl UiRuntime {
         observed_focus: &mut bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Widgets see the same finite content allocation committed during placement.
-        let screen_rect = parent_transform.resolve(node.state.layout.allocation);
+        let screen_rect = parent_transform.resolve(node.state.layout().allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let content_rect = node.state.layout.content;
-        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
-        let child_transform = parent_transform.push(node.state.layout);
+        let content_rect = node.state.layout().content;
+        let screen_clip = parent_transform.visible(node.state.layout().allocation).unwrap_or_default();
+        let child_transform = parent_transform.push(node.state.layout());
         let local_clip = screen_clip.relative_to(screen_origin);
         let content_clip = local_clip
             .positive_intersection(content_rect)
