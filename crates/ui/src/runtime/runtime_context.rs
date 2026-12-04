@@ -63,9 +63,9 @@ impl RuntimeContext {
         self.choice_menus.register(state, popup, observed_revision);
     }
 
-    /// Reconciles typed choice-menu intent with generic popup operations through exclusive ownership.
+    /// Synchronizes typed choice-menu intent with generic popup operations through exclusive ownership.
     pub(crate) fn sync_choice_menus(&mut self) -> Result<bool, NcStatus> {
-        self.choice_menus.reconcile(&mut self.window_manager)
+        self.choice_menus.sync(&mut self.window_manager)
     }
 
     /// Returns the focused editor's committed drawable rectangle, when one exists.

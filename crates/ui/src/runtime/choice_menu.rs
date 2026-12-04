@@ -484,11 +484,11 @@ enum ControllerDisposition {
 }
 
 impl ChoiceMenuController {
-    /// Reconciles one semantic lifecycle against generic popup visibility and operations.
-    fn reconcile(&mut self, manager: &mut WindowManager) -> Result<(ControllerDisposition, bool), NcStatus> {
-        // Temporary access protects this reconciliation only. If forwarding
-        // removes the header, this lease ends on return and the next pass removes
-        // the orphan popup. No destructor reenters the menu's mutable call gate.
+    /// Synchronizes one semantic lifecycle against generic popup visibility and operations.
+    fn sync(&mut self, manager: &mut WindowManager) -> Result<(ControllerDisposition, bool), NcStatus> {
+        // Temporary access protects this sync only. If forwarding removes the header,
+        // this lease ends on return and the next pass removes the orphan popup.
+        // No destructor reenters the menu's mutable call gate.
         let Some(mut state) = self.state.upgrade()? else {
             match manager.destroy_popup(&self.popup) {
                 Ok(()) | Err(SurfaceMutationError::UnknownPopup) => {}
@@ -506,41 +506,74 @@ impl ChoiceMenuController {
         };
         // Menu routing only stages a stable leaf identity. Commit it here, after the root forest
         // released input borrows and before application event queues can observe the new value.
-        if let Some(choice) = manager.take_choice_submission(&self.popup).map_err(surface_status)? {
-            state.submit(choice)?;
+        // Preserve any submit delivery error without aborting local popup sync/hide.
+        let mut first_error = None;
+        if let Some(choice) = manager.take_choice_submission(&self.popup).map_err(surface_status)?
+            && let Err(error) = state.submit(choice)
+        {
+            first_error = Some(error);
         }
-        let revision = state.revision()?;
-        let mut presentation_changed = revision != self.observed_revision;
-        if presentation_changed {
-            let menu = choice_menu(&state)?;
-            let committed = decoded_selection(state.selection()?);
-            manager.replace_choice_popup(&self.popup, menu, committed).map_err(surface_status)?;
-            self.observed_revision = revision;
-        }
-        presentation_changed |= manager
-            .set_choice_popup_limit(&self.popup, state.max_visible_items()?)
-            .map_err(surface_status)?;
-        let action = state.reconcile_popup(visible)?;
-        match action {
-            ChoicePopupAction::None => Ok((ControllerDisposition::Keep, presentation_changed)),
-            ChoicePopupAction::Open => {
-                let anchor = crate::runtime::boundary::local_rect(state.popup_anchor()?);
-                manager.show_choice_popup_at(&self.popup, anchor).map_err(surface_status)?;
-                Ok((ControllerDisposition::Keep, true))
+        let mut record_error = |error: NcStatus| {
+            if first_error.is_none() {
+                first_error = Some(error);
             }
-            ChoicePopupAction::Close => {
-                manager.hide_popup(&self.popup).map_err(surface_status)?;
-                Ok((ControllerDisposition::Keep, true))
-            }
-            ChoicePopupAction::Remove => {
-                match manager.destroy_popup(&self.popup) {
-                    Ok(()) | Err(SurfaceMutationError::UnknownPopup) => {}
-                    Err(error) => return Err(surface_status(error)),
+        };
+        let mut presentation_changed = false;
+        match state.revision() {
+            Ok(revision) => {
+                if revision != self.observed_revision {
+                    presentation_changed = true;
+                    match choice_menu(&state).and_then(|menu| state.selection().map(|sel| (menu, decoded_selection(sel)))) {
+                        Ok((menu, committed)) => match manager.replace_choice_popup(&self.popup, menu, committed) {
+                            Ok(()) => self.observed_revision = revision,
+                            Err(error) => record_error(surface_status(error)),
+                        },
+                        Err(error) => record_error(error),
+                    }
                 }
-                Ok((ControllerDisposition::Remove, true))
             }
-            _ => Err(NC_E_INVALID_ARG),
+            Err(error) => record_error(error),
         }
+        match state.max_visible_items() {
+            Ok(limit) => match manager.set_choice_popup_limit(&self.popup, limit) {
+                Ok(changed) => presentation_changed |= changed,
+                Err(error) => record_error(surface_status(error)),
+            },
+            Err(error) => record_error(error),
+        }
+        let mut disposition = ControllerDisposition::Keep;
+        match state.reconcile_popup(visible) {
+            Ok(ChoicePopupAction::None) => {}
+            Ok(ChoicePopupAction::Open) => match state.popup_anchor() {
+                Ok(anchor) => {
+                    let anchor = crate::runtime::boundary::local_rect(anchor);
+                    match manager.show_choice_popup_at(&self.popup, anchor) {
+                        Ok(()) => presentation_changed = true,
+                        Err(error) => record_error(surface_status(error)),
+                    }
+                }
+                Err(error) => record_error(error),
+            },
+            Ok(ChoicePopupAction::Close) => match manager.hide_popup(&self.popup) {
+                Ok(()) => presentation_changed = true,
+                Err(error) => record_error(surface_status(error)),
+            },
+            Ok(ChoicePopupAction::Remove) => {
+                disposition = ControllerDisposition::Remove;
+                match manager.destroy_popup(&self.popup) {
+                    Ok(()) | Err(SurfaceMutationError::UnknownPopup) => presentation_changed = true,
+                    Err(error) => record_error(surface_status(error)),
+                }
+            }
+            Ok(_) => record_error(NC_E_INVALID_ARG),
+            Err(error) => record_error(error),
+        }
+        if let Some(error) = first_error {
+            // Drain any secondary transport error from local cleanup so it cannot leak into retry.
+            let _ = manager.event_result();
+            return Err(error);
+        }
+        Ok((disposition, presentation_changed))
     }
 }
 
@@ -559,12 +592,12 @@ impl ChoiceMenuManager {
         self.controllers.push(ChoiceMenuController { state, popup, observed_revision });
     }
 
-    /// Reconciles all controllers using exclusive manager and coordinator access.
-    pub(crate) fn reconcile(&mut self, manager: &mut WindowManager) -> Result<bool, NcStatus> {
+    /// Synchronizes all controllers using exclusive manager and coordinator access.
+    pub(crate) fn sync(&mut self, manager: &mut WindowManager) -> Result<bool, NcStatus> {
         let mut changed = false;
         let mut index = 0;
         while index < self.controllers.len() {
-            let (disposition, controller_changed) = self.controllers[index].reconcile(manager)?;
+            let (disposition, controller_changed) = self.controllers[index].sync(manager)?;
             changed |= controller_changed;
             match disposition {
                 ControllerDisposition::Keep => index += 1,
@@ -572,6 +605,9 @@ impl ChoiceMenuManager {
                     self.controllers.remove(index);
                 }
             }
+            // Drain any popup-dismissal transport error immediately after each controller so a
+            // later controller cannot mask an earlier failure or mutate another surface after it.
+            manager.event_result()?;
         }
         Ok(changed)
     }

@@ -199,6 +199,89 @@ fn routed_chooser_release_retires_modal_and_restores_writer_input() {
     assert_eq!(text(&editor), "A after release");
 }
 
+/// Releasing a managed modal during InputBoundary::End settles popup dismissal outside the input
+/// scope (between End and the next Begin for two inputs, and before commit for a single input).
+#[test]
+fn modal_release_in_input_end_settles_dismissal_outside_input_scope() {
+    #[com_object(interfaces(IEventReceiver))]
+    struct DismissQueue(std::sync::mpsc::Sender<&'static str>);
+    impl IEventReceiver for DismissQueue {
+        fn post(
+            &mut self,
+            _: neocogi_com_sdk::NcValueRef<'_, EventOrigin>,
+            _: ComBox<IEventAbi>,
+        ) -> Result<(), (NcStatus, ComBox<IEventAbi>)> {
+            let _ = self.0.send("dismissed");
+            Ok(())
+        }
+    }
+    #[com_object(interfaces(IApplicationDispatcher), ownership = exclusive)]
+    struct ReleaseOnEnd {
+        chooser: Option<ComBox<IFontDialogAbi>>,
+        rx: std::sync::mpsc::Receiver<&'static str>,
+        trace: Rc<std::cell::RefCell<Vec<&'static str>>>,
+    }
+    impl IApplicationDispatcher for ReleaseOnEnd {
+        fn dispatch_next(&mut self) -> Result<ApplicationDispatch, NcStatus> {
+            match self.rx.try_recv() {
+                Ok(tag) => {
+                    self.trace.borrow_mut().push(tag);
+                    Ok(ApplicationDispatch::MessageHandled)
+                }
+                Err(_) => Ok(ApplicationDispatch::Idle),
+            }
+        }
+        fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
+            match boundary {
+                InputBoundary::Begin { .. } => self.trace.borrow_mut().push("begin"),
+                InputBoundary::End => {
+                    self.trace.borrow_mut().push("end");
+                    drop(self.chooser.take());
+                }
+            }
+            Ok(())
+        }
+    }
+
+    for two_inputs in [false, true] {
+        let ui = crate::nodes::bind_builtin_nodes(crate::nodes::test_support::create_runtime(crate::nodes::test_support::test_atlas())).unwrap();
+        let writer = writer(&ui);
+        let editor = writer.handle();
+        let owner = mount_writer(&ui, writer);
+        focus_writer(&ui, &owner, &editor);
+        let chooser = open(&ui, &owner, &editor);
+        let modal = chooser.window().unwrap();
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let receiver = DismissQueue::into_local(DismissQueue(tx)).query::<IEventReceiverAbi>().unwrap();
+        let mut popup = ui
+            .popup_with_queue(modal.as_com_ref(), "P", ui.widgets().button_unobserved("P").unwrap(), Some(receiver.as_com_ref()))
+            .unwrap();
+        popup.show_at(Rect { x: 20, y: 20, width: 60, height: 24 }).unwrap();
+        ui.update(VIEWPORT).unwrap();
+
+        let trace = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let dispatcher = ReleaseOnEnd::into_local_box(ReleaseOnEnd {
+            chooser: Some(chooser),
+            rx,
+            trace: trace.clone(),
+        })
+        .into_interface::<IApplicationDispatcherAbi>()
+        .unwrap();
+
+        ui.input(UiInput::PointerLeft, "").unwrap();
+        if two_inputs {
+            ui.input(UiInput::Text, "!").unwrap();
+        }
+        ui.update_with_events(VIEWPORT, dispatcher.as_com_ref()).unwrap();
+        if two_inputs {
+            assert_eq!(*trace.borrow(), vec!["begin", "end", "dismissed", "begin", "end"]);
+        } else {
+            assert_eq!(*trace.borrow(), vec!["begin", "end", "dismissed"]);
+        }
+    }
+}
+
 /// Releases a managed modal after ordinary dispatch has already settled for this input.
 #[com_object(interfaces(IApplicationDispatcher))]
 struct ReleaseOnInput {

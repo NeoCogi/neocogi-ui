@@ -1941,3 +1941,290 @@ fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
     ui.update(SIZE).unwrap();
     assert_eq!(*trace.borrow(), vec!["revoker", "focus_lost", "later_dispatch"]);
 }
+
+/// An idle widget dispatcher mutating NO_INTERACT on a focused/captured leaf settles FocusLost and CaptureLost before later dispatchers.
+#[test]
+fn idle_widget_dispatcher_no_interact_settles_before_later_dispatchers() {
+    struct LifecycleLeaf(Rc<RefCell<Vec<&'static str>>>);
+    impl neocogi_ui::LeafContent for LifecycleLeaf {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            match event {
+                WidgetEvent::FocusLost => self.0.borrow_mut().push("focus_lost"),
+                WidgetEvent::CaptureLost => self.0.borrow_mut().push("capture_lost"),
+                _ => {}
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    #[com_object(interfaces(IWidget, IContainerLayout, IWidgetDispatcher), ownership = exclusive)]
+    struct IdleFlagSetter {
+        shell: neocogi_ui::OwnedWidget<neocogi_ui::LinearAbi>,
+        layout: WeakComBox<IContainerLayoutAbi>,
+        armed: Rc<Cell<bool>>,
+        target: Rc<RefCell<Option<WeakComBox<IWidgetAbi>>>>,
+        trace: Rc<RefCell<Vec<&'static str>>>,
+    }
+    impl IWidget for IdleFlagSetter {
+        fn host(&self) -> Result<ComPtr<IWidgetHostAbi>, NcStatus> {
+            self.shell.node_interface()?.host()
+        }
+        fn mount(&mut self) -> Result<(), NcStatus> {
+            self.shell.node_interface()?.mount()
+        }
+        fn properties(&self) -> Result<WidgetProperties, NcStatus> {
+            self.shell.node_interface()?.properties()
+        }
+        fn requested_flags(&self) -> Result<WidgetOptions, NcStatus> {
+            self.shell.node_interface()?.requested_flags()
+        }
+        fn set_flags(&mut self, flags: WidgetOptions) -> Result<(), NcStatus> {
+            self.shell.node_interface()?.set_flags(flags)
+        }
+        fn clear_flags(&mut self, flags: WidgetOptions) -> Result<(), NcStatus> {
+            self.shell.node_interface()?.clear_flags(flags)
+        }
+        fn replace_flags(&mut self, flags: WidgetOptions) -> Result<(), NcStatus> {
+            self.shell.node_interface()?.replace_flags(flags)
+        }
+        fn take_change(&mut self) -> Result<GeometryChange, NcStatus> {
+            self.shell.node_interface()?.take_change()
+        }
+        fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
+            self.shell.node_interface()?.update(state, event, text)
+        }
+        fn paint(&mut self, scope: PaintScope, state: WidgetPaint, painter: ComRef<'_, IPainterAbi>) -> Result<(), NcStatus> {
+            self.shell.node_interface()?.paint(scope, state, painter)
+        }
+    }
+    impl IContainerLayout for IdleFlagSetter {
+        fn children(&self) -> Result<ComPtr<IChildrenAbi>, NcStatus> {
+            self.layout.children()
+        }
+        fn measure(&mut self, scope: LayoutScope, limits: LayoutLimits, service: ComRef<'_, ILayoutServiceAbi>) -> Result<Size, NcStatus> {
+            self.layout.measure(scope, limits, service)
+        }
+        fn place(&mut self, scope: LayoutScope, rect: Rect, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+            self.layout.place(scope, rect, service)
+        }
+        fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
+            self.layout.accepts_event(event, text)
+        }
+    }
+    impl IWidgetDispatcher for IdleFlagSetter {
+        fn dispatch_next(&mut self) -> Result<bool, NcStatus> {
+            if self.armed.replace(false)
+                && let Some(target) = self.target.borrow_mut().as_mut()
+            {
+                self.trace.borrow_mut().push("revoker");
+                target.set_flags(WidgetOptions::NO_INTERACT)?;
+            }
+            Ok(false)
+        }
+    }
+    struct LaterDispatch(Rc<RefCell<Vec<&'static str>>>);
+    impl neocogi_ui::events::MessageProcessor for LaterDispatch {
+        type Message = ();
+        fn handle(&mut self, (): ()) -> Result<(), NcStatus> {
+            self.0.borrow_mut().push("later_dispatch");
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let trace = Rc::new(RefCell::new(Vec::new()));
+    let armed = Rc::new(Cell::new(false));
+    let target_slot = Rc::new(RefCell::new(None));
+
+    let shell = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    let layout = shell.node_interface().unwrap().query().unwrap();
+    let first = IdleFlagSetter::into_local_box(IdleFlagSetter {
+        shell,
+        layout,
+        armed: armed.clone(),
+        target: target_slot.clone(),
+        trace: trace.clone(),
+    });
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (second, mut second_handle) = super::composite_fixture::Composite::build(&ui, LaterDispatch(trace.clone()), rx);
+    let leaf = ui.widgets().leaf(LifecycleLeaf(trace.clone()), WidgetOptions::NONE).unwrap();
+    *target_slot.borrow_mut() = Some(leaf.node_interface().unwrap());
+    second_handle.insert(0, leaf, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, first.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
+    col.insert(1, second.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+    let _window = ui.window("Geometry-only revoke", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(trace.borrow().is_empty());
+
+    armed.set(true);
+    tx.send(()).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(*trace.borrow(), vec!["revoker", "focus_lost", "capture_lost", "later_dispatch"]);
+}
+
+/// An earlier choice menu's popup-dismissal error is returned first before visiting a later choice menu.
+#[test]
+fn choice_menu_sync_returns_first_dismissal_error_before_later_controller() {
+    #[com_object(interfaces(IEventReceiver))]
+    struct FailingDismissal;
+    impl IEventReceiver for FailingDismissal {
+        fn post(
+            &mut self,
+            _: neocogi_com_sdk::NcValueRef<'_, EventOrigin>,
+            event: neocogi_com_sdk::ComBox<IEventAbi>,
+        ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IEventAbi>)> {
+            Err((NC_E_INVALID_ARG, event))
+        }
+    }
+
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let win_a = ui.window("Win A", RECT, ui.widgets().button_unobserved("A").unwrap()).unwrap();
+    let win_b = ui
+        .window("Win B", Rect { x: 200, y: 10, width: 160, height: 120 }, ui.widgets().button_unobserved("B").unwrap())
+        .unwrap();
+    ui.update(SIZE).unwrap();
+
+    let entries = [ChoiceMenuEntry::Choice { id: 1, label: MenuTextRange { first: 0, count: 1 } }];
+    let mut choice_a = rt
+        .query::<IChoiceMenusAbi>()
+        .unwrap()
+        .create_choice_menu(
+            win_a.as_com_ref(),
+            NcCopyFromBufferOffset::new(0, b"a"),
+            NcCopyFromBufferOffset::new(0, &entries),
+            ChoiceSelection::Selected(1),
+            neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+        )
+        .unwrap();
+    let mut choice_b = rt
+        .query::<IChoiceMenusAbi>()
+        .unwrap()
+        .create_choice_menu(
+            win_b.as_com_ref(),
+            NcCopyFromBufferOffset::new(0, b"b"),
+            NcCopyFromBufferOffset::new(0, &entries),
+            ChoiceSelection::Selected(1),
+            neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+        )
+        .unwrap();
+
+    let receiver = FailingDismissal::into_local(FailingDismissal).query::<IEventReceiverAbi>().unwrap();
+    let mut regular_popup = ui
+        .popup_with_queue(win_a.as_com_ref(), "P", ui.widgets().button_unobserved("P").unwrap(), Some(receiver.as_com_ref()))
+        .unwrap();
+    regular_popup
+        .show_at(Rect { x: RECT.x + 10, y: RECT.y + 40, width: 80, height: 24 })
+        .unwrap();
+    ui.update(SIZE).unwrap();
+
+    choice_a.show_at(Rect { x: RECT.x + 10, y: RECT.y + 70, width: 80, height: 24 }).unwrap();
+    choice_b.show_at(Rect { x: 210, y: 70, width: 80, height: 24 }).unwrap();
+    win_b.set_visibility(Visibility::Hidden).unwrap();
+
+    // First update must surface A's popup-dismissal error, not B's hidden-owner UI_E_POLICY.
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    // Retry visits B (and does not replay A's already-drained dismissal error).
+    assert_eq!(ui.update(SIZE), Err(UI_E_POLICY));
+}
+
+/// A failing ChoiceMenu event receiver still hides the choice popup on item selection.
+#[test]
+fn choice_menu_submit_error_still_hides_popup() {
+    #[com_object(interfaces(IEventReceiver))]
+    struct FailingChoiceReceiver;
+    impl IEventReceiver for FailingChoiceReceiver {
+        fn post(
+            &mut self,
+            _: neocogi_com_sdk::NcValueRef<'_, EventOrigin>,
+            event: neocogi_com_sdk::ComBox<IEventAbi>,
+        ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IEventAbi>)> {
+            Err((NC_E_INVALID_ARG, event))
+        }
+    }
+
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let window = ui.window("Choice error", RECT, ui.widgets().button_unobserved("W").unwrap()).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let entries = [
+        ChoiceMenuEntry::Choice { id: 1, label: MenuTextRange { first: 0, count: 1 } },
+        ChoiceMenuEntry::Choice { id: 2, label: MenuTextRange { first: 1, count: 1 } },
+    ];
+    let receiver = FailingChoiceReceiver::into_local(FailingChoiceReceiver)
+        .query::<IEventReceiverAbi>()
+        .unwrap();
+    let binding = EventBinding::from_queue(Some(receiver.as_com_ref())).unwrap();
+    let mut menu = rt
+        .query::<IChoiceMenusAbi>()
+        .unwrap()
+        .create_choice_menu(
+            window.as_com_ref(),
+            NcCopyFromBufferOffset::new(0, b"ab"),
+            NcCopyFromBufferOffset::new(0, &entries),
+            ChoiceSelection::Selected(1),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
+        )
+        .unwrap();
+    menu.show_at(Rect { x: RECT.x + 10, y: RECT.y + 40, width: 100, height: 24 }).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Select the second item via keyboard; submit fails with NC_E_INVALID_ARG, yet popup closes.
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::End,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Enter,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(2));
+
+    // Because the popup already closed, subsequent Home+Enter cannot re-select item 1 or re-trigger post().
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Home,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Enter,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    assert_eq!(ui.update(SIZE), Ok(()));
+    assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(2));
+}
