@@ -187,20 +187,16 @@ impl RuntimeStorage {
         if abandoned.is_empty() {
             return Ok(false);
         }
-        // Retirements have their own observable lifecycle. Settle any earlier failure
-        // before starting another edit, so teardown cannot replace its status.
-        self.phase_result()?;
         let settled = (|| {
             while !abandoned.is_empty() {
                 for dialog in abandoned {
                     // Destruction also retires owned popups and restores ordinary input scope.
                     // If a subtree is busy its weak binding remains in the forest for retry.
                     let destroyed = manager.destroy_window(&dialog);
-                    if matches!(destroyed, Ok(()) | Err(crate::runtime::window_manager::SurfaceMutationError::Notification(_))) {
+                    if matches!(destroyed, Ok(()) | Err(crate::runtime::window_manager::SurfaceMutationError::Committed(_))) {
                         self.pending.set(true);
                     }
-                    let phase = self.phase_result();
-                    destroyed.map_err(windows::status).and(phase)?;
+                    destroyed.map_err(windows::status)?;
                 }
                 // A destructor can release another controller, while the checked-out context
                 // prevents attaching more dialogs. Reach quiescence before routing another input.
@@ -219,7 +215,6 @@ impl RuntimeStorage {
         }
         self.prune_mounts(&context.window_manager);
         let _phase = Observation::begin(&self.factory.state);
-        self.factory.state.error.set(None);
         match context.window_manager.collect_widget_changes() {
             Ok(true) => self.pending.set(true),
             Ok(false) => {}
@@ -228,11 +223,6 @@ impl RuntimeStorage {
                 self.pending.set(true);
                 return Err(error);
             }
-        }
-        if let Some(error) = self.factory.state.error.take() {
-            self.factory.state.changes_pending.set(true);
-            self.pending.set(true);
-            return Err(error);
         }
         Ok(())
     }
@@ -389,12 +379,9 @@ impl UiRuntime for Runtime {
             // The complete submission is observational, including calls into the native renderer.
             let _phase = Observation::begin(&storage.factory.state);
             context.check_render(size)?;
-            storage.factory.state.error.set(None);
             context.maintain_render_host()?;
             let gpu_frame = storage.factory.painter.begin_frame()?;
-            let painted = context.paint(size);
-            let boundary_error = storage.factory.state.error.take();
-            if let Err(error) = painted.and_then(|()| boundary_error.map_or(Ok(()), Err)) {
+            if let Err(error) = context.paint(size) {
                 // A foreign widget can fail after recording commands. Discard those owned commands
                 // before entering GFX so a failed observational phase cannot publish a partial frame.
                 context.discard_paint();
@@ -431,7 +418,6 @@ impl UiRuntime for Runtime {
         storage.mounts.borrow_mut().clear();
         storage.menus.borrow_mut().clear();
         storage.dispatch_widgets.borrow_mut().clear();
-        storage.factory.state.error.set(None);
         drop(clipboard);
         Ok(())
     }
@@ -523,20 +509,15 @@ impl Runtime {
         let dimensions = Dimensioni::new(size.width, size.height);
         {
             let mut context = storage.context()?;
-            storage.factory.state.error.set(None);
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
             storage.pending.set(true);
             storage.retire_expired_modals(&mut context)?;
             storage.collect_changes(&mut context)?;
             context.window_manager.begin_update_cycle(dimensions)?;
-            storage.phase_result()?;
             // Deliver any pending FocusLost/CaptureLost teardown (from a prior failed Cancel
             // or from COM setters between updates) before application dispatch or queued input.
-            let flushed = context.window_manager.flush_revoked_targets()?;
-            if flushed {
-                storage.phase_result()?;
-            }
+            context.window_manager.flush_revoked_targets()?;
         }
         // All retained traversal ownership is back in storage before entering the
         // application. A handler can remove/create windows or edit ordinary topology.
@@ -571,7 +552,7 @@ impl Runtime {
                     let cancelled = if cancelling {
                         // Dequeue cleared the held input. The retained scope must also end
                         // even if Begin or pre-route modal retirement has already failed.
-                        context.window_manager.cancel_input_scope().and(storage.phase_result())
+                        context.window_manager.cancel_input_scope()
                     } else {
                         Ok(())
                     };
@@ -580,9 +561,7 @@ impl Runtime {
                             context.window_manager.abandon_pointer_press(event);
                         }
                     })?;
-                    let updated = context.window_manager.update_cycle_step(input.as_ref(), first)?;
-                    storage.phase_result()?;
-                    updated
+                    context.window_manager.update_cycle_step(input.as_ref(), first)?
                 };
                 if updated {
                     self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
@@ -602,7 +581,6 @@ impl Runtime {
             let updated = attempted?;
             ended?;
             storage.open()?;
-            storage.phase_result()?;
             if updated {
                 let retired_after_end = {
                     let mut context = storage.context()?;
@@ -627,9 +605,6 @@ impl Runtime {
             // A final input End or tooltip provider may release the controller before frame commit.
             let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;
             let flushed = context.window_manager.flush_revoked_targets()?;
-            if flushed {
-                storage.phase_result()?;
-            }
             retired || flushed
         };
         if final_work {
@@ -657,28 +632,14 @@ impl Runtime {
                 return Err(UI_E_EVENT_LIMIT);
             }
             self.storage.layout_boundary(dimensions)?;
-            let flushed = {
-                let mut context = self.storage.context()?;
-                let flushed = context.window_manager.flush_revoked_targets()?;
-                if flushed {
-                    self.storage.phase_result()?;
-                }
-                flushed
-            };
+            let flushed = self.storage.context()?.window_manager.flush_revoked_targets()?;
             if flushed {
                 // Re-run layout before choice-menu reconciliation or widget dispatchers so any
                 // geometry change from FocusLost/CaptureLost (e.g. a committed numeric edit) is settled.
                 spend_dispatch_budget(remaining)?;
                 continue;
             }
-            let reconciled = {
-                let mut context = self.storage.context()?;
-                let reconciled = context.sync_choice_menus()?;
-                if reconciled {
-                    self.storage.phase_result()?;
-                }
-                reconciled
-            };
+            let reconciled = self.storage.context()?.sync_choice_menus()?;
             if reconciled {
                 // Re-run layout and lifecycle flush so any popup-induced FocusLost/CaptureLost
                 // settles before building or visiting widget dispatchers.
@@ -714,7 +675,6 @@ impl Runtime {
                 }
                 self.storage.open()?;
             }
-            self.storage.phase_result()?;
             if progressed {
                 continue;
             }
@@ -726,7 +686,6 @@ impl Runtime {
             };
             let delivered = delivered?;
             self.storage.open()?;
-            self.storage.phase_result()?;
             match delivered {
                 ApplicationDispatch::MessageHandled | ApplicationDispatch::PendingChangesApplied => spend_dispatch_budget(remaining)?,
                 ApplicationDispatch::Idle => {
@@ -767,11 +726,6 @@ fn spend_dispatch_budget(remaining: &mut u32) -> Result<(), NcStatus> {
     }
 }
 impl RuntimeStorage {
-    /// Returns the first component failure before any subsequent collection can clear the phase latch.
-    fn phase_result(&self) -> Result<(), NcStatus> {
-        self.factory.state.error.take().map_or(Ok(()), Err)
-    }
-
     /// Collects callback edits and publishes layout before any subsequent input can be routed.
     fn layout_boundary(&self, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.open()?;
@@ -793,8 +747,7 @@ impl RuntimeStorage {
     /// Collects pending geometry with the same checked-out context that will use its layout.
     fn layout_context(&self, context: &mut RuntimeContext, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.collect_changes(context)?;
-        context.window_manager.layout_update_cycle(dimensions)?;
-        self.phase_result()
+        context.window_manager.layout_update_cycle(dimensions)
     }
 }
 

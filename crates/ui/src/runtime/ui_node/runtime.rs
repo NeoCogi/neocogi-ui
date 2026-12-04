@@ -103,10 +103,8 @@ impl UiRuntime {
     }
 
     /// Returns whether `id` remains an interactive, focusable node in this tree's latest layout.
-    pub(crate) fn is_focusable(&self, root: &Node, id: RuntimeNodeId) -> bool {
+    pub(crate) fn is_focusable(&self, root: &Node, id: RuntimeNodeId) -> Result<bool, neocogi_com_sdk::NcStatus> {
         contains_focusable_node_in(std::slice::from_ref(root), id, self.root_transform)
-            .inspect_err(|&error| root.data.record_observation_error(error))
-            .unwrap_or(false)
     }
 
     /// Reports whether the given focused node owns a nested keyboard scope.

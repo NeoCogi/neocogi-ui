@@ -208,6 +208,8 @@ impl WindowManager {
         }
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
+        // The accepted owner cannot be returned if a later focus traversal fails. The next
+        // layout validates surviving focus before dispatch or input can resume.
         WindowHandle::new(id)
     }
 
@@ -382,6 +384,7 @@ impl WindowManager {
             let path = self.prepare_choice_path(id)?;
             self.active_surface = Some(SurfaceKey::Popup(id));
             self.activate_choice_path(path)?;
+            self.clear_focus_outside_active_surface();
         }
         self.invalidate_ui_commit();
         Ok(())
@@ -394,7 +397,7 @@ impl WindowManager {
         let placement = self.anchored_popup_placement(popup, anchor, neocogi_ui::abi::core::PopupSide::Below, false)?;
         let dismissed = self.commit_popup_request(popup, placement)?;
         let activated = self.activate_choice_path(path);
-        let notified = self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification);
+        let notified = self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed);
         activated.and(notified)
     }
 
@@ -621,7 +624,7 @@ impl WindowManager {
         };
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
+        self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed)
     }
 
     /// Replaces popup frame, padding, and automatic-size policy through its typed handle.
@@ -645,7 +648,7 @@ impl WindowManager {
         };
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
+        self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed)
     }
 
     /// Assigns an independent window to one fixed application stacking layer.
@@ -665,7 +668,7 @@ impl WindowManager {
         self.surfaces.set_root_layer(root, layer);
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        Ok(())
+        self.validate_focus().map_err(SurfaceMutationError::Committed)
     }
 
     /// Returns the effective fixed or modal layer policy of one window.
@@ -697,7 +700,10 @@ impl WindowManager {
         let dismissed = self.prepare_modal_show(root)?;
         // Dedicated modal admission waits for the obstructing popup's notification.
         let delivered = self.post_popup_dismissed(dismissed);
-        Ok(delivered.and_then(|()| self.show_window_root(root, RootMode::Modal)))
+        Ok(match delivered {
+            Ok(()) => self.show_window_root(root, RootMode::Modal),
+            Err(error) => Err::<(), _>(error).and(self.validate_focus()),
+        })
     }
 
     /// Validates the modal owner and retires input scopes that cannot coexist with this modal.
@@ -728,7 +734,7 @@ impl WindowManager {
         }
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        result
+        result.and(self.validate_focus())
     }
 
     /// Applies visibility policy to one already authenticated internal window identity.
@@ -742,7 +748,7 @@ impl WindowManager {
             // Generic visibility commits even if notification failed. Dedicated modal admission
             // above treats the same dismissal as a prerequisite.
             let shown = self.show_window_root(root, mode);
-            return notified.and(shown).map_err(SurfaceMutationError::Notification);
+            return notified.and(shown).map_err(SurfaceMutationError::Committed);
         } else {
             // Descendant children retain their own visibility intent, but every modal descendant is
             // explicitly closed so showing the family again cannot resurrect a dismissed dialog.
@@ -783,7 +789,7 @@ impl WindowManager {
             self.surfaces.rebuild_visible_order();
             self.reconcile_active_surface();
             self.invalidate_ui_commit();
-            notified.map_err(SurfaceMutationError::Notification)
+            notified.and(self.validate_focus()).map_err(SurfaceMutationError::Committed)
         }
     }
 
@@ -855,7 +861,7 @@ impl WindowManager {
     /// Publishes placement only after owner/path validation; repositioning retains current descendants.
     fn show_popup_request(&mut self, handle: &PopupHandle, placement: PopupPlacement) -> Result<(), SurfaceMutationError> {
         let dismissed = self.commit_popup_request(handle, placement)?;
-        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
+        self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed)
     }
 
     /// Updates placement and routing before reporting any displaced popup notification.
@@ -928,7 +934,7 @@ impl WindowManager {
         let popup = self.popup_id(popup)?;
         if self.surfaces.popup_is_active(popup) {
             let depth = self.surfaces.popup_depth(popup).expect("active popup must have rooted ancestry");
-            self.truncate_active_popup_path(depth).map_err(SurfaceMutationError::Notification)?;
+            self.truncate_active_popup_path(depth).map_err(SurfaceMutationError::Committed)?;
         }
         Ok(())
     }
@@ -936,9 +942,7 @@ impl WindowManager {
     /// Raises one authenticated window inside its structural layer.
     pub fn bring_window_to_front(&mut self, window: &WindowHandle) -> Result<(), SurfaceMutationError> {
         let root = self.window_id(window)?;
-        let result = self.bring_window_to_front_id(root);
-        self.reconcile_active_surface();
-        result
+        self.bring_window_to_front_id(root)
     }
 
     /// Raises one already authenticated internal window identity inside its structural layer.
@@ -959,10 +963,10 @@ impl WindowManager {
         if mode == RootMode::Modal && visible {
             // Fronting a visible dialog selects that concrete root as the modal keyboard surface.
             self.active_surface = Some(SurfaceKey::Root(root));
-            self.reconcile_active_surface();
         }
+        self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
+        self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed)
     }
 
     /// Destroys one window together with every child window, dialog, and popup below it.
@@ -999,7 +1003,7 @@ impl WindowManager {
         self.surfaces.remove_roots(&removed);
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        notified.map_err(SurfaceMutationError::Notification)
+        notified.and(self.validate_focus()).map_err(SurfaceMutationError::Committed)
     }
 
     /// Resolves an already authenticated internal root identity to its concrete forest node.
@@ -1140,7 +1144,7 @@ impl WindowManager {
         dismissed
     }
 
-    /// Posts the dismissal after path, capture, and focus state have committed.
+    /// Posts an already selected dismissal after path and capture have committed.
     pub(super) fn post_popup_dismissed(&mut self, dismissed: Option<PopupId>) -> Result<(), neocogi_com_sdk::NcStatus> {
         match dismissed {
             Some(popup) => self.surfaces.popup_node_mut(popup).expect("closed popup remains until notification").dismiss_popup(),
@@ -1148,10 +1152,16 @@ impl WindowManager {
         }
     }
 
+    /// Settles any surviving focus and attempts the selected receipt even when a checkout fails.
+    pub(super) fn settle_popup_dismissal(&mut self, dismissed: Option<PopupId>) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let focus = self.validate_focus();
+        focus.and(self.post_popup_dismissed(dismissed))
+    }
+
     /// Commits and notifies one popup suffix close in the same operation.
     pub(super) fn truncate_active_popup_path(&mut self, keep: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         let dismissed = self.commit_popup_suffix(keep);
-        self.post_popup_dismissed(dismissed)
+        self.settle_popup_dismissal(dismissed)
     }
 
 }

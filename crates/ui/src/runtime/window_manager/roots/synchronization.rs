@@ -112,6 +112,6 @@ impl WindowManager {
         self.surfaces.rebuild_visible_order();
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        notified
+        notified.and(self.validate_focus().map_err(SurfaceMutationError::Committed))
     }
 }

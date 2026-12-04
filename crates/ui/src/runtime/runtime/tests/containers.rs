@@ -1933,14 +1933,28 @@ fn layout_scope_keeps_first_child_failure_across_provider_results() {
     }
 }
 
-/// A failed collection stops before a later provider and preserves already drained ancestry for retry.
-#[test]
-fn dirty_collection_stops_at_busy_branch_and_retries_earlier_change() {
+/// Starts a generated runtime with access to the private child store for fault injection.
+fn runtime_with_child_store_access() -> (ComPtr<UiRuntimeAbi>, Rc<RuntimeStorage>) {
     let source = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]).into_bundle().unwrap();
     let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
     let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
     let storage = value.storage.clone();
     let rt: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+    (rt, storage)
+}
+
+/// Holds one native subtree checkout without installing a topology permit.
+fn hold_child_checkout(storage: &RuntimeStorage, editor: &neocogi_com_sdk::WeakComBox<IChildrenEditorAbi>) -> crate::runtime::ui_node::child_store::ChildTransaction {
+    let view = editor.view().unwrap();
+    let identity = view.query::<IUnknown>().unwrap().as_raw().object as usize;
+    let branch = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
+    branch.test_checkout()
+}
+
+/// A failed collection stops before a later provider and preserves already drained ancestry for retry.
+#[test]
+fn dirty_collection_stops_at_busy_branch_and_retries_earlier_change() {
+    let (rt, storage) = runtime_with_child_store_access();
     let (parent, editor, parent_probe) = container(&rt, Rc::default());
     let (first, first_editor, first_probe) = container(&rt, Rc::default());
     let (busy, busy_editor, _) = container(&rt, Rc::default());
@@ -1960,10 +1974,8 @@ fn dirty_collection_stops_at_busy_branch_and_retries_earlier_change() {
     let area = rt.text_input_area().unwrap();
     assert!(matches!(area, TextInputArea::Area(_)));
 
-    let view = busy_editor.view().unwrap();
-    let identity = view.query::<IUnknown>().unwrap().as_raw().object as usize;
-    let branch = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
-    let checkout = branch.test_checkout();
+    let checkout = hold_child_checkout(&storage, &busy_editor);
+    assert_eq!(rt.text_input_area(), Err(UI_E_BUSY));
     assert_eq!(window.focus_widget(widget.as_com_ref()), Err(UI_E_BUSY));
     // The previous observation may have marked a retry. Collection now also has an earlier
     // geometry mutation to drain before failing.
@@ -1982,6 +1994,50 @@ fn dirty_collection_stops_at_busy_branch_and_retries_earlier_change() {
     assert!(parent_probe.measures.get() > previous_measures.0);
     assert!(first_probe.measures.get() > previous_measures.1);
     assert_eq!(rt.text_input_area(), Ok(area));
+}
+
+/// Popup hide owns the committed result, its mandatory receipt, and surviving focus on retry.
+#[test]
+fn popup_hide_settles_busy_survivor_focus_without_losing_its_receipt_or_restore_hint() {
+    let (rt, storage) = runtime_with_child_store_access();
+    let (parent, editor, _) = container(&rt, Rc::default());
+    let (first, first_editor, _) = container(&rt, Rc::default());
+    editor.insert(0, first).unwrap();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let textbox = ui.widgets().textbox_unobserved("survives").unwrap();
+    let textbox_handle = textbox.handle();
+    editor.insert(1, textbox.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    let window = mount(&rt, parent).unwrap();
+    rt.update(SIZE).unwrap();
+    window.focus_widget(textbox_handle.node_interface().unwrap().as_com_ref()).unwrap();
+    rt.update(SIZE).unwrap();
+    let area = rt.text_input_area().unwrap();
+    assert!(matches!(area, TextInputArea::Area(_)));
+
+    let dismissals = Rc::new(Cell::new(0));
+    let (sender, _) = std::sync::mpsc::channel();
+    let receiver = neocogi_ui::test_event_queue!(
+        IPopupAbi, (), sender, |queue, _origin, event| {
+            event.query_ref::<IPopupDismissedEventAbi>()?;
+            queue.calls.set(queue.calls.get() + 1);
+            Err::<(), _>(NC_E_INVALID_ARG)?;
+        }, { calls: Rc<Cell<usize>> = dismissals.clone() }
+    ).unwrap();
+    let mut popup = ui.popup_with_queue(window.as_com_ref(), "choice", ui.widgets().button_unobserved("action").unwrap(), Some(receiver.as_com_ref())).unwrap();
+    popup.show_at(Rect { x: 180, y: 60, width: 20, height: 20 }).unwrap();
+    rt.update(SIZE).unwrap();
+    assert_eq!(rt.text_input_area(), Ok(TextInputArea::None));
+
+    let checkout = hold_child_checkout(&storage, &first_editor);
+    assert_eq!(popup.hide(), Err(UI_E_BUSY));
+    assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+    assert_eq!(dismissals.get(), 1);
+    drop(checkout);
+
+    rt.update(SIZE).unwrap();
+    assert_eq!(rt.text_input_area(), Ok(area));
+    assert_eq!(popup.hide(), Ok(()));
+    assert_eq!(dismissals.get(), 1);
 }
 
 /// A rejected mount leaves the frame, focused sibling, and offered owner intact.

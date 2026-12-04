@@ -97,7 +97,8 @@ impl WindowManager {
         self.surfaces.is_displayed(surface) && self.surface_is_eligible(surface, self.surfaces.active_modal_root()) && self.surface_accepts_input(surface)
     }
 
-    /// Repairs active-surface identity after visibility or ownership changes.
+    /// Repairs surface identity and clears focus whose surface can no longer own it.
+    /// The operation settles surviving widget focus once it has committed its topology.
     pub(super) fn reconcile_active_surface(&mut self) {
         let modal = self.surfaces.active_modal_root();
         let retained = self.active_surface.is_some_and(|surface| self.surface_can_receive_input(surface));
@@ -107,7 +108,7 @@ impl WindowManager {
             let fallback = modal.map(SurfaceKey::Root).filter(|surface| self.surface_can_receive_input(*surface));
             self.active_surface = fallback;
         }
-        self.validate_focus();
+        self.clear_focus_outside_active_surface();
     }
 
     /// Rewrites menu trigger presentation from the deepest authoritative popup leaf.
@@ -261,7 +262,7 @@ impl WindowManager {
     /// Completes menu close before exposing a rejected dismissal.
     pub(super) fn dismiss_menu(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
         let dismissed = self.commit_menu_close();
-        self.post_popup_dismissed(dismissed)
+        self.settle_popup_dismissal(dismissed)
     }
 
     /// Clears every derived menu-child selection after restoring the parent surface.
@@ -277,7 +278,7 @@ impl WindowManager {
             }
         }
         self.pending_menu_alt = false;
-        self.validate_focus();
+        self.clear_focus_outside_active_surface();
     }
 
     /// Opens one branch popup and selects an edge item for continued keyboard navigation.
@@ -296,8 +297,7 @@ impl WindowManager {
         // The popup forest identity and the selected local child now describe the complete menu
         // focus route; no separate manager-owned menu-root mirror is necessary.
         self.active_surface = Some(SurfaceKey::Popup(target));
-        self.validate_focus();
-        self.post_popup_dismissed(dismissed)?;
+        self.settle_popup_dismissal(dismissed)?;
         Ok(selected)
     }
 
@@ -321,9 +321,8 @@ impl WindowManager {
         let selected = self.menu_surface_mut(SurfaceKey::Root(root)).is_some_and(MenuSurface::focus_first);
         if selected {
             self.active_surface = Some(SurfaceKey::Root(root));
-            self.validate_focus();
         }
-        self.post_popup_dismissed(dismissed)?;
+        self.settle_popup_dismissal(dismissed)?;
         Ok(selected)
     }
 
@@ -344,6 +343,7 @@ impl WindowManager {
     pub(super) fn close_keyboard_menu_level(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Some(popup) = self.surfaces.active_popup else {
             self.clear_menu_selection();
+            self.validate_focus()?;
             return Ok(true);
         };
         let Some(node) = self.surfaces.popup_node(popup) else {
@@ -362,7 +362,7 @@ impl WindowManager {
         let depth = self.surfaces.popup_depth(popup).expect("active menu popup must retain rooted ancestry");
         let dismissed = self.commit_popup_suffix(depth);
         let _ = self.menu_surface_mut(parent).is_some_and(|menu| menu.focus_slot(trigger_slot));
-        self.post_popup_dismissed(dismissed)?;
+        self.settle_popup_dismissal(dismissed)?;
         Ok(true)
     }
 
@@ -564,13 +564,13 @@ impl WindowManager {
         // remains mounted, preserving its remembered widget focus across the switch.
         let current = self.keyboard_input_surface().and_then(|surface| self.surfaces.owning_root(surface));
         let dismissed = self.commit_popup_suffix(0);
-        if let Some(target) = self.surfaces.window_cycle_target(current, event.modifiers == reverse_modifiers) {
+        let raised = if let Some(target) = self.surfaces.window_cycle_target(current, event.modifiers == reverse_modifiers) {
             self.active_surface = Some(SurfaceKey::Root(target));
-            self.bring_window_to_front_id(target)
-                .expect("a visible ordinary cycle target cannot displace an active popup after closing it");
-            self.validate_focus();
-        }
-        self.post_popup_dismissed(dismissed)?;
+            self.bring_window_to_front_id(target).map_err(SurfaceMutationError::status)
+        } else {
+            self.validate_focus()
+        };
+        raised.and(self.post_popup_dismissed(dismissed))?;
         Ok(true)
     }
 
@@ -612,9 +612,10 @@ impl WindowManager {
     /// Commits close and capture before emitting activation, then attempts dismissal in FIFO order.
     fn submit_menu_slot(&mut self, surface: SurfaceKey, slot: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
         let dismissed = self.commit_menu_close();
+        let focus = self.validate_focus();
         let activation = self.menu_surface_mut(surface).expect("closing retains the selected menu row").submit_slot(slot);
         let dismissal = self.post_popup_dismissed(dismissed);
-        activation.and(dismissal)
+        focus.and(activation).and(dismissal)
     }
 
     /// Routes one event to window chrome and reports whether the overlay consumed it.

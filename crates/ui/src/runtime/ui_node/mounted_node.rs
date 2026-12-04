@@ -199,11 +199,6 @@ impl ComNode {
         children.take().map(Some).inspect_err(|_| self.mark_measurement_dirty())
     }
 
-    /// Records failure for observational callers whose interface cannot return a status.
-    pub(crate) fn record_observation_error(&self, error: NcStatus) {
-        self.services.state.fail(error);
-    }
-
     /// Identifies a branch without another COM query or child-count call.
     pub(crate) fn is_container(&self) -> bool {
         matches!(self.layout, NodeLayoutKind::Branch { .. })

@@ -33,7 +33,7 @@ impl NativeSurface {
         };
         match result {
             Ok(()) | Err(SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup) => Ok(Ok(())),
-            Err(SurfaceMutationError::Notification(error)) => Ok(Err(error)),
+            Err(SurfaceMutationError::Committed(error)) => Ok(Err(error)),
             Err(error) => Err(status(error)),
         }
     }
@@ -382,7 +382,7 @@ impl LogicalWindow {
             WindowEdit::Raise => manager.bring_window_to_front(&self.window),
             WindowEdit::ChildClip(clip) => manager.set_child_window_clip(&self.window, clip),
         };
-        if matches!(result, Ok(()) | Err(SurfaceMutationError::Notification(_))) {
+        if matches!(result, Ok(()) | Err(SurfaceMutationError::Committed(_))) {
             runtime.pending.set(true);
         }
         result.map_err(status)
@@ -461,13 +461,11 @@ impl IWindow for LogicalWindow {
         }
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
-        runtime.factory.state.error.set(None);
         let posted = NativeSurface::Window(self.window.clone()).close(&mut context.window_manager)?;
         self.closed.set(true);
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        let phase = runtime.factory.state.error.take().map_or(Ok(()), Err);
-        posted.and(phase)
+        posted
     }
 }
 
@@ -560,7 +558,7 @@ impl LogicalPopup {
             // Option changes remain popup-specific and cannot accidentally mutate window chrome.
             PopupEdit::Options { options } => context.window_manager.set_popup_options(&self.popup, options),
         };
-        if matches!(result, Ok(()) | Err(SurfaceMutationError::Notification(_))) {
+        if matches!(result, Ok(()) | Err(SurfaceMutationError::Committed(_))) {
             runtime.pending.set(true);
         }
         result.map_err(status)
@@ -624,13 +622,11 @@ impl IPopup for LogicalPopup {
         }
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
-        runtime.factory.state.error.set(None);
         let posted = NativeSurface::Popup(self.popup.clone()).close(&mut context.window_manager)?;
         self.closed = true;
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        let phase = runtime.factory.state.error.take().map_or(Ok(()), Err);
-        posted.and(phase)
+        posted
     }
 }
 

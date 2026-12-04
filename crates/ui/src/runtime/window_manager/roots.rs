@@ -64,8 +64,8 @@ use super::root_chrome::{
 pub enum SurfaceMutationError {
     /// A read required for admission could not access the authoritative tree.
     Observation(neocogi_com_sdk::NcStatus),
-    /// The operation committed state, but a synchronous notification failed.
-    Notification(neocogi_com_sdk::NcStatus),
+    /// State committed and a dependent observation or synchronous notification failed.
+    Committed(neocogi_com_sdk::NcStatus),
     /// Removal would destroy a currently executing widget or checked-out child collection.
     Busy,
     /// The supplied [`WindowHandle`] is stale or belongs to another Context.
@@ -94,7 +94,7 @@ impl SurfaceMutationError {
         use neocogi_ui::abi::core::{UI_E_BUSY, UI_E_CLOSED, UI_E_POLICY};
         use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
         match self {
-            Self::Notification(status) | Self::Observation(status) => status,
+            Self::Committed(status) | Self::Observation(status) => status,
             Self::UnknownWindow | Self::UnknownPopup => UI_E_CLOSED,
             Self::Busy => UI_E_BUSY,
             Self::InvalidLayer(_) => NC_E_INVALID_ARG,
@@ -111,7 +111,7 @@ impl fmt::Display for SurfaceMutationError {
         // on its own and as the source of an owner-preserving creation error.
         match self {
             Self::Observation(status) => write!(f, "surface observation failed ({status:?})"),
-            Self::Notification(status) => write!(f, "surface notification failed ({status:?})"),
+            Self::Committed(status) => write!(f, "surface settlement failed after commit ({status:?})"),
             Self::Busy => f.write_str("a widget in the removed subtree is executing"),
             Self::UnknownWindow => f.write_str("the window handle is stale or belongs to another Context"),
             Self::UnknownPopup => f.write_str("the popup handle is stale or belongs to another Context"),
@@ -573,10 +573,10 @@ impl SurfaceBody {
     }
 
     /// Returns whether `id` remains an interactive, focusable node in this tree.
-    fn is_focusable(&self, id: RuntimeNodeId) -> bool {
+    fn is_focusable(&self, id: RuntimeNodeId) -> Result<bool, neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { root, runtime, .. } => runtime.is_focusable(root, id),
-            Self::Menu(_) => false,
+            Self::Menu(_) => Ok(false),
         }
     }
 

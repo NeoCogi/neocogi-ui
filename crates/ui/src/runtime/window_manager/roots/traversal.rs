@@ -121,6 +121,7 @@ impl WindowManager {
         input: crate::runtime::input::InputSnapshot,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reconcile_active_surface();
+        self.validate_focus()?;
         self.flush_revoked_targets()?;
         let focused = self.focused;
         // Copy the resolved skin once, matching event-driven traversal, then use the forest's
@@ -147,7 +148,7 @@ impl WindowManager {
             }
         }
         self.reconcile_active_surface();
-        Ok(())
+        self.validate_focus()
     }
 
     /// Resolves the effective screen-space clip for one visible surface during parent-first layout.
@@ -218,7 +219,7 @@ impl WindowManager {
                     let keep = self.surfaces.popup_depth(popup).expect("visible popup has an active depth");
                     let dismissed = self.commit_popup_suffix(keep);
                     self.sync_menu_presentation();
-                    self.post_popup_dismissed(dismissed)?;
+                    self.settle_popup_dismissal(dismissed)?;
                     continue;
                 };
                 self.surfaces
@@ -247,8 +248,7 @@ impl WindowManager {
             result?;
             index += 1;
         }
-        self.validate_focus();
-        Ok(())
+        self.validate_focus()
     }
 
     /// Test-only observation of committed popup allocations after real public runtime updates.
@@ -390,6 +390,7 @@ impl WindowManager {
             // The outside press already truncated the popup path above. Release only menu keyboard
             // selection here so the same click can continue into application content.
             self.clear_menu_selection();
+            self.validate_focus()?;
         }
         if matches!(event, UiInputEvent::MouseDown { .. })
             && let Some(surface) = interactive_hover
@@ -554,7 +555,7 @@ impl WindowManager {
         if let Some((surface, action)) = staged_menu_action {
             // The menu borrow has ended. Finish the selected action before any widget callback.
             self.apply_menu_action(surface, action, previous_top)?;
-            self.validate_focus();
+            self.validate_focus()?;
         }
 
         Ok(RoutedInput { hover_surface: hover, hover_widget: tooltip_hover, focus_changed: tooltip_focus_changed })
@@ -973,24 +974,31 @@ impl WindowManager {
         }
     }
 
-    /// Enforces the single-focus invariant: `self.focused` must belong to the current
-    /// `effective_widget_surface()` and remain a valid focusable node in its tree.
-    pub(super) fn validate_focus(&mut self) {
-        let Some(surface) = self.effective_widget_surface() else {
+    /// Revokes focus that belongs to an ineligible surface without consulting any widget tree.
+    pub(super) fn clear_focus_outside_active_surface(&mut self) {
+        if self.focused.is_some_and(|target| Some(target.surface) != self.effective_widget_surface()) {
             self.set_focus(None);
-            return;
-        };
-        let valid = self.focused.filter(|target| {
-            target.surface == surface
-                && self.surfaces.surface(surface).is_some_and(|s| s.body.is_focusable(target.node))
-        });
-        if valid.is_some() {
-            return;
         }
-        let restore_candidate = self.surfaces.node(surface).and_then(|node| node.restore_focus);
-        let restored = restore_candidate
-            .filter(|&id| self.surfaces.surface(surface).is_some_and(|s| s.body.is_focusable(id)))
-            .map(|node| FocusTarget { surface, node });
+    }
+
+    /// Validates the current focus and restore hint against the authoritative eligible tree.
+    /// Failed checkout leaves surviving hints intact so the owning operation can retry restoration.
+    pub(super) fn validate_focus(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
+        self.clear_focus_outside_active_surface();
+        let Some(surface) = self.effective_widget_surface() else {
+            return Ok(());
+        };
+        let node = self.surfaces.node(surface).expect("eligible surface remains retained");
+        if let Some(target) = self.focused && node.surface.body.is_focusable(target.node)? {
+            return Ok(());
+        }
+        let restore_candidate = node.restore_focus;
+        let restored = match restore_candidate {
+            Some(id) if self.focused.is_none_or(|target| target.node != id) && node.surface.body.is_focusable(id)? => {
+                Some(FocusTarget { surface, node: id })
+            }
+            _ => None,
+        };
         if restore_candidate.is_some() && restored.is_none() {
             // A widget disabled, hidden, clipped, or removed inside the active surface drops its
             // restore hint so re-enabling it later cannot silently reclaim focus on its own.
@@ -999,6 +1007,7 @@ impl WindowManager {
             }
         }
         self.set_focus(restored);
+        Ok(())
     }
 
     /// Resolves native text input from committed editable focus, excluding active menu commands.

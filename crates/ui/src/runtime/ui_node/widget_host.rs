@@ -27,18 +27,6 @@ pub(crate) struct HostState {
     pub(crate) closed: Cell<bool>,
     /// Layout and paint temporarily forbid setters even on otherwise accessible widgets.
     pub(crate) observing: Cell<bool>,
-    /// First component failure in the current legacy traversal; never submitted as a valid frame.
-    pub(crate) error: Cell<Option<NcStatus>>,
-}
-
-impl HostState {
-    /// Preserves the first failure so later callbacks cannot accidentally clear it.
-    pub(crate) fn fail(&self, error: NcStatus) {
-        self.changes_pending.set(true);
-        if self.error.get().is_none() {
-            self.error.set(Some(error));
-        }
-    }
 }
 
 #[com_object(interfaces(IWidgetHost))]

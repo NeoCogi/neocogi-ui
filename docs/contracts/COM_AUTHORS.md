@@ -1250,6 +1250,12 @@ or ineligible widget. A required child checkout can fail with `UI_E_BUSY` or
 `UI_E_CLOSED`. An unavailable editable rectangle likewise returns the checkout
 status, while a successful lookup can return `TextInputArea::None`.
 
+An admitted window or popup edit can commit its visibility or lifetime before
+surviving widget focus can be validated. A failed checkout returns its status
+without forgetting the surviving surface's focus hint. The runtime validates
+that hint before resuming ordinary input. A selected dismissal is still
+attempted after an admitted hide even if focus validation fails first.
+
 `KeyStroke` carries a complete modifier snapshot and a `KeyAction`: presses
 carry their repeat flag, and releases carry no repeat payload. `KeyCode::Character`
 contains a validated Unicode scalar; `KeyCode::Function` contains 1 through 24. They never synthesize committed text. SDL TextInput and the DOM text
