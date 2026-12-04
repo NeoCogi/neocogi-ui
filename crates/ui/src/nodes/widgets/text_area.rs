@@ -349,11 +349,12 @@ struct TextAreaLayout {
 
 /// Builds editable lines for the exact content allocation used by update or paint.
 fn textarea_layout(bounds: Recti, atlas: &AtlasHandle, state: &TextEditor, font: FontId) -> TextAreaLayout {
-    // Word wrapping uses the allocated content width selected by ScrollArea convergence. Unwrapped
-    // content retains intrinsic line widths and is translated horizontally by the parent viewport.
+    // The virtual allocation can exceed the wrap width when one long word needs horizontal
+    // scrolling. Navigation and paint use the same converged viewport as intrinsic measurement.
+    let viewport_width = state.scroll_area.as_ref().and_then(|scroll| scroll.content_wrap_width(bounds.width)).unwrap_or(bounds.width);
     let max_width = match state.wrap {
         TextWrap::None => i32::MAX / 4,
-        TextWrap::Word | TextWrap::WordOrCharacter => bounds.width.max(1),
+        TextWrap::Word | TextWrap::WordOrCharacter => viewport_width.max(1),
     };
     let lines = build_text_lines(state.buf.as_str(), state.wrap, max_width, font, atlas);
     TextAreaLayout {

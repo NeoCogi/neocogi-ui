@@ -42,6 +42,8 @@ pub struct RichTextArea {
     edit: Editor,
     /// Layout in the currently placed viewport, discarded when text or styles change.
     layout: Option<Layout>,
+    /// Candidate rows and reveal consumption share the managed scroll outcome.
+    placement: Option<RichPlacement>,
     /// Intrinsic size at the parent width, which can differ from the scrollbar viewport.
     intrinsic: Option<IntrinsicSize>,
     /// Current policy for breaking display lines.
@@ -50,12 +52,26 @@ pub struct RichTextArea {
     preferred_x: Option<i32>,
     /// Reveal once, after the final wrap width and scrollbar presence have been resolved.
     reveal_caret: bool,
+    /// Identifies the reveal request observed by a candidate, even if a successor also needs reveal.
+    reveal_revision: u64,
     /// Tracks a primary selection gesture that started inside the viewport.
     selecting: bool,
     /// One external clipboard request tied to the live editor's focus tenure and selection.
     pending: Option<Pending>,
     /// Common widget state and host-bound assets.
     runtime: WidgetRuntime,
+}
+
+/// Layout-derived state that can publish only with the chosen ranges and viewport.
+struct RichPlacement {
+    /// Exact owning geometry outcome.
+    outcome: crate::runtime::placement::PlacementOutcome,
+    /// Replacement rows if the viewport changed their layout inputs.
+    rows: Option<Layout>,
+    /// Revision used by this attempt when deciding whether to consume a caret reveal.
+    reveal_revision: u64,
+    /// A usable computed viewport fulfilled the captured reveal.
+    reveal_completed: bool,
 }
 
 /// Measures at the parent constraint without retaining a second positioned layout.
@@ -94,10 +110,12 @@ impl RichTextArea {
             model,
             edit: Editor::new(document),
             layout: None,
+            placement: None,
             intrinsic: None,
             wrap,
             preferred_x: None,
             reveal_caret: true,
+            reveal_revision: 0,
             selecting: false,
             pending: None,
             runtime,
@@ -108,6 +126,7 @@ impl RichTextArea {
 
     /// Keeps programmatic and routed geometry changes sticky through event delivery.
     fn request_reveal(&mut self) {
+        self.reveal_revision = self.reveal_revision.checked_add(1).expect("rich editor reveal revision exhausted");
         self.reveal_caret = true;
         self.runtime.state.record_change(GeometryChange::Changed);
     }
@@ -115,6 +134,7 @@ impl RichTextArea {
     /// Starts fresh placement after changing document versions.
     fn document_changed(&mut self) {
         self.layout = None;
+        self.placement = None;
         self.intrinsic = None;
         self.preferred_x = None;
         self.pending = None;
@@ -352,6 +372,35 @@ impl RichTextArea {
             .is_some_and(|layout| layout.skin == skin.revision() && layout.width == width)
     }
 
+    /// Installs settled editor state before the next mutable operation.
+    fn finish_placement(&mut self) {
+        if let Some(committed) = self.placement.as_ref().and_then(|placement| placement.outcome.resolved()) {
+            let placement = self.placement.take().expect("a settled placement remains available");
+            if committed {
+                self.commit_placement(placement.rows, placement.reveal_revision, placement.reveal_completed);
+            }
+        }
+    }
+
+    /// Installs replacement rows and consumes only the reveal actually fulfilled.
+    fn commit_placement(&mut self, rows: Option<Layout>, reveal_revision: u64, reveal_completed: bool) {
+        if let Some(rows) = rows {
+            self.layout = Some(rows);
+            self.preferred_x = None;
+        }
+        if reveal_completed && self.reveal_revision == reveal_revision {
+            self.reveal_caret = false;
+        }
+    }
+
+    /// Paint can consult a committed candidate before the next mutable editor call.
+    fn placed_rows(&self) -> Option<&Layout> {
+        self.placement.as_ref()
+            .filter(|placement| placement.outcome.resolved() == Some(true))
+            .and_then(|placement| placement.rows.as_ref())
+            .or(self.layout.as_ref())
+    }
+
     /// Captures one immutable snapshot without cloning text or formatting.
     fn capture(&self) -> ComPtr<IRichTextSnapshotAbi> {
         Snapshot::from_value(Snapshot {
@@ -376,6 +425,7 @@ impl Widget for RichTextArea {
 
     /// Posts the final input-produced change under this widget's own runtime identity.
     fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<Change, NcStatus> {
+        self.finish_placement();
         if input.is_none() && self.pending.is_none() && !self.selecting {
             return Ok(Change::NoChange);
         }
@@ -403,7 +453,7 @@ impl Widget for RichTextArea {
     /// Draws the text viewport without translating its scrollbar children.
     fn paint(&self, ctx: &mut WidgetPaintCtx<'_>) {
         self.model.paint_panel(ctx);
-        let Some(layout) = &self.layout else { return };
+        let Some(layout) = self.placed_rows() else { return };
         let (view, offset) = self.model.committed_view();
         let shift = Vec2i::new(view.x.saturating_sub(offset.x), view.y.saturating_sub(offset.y));
         // Focus alone leaves the document colors intact.
@@ -688,6 +738,7 @@ fn paint_custom(ctx: &mut WidgetPaintCtx<'_>, font: &FontSheet, text: &str, x: i
 impl ContainerWidget for RichTextArea {
     /// Measures its own text under the intrinsic width contract.
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
+        self.finish_placement();
         let padding = ctx.skin().metrics().padding.max(0).saturating_mul(2);
         let width = constraints.width.shrink(padding).bound();
         let skin = ctx.skin().revision();
@@ -707,6 +758,8 @@ impl ContainerWidget for RichTextArea {
 
     /// Resolves wrap width, then reveals the caret and lays out fixed-position bar children.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
+        self.finish_placement();
+        let outcome = ctx.placement_outcome(self.editor.as_com_ref())?;
         let skin = ctx.skin();
         let atlas = ctx.atlas();
         let mut request = self.model.placement_request();
@@ -727,24 +780,25 @@ impl ContainerWidget for RichTextArea {
             },
         )?;
         let width = Some(geometry.viewport.width);
-        if !self.layout_matches(skin, width) {
-            self.preferred_x = None;
-            self.layout = candidate.filter(|layout| layout.width == width);
-            self.ensure_layout(skin, atlas, width);
-        }
-        if self.reveal_caret && self.model.enabled() && geometry.viewport.width > 0 && geometry.viewport.height > 0 {
-            let caret = self
-                .layout
-                .as_ref()
+        let rows = (!self.layout_matches(skin, width)).then(|| {
+            candidate.filter(|layout| layout.width == width)
+                .unwrap_or_else(|| Layout::new(&self.edit.document, skin, atlas, self.wrap, width))
+        });
+        let reveal_completed = geometry.viewport.width > 0 && geometry.viewport.height > 0;
+        let reveal_revision = self.reveal_revision;
+        if self.reveal_caret && self.model.enabled() && reveal_completed {
+            let caret = rows.as_ref().or(self.layout.as_ref())
                 .expect("placed layout")
                 .caret(self.edit.cursor.selection.caret_byte as usize, self.edit.cursor.end_of_wrapped_line);
             request.offset = self.model.offset_for_reveal(geometry.viewport, caret);
         }
         let placement = ScrollModel::prepare_placement(geometry, extent, request);
         ScrollModel::place_bars(ctx, [0, 1], &placement)?;
-        self.model.stage_placement(None, placement);
-        if geometry.viewport.width > 0 && geometry.viewport.height > 0 {
-            self.reveal_caret = false;
+        self.model.stage_placement(outcome.as_ref(), placement);
+        if let Some(outcome) = outcome {
+            self.placement = Some(RichPlacement { outcome, rows, reveal_revision, reveal_completed });
+        } else {
+            self.commit_placement(rows, reveal_revision, reveal_completed);
         }
         ctx.set_children_viewport(rect, Vec2i::default());
         ctx.set_content_size(Dimensioni::new(rect.width, rect.height));
@@ -890,6 +944,7 @@ impl IRichTextArea for RichTextArea {
         if self.wrap != wrap {
             self.wrap = wrap;
             self.layout = None;
+            self.placement = None;
             self.intrinsic = None;
             self.preferred_x = None;
             self.request_reveal();

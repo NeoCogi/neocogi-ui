@@ -691,7 +691,7 @@ same update that places it. Requested widget flags still apply. The parent
 owns managed lengths, so a direct `set_lengths` on a managed bar returns
 `UI_E_POLICY`. A standalone scrollbar owns its range and eligibility.
 
-Within the packaged runtime, ScrollArea, WindowScrollArea, and TextArea
+Within the packaged runtime, ScrollArea, WindowScrollArea, TextArea, and RichTextArea
 publish their managed ranges, applied translation, viewport, and retained
 node allocations through the manager's enclosing layout result. A parent can
 read a child's proposed extent through its active layout service. A scrolling observer
@@ -702,7 +702,10 @@ received after a candidate has been prepared remains pending without changing
 that candidate's derived range. Disabling scrolling
 still resets its public ranges and viewport synchronously. A separately
 implemented layout service has authority over its own publication contract.
-RichTextArea settles its scroll projection at the end of its own placement.
+RichTextArea settles its rows, visual-column preference, and caret reveal
+with its scroll placement. Plain TextArea wraps navigation and paint with the
+same content width used for measurement, including nested frame insets. It
+retains the wider allocation for horizontal scrolling.
 
 Window rectangles, chrome, and menu viewports computed by layout share the
 same enclosing result. An aborted geometry segment preserves the previous

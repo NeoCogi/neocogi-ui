@@ -248,6 +248,15 @@ struct SurfaceOffset<'a> {
     previous: Option<Vec2i>,
 }
 
+/// Paired widths used by a composed editor before and after virtual expansion.
+#[derive(Clone, Copy)]
+struct ScrollContentWidth {
+    /// Width constraint offered by the nested surface before allocating wide content.
+    measured: i32,
+    /// Outer width allocated to the same child for update and paint.
+    allocated: i32,
+}
+
 impl Drop for SurfaceOffset<'_> {
     fn drop(&mut self) {
         self.slot.set(self.previous);
@@ -292,6 +301,8 @@ pub(crate) struct ScrollModel {
     enabled: std::cell::Cell<bool>,
     /// One copied committed geometry summary, shared with caret reveal requests.
     geometry: PlacementState<ScrollAreaGeometry>,
+    /// Width passed to application content before the scroll surface expands its virtual allocation.
+    content_measure_width: PlacementState<Option<ScrollContentWidth>>,
     /// Scoped translation passed only to the paired native scroll surface.
     surface_offset: std::cell::Cell<Option<Vec2i>>,
     /// Enablement changes persist independently of ordinary update participation.
@@ -305,6 +316,7 @@ impl ScrollModel {
             vertical,
             enabled: std::cell::Cell::new(enabled),
             geometry: PlacementState::default(),
+            content_measure_width: PlacementState::default(),
             surface_offset: std::cell::Cell::new(None),
             dirty: std::cell::Cell::new(false),
         })
@@ -332,6 +344,14 @@ impl ScrollModel {
     pub(crate) fn committed_view(&self) -> (Recti, Vec2i) {
         let geometry = self.geometry.published();
         (geometry.viewport, geometry.offset)
+    }
+
+    /// Projects the committed measurement width through the same frame as the child's content.
+    pub(crate) fn content_wrap_width(&self, content_width: i32) -> Option<i32> {
+        self.content_measure_width.published().map(|widths| {
+            let frame = widths.allocated.saturating_sub(content_width).max(0);
+            widths.measured.saturating_sub(frame).max(0)
+        })
     }
 
     /// Whether the widget may offer wheel scrolling.
@@ -674,7 +694,7 @@ impl ContainerWidget for ScrollSurface {
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus> {
         // Re-measure with the exact viewport width selected after scrollbar convergence so wrapped
         // content and the final allocation use the same horizontal constraint.
-        ctx.placement_outcome(self.editor.as_com_ref())?;
+        let outcome = ctx.placement_outcome(self.editor.as_com_ref())?;
         let preferred = ctx.measure_child(
             0,
             crate::nodes::Constraints::new(crate::nodes::AvailableSpace::bounded(rect.width), crate::nodes::AvailableSpace::Unbounded),
@@ -683,6 +703,10 @@ impl ContainerWidget for ScrollSurface {
         // still win when larger, preserving overflow and its associated scrollbar range.
         let content_rect = Recti::new(0, 0, rect.width.max(preferred.width).max(0), rect.height.max(preferred.height).max(0));
         ctx.layout_child(0, content_rect)?;
+        self.model.content_measure_width.stage(outcome.as_ref(), Some(ScrollContentWidth {
+            measured: rect.width,
+            allocated: content_rect.width,
+        }));
         // Translation for the paired native surface is provisional until the enclosing pass settles.
         let offset = self.model.surface_offset.get().unwrap_or_else(|| self.model.committed_view().1);
         ctx.set_children_viewport(rect, Vec2i::new(-offset.x, -offset.y));

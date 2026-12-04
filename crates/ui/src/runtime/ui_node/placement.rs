@@ -17,6 +17,17 @@ enum Status {
 #[derive(Clone)]
 pub(crate) struct PlacementOutcome(Rc<Cell<Status>>);
 
+impl PlacementOutcome {
+    /// Returns the settled result. While pending, a provider still exposes its preceding placement.
+    pub(crate) fn resolved(&self) -> Option<bool> {
+        match self.0.get() {
+            Status::Pending => None,
+            Status::Committed => Some(true),
+            Status::Aborted => Some(false),
+        }
+    }
+}
+
 /// One copied committed value and an optional candidate with independent lifetime.
 pub(crate) struct PlacementState<T: Copy> {
     /// Last successfully settled value, or the most recent explicit semantic edit.

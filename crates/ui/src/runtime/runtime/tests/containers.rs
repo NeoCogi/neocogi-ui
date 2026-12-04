@@ -175,6 +175,8 @@ struct ContainerProbe {
     /// One filter error and a later update error distinguish failure precedence.
     filter_failure: Cell<Option<NcStatus>>,
     update_failure: Cell<Option<NcStatus>>,
+    /// Optional one-shot mutation before descendant event delivery.
+    update_probe: RefCell<Option<TopologyProbe>>,
     /// Reenters update during foreign attachment before the child store is returned.
     mount_update: RefCell<Option<ComPtr<UiRuntimeAbi>>>,
     /// Can refuse the mount without taking the offered owner's claim.
@@ -273,6 +275,9 @@ impl IWidget for TestContainer {
     fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
         self.state.writable()?;
         self.probe.update.set(Some(state));
+        if let Some(probe) = self.probe.update_probe.take() {
+            probe()?;
+        }
         if self.probe.input.get() {
             self.probe.delivered.borrow_mut().push(event);
         }
@@ -2156,6 +2161,124 @@ fn menu_reveals_previously_visible_selection_after_failed_metric_change() {
         ui.update(SIZE).unwrap();
         assert_eq!(visible(), !wheel_away);
     }
+}
+
+/// A late failure preserves the rich editor's previous scroll and retry reveals the caret.
+#[test]
+fn rich_editor_caret_reveal_survives_a_later_surface_failure() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let body = "one two three four five six seven eight nine ten\n".repeat(45);
+    let spans = [neocogi_ui::TextStyleSpan {
+        end_byte: body.len() as u64,
+        style: neocogi_ui::TextStyle {
+            font: neocogi_ui::TextFont::Theme(neocogi_ui::FontRole::Body),
+            foreground: neocogi_ui::TextForeground::Theme,
+            background: neocogi_ui::TextBackground::None,
+            underline: false,
+        },
+    }];
+    let owner = ui.widgets().rich_text_area(&body, &spans, &[], TextWrapping::Word, true, None).unwrap();
+    let mut editor = owner.handle();
+    let scroll = editor.scrolling().unwrap();
+    let window = ui.window("rich", RECT, owner).unwrap();
+    window.set_layer(0).unwrap();
+    let (later, _, failure) = container(&rt, Rc::default());
+    let later = mount(&rt, later).unwrap();
+    editor.as_interface_mut().set_selection(neocogi_ui::TextSelection { anchor_byte: 0, caret_byte: 0 }).unwrap();
+    ui.update(SIZE).unwrap();
+    let before = scroll.info().unwrap();
+    assert_eq!(before.requested.y, 0);
+
+    let end = body.len() as u64;
+    editor.as_interface_mut().set_selection(neocogi_ui::TextSelection { anchor_byte: end, caret_byte: end }).unwrap();
+    window.set_rect(Rect { width: 180, ..RECT }).unwrap();
+    later.set_rect(Rect { x: RECT.x + 1, ..RECT }).unwrap();
+    failure.fail_place.set(true);
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(scroll.info(), Ok(before));
+
+    failure.fail_place.set(false);
+    ui.update(SIZE).unwrap();
+    let after = scroll.info().unwrap();
+    assert!(after.viewport.width < before.viewport.width);
+    assert!(after.maximum.y > before.maximum.y);
+    assert_eq!(after.requested.y, after.maximum.y);
+}
+
+/// Down moves one viewport-wrapped row even when a long word creates horizontal overflow.
+#[test]
+fn plain_text_navigation_uses_viewport_wrap_with_wide_virtual_content() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt).unwrap();
+    let first = "W".repeat(200);
+    let body = format!("{first}\n{}\nlast", "aa ".repeat(80));
+    let area = ui.widgets().text_area_with_queue(&body, TextWrapping::Word, true, None).unwrap();
+    let mut editor = area.handle();
+    let scrolling = editor.scrolling().unwrap();
+    let window = ui.window("plain", Rect { width: 120, ..RECT }, area).unwrap();
+    let input_key = |key| {
+        ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }), "").unwrap();
+        ui.update(SIZE).unwrap();
+    };
+    input_key(KeyCode::Tab);
+    let second = first.len() as u64 + 1;
+    editor.as_interface_mut().set_cursor(second).unwrap();
+    input_key(KeyCode::ArrowDown);
+    assert!(scrolling.info().unwrap().maximum.x > 0);
+    let cursor = editor.as_interface().cursor().unwrap();
+    assert!(cursor > second && cursor < second + 80, "cursor at {cursor} must move one viewport-wrapped row");
+    window.close().unwrap();
+}
+
+/// Both nested frames reduce the same width for measurement and editing.
+#[test]
+fn plain_text_wrap_includes_frames_on_its_surface_and_editor() {
+    let rt = framed_runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let body = "aa ".repeat(15);
+    let mut owner = ui.widgets().text_area_with_queue(&body, TextWrapping::Word, true, None).unwrap();
+    owner.clear_flags(WidgetOptions::FRAME).unwrap();
+    let mut editor = owner.handle();
+    let view = owner.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+    let mut surface = view.child(0).unwrap();
+    surface.set_flags(WidgetOptions::FRAME).unwrap();
+    let nested = surface.query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+    let mut text = nested.child(0).unwrap();
+    let assets = rt.assets().unwrap();
+    let imported = crate::runtime::assets::ImportedAssets::read(assets.as_com_ref(), None).unwrap();
+    let atlas = imported.bundle().atlas();
+    let skin = imported.bundle().skin();
+    let font = skin.resolve_font(atlas, &crate::runtime::FontRef::Role(crate::runtime::FontRole::Body));
+    let first_end = |width| crate::support::text_layout::build_text_lines(&body, crate::support::text_layout::TextWrap::Word, width, font, atlas)[0].end as u64;
+    let (width, expected) = (50..=90).find_map(|width| {
+        let constrained = first_end(width - 12);
+        (constrained != first_end(width) && constrained != first_end(width - 6)).then_some((width, constrained))
+    }).expect("fixture provides a boundary for both three-pixel frame edges");
+    let (mut parent, children, probe) = container(&rt, Rc::default());
+    parent.replace_flags(WidgetOptions::NONE).unwrap();
+    probe.slot_height.set(Some(350));
+    children.insert(0, owner.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    let window = mount(&rt, parent).unwrap();
+    window.set_rect(Rect { width, height: 350, ..RECT }).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    // Keep the selected window wide enough vertically that scrollbar fitting does not affect the
+    // distinct one-frame and two-frame line-break controls.
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor.scrolling().unwrap().info().unwrap().viewport.width, width);
+    let key = |key| {
+        ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }), "").unwrap();
+        ui.input(UiInput::Key(KeyStroke { key, action: KeyAction::Released, modifiers: 0 }), "").unwrap();
+        ui.update(SIZE).unwrap();
+    };
+    key(KeyCode::Tab);
+    editor.as_interface_mut().set_cursor(0).unwrap();
+    *probe.update_probe.borrow_mut() = Some(Box::new(move || text.set_flags(WidgetOptions::FRAME)));
+    key(KeyCode::End);
+    assert_eq!(editor.as_interface().cursor(), Ok(first_end(width - 6)));
+    editor.as_interface_mut().set_cursor(0).unwrap();
+    key(KeyCode::End);
+    assert_eq!(editor.as_interface().cursor(), Ok(expected));
 }
 
 /// A refused dismissal consumes the outside press before the revealed filter can run.
