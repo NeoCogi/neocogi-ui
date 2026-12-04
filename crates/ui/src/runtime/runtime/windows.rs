@@ -25,16 +25,41 @@ impl NativeSurface {
         }
     }
 
-    /// Idempotently removes the native subtree; an ancestor may already have removed it.
-    pub(super) fn close(&self, manager: &mut WindowManager) -> Result<Result<(), NcStatus>, NcStatus> {
-        let result = match self {
-            Self::Window(window) => manager.destroy_window(window),
-            Self::Popup(popup) => manager.destroy_popup(popup),
-        };
-        match result {
-            Ok(()) | Err(SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup) => Ok(Ok(())),
-            Err(SurfaceMutationError::Committed(error)) => Ok(Err(error)),
-            Err(error) => Err(status(error)),
+    /// Idempotently removes the native subtree and transfers selected terminal receipts.
+    pub(super) fn close(
+        &self,
+        manager: &mut WindowManager,
+        factory: &crate::runtime::ui_node::node_factory::NodeFactory,
+    ) -> Result<ClosedSurface, NcStatus> {
+        match self {
+            Self::Window(window) => match manager.destroy_window(window, factory) {
+                Ok(removal) => Ok(ClosedSurface::Window(removal)),
+                Err(SurfaceMutationError::UnknownWindow) => Ok(ClosedSurface::Settled(Ok(()))),
+                Err(error) => Err(status(error)),
+            },
+            Self::Popup(popup) => match manager.destroy_popup(popup) {
+                Ok(()) | Err(SurfaceMutationError::UnknownPopup) => Ok(ClosedSurface::Settled(Ok(()))),
+                Err(SurfaceMutationError::Committed(error)) => Ok(ClosedSurface::Settled(Err(error))),
+                Err(error) => Err(status(error)),
+            },
+        }
+    }
+}
+
+/// A committed close and any terminal facts still owned by this call.
+pub(super) enum ClosedSurface {
+    /// Window family is gone. Its mount registry must retire before these receipts post.
+    Window(crate::runtime::window_manager::WindowRemoval),
+    /// Already settled close, or the popup's own committed dismissal status.
+    Settled(Result<(), NcStatus>),
+}
+
+impl ClosedSurface {
+    /// Reports the first terminal error after attempting all selected window receipts.
+    fn deliver(self) -> Result<(), NcStatus> {
+        match self {
+            Self::Window(removal) => removal.deliver(),
+            Self::Settled(status) => status,
         }
     }
 }
@@ -461,11 +486,11 @@ impl IWindow for LogicalWindow {
         }
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
-        let posted = NativeSurface::Window(self.window.clone()).close(&mut context.window_manager)?;
+        let posted = NativeSurface::Window(self.window.clone()).close(&mut context.window_manager, &runtime.factory)?;
         self.closed.set(true);
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        posted
+        posted.deliver()
     }
 }
 
@@ -622,11 +647,11 @@ impl IPopup for LogicalPopup {
         }
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
-        let posted = NativeSurface::Popup(self.popup.clone()).close(&mut context.window_manager)?;
+        let posted = NativeSurface::Popup(self.popup.clone()).close(&mut context.window_manager, &runtime.factory)?;
         self.closed = true;
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        posted
+        posted.deliver()
     }
 }
 

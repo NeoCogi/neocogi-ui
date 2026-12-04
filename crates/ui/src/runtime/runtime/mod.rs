@@ -192,11 +192,10 @@ impl RuntimeStorage {
                 for dialog in abandoned {
                     // Destruction also retires owned popups and restores ordinary input scope.
                     // If a subtree is busy its weak binding remains in the forest for retry.
-                    let destroyed = manager.destroy_window(&dialog);
-                    if matches!(destroyed, Ok(()) | Err(crate::runtime::window_manager::SurfaceMutationError::Committed(_))) {
-                        self.pending.set(true);
-                    }
-                    destroyed.map_err(windows::status)?;
+                    let removal = manager.destroy_window(&dialog, &self.factory).map_err(windows::status)?;
+                    self.pending.set(true);
+                    self.prune_mounts(manager);
+                    removal.deliver()?;
                 }
                 // A destructor can release another controller, while the checked-out context
                 // prevents attaching more dialogs. Reach quiescence before routing another input.

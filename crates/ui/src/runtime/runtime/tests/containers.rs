@@ -2724,6 +2724,29 @@ fn topology_admission_preserves_closed_status_during_runtime_shutdown() {
     assert!(probe.drop_probe.borrow().is_none());
 }
 
+/// Dropping a window root cannot edit an independent idle collection in the same factory.
+#[test]
+fn window_removal_fences_unrelated_children_edits_from_widget_drop() {
+    let rt = runtime();
+    let (survivor, editor, _) = container(&rt, Rc::default());
+    let (child, _, _) = container(&rt, Rc::default());
+    let child_life = child.downgrade();
+    editor.insert(0, child).unwrap();
+    let _survivor_window = mount(&rt, survivor).unwrap();
+    let (root, _, probe) = container(&rt, Rc::default());
+    let removed = mount(&rt, root).unwrap();
+    let edit_from_drop = editor.clone();
+    *probe.drop_probe.borrow_mut() = Some(Box::new(move || {
+        assert_eq!(edit_from_drop.remove(0), Err(UI_E_BUSY));
+        Ok(())
+    }));
+    removed.close().unwrap();
+    assert!(probe.drop_probe.borrow().is_none());
+    assert!(child_life.is_alive());
+    editor.remove(0).unwrap();
+    assert!(!child_life.is_alive());
+}
+
 /// Begin can reject a press before routing. Its continuation still excludes the abandoned bit.
 #[test]
 fn rejected_begin_retires_press_without_filter_or_delivery() {

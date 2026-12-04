@@ -14,6 +14,27 @@ use std::{
 use neocogi_ui::OwnedWidget;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
+/// Forwards live window actions to the picker and accepts terminal facts after its inbox drops.
+#[com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+struct FileDialogWindowEvents {
+    /// The widget owns this channel's receiving end while it can act on window events.
+    inbox: ComPtr<neocogi_ui::events::IEventReceiverAbi>,
+}
+
+impl neocogi_ui::events::IEventReceiver for FileDialogWindowEvents {
+    fn post(
+        &mut self,
+        origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event: ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, ComBox<neocogi_ui::events::IEventAbi>)> {
+        match event.query_weak::<IWindowDestroyedEventAbi>() {
+            Ok(_) => Ok(()),
+            Err(neocogi_com_sdk::NC_E_NOINTERFACE) => self.inbox.post(origin, event),
+            Err(status) => Err((status, event)),
+        }
+    }
+}
+
 /// Request state is an ordinary field of the exclusively borrowed picker model.
 struct Request {
     /// Active versus idle request state; COM ownership alone controls destruction.
@@ -519,7 +540,10 @@ impl FileDialog {
         let origin = dialog.query::<IFileDialogAbi>()?;
         dialog.try_borrow_mut()?.model.request.completed = queue.map(|queue| (queue, neocogi_ui::events::EventOrigin::Widget(origin.into_unknown())));
         let windows = services.windows.clone();
-        let window_sink = dialog.try_borrow()?.model.nodes.queue.clone();
+        let window_sink = FileDialogWindowEvents::from_value(FileDialogWindowEvents {
+            inbox: dialog.try_borrow()?.model.nodes.queue.clone(),
+        })
+        .query::<neocogi_ui::events::IEventReceiverAbi>()?;
         let window_binding = neocogi_ui::events::EventBinding::from_queue(Some(window_sink.as_com_ref()))?;
         let mut observer = dialog.downgrade();
         let root = dialog.into_interface::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;

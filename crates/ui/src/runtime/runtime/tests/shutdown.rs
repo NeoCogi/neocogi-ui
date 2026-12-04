@@ -43,6 +43,130 @@ impl Drop for WindowQueue {
     }
 }
 
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::events::IEventReceiver))]
+/// Observes the exact state of every removed widget as synchronous terminal facts arrive.
+struct RemovalProbe {
+    /// Label of the retained destination established before publication.
+    name: &'static str,
+    /// Canonical expected identity of the logical source.
+    origin: Rc<Cell<usize>>,
+    /// Retained observations must not keep any widget value alive during delivery.
+    widgets: Rc<RefCell<Vec<WeakComBox<IWidgetAbi>>>>,
+    /// Independent ordered trace.
+    posted: Rc<RefCell<Vec<&'static str>>>,
+}
+
+/// Only the test owns the exclusive controller for an otherwise retained hidden dialog.
+#[com_object(interfaces(IModalController), ownership = exclusive)]
+pub(super) struct TestModalController;
+
+impl IModalController for TestModalController {}
+
+impl neocogi_ui::events::IEventReceiver for RemovalProbe {
+    fn post(
+        &mut self,
+        origin: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::events::EventOrigin>,
+        event: ComBox<neocogi_ui::events::IEventAbi>,
+    ) -> Result<(), (NcStatus, ComBox<neocogi_ui::events::IEventAbi>)> {
+        let dismissing = event.query_weak::<neocogi_ui::IPopupDismissedEventAbi>().is_ok();
+        if !dismissing && event.query_weak::<neocogi_ui::IWindowDestroyedEventAbi>().is_err() {
+            return Ok(());
+        }
+        assert!(self.widgets.borrow().iter().all(|view| !view.is_alive()));
+        let neocogi_ui::events::EventOrigin::Service(origin) = origin.to_owned().unwrap() else {
+            panic!("a terminal fact must identify the exact retired service")
+        };
+        assert_eq!(origin.upgrade().unwrap().unwrap().as_raw().object as usize, self.origin.get());
+        self.posted.borrow_mut().push(self.name);
+        if dismissing {
+            return Err((NC_E_INVALID_ARG, event));
+        }
+        Ok(())
+    }
+}
+
+/// A rejecting popup receipt neither prolongs any removed owner nor drops later root receipts.
+#[test]
+fn terminal_receipts_see_dropped_widgets_and_keep_family_order() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let widgets = Rc::new(RefCell::new(Vec::new()));
+    let posted = Rc::new(RefCell::new(Vec::new()));
+    let probe = |name| {
+        let origin = Rc::new(Cell::new(0));
+        let queue = RemovalProbe::from_value(RemovalProbe {
+            name,
+            origin: origin.clone(),
+            widgets: widgets.clone(),
+            posted: posted.clone(),
+        }).query::<neocogi_ui::events::IEventReceiverAbi>().unwrap();
+        (origin, queue)
+    };
+    let (root_id, root_queue) = probe("root");
+    let root = ui.widgets().button_unobserved("root").unwrap();
+    widgets.borrow_mut().push(root.node_interface().unwrap());
+    let window = ui.window_with_queue("root", RECT, root, Some(root_queue.as_com_ref())).unwrap();
+    root_id.set(window.query::<IUnknown>().unwrap().as_raw().object as usize);
+    let (child_id, child_queue) = probe("child");
+    let child = ui.widgets().button_unobserved("child").unwrap();
+    widgets.borrow_mut().push(child.node_interface().unwrap());
+    let child = ui.child_window_with_queue(window.as_com_ref(), "child", RECT, child, Some(child_queue.as_com_ref())).unwrap();
+    child_id.set(child.query::<IUnknown>().unwrap().as_raw().object as usize);
+    let (popup_id, popup_queue) = probe("popup");
+    let popup = ui.widgets().button_unobserved("popup").unwrap();
+    widgets.borrow_mut().push(popup.node_interface().unwrap());
+    let mut popup = ui.popup_with_queue(child.as_com_ref(), "popup", popup, Some(popup_queue.as_com_ref())).unwrap();
+    popup_id.set(popup.query::<IUnknown>().unwrap().as_raw().object as usize);
+    popup.show_at(Rect { x: 75, y: 50, width: 65, height: 25 }).unwrap();
+    ui.update(SIZE).unwrap();
+
+    assert_eq!(window.close(), Err(NC_E_INVALID_ARG));
+    assert_eq!(*posted.borrow(), ["popup", "root", "child"]);
+    assert!(matches!(child.snapshot(), Err(UI_E_CLOSED)));
+    window.close().unwrap();
+    child.close().unwrap();
+    popup.close().unwrap();
+    assert_eq!(*posted.borrow(), ["popup", "root", "child"]);
+}
+
+/// Managed removal must deliver from the logical origin even when its caller dropped the facade.
+#[test]
+fn managed_removal_pins_origin_without_a_user_window_handle() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let parent = ui.window("owner", RECT, ui.widgets().button_unobserved("owner").unwrap()).unwrap();
+    let root = ui.widgets().button_unobserved("managed").unwrap();
+    let observer = root.node_interface().unwrap();
+    let origin = Rc::new(Cell::new(0));
+    let posted = Rc::new(RefCell::new(Vec::new()));
+    let queue = RemovalProbe::from_value(RemovalProbe {
+        name: "managed",
+        origin: origin.clone(),
+        widgets: Rc::new(RefCell::new(vec![observer.clone()])),
+        posted: posted.clone(),
+    }).query::<neocogi_ui::events::IEventReceiverAbi>().unwrap();
+    let controller = TestModalController::into_box(TestModalController).query::<IModalControllerAbi>().unwrap();
+    let events = EventBinding::from_queue(Some(queue.as_com_ref())).unwrap();
+    let binding = ModalControllerBinding { controller: controller.downgrade() };
+    let dialog = rt.query::<IModalWindowsAbi>().unwrap().create_managed_dialog(
+        parent.as_com_ref(),
+        NcCopyFromBufferOffset::new(0, b"managed"),
+        RECT,
+        root.into_interface().query::<IWidgetAbi>().unwrap(),
+        neocogi_com_sdk::NcValueRef::new(&events).unwrap(),
+        neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
+    ).unwrap();
+    let identity = dialog.query::<IUnknown>().unwrap();
+    origin.set(identity.as_raw().object as usize);
+    let logical = identity.downgrade().unwrap();
+    drop((dialog, identity, controller));
+    ui.update(SIZE).unwrap();
+    assert_eq!(*posted.borrow(), ["managed"]);
+    assert!(!observer.is_alive());
+    assert!(logical.upgrade().unwrap().is_none());
+    ui.update(SIZE).unwrap();
+    assert_eq!(*posted.borrow(), ["managed"]);
+}
+
 /// Both private queued payloads and their model expose synchronous destruction.
 struct Lifetime {
     /// Distinguishes the inbox's pending value from its owning behavior.

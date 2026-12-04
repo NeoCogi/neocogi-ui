@@ -46,6 +46,19 @@ impl EventPort {
             },
         }
     }
+    /// Pins only the logical shared service for a detached terminal receipt.
+    /// The pin keeps the receipt origin alive after the owning record leaves its registry.
+    pub fn pin_origin(&self) -> Result<Option<ComPtr<neocogi_com_sdk::IUnknown>>, NcStatus> {
+        match &self.phase {
+            Phase::Unobserved => Ok(None),
+            Phase::Observed { origin: EventOrigin::Service(source), .. } => {
+                source.upgrade()?.map(Some).ok_or(NC_E_DROPPED)
+            }
+            Phase::Observed { .. } => unreachable!("service port origin"),
+            Phase::Closed => Err(NC_E_CLOSED),
+        }
+    }
+
     /// Transfers the exclusive event, or drops it when no destination was selected.
     /// Failed delivery destroys the returned snapshot and propagates its status.
     /// Committed producer state is never rolled back by a delivery error.

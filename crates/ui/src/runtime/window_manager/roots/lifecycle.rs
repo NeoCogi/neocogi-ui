@@ -969,13 +969,19 @@ impl WindowManager {
         self.settle_popup_dismissal(dismissed).map_err(SurfaceMutationError::Committed)
     }
 
-    /// Destroys one window together with every child window, dialog, and popup below it.
-    pub fn destroy_window(&mut self, window: &WindowHandle) -> Result<(), SurfaceMutationError> {
+    /// Drops a family synchronously, returning the receipts to post after mount membership retires.
+    pub(crate) fn destroy_window(
+        &mut self,
+        window: &WindowHandle,
+        factory: &crate::runtime::ui_node::node_factory::NodeFactory,
+    ) -> Result<WindowRemoval, SurfaceMutationError> {
         let root = self.window_id(window)?;
         self.surfaces.ensure_subtree_idle(SurfaceKey::Root(root))?;
-        // Materialize the root subtree before mutating storage so popup dismissal and active-window
-        // cleanup can use one stable membership set.
         let removed = self.owned_root_ids(root);
+        let mut receipts = Vec::new();
+        receipts.try_reserve_exact(removed.len().saturating_add(1))
+            .map_err(|_| SurfaceMutationError::Observation(neocogi_com_sdk::NC_E_OUT_OF_MEMORY))?;
+        let edit = factory.begin_topology_edit().map_err(SurfaceMutationError::Observation)?;
         let dismissed = if self.active_menu_root().is_some_and(|menu_root| removed.contains(&menu_root)) {
             self.commit_menu_close()
         } else if self.active_popup_owner().is_some_and(|owner| removed.contains(&owner)) {
@@ -983,27 +989,33 @@ impl WindowManager {
         } else {
             None
         };
-        let mut notified = self.post_popup_dismissed(dismissed);
-        if self
-            .active_surface
-            .and_then(|active| self.surfaces.owning_root(active))
-            .is_some_and(|active| removed.contains(&active))
-        {
+        if let Some(dismissed) = dismissed {
+            let popup = self.surfaces.popup_node_mut(dismissed).expect("dismissed popup remains retained until removal");
+            let Some(PopupState::Application { events, .. }) = popup.popup_mut() else { unreachable!("selected public receipt") };
+            receipts.push(RemovalReceipt::take(events, RemovalEvent::Dismissed));
+        }
+        if self.active_surface.and_then(|active| self.surfaces.owning_root(active)).is_some_and(|active| removed.contains(&active)) {
             self.active_surface = self.surfaces.root_node(root).and_then(|node| node.parent);
         }
         for &id in &removed {
-            // Commit the final fact before removing the record. Consumer queues own it
-            // independently, so components can settle requests after native teardown.
-            let node = self.root_node_mut(id).expect("collected root remains until notification");
+            let node = self.root_node_mut(id).expect("collected root remains retained");
             let revoked = node.clear_transient_targets();
-            let result = neocogi_ui::abi::core::events::window_destroyed().and_then(|event| node.emit_window_event(event));
+            let root = node.root_mut().expect("root family only contains root records");
+            receipts.push(RemovalReceipt::take(&mut root.events, RemovalEvent::Destroyed));
             self.revoked_pointer_buttons |= revoked;
-            notified = notified.and(result);
         }
+
         self.surfaces.remove_roots(&removed);
+        // Destructors can hold editors for unrelated collections in this factory.
+        // Release the permit only after removed owners and topology are gone.
+        drop(edit);
         self.reconcile_active_surface();
+        if self.pending_focus_lost.is_some_and(|target| self.surfaces.surface(target.surface).is_none()) {
+            self.pending_focus_lost = None;
+        }
         self.invalidate_ui_commit();
-        notified.and(self.validate_focus()).map_err(SurfaceMutationError::Committed)
+        let focus = self.validate_focus();
+        Ok(WindowRemoval { focus, receipts })
     }
 
     /// Resolves an already authenticated internal root identity to its concrete forest node.

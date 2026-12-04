@@ -70,6 +70,7 @@ pub use root_chrome::WindowHandle;
 // Popup identity/events and checked surface failures describe forest policy rather than chrome.
 // Re-export both borrowed-mutation and owner-preserving creation errors with the public window API.
 pub use roots::{PopupHandle, SurfaceMutationError};
+pub(crate) use roots::WindowRemoval;
 
 bitflags! {
     #[derive(Copy, Clone)]

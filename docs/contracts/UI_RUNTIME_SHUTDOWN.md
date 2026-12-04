@@ -21,6 +21,18 @@ report `NC_E_CLOSED`; calls through weak observers of destroyed widget owners
 report `NC_E_DROPPED`. The precise status and concurrent ownership rules remain in
 [COM lifetime errors](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/contracts/COM_LIFETIME_ERRORS.md).
 
+Individual window removal preflights the idle family and reserves the terminal
+event destinations before committing. The topology permit covers owner destruction,
+so destructors cannot edit another collection while family topology is changing.
+The runtime removes the family from its mount membership and settles retained targets before
+posting popup dismissal followed by Destroyed in root traversal order. The
+runtime keeps the logical event origins live through delivery. A receiver can
+observe expired widget owners while receiving a fact from that logical service.
+All selected receipts are attempted and the first failure is returned. Terminal
+receipts are posted once for the committed removal. A lifecycle receiver that
+delegates live actions to a widget-owned inbox must handle terminal facts
+independently of that inbox.
+
 ## Acceptance and commit boundary
 
 The runtime is thread-local. Before changing terminal state, `close()` acquires

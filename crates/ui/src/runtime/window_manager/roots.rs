@@ -56,6 +56,61 @@ use super::root_chrome::{
     record_root_overlay, root_chrome_geometry,
 };
 
+/// Terminal notifications detached from the owning widget forest.
+pub(crate) struct WindowRemoval {
+    /// Result of already attempted survivor-focus settlement.
+    focus: Result<(), neocogi_com_sdk::NcStatus>,
+    /// Selected destinations in popup-first and then retained root order.
+    receipts: Vec<RemovalReceipt>,
+}
+
+impl WindowRemoval {
+    /// Attempts every selected receipt after the call has retired mount membership.
+    pub(crate) fn deliver(self) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let mut result = self.focus;
+        for receipt in self.receipts {
+            result = result.and(receipt.deliver());
+        }
+        result
+    }
+}
+
+/// Owned recipient and source identity for one lifetime fact.
+struct RemovalReceipt {
+    /// Factory-selected event port moved out of the removed record.
+    port: neocogi_ui::abi::core::EventPort,
+    /// Retains only the facade origin until posting. A refused pin is this receipt's failure.
+    origin: Result<Option<neocogi_com_sdk::ComPtr<neocogi_com_sdk::IUnknown>>, neocogi_com_sdk::NcStatus>,
+    /// Which terminal fact this destination should receive.
+    event: RemovalEvent,
+}
+
+/// Supported terminal facts, in the order selected by the ownership forest.
+enum RemovalEvent {
+    /// The active application popup went away with its root family.
+    Dismissed,
+    /// One concrete window owner was synchronously dropped.
+    Destroyed,
+}
+
+impl RemovalReceipt {
+    /// Takes the existing port and pins the current origin ahead of removal.
+    fn take(port: &mut neocogi_ui::abi::core::EventPort, event: RemovalEvent) -> Self {
+        let origin = port.pin_origin();
+        Self { port: std::mem::take(port), origin, event }
+    }
+
+    /// Posts the exact fact from this retired identity.
+    fn deliver(mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let _origin = self.origin?;
+        let event = match self.event {
+            RemovalEvent::Dismissed => neocogi_ui::abi::core::events::popup_dismissed(),
+            RemovalEvent::Destroyed => neocogi_ui::abi::core::events::window_destroyed(),
+        }?;
+        self.port.post(event)
+    }
+}
+
 /// Failure reason reported by a checked window or popup operation.
 ///
 /// Window chrome and popup definitions are owned directly by the window manager, so failures
