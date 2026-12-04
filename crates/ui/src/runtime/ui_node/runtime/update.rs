@@ -63,7 +63,7 @@ impl UiRuntime {
                 .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
             let screen_content_rect = content_rect.translated(screen_origin);
             let screen_content_clip = content_clip.translated(screen_origin);
-            let mut widget_ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
+            let widget_ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
                 screen_content_rect,
                 screen_content_clip,
                 style,
@@ -76,7 +76,7 @@ impl UiRuntime {
                 input.mouse_buttons,
                 input.modifiers,
             );
-            let change = node.data.update(&mut widget_ctx, Some(&event))?;
+            let change = node.data.update(|| (widget_ctx, Some(event)))?;
             if change == crate::runtime::Change::Changed {
                 node.mark_measurement_dirty();
             }
@@ -115,34 +115,32 @@ impl UiRuntime {
             .positive_intersection(content_rect)
             .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
 
-        // Atomically consume any staged event, commit its capture transition, and snapshot
-        // interaction flags under one NO_INTERACT gate before invoking user code.
         let (opt, _keyboard) = node_interaction_config(node);
-        let update = self.input_router.prepare_node_update(node.id(), focused_node, input, opt);
-        if update.focused {
-            *observed_focus = true;
-        }
-
-        // Only the preselected recipient takes the routed event; all other nodes still receive their
-        // normal eventless update in parent-first order.
-        let event = update.event.map(|event| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
-        let accepts_pointer_input = self.input_router.accepts_pointer_input();
+        let id = node.id();
         let screen_content_rect = content_rect.translated(screen_origin);
         let screen_content_clip = content_clip.translated(screen_origin);
-        let mut widget_ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
-            screen_content_rect,
-            screen_content_clip,
-            style,
-            &atlas,
-            accepts_pointer_input,
-            update.hovered,
-            update.focused,
-            update.clicked,
-            update.active,
-            input.mouse_buttons,
-            input.modifiers,
-        );
-        let change = node.data.update(&mut widget_ctx, event.as_ref())?;
+        let change = node.data.update(|| {
+            // An unentered widget keeps the routed press staged for abandonment on retry.
+            let update = self.input_router.prepare_node_update(id, focused_node, input, opt);
+            if update.focused {
+                *observed_focus = true;
+            }
+            let event = update.event.map(|event| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
+            let ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
+                screen_content_rect,
+                screen_content_clip,
+                style,
+                &atlas,
+                self.input_router.accepts_pointer_input(),
+                update.hovered,
+                update.focused,
+                update.clicked,
+                update.active,
+                input.mouse_buttons,
+                input.modifiers,
+            );
+            (ctx, event)
+        })?;
         if change == crate::runtime::Change::Changed {
             // An eventless update can change intrinsic geometry just as a routed event can. Use
             // the widget's result and preserve any marker already recorded by a handle mutation;

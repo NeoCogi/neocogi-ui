@@ -106,16 +106,25 @@ impl ComNode {
         Ok(())
     }
 
-    /// Delivers every update, including eventless calls and input beyond primary activation.
-    pub(crate) fn update(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<Change, NcStatus> {
-        let state = super::input_contract::snapshot(ctx, input, self.policy().1);
-        let (event, text) = super::input_contract::event(input);
+    /// Reserves origin and receiver admission before allowing the caller to publish input tenure.
+    pub(crate) fn update<'update>(
+        &mut self,
+        prepare: impl FnOnce() -> (WidgetUpdateCtx<'update>, Option<UiInputEvent>),
+    ) -> Result<Change, NcStatus> {
         let origin = neocogi_ui::abi::core::EventOrigin::Widget(self.widget.downgrade().into_unknown());
-        let result = self
-            .services
-            .state
-            .event_origins
-            .with_origin(origin, || self.widget.update(state, event, NcCopyFromBufferOffset::new(0, text)))?;
+        let keyboard = self.policy().1;
+        let widget = &mut self.widget;
+        let result = self.services.state.event_origins.with_origin(origin, || {
+            if !widget.is_idle() {
+                return Err(neocogi_com_sdk::NC_E_BUSY);
+            }
+            // The mounted owner and router are thread-local. Preparation touches only owned
+            // input and cached geometry, so no foreign call can enter the receiver before update.
+            let (ctx, input) = prepare();
+            let state = super::input_contract::snapshot(&ctx, input.as_ref(), keyboard);
+            let (event, text) = super::input_contract::event(input.as_ref());
+            Ok(widget.update(state, event, NcCopyFromBufferOffset::new(0, text)))
+        })??;
         let change = match result {
             Ok(GeometryChange::Changed) => Change::Changed,
             Ok(GeometryChange::NoChange) => Change::NoChange,

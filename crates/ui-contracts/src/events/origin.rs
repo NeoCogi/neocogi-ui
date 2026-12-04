@@ -13,6 +13,9 @@ use super::{EventOrigin, IEventAbi, IEventReceiverAbi};
 pub struct EventOriginOwner {
     /// Only synchronous scopes modify this stack; queued messages own snapshots.
     origins: RefCell<Vec<EventOrigin>>,
+    /// Test-only failure at the same boundary as Vec::try_reserve.
+    #[cfg(feature = "test-support")]
+    refuse_reservation: std::cell::Cell<bool>,
 }
 
 impl EventOriginOwner {
@@ -26,6 +29,10 @@ impl EventOriginOwner {
     /// The closure is synchronous. A returned future or deferred callback does
     /// not retain the scope and must be dispatched under a new owner scope.
     pub fn with_origin<R>(&self, origin: EventOrigin, dispatch: impl FnOnce() -> R) -> Result<R, NcStatus> {
+        #[cfg(feature = "test-support")]
+        if self.refuse_reservation.replace(false) {
+            return Err(NC_E_OUT_OF_MEMORY);
+        }
         {
             let mut origins = self.origins.borrow_mut();
             origins.try_reserve(1).map_err(|_| NC_E_OUT_OF_MEMORY)?;
@@ -33,6 +40,13 @@ impl EventOriginOwner {
         }
         let _scope = OriginScope(self);
         Ok(dispatch())
+    }
+
+    /// Tests the producer's behavior when its next scope cannot reserve an origin slot.
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn refuse_next_reservation_for_test(&self) {
+        self.refuse_reservation.set(true);
     }
 
     /// Captures the current sender without extending the producer's value life.

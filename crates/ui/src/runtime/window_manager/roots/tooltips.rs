@@ -153,7 +153,7 @@ impl Tooltips {
         }
     }
 
-    /// Supplies a frame's final validation only for waiting and visible tips.
+    /// Revalidates waiting, visible, and previously sampled unavailable content.
     pub(super) fn needs_update(&self) -> bool {
         matches!(self.phase, Phase::Waiting(..) | Phase::Visible(..) | Phase::Unavailable(..))
     }

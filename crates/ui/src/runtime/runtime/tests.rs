@@ -419,6 +419,8 @@ struct WidgetProbe {
     width: Cell<i32>,
     /// Decoded input snapshots prove that the whole typed payload arrived once.
     events: RefCell<Vec<WidgetEvent>>,
+    /// Lets a real entered pointer callback return the same status as a rejected generated call.
+    press_error: Cell<Option<NcStatus>>,
     /// Independently owned text observations survive the original borrowed buffer.
     texts: RefCell<Vec<String>>,
     /// One callback to run during generated tooltip observation.
@@ -546,6 +548,9 @@ impl IWidget for RetainingWidget {
         self.probe.latest.set(Some(state));
         self.probe.updates.set(self.probe.updates.get() + 1);
         self.probe.events.borrow_mut().push(event);
+        if matches!(event, WidgetEvent::Down { .. }) && let Some(status) = self.probe.press_error.take() {
+            return Err(status);
+        }
         if matches!(event, WidgetEvent::Text) {
             self.probe.texts.borrow_mut().push(text.to_owned());
         }

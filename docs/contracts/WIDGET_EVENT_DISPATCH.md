@@ -174,7 +174,9 @@ before attempting its notifications. A rejected notification returns before the
 next independent routing operation or ordinary widget update. An outside press
 whose dismissal notification fails is consumed. The runtime suppresses button
 continuation for presses abandoned before delivery, including a failed Begin,
-pre-route lifecycle delivery, or a container input filter error. A delivered
+pre-route lifecycle delivery, a container input filter error, or a refused
+widget update admission. The runtime reserves the event origin and checks the
+mutable receiver before publishing capture and observed focus. A delivered
 press owns its capture even if that widget's update returns an error. Any evicted
 focus or capture owner is queued for targeted
 `WidgetEvent::FocusLost` / `WidgetEvent::CaptureLost` delivery across all retained

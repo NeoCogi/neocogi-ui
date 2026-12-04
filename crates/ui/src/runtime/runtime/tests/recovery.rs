@@ -4,6 +4,64 @@ use neocogi_ui::com::widget::WidgetState;
 use neocogi_ui::abi::core::*;
 use std::{cell::Cell, rc::Rc};
 
+/// Actual widget admission determines whether a failed press owns capture and observed focus.
+#[test]
+fn only_entered_press_failure_acquires_focus_and_capture_tenure() {
+    use super::{Rect, RetainingWidget, SIZE, WidgetProbe, button, create_runtime_value, Runtime};
+    use neocogi_com_sdk::{NC_E_BUSY, NC_E_OUT_OF_MEMORY};
+
+    enum Failure {
+        OriginReservation,
+        GeneratedGate,
+        EnteredCallback,
+    }
+    for failure in [Failure::OriginReservation, Failure::GeneratedGate, Failure::EnteredCallback] {
+        let assets = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]).into_bundle().unwrap();
+        let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+        let value = create_runtime_value(assets.as_com_ref(), gfx.as_com_ref()).unwrap();
+        let storage = value.storage.clone();
+        let rt: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+        let probe = Rc::new(WidgetProbe::default());
+        let root = RetainingWidget::into_box(RetainingWidget { button: button(&rt), runtime: rt, probe: probe.clone() });
+        let root = root.query::<IWidgetAbi>().unwrap();
+        let widget = root.downgrade();
+        let window = ui.window("press target", Rect { x: 20, y: 20, width: 100, height: 100 }, root).unwrap();
+        let flags = WindowOptions::NO_TITLE | WindowOptions::NO_PADDING;
+        window.set_options(flags).unwrap();
+        ui.update(SIZE).unwrap();
+        probe.events.borrow_mut().clear();
+        let position = Point { x: 40, y: 40 };
+        ui.input(UiInput::Down { position, buttons: 1 }, "").unwrap();
+        match failure {
+            Failure::OriginReservation => {
+                storage.factory.state.event_origins.refuse_next_reservation_for_test();
+                assert_eq!(ui.update(SIZE), Err(NC_E_OUT_OF_MEMORY));
+            }
+            Failure::GeneratedGate => {
+                let ui = ui.clone();
+                *probe.tooltip_read.borrow_mut() = Some(Box::new(move || assert_eq!(ui.update(SIZE), Err(NC_E_BUSY))));
+                widget.query::<ITooltipAbi>().unwrap().read_tooltip_text().unwrap();
+                assert!(probe.tooltip_read.borrow().is_none());
+            }
+            Failure::EnteredCallback => {
+                probe.press_error.set(Some(NC_E_BUSY));
+                assert_eq!(ui.update(SIZE), Err(NC_E_BUSY));
+            }
+        }
+        let entered = matches!(failure, Failure::EnteredCallback);
+        assert_eq!(probe.events.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { .. })), entered);
+        assert_eq!(ui.text_input_area(), Ok(TextInputArea::None));
+        window.set_options(flags | WindowOptions::DISABLED).unwrap();
+        ui.input(UiInput::Up { position, buttons: 1 }, "").unwrap();
+        ui.update(SIZE).unwrap();
+        let events = probe.events.borrow();
+        assert_eq!(events.contains(&WidgetEvent::FocusLost), entered, "observed focus");
+        assert_eq!(events.contains(&WidgetEvent::CaptureLost), entered, "capture ownership");
+        assert!(!events.iter().any(|event| matches!(event, WidgetEvent::Up { .. })));
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     /// Reject before update commits any semantic mutation.
