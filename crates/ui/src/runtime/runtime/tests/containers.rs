@@ -113,6 +113,18 @@ struct ContainerProbe {
     measures: Cell<usize>,
     /// Actual placement invocations, including a failed partial pass.
     placements: Cell<usize>,
+    /// Most recent generated placement input and own widget callback state.
+    placement_size: Cell<Option<Size>>,
+    /// Logical child extent returned by the generated layout service.
+    child_content_size: Cell<Option<Size>>,
+    /// Own content geometry observed by the ordinary update callback.
+    update: Cell<Option<WidgetUpdate>>,
+    /// Own content geometry observed by the paint callback.
+    paint: Cell<Option<WidgetPaint>>,
+    /// Insets every assigned child relative to this policy's content origin.
+    padding: Cell<i32>,
+    /// Permits probing an Active child that has never received an allocation.
+    omit_placement: Cell<bool>,
     /// Injects a fallible preferred-size call.
     fail_measure: Cell<bool>,
     /// Injects failure after placing children, before publishing parent geometry.
@@ -210,8 +222,9 @@ impl IWidget for TestContainer {
         self.state.clear_flags(flags)
     }
     /// This fixture's layout inputs change through setters only.
-    fn update(&mut self, _state: WidgetUpdate, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
+    fn update(&mut self, state: WidgetUpdate, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
         self.state.writable()?;
+        self.probe.update.set(Some(state));
         if self.probe.input.get() {
             self.probe.delivered.borrow_mut().push(event);
         }
@@ -225,8 +238,10 @@ impl IWidget for TestContainer {
         self.state.take_change()
     }
     /// The fixture has no surface geometry; actual leaf children exercise the renderer.
-    fn paint(&mut self, _scope: PaintScope, _state: WidgetPaint, _painter: ComRef<'_, IPainterAbi>) -> Result<(), NcStatus> {
-        self.state.readable()
+    fn paint(&mut self, _scope: PaintScope, state: WidgetPaint, _painter: ComRef<'_, IPainterAbi>) -> Result<(), NcStatus> {
+        self.state.readable()?;
+        self.probe.paint.set(Some(state));
+        Ok(())
     }
 }
 impl IContainerLayout for TestContainer {
@@ -259,10 +274,15 @@ impl IContainerLayout for TestContainer {
         Ok(size)
     }
     /// Places children through exact copied rectangles, then publishes one complete viewport result.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+    fn place(&mut self, scope: LayoutScope, content: Size, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.observe(scope, layout);
         self.probe.placements.set(self.probe.placements.get() + 1);
+        self.probe.placement_size.set(Some(content));
+        if self.probe.omit_placement.get() {
+            return Ok(ContainerGeometry::new(content));
+        }
         let count = layout.child_count(scope)?;
+        let padding = self.probe.padding.get();
         for index in 0..count {
             let participation = if self.probe.hidden.get() {
                 LayoutParticipation::Hidden
@@ -274,14 +294,16 @@ impl IContainerLayout for TestContainer {
                 scope,
                 index,
                 Rect {
-                    x: rect.x,
-                    y: rect.y + index as i32 * 30,
-                    width: rect.width,
+                    x: padding,
+                    y: padding + index as i32 * 30,
+                    width: (content.width - padding * 2).max(0),
                     height: 30,
                 },
             )?;
             assert_eq!(layout.child_count(scope)?, count);
-            assert!(layout.child_content_size(scope, index)?.height >= 0);
+            let content_size = layout.child_content_size(scope, index)?;
+            assert!(content_size.height >= 0);
+            self.probe.child_content_size.set(Some(content_size));
         }
         if self.probe.abandon.get() {
             let view = self.editor()?.view()?;
@@ -294,7 +316,7 @@ impl IContainerLayout for TestContainer {
         if self.probe.fail_place.get() {
             return Err(NC_E_INVALID_ARG);
         }
-        Ok(ContainerGeometry::new(rect))
+        Ok(ContainerGeometry::new(content))
     }
     /// Concrete application policy can filter an event after geometric target selection.
     fn accepts_event(&self, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
@@ -322,6 +344,180 @@ fn container(runtime: &ComPtr<UiRuntimeAbi>, scopes: RetainedScopes) -> (ComBox<
     .query()
     .unwrap();
     (widget, editor_view, probe)
+}
+
+/// Installs a headless fixture with independent, nonzero insets on all frame edges.
+fn framed_runtime() -> ComPtr<UiRuntimeAbi> {
+    let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+    data.tables.metrics.padding = 0;
+    for role in [SurfaceRole::Panel, SurfaceRole::GenericFrame] {
+        let visuals = &mut data.tables.surfaces.to_mut()[role.raw() as usize];
+        let insets = Insets::new(4, 3, 2, 1);
+        visuals.normal.insets = insets;
+        visuals.disabled.insets = insets;
+    }
+    let assets = data.into_bundle().unwrap();
+    crate::runtime::test_support::runtime_from_assets(assets.as_com_ref()).unwrap()
+}
+
+/// Generated layout and widget callbacks share finite dimensions across empty and restored frames.
+#[test]
+fn framed_com_placement_preserves_axes_and_gates_unplaced_descendants() {
+    let runtime = framed_runtime();
+    let (root, editor, probe) = container(&runtime, Rc::default());
+    let mut root = root;
+    root.replace_flags(WidgetOptions::FRAME).unwrap();
+    probe.input.set(true);
+    probe.padding.set(5);
+    probe.omit_placement.set(true);
+    let (child, leaf) = recorded_leaf(&runtime);
+    editor.insert(0, child.into_interface()).unwrap();
+    let window = mount(&runtime, root).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    let (renderer, _) = renderer();
+
+    let input = |event| runtime.input(event, NcCopyFromBufferOffset::new(0, &[])).unwrap();
+    let key = |key| input(UiInput::Key(KeyStroke { key, action: neocogi_ui::KeyAction::Pressed { repeat: false }, modifiers: 0 }));
+    let outside = Point { x: RECT.x + 8, y: RECT.y + 8 };
+    let inside = Point { x: RECT.x + 9, y: RECT.y + 8 };
+    let outer_border = Point { x: RECT.x + 1, y: RECT.y + 1 };
+    for (width, height, content) in [(80, 4, Size { width: 74, height: 0 }), (6, 40, Size { width: 0, height: 36 })] {
+        window.set_rect(Rect { width, height, ..RECT }).unwrap();
+        runtime.update(SIZE).unwrap();
+        key(KeyCode::Tab);
+        key(KeyCode::Space);
+        input(UiInput::Down { position: outer_border, buttons: 1 });
+        input(UiInput::Up { position: outer_border, buttons: 1 });
+        runtime.update(SIZE).unwrap();
+        runtime.render(SIZE, renderer.as_com_ref()).unwrap();
+
+        assert_eq!(probe.placement_size.get(), Some(content));
+        let rect = Rect { x: 0, y: 0, width: content.width, height: content.height };
+        let update = probe.update.get().unwrap();
+        let paint = probe.paint.get().unwrap();
+        assert_eq!(update.rect, rect);
+        assert_eq!(paint.rect, rect);
+        assert_eq!(update.clip.width * update.clip.height, 0);
+        assert_eq!(paint.clip.width * paint.clip.height, 0);
+        assert!(probe.filtered.borrow().is_empty());
+        assert!(leaf.painters.borrow().is_empty());
+        assert!(!leaf.latest.get().unwrap().focused);
+        assert!(leaf.events.borrow().iter().all(|event| matches!(event, WidgetEvent::None)));
+    }
+
+    probe.omit_placement.set(false);
+    window.set_rect(Rect { width: 80, height: 40, ..RECT }).unwrap();
+    runtime.update(SIZE).unwrap();
+    runtime.render(SIZE, renderer.as_com_ref()).unwrap();
+    assert_eq!(probe.placement_size.get(), Some(Size { width: 74, height: 36 }));
+    assert_eq!(leaf.latest.get().unwrap().screen, Rect { x: inside.x, y: inside.y, width: 64, height: 30 });
+    assert_eq!(leaf.painters.borrow().len(), 1);
+
+    let content_origin = Point { x: RECT.x + 4, y: RECT.y + 3 };
+    input(UiInput::Down { position: content_origin, buttons: 1 });
+    input(UiInput::Up { position: content_origin, buttons: 1 });
+    runtime.update(SIZE).unwrap();
+    for events in [&probe.filtered, &probe.delivered] {
+        assert!(events.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { position, .. } if *position == Point::default())));
+    }
+
+    input(UiInput::Down { position: outside, buttons: 1 });
+    input(UiInput::Up { position: outside, buttons: 1 });
+    runtime.update(SIZE).unwrap();
+    assert!(!leaf.events.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { .. })));
+    input(UiInput::Down { position: inside, buttons: 1 });
+    runtime.update(SIZE).unwrap();
+    assert!(leaf.events.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { position, .. } if *position == Point::default())));
+    assert!(leaf.latest.get().unwrap().active);
+    assert!(leaf.latest.get().unwrap().focused);
+
+    window.set_rect(Rect { width: 80, height: 4, ..RECT }).unwrap();
+    runtime.update(SIZE).unwrap();
+    runtime.render(SIZE, renderer.as_com_ref()).unwrap();
+    assert!(leaf.events.borrow().contains(&WidgetEvent::FocusLost));
+    assert!(leaf.events.borrow().contains(&WidgetEvent::CaptureLost));
+    assert_eq!(leaf.painters.borrow().len(), 1);
+    input(UiInput::Up { position: inside, buttons: 1 });
+    window.set_rect(Rect { width: 80, height: 40, ..RECT }).unwrap();
+    runtime.update(SIZE).unwrap();
+    runtime.render(SIZE, renderer.as_com_ref()).unwrap();
+    assert_eq!(leaf.latest.get().unwrap().screen.x, inside.x);
+    assert_eq!(leaf.latest.get().unwrap().screen.y, inside.y);
+    assert_eq!(leaf.painters.borrow().len(), 2);
+}
+
+/// A zero visible viewport still lets a provider place children and report their errors.
+#[test]
+fn empty_framed_viewport_propagates_child_placement_failure() {
+    let runtime = framed_runtime();
+    let (mut root, editor, parent) = container(&runtime, Rc::default());
+    root.set_flags(WidgetOptions::FRAME).unwrap();
+    let (child, _, child_probe) = container(&runtime, Rc::default());
+    editor.insert(0, child).unwrap();
+    let window = mount(&runtime, root).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    window.set_rect(Rect { width: 80, height: 4, ..RECT }).unwrap();
+
+    child_probe.fail_place.set(true);
+    assert_eq!(runtime.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(parent.placement_size.get(), Some(Size { width: 74, height: 0 }));
+    assert_eq!(child_probe.placements.get(), 1);
+    child_probe.fail_place.set(false);
+    runtime.update(SIZE).unwrap();
+    assert!(child_probe.placements.get() > 1);
+}
+
+/// Logical leaf size survives even when adding frame insets saturates its outer preference.
+#[test]
+fn framed_leaf_child_content_size_preserves_the_unsaturated_measurement() {
+    struct WideContent;
+    impl neocogi_ui::LeafContent for WideContent {
+        fn measure(&self, _: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: i32::MAX, height: 12 })
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let runtime = framed_runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let (root, editor, probe) = container(&runtime, Rc::default());
+    let child = ui.widgets().leaf(WideContent, WidgetOptions::FRAME).unwrap();
+    editor.insert(0, child.into_interface()).unwrap();
+    let window = mount(&runtime, root).unwrap();
+    window.set_rect(Rect { width: 80, height: 40, ..RECT }).unwrap();
+
+    ui.update(SIZE).unwrap();
+    assert_eq!(probe.child_content_size.get().unwrap().width, i32::MAX);
+}
+
+/// A separately framed ScrollSurface composes its inset with its parent's frame and scroll delta.
+#[test]
+fn framed_scroll_surface_keeps_its_viewport_fixed_while_children_scroll() {
+    let runtime = framed_runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime.clone()).unwrap();
+    let (content, leaf) = recorded_leaf(&runtime);
+    let area = ui.widgets().scroll_area(content, true).unwrap();
+    let mut scroll = area.handle();
+    let branch = scroll.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap();
+    let mut surface = branch.children().unwrap().child(0).unwrap();
+    surface.set_flags(WidgetOptions::FRAME).unwrap();
+    let rect = Rect { width: 80, height: 60, ..RECT };
+    let window = ui.window("framed scroll surface", rect, area).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    runtime.update(SIZE).unwrap();
+    let before = leaf.latest.get().unwrap();
+    assert_eq!((before.screen.x, before.screen.y), (rect.x + 8, rect.y + 6));
+    assert_eq!((before.clip.x, before.clip.y, before.clip.width), (0, 0, 68));
+    assert!(scroll.info().unwrap().maximum.x >= 6);
+
+    scroll.set_offset(Point { x: 6, y: 0 }).unwrap();
+    runtime.update(SIZE).unwrap();
+    let after = leaf.latest.get().unwrap();
+    assert_eq!((after.screen.x, after.screen.y), (before.screen.x - 6, before.screen.y));
+    assert_eq!((after.clip.x, after.clip.y), (before.clip.x + 6, before.clip.y));
+    assert_eq!((after.clip.width, after.clip.height), (before.clip.width, before.clip.height));
 }
 
 /// Nested independent policies restore parent scopes; removal closes the one authoritative subtree.
@@ -924,7 +1120,7 @@ fn integrated_window_scrolling_keeps_nested_scroll_frames_and_control_padding() 
     ui.update(SIZE).unwrap();
     let children = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
     let view = children.committed_allocations()[0];
-    assert_eq!((view.x, view.y), (12, 12), "nested panel retains its 1 px frame plus 11 px control padding");
+    assert_eq!((view.x, view.y), (11, 11), "nested panel places its surface inside content-local padding");
     window.close().unwrap();
 }
 

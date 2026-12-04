@@ -52,10 +52,25 @@ impl FrameGeometry {
 pub fn frame_geometry(outer: Recti, role: Option<FrameRole>, style: &Skin) -> FrameGeometry {
     // A non-framed node uses zero insets. A framed node uses its semantic normal-state geometry;
     // every interaction state for one role is required to preserve those destination insets.
-    let insets = role
-        .map(|role| normal_frame_visual(style, role).patch.insets.normalized())
-        .unwrap_or(SliceInsets::ZERO);
-    frame_geometry_with_insets(outer, insets)
+    frame_geometry_with_insets(outer, frame_insets(role, style))
+}
+
+/// Resolves normalized insets once from the same structural role used by every widget phase.
+pub(crate) fn frame_insets(role: Option<FrameRole>, style: &Skin) -> SliceInsets {
+    role.map(|role| normal_frame_visual(style, role).patch.insets.normalized())
+        .unwrap_or(SliceInsets::ZERO)
+}
+
+/// Resolves finite layout extents independently and locates their origin inside the node's outer space.
+/// An exhausted axis retains a zero extent even when the other axis has usable space.
+pub(crate) fn content_layout(outer: Dimensioni, insets: SliceInsets) -> Recti {
+    let insets = insets.normalized();
+    Recti::new(
+        insets.left,
+        insets.top,
+        outer.width.saturating_sub(insets.horizontal_extent()).max(0),
+        outer.height.saturating_sub(insets.vertical_extent()).max(0),
+    )
 }
 
 /// Resolves one node frame from its deliberately limited surface-or-control role.

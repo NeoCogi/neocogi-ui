@@ -83,8 +83,8 @@ impl<Processor: MessageProcessor> IContainerLayout for Composite<Processor> {
         self.layout.measure(scope, bounds, service)
     }
     /// Uses production placement and its child ownership validation.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
-        self.layout.place(scope, rect, service)
+    fn place(&mut self, scope: LayoutScope, content: Size, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+        self.layout.place(scope, content, service)
     }
     /// Retains ordinary filtering behavior for the real input traversal.
     fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {

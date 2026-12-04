@@ -58,7 +58,7 @@ enum WidgetEvent: u8 {
 struct WidgetUpdate {
     /// Whether pointer hit tests belong to the currently hovered logical root.
     in_hover_root: bool,
-    /// Content allocation with local origin (0, 0).
+    /// Content allocation with origin (0, 0) and independently clamped finite extents.
     rect: Rect,
     /// Effective content-local clip.
     clip: Rect,

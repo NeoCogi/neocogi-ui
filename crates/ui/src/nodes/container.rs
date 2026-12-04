@@ -28,11 +28,10 @@
 // POSSIBILITY OF SUCH DAMAGE.
 //
 
-use crate::nodes::math::RectExt;
 use crate::nodes::{Constraints, Dimensioni, Recti, Skin, UiInputEvent, Vec2i, Widget};
 use crate::nodes::ChildParticipation;
 use crate::nodes::layout_client::ScopedLayout;
-use neocogi_ui::abi::core::ContainerGeometry;
+use neocogi_ui::abi::core::{ContainerGeometry, Size};
 use neocogi_com_sdk::NcStatus;
 
 /// Private statically dispatched algorithms for built-in COM containers.
@@ -42,7 +41,7 @@ use neocogi_com_sdk::NcStatus;
 pub trait ContainerWidget: Widget {
     /// Computes preferred content from indexed child measurements. Only derived workspace may change.
     fn measure(&mut self, ctx: &mut MeasureCtx<'_>, constraints: Constraints) -> Result<Dimensioni, NcStatus>;
-    /// Authors child placements and one complete copied parent geometry result.
+    /// Authors child placements and copied geometry in content-local coordinates.
     fn place(&mut self, ctx: &mut ContainerLayoutCtx<'_>, rect: Recti) -> Result<(), NcStatus>;
     /// Filters an already selected event without changing router ownership.
     fn accepts_event(&self, _event: &UiInputEvent) -> bool {
@@ -88,8 +87,6 @@ pub struct ContainerLayoutCtx<'a> {
     skin: &'a Skin,
     /// Immutable resources used for intrinsic geometry.
     atlas: &'a crate::nodes::AtlasHandle,
-    /// Assigned content rectangle limits the descendant viewport.
-    content: Recti,
     /// No retained runtime node is borrowed by a production algorithm.
     layout: ScopedLayout<'a>,
     /// Published atomically only when all child operations succeeded.
@@ -97,13 +94,12 @@ pub struct ContainerLayoutCtx<'a> {
 }
 impl<'a> ContainerLayoutCtx<'a> {
     /// Initializes complete output for one validated scoped layout call.
-    pub(crate) fn scoped(skin: &'a Skin, atlas: &'a crate::nodes::AtlasHandle, content: Recti, layout: ScopedLayout<'a>) -> Self {
+    pub(crate) fn scoped(skin: &'a Skin, atlas: &'a crate::nodes::AtlasHandle, content: Size, layout: ScopedLayout<'a>) -> Self {
         Self {
             skin,
             atlas,
-            content,
             layout,
-            geometry: ContainerGeometry::new(crate::nodes::boundary::copied_rect(content)),
+            geometry: ContainerGeometry::new(content),
         }
     }
     /// Copies complete parent geometry after the caller's placement algorithm succeeds.
@@ -142,16 +138,13 @@ impl<'a> ContainerLayoutCtx<'a> {
     pub fn set_content_size(&mut self, size: Dimensioni) {
         self.geometry.content = neocogi_ui::abi::core::Size { width: size.width, height: size.height };
     }
-    /// Narrows descendant clipping to the assigned content and copies its translation.
+    /// Sets a content-local descendant viewport and scroll translation. Runtime clips the viewport.
     pub fn set_children_viewport(&mut self, viewport: Recti, offset: Vec2i) {
-        let viewport = viewport
-            .positive_intersection(self.content)
-            .unwrap_or_else(|| Recti::new(self.content.x, self.content.y, 0, 0));
         self.geometry.viewport = crate::nodes::boundary::copied_rect(viewport);
         self.geometry.offset_x = offset.x;
         self.geometry.offset_y = offset.y;
     }
-    /// Selects whether visible descendant overflow enlarges the parent's logical extent.
+    /// Selects whether participating descendants enlarge this container's logical extent.
     pub fn set_child_overflow_propagation(&mut self, propagate: bool) {
         self.geometry.propagate_overflow = propagate;
     }

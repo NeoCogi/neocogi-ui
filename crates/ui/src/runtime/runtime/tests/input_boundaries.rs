@@ -1875,8 +1875,8 @@ fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
         fn measure(&mut self, scope: LayoutScope, limits: LayoutLimits, service: ComRef<'_, ILayoutServiceAbi>) -> Result<Size, NcStatus> {
             self.layout.measure(scope, limits, service)
         }
-        fn place(&mut self, scope: LayoutScope, rect: Rect, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
-            self.layout.place(scope, rect, service)
+        fn place(&mut self, scope: LayoutScope, content: Size, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+            self.layout.place(scope, content, service)
         }
         fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
             self.layout.accepts_event(event, text)
@@ -2010,8 +2010,8 @@ fn idle_widget_dispatcher_no_interact_settles_before_later_dispatchers() {
         fn measure(&mut self, scope: LayoutScope, limits: LayoutLimits, service: ComRef<'_, ILayoutServiceAbi>) -> Result<Size, NcStatus> {
             self.layout.measure(scope, limits, service)
         }
-        fn place(&mut self, scope: LayoutScope, rect: Rect, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
-            self.layout.place(scope, rect, service)
+        fn place(&mut self, scope: LayoutScope, content: Size, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+            self.layout.place(scope, content, service)
         }
         fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
             self.layout.accepts_event(event, text)

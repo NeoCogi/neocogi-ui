@@ -78,7 +78,7 @@ struct WidgetProperties {
 
 /// Copied, observational paint state; contains no borrowed runtime storage.
 struct WidgetPaint {
-    /// Content allocation in local coordinates, starting at zero.
+    /// Content allocation with origin (0, 0) and independently clamped finite extents.
     rect: Rect,
     /// Effective content-local clip.
     clip: Rect,

@@ -126,10 +126,10 @@ impl WindowOptions {
 
 impl ContainerGeometry {
     /// Starts with the full content viewport, no translation and ordinary overflow propagation.
-    pub fn new(rect: Rect) -> Self {
+    pub fn new(content: Size) -> Self {
         Self {
-            content: Size { width: rect.width, height: rect.height },
-            viewport: rect,
+            content,
+            viewport: Rect { x: 0, y: 0, width: content.width, height: content.height },
             offset_x: 0,
             offset_y: 0,
             propagate_overflow: true,

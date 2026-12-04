@@ -137,27 +137,27 @@ impl IContainerLayout for SlotRoot {
     }
 
     /// Stretches the child to the slot's content rectangle and preserves overflow.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+    fn place(&mut self, scope: LayoutScope, content: Size, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.state.readable()?;
-        if rect.width < 0 || rect.height < 0 {
+        if content.width < 0 || content.height < 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        let mut geometry = ContainerGeometry::new(rect);
+        let mut geometry = ContainerGeometry::new(content);
         if layout.child_count(scope)? == 0 {
             geometry.content = Size::default();
         } else {
             let limits = LayoutLimits {
                 width: AxisLimit {
                     kind: LimitKind::Finite,
-                    extent: rect.width,
+                    extent: content.width,
                 },
                 height: AxisLimit {
                     kind: LimitKind::Finite,
-                    extent: rect.height,
+                    extent: content.height,
                 },
             };
             let preferred = layout.measure_child(scope, 0, limits)?;
-            layout.place_child(scope, 0, rect)?;
+            layout.place_child(scope, 0, geometry.viewport)?;
             geometry.content.width = geometry.content.width.max(preferred.width);
         }
         Ok(geometry)

@@ -69,14 +69,12 @@ impl UiRuntime {
         window_active: bool,
         ancestors_enabled: bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
-        // Resolve the same outer/content geometry used for input and update before recording paint.
+        // Record the outer frame and then use the content allocation committed by placement.
         let frame_role = node_frame_role(node);
         let screen_rect = parent_transform.resolve(node.state.layout.allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let local_rect = Recti::new(0, 0, screen_rect.width, screen_rect.height);
-        let frame_geometry = crate::runtime::ui_node::frame::frame_geometry(local_rect, frame_role, style);
-        let content_rect = frame_geometry.content_or_empty();
-        let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
+        let content_rect = node.state.layout.content;
+        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
         let enabled = ancestors_enabled && matches!(node.state.participation, crate::runtime::ChildParticipation::Active);
         let interactive = enabled && !node.data.policy().0.intersects(WidgetOption::NO_INTERACT);
         let hovered = interactive && self.input_router.hover_target() == Some(node.id());
@@ -128,7 +126,7 @@ impl UiRuntime {
             node.data.paint(&mut widget_ctx)?;
         }
 
-        let traverse_children = node.is_container();
+        let traverse_children = node.is_container() && child_transform.clip.has_positive_area();
         if traverse_children {
             // Children paint after their ordinary parent background, matching reverse-order hit tests.
             node.with_children_mut(|children| {

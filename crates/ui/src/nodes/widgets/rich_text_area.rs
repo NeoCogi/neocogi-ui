@@ -741,7 +741,7 @@ impl ContainerWidget for RichTextArea {
         } else {
             self.model.offset()
         };
-        self.model.place_bars(ctx, rect, [0, 1], geometry, extent, requested)?;
+        self.model.place_bars(ctx, [0, 1], geometry, extent, requested)?;
         self.model.commit_geometry(geometry);
         if geometry.viewport.width > 0 && geometry.viewport.height > 0 {
             self.reveal_caret = false;

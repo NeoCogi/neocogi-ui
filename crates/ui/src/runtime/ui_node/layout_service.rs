@@ -215,11 +215,11 @@ impl LayoutService {
         children: &Rc<ChildStore>,
         policy: &neocogi_com_sdk::WeakComBox<IContainerLayoutAbi>,
         traversal: &LayoutTraversal,
-        rect: Rect,
+        content: Size,
     ) -> Result<ContainerGeometry, NcStatus> {
         let guard = self.begin(children, Some(traversal.clone()))?;
         let mut policy = policy.clone();
-        let geometry = policy.place(guard.scope, rect, self.service.as_com_ref())?;
+        let geometry = policy.place(guard.scope, content, self.service.as_com_ref())?;
         children.open()?;
         geometry.validate()?;
         if let Some(error) = self.storage.host.error.get() {

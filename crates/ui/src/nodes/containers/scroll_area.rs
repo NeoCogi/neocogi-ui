@@ -417,7 +417,7 @@ impl ScrollModel {
         reserve_corner: bool,
         mut measure: impl FnMut(i32) -> Result<Dimensioni, NcStatus>,
     ) -> Result<(ScrollAreaGeometry, Dimensioni), NcStatus> {
-        // All committed summary geometry is parent-local; child scrollbar geometry passed to each
+        // All committed summary geometry is content-local; child scrollbar geometry passed to each
         // widget is normalized to that child's own local track by configure_bar.
         let surface = Recti::new(0, 0, rect.width.max(0), rect.height.max(0));
         let enabled = self.enabled.get();
@@ -436,7 +436,7 @@ impl ScrollModel {
                 surface.width.saturating_sub(vertical_width).max(0),
                 surface.height.saturating_sub(horizontal_height).max(0),
             );
-            let view = crate::support::frame::frame_geometry_with_insets(body, padding).content_or_empty();
+            let view = crate::support::frame::content_layout(Dimensioni::new(body.width, body.height), padding);
             let preferred = measure(view.width)?;
             let extent = Dimensioni::new(view.width.max(preferred.width).max(0), view.height.max(preferred.height).max(0));
             let required = BarPresence::axes(bars_usable && extent.width > view.width, bars_usable && extent.height > view.height);
@@ -467,7 +467,6 @@ impl ScrollModel {
     pub(crate) fn place_bars(
         &self,
         ctx: &mut ContainerLayoutCtx<'_>,
-        rect: Recti,
         [horizontal_index, vertical_index]: [usize; 2],
         geometry: ScrollAreaGeometry,
         extent: Dimensioni,
@@ -477,15 +476,7 @@ impl ScrollModel {
             // The scrollbar remains a real independently targetable child when active.
             self.vertical.install(geometry.viewport.height, extent.height, requested.y);
             ctx.set_child_participation(vertical_index, ChildParticipation::Active)?;
-            ctx.layout_child(
-                vertical_index,
-                Recti::new(
-                    rect.x + vertical_track.x,
-                    rect.y + vertical_track.y,
-                    vertical_track.width,
-                    vertical_track.height,
-                ),
-            )?;
+            ctx.layout_child(vertical_index, vertical_track)?;
         } else {
             // Hidden participation removes the retained bar from all ordinary runtime phases.
             self.vertical.deactivate();
@@ -495,15 +486,7 @@ impl ScrollModel {
         if let Some(horizontal_track) = geometry.horizontal {
             self.horizontal.install(geometry.viewport.width, extent.width, requested.x);
             ctx.set_child_participation(horizontal_index, ChildParticipation::Active)?;
-            ctx.layout_child(
-                horizontal_index,
-                Recti::new(
-                    rect.x + horizontal_track.x,
-                    rect.y + horizontal_track.y,
-                    horizontal_track.width,
-                    horizontal_track.height,
-                ),
-            )?;
+            ctx.layout_child(horizontal_index, horizontal_track)?;
         } else {
             self.horizontal.deactivate();
             ctx.set_child_participation(horizontal_index, ChildParticipation::Hidden)?;
@@ -736,7 +719,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
             )
         })?;
         let view = geometry.viewport;
-        model.place_bars(ctx, rect, [Self::HORIZONTAL, Self::VERTICAL], geometry, extent, requested)?;
+        model.place_bars(ctx, [Self::HORIZONTAL, Self::VERTICAL], geometry, extent, requested)?;
 
         let offset = model.offset();
         // The child reads the clamped offset when assigning its content. Invalidate unchanged
@@ -744,8 +727,7 @@ impl<T: ScrollComposition> ContainerWidget for T {
         if offset.x != model.geometry.get().offset.x || offset.y != model.geometry.get().offset.y {
             ctx.child_placement_changed(Self::SURFACE)?;
         }
-        let child_rect = Recti::new(rect.x + view.x, rect.y + view.y, view.width, view.height);
-        ctx.layout_child(Self::SURFACE, child_rect)?;
+        ctx.layout_child(Self::SURFACE, view)?;
         model.commit_geometry(geometry);
         // The parent clips the three structural children to its surface. Scrolling translation is
         // owned exclusively by the nested scroll surface.

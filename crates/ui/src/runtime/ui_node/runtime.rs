@@ -54,8 +54,6 @@ use crate::runtime::{Constraints, Dimensioni, MouseButton, Recti, Skin, UNCLIPPE
 pub(crate) struct UiRuntime {
     /// Stateless geometry recursion can be owned by a scoped COM layout invocation.
     geometry: LayoutTraversal,
-    /// Aggregate root content size in root body coordinates.
-    root_content_size: Dimensioni,
     /// Transform from root body coordinates into screen coordinates.
     root_transform: Transform,
     /// Independent state machine for raw-input targeting and transient interaction ownership.
@@ -66,7 +64,6 @@ impl Default for UiRuntime {
     fn default() -> Self {
         Self {
             geometry: LayoutTraversal {},
-            root_content_size: Dimensioni::default(),
             root_transform: Transform::root(UNCLIPPED_RECT),
             input_router: InputRouter::default(),
         }
@@ -123,12 +120,12 @@ impl UiRuntime {
     }
 
     /// Projects editable focus through the same transforms and eligibility gates as routing.
-    pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId, style: &Skin) -> Option<Recti> {
-        Self::text_input_area_from(root, target, self.root_transform, style)
+    pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId) -> Option<Recti> {
+        Self::text_input_area_from(root, target, self.root_transform)
     }
 
-    /// Finds the focused editor's clipped content box without introducing a geometry cache.
-    fn text_input_area_from(node: &Node, target: RuntimeNodeId, parent: Transform, style: &Skin) -> Option<Recti> {
+    /// Finds the focused editor's clipped committed content rectangle.
+    fn text_input_area_from(node: &Node, target: RuntimeNodeId, parent: Transform) -> Option<Recti> {
         if !node_accepts_input(node) || !node.intersects_clip(parent) {
             return None;
         }
@@ -138,12 +135,10 @@ impl UiRuntime {
                 return None;
             }
             let outer = parent.resolve(node.state.layout.allocation);
-            return crate::runtime::ui_node::frame::frame_geometry(outer, node_frame_role(node), style)
-                .content_or_empty()
-                .positive_intersection(parent.clip);
+            return node.state.layout.content.translated(Vec2i::new(outer.x, outer.y)).positive_intersection(parent.clip);
         }
         let child_parent = parent.push(node.state.layout);
-        node.with_children(|children| children.iter().find_map(|child| Self::text_input_area_from(child, target, child_parent, style)))
+        node.with_children(|children| children.iter().find_map(|child| Self::text_input_area_from(child, target, child_parent)))
     }
 
     /// Creates an empty runtime.
@@ -228,8 +223,6 @@ impl UiRuntime {
         // Root layout establishes the transform reused by subsequent routing, update, and paint.
         self.root_transform = Transform::root(viewport);
         self.geometry.layout_node_ref(root, style, &atlas, outer)?;
-        // Cache only derived geometry; the persistent Node remains the authoritative tree.
-        self.root_content_size = root.state.layout.content_size;
         // Layout may hide or remove the current transient target, so validate identities now.
         self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform)?;
         Ok(())
@@ -272,15 +265,15 @@ impl UiRuntime {
     }
 
     /// Routes drag/release continuation to the current capture owner, when one remains valid.
-    pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
+    pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Supply committed layout state explicitly; InputRouter owns no measurement or transform.
         self.input_router
-            .route_captured_pointer_input_event(roots, self.root_transform, style, event)
+            .route_captured_pointer_input_event(roots, self.root_transform, event)
     }
 
     /// Routes keyboard or text input directly to the WindowManager-owned focus node.
-    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        self.input_router.route_focus_input_event(roots, focus, self.root_transform, style, event)
+    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        self.input_router.route_focus_input_event(roots, focus, self.root_transform, event)
     }
 
     /// Selects the next or previous eligible Tab stop in retained tree order.
@@ -292,10 +285,9 @@ impl UiRuntime {
     pub(crate) fn route_input_event_to_node_ref(
         &mut self,
         node: &mut Node,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<Option<(RuntimeNodeId, input_router::RouteResult)>, neocogi_com_sdk::NcStatus> {
-        self.input_router.route_input_event_to_node_ref(node, self.root_transform, style, event)
+        self.input_router.route_input_event_to_node_ref(node, self.root_transform, event)
     }
 }
 
@@ -309,7 +301,7 @@ fn inspect_placed_widget<T>(node: &Node, parent: Transform, matches: &impl Fn(&N
             return None;
         }
         let outer = parent.resolve(node.state.layout.allocation);
-        let clip = outer.positive_intersection(parent.clip)?;
+        let clip = parent.visible(node.state.layout.allocation)?;
         return Some(inspect(node, outer, clip));
     }
     if !node_children_visible(node) {
@@ -346,8 +338,10 @@ fn contains_input_node_in<'a>(
         if node.id() == id {
             return Ok(admissible(node));
         }
-        if let Some(children) = node.data.try_children()?
-            && contains_input_node_in(children.iter(), id, parent.push(node.state.layout), admissible)?
+        let child_transform = parent.push(node.state.layout);
+        if child_transform.clip.has_positive_area()
+            && let Some(children) = node.data.try_children()?
+            && contains_input_node_in(children.iter(), id, child_transform, admissible)?
         {
             return Ok(true);
         }

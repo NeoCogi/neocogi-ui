@@ -339,12 +339,9 @@ impl ContainerWidget for SplitView {
                 ctx.layout_child(0, rect)?;
             }
             _ => {
-                // Keep partition geometry in content-local space so accepts_event, update, and paint
-                // agree even when WidgetOption::FRAME introduces nonzero insets; translate only child placement.
-                let origin = Vec2i::new(rect.x, rect.y);
-                self.partition = partition(self.settings, Recti::new(0, 0, rect.width, rect.height));
-                ctx.layout_child(0, self.partition.first.translated(origin))?;
-                ctx.layout_child(1, self.partition.second.translated(origin))?;
+                self.partition = partition(self.settings, rect);
+                ctx.layout_child(0, self.partition.first)?;
+                ctx.layout_child(1, self.partition.second)?;
             }
         }
         ctx.set_content_size(Dimensioni::new(rect.width.max(0), rect.height.max(0)));

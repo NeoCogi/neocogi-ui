@@ -273,10 +273,10 @@ impl IContainerLayout for Inset {
             height: child.height.saturating_add(inset),
         })
     }
-    /// Child coordinates use the container's outer-node origin supplied by `rect.x`/`rect.y`.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+    /// Adds authored padding in the same content-local coordinates used by update and paint.
+    fn place(&mut self, scope: LayoutScope, content: Size, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.common.state.readable()?;
-        if rect.width < 0 || rect.height < 0 {
+        if content.width < 0 || content.height < 0 {
             return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
         self.common.calls.placements += 1;
@@ -286,14 +286,14 @@ impl IContainerLayout for Inset {
                 scope,
                 0,
                 Rect {
-                    x: rect.x.saturating_add(padding),
-                    y: rect.y.saturating_add(padding),
-                    width: rect.width.saturating_sub(padding * 2).max(0),
-                    height: rect.height.saturating_sub(padding * 2).max(0),
+                    x: padding,
+                    y: padding,
+                    width: content.width.saturating_sub(padding * 2).max(0),
+                    height: content.height.saturating_sub(padding * 2).max(0),
                 },
             )?;
         }
-        Ok(ContainerGeometry::new(rect))
+        Ok(ContainerGeometry::new(content))
     }
     /// No branch-level filtering: the ordinary runtime remains responsible for child input eligibility.
     fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
@@ -502,9 +502,9 @@ mod inset_tests {
         }
     }
 
-    /// Framed `Inset` offsets child placement by both the outer-node content origin (`rect.x`/`rect.y`) and padding.
+    /// Inset places its child relative to the runtime-owned content origin at every size.
     #[test]
-    fn inset_place_adds_frame_content_origin_to_child_allocation() {
+    fn inset_places_child_at_content_local_padding() {
         let host = DummyHost::from_value(DummyHost).query::<IWidgetHostAbi>().unwrap();
         let editor = DummyEditor::into_box(DummyEditor).query::<IChildrenEditorAbi>().unwrap();
         let mut inset = Inset {
@@ -516,12 +516,11 @@ mod inset_tests {
         let layout = RecordingLayout::into_local(RecordingLayout(recorded.clone()))
             .query::<ILayoutServiceAbi>()
             .unwrap();
-        let content_rect = Rect { x: 4, y: 3, width: 80, height: 40 };
-        let geometry = inset.place(LayoutScope { invocation: 1 }, content_rect, layout.as_com_ref()).unwrap();
-        assert_eq!(geometry.viewport, content_rect);
-        assert_eq!(
-            recorded.get(),
-            Some(Rect { x: 9, y: 8, width: 70, height: 30 })
-        );
+        for (height, child_height) in [(40, 30), (0, 0)] {
+            let content = Size { width: 80, height };
+            let geometry = inset.place(LayoutScope { invocation: 1 }, content, layout.as_com_ref()).unwrap();
+            assert_eq!(geometry.viewport, Rect { x: 0, y: 0, width: 80, height });
+            assert_eq!(recorded.get(), Some(Rect { x: 5, y: 5, width: 70, height: child_height }));
+        }
     }
 }

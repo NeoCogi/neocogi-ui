@@ -33,7 +33,10 @@
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::runtime::{Dimensioni, Recti, Vec2i, math::RectExt};
+use crate::runtime::{
+    Dimensioni, Recti, Vec2i,
+    math::{RectExt, clamp_i64_to_i32},
+};
 
 /// Uses the canonical NCIDL participation vocabulary rather than maintaining a parallel enum.
 pub use neocogi_ui::abi::core::LayoutParticipation as ChildParticipation;
@@ -71,7 +74,9 @@ impl RuntimeNodeId {
 pub(crate) struct NodeLayout {
     /// Allocation assigned by the parent, in the parent's content coordinate space.
     pub(crate) allocation: Recti,
-    /// Node-local transform and viewport exposed to children.
+    /// Finite content allocation in this node's outer coordinates, including its leading insets.
+    pub(crate) content: Recti,
+    /// Content-local viewport and scroll translation exposed to children.
     pub(crate) children: ChildLayout,
     /// Measured/assigned virtual content size in content coordinates.
     pub(crate) content_size: Dimensioni,
@@ -83,7 +88,8 @@ impl Default for NodeLayout {
     fn default() -> Self {
         Self {
             allocation: Recti::default(),
-            children: ChildLayout::default(),
+            content: Recti::default(),
+            children: ChildLayout::new(Recti::default()),
             content_size: Dimensioni::default(),
             propagate_child_overflow: true,
         }
@@ -91,30 +97,25 @@ impl Default for NodeLayout {
 }
 
 impl NodeLayout {
-    /// Builds a layout from an outer allocation and node-local child viewport.
-    pub(crate) fn from_parts(allocation: Recti, child_clip: Recti, content_size: Dimensioni) -> Self {
-        // New placements propagate overflow unless a specialized layout explicitly disables it.
+    /// Builds a layout from the parent allocation and the runtime-resolved content rectangle.
+    pub(crate) fn from_parts(allocation: Recti, content: Recti) -> Self {
+        // Start with the full content viewport and no descendant scroll translation.
         Self {
             allocation,
-            children: ChildLayout::new(child_clip),
-            content_size,
+            content,
+            children: ChildLayout::new(Recti::new(0, 0, content.width, content.height)),
+            content_size: Dimensioni::new(content.width, content.height),
             propagate_child_overflow: true,
         }
     }
-
-    /// Returns this layout with an updated content size.
-    pub(crate) fn with_content_size(mut self, content_size: Dimensioni) -> Self {
-        self.content_size = content_size;
-        self
-    }
 }
 
-/// Node-local transform and viewport exposed to child nodes.
+/// Content-local scroll translation and viewport exposed to child nodes.
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct ChildLayout {
-    /// Translation from child content coordinates into this node's local coordinates.
+    /// Scroll translation applied to child positions while their viewport stays fixed.
     pub(crate) offset: Vec2i,
-    /// Visible child viewport in this node's local coordinates.
+    /// Visible child viewport relative to this node's content origin.
     pub(crate) clip: Recti,
 }
 
@@ -125,17 +126,11 @@ impl ChildLayout {
     }
 }
 
-impl Default for ChildLayout {
-    fn default() -> Self {
-        Self::new(Recti::default())
-    }
-}
-
 /// Composed translation and clip derived while walking the node tree.
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct Transform {
-    /// Translation from the current content coordinate space to screen coordinates.
-    pub(crate) offset: Vec2i,
+    /// Accumulated screen translation. A descendant allocation may cancel a wide scroll offset.
+    pub(crate) offset: [i64; 2],
     /// Inherited effective clip in screen coordinates.
     pub(crate) clip: Recti,
 }
@@ -143,35 +138,48 @@ pub(crate) struct Transform {
 impl Transform {
     /// Creates a root transform.
     pub(crate) fn root(screen_clip: Recti) -> Self {
-        Self {
-            offset: Vec2i::default(),
-            clip: screen_clip,
-        }
+        Self { offset: [0; 2], clip: screen_clip }
     }
 
-    /// Pushes a node's child coordinate system onto the transform stack.
+    /// Pushes a child coordinate system. Scroll moves descendants while the viewport stays fixed.
     pub(crate) fn push(self, layout: NodeLayout) -> Self {
-        // Allocation locates the node in its parent's content space. The child offset is applied
-        // only after computing the node-local viewport, so scrolling translates descendants but
-        // never translates the viewport that clips them.
-        let node_origin = Vec2i::new(
-            self.offset.x.saturating_add(layout.allocation.x),
-            self.offset.y.saturating_add(layout.allocation.y),
-        );
-        let screen_clip = layout.children.clip.translated(node_origin);
+        let [x, y] = self.translated_origin(layout.allocation);
+        let content = Self {
+            offset: [x.saturating_add(i64::from(layout.content.x)), y.saturating_add(i64::from(layout.content.y))],
+            clip: self.clip,
+        };
         Self {
-            offset: Vec2i::new(
-                node_origin.x.saturating_add(layout.children.offset.x),
-                node_origin.y.saturating_add(layout.children.offset.y),
-            ),
-            clip: self.clip.positive_intersection(screen_clip).unwrap_or_default(),
+            offset: content.translated_origin(Recti::new(layout.children.offset.x, layout.children.offset.y, 0, 0)),
+            clip: content.visible(layout.children.clip).unwrap_or_default(),
         }
     }
 
-    /// Resolves a parent-local allocation into screen coordinates.
+    /// Resolves the origin of a parent-local rectangle for widget-local coordinate conversion.
     pub(crate) fn resolve(self, allocation: Recti) -> Recti {
-        // Allocations are parent-local; the inherited offset is the complete accumulated transform.
-        allocation.translated(self.offset)
+        let [x, y] = self.translated_origin(allocation);
+        Recti::new(clamp_i64_to_i32(x), clamp_i64_to_i32(y), allocation.width, allocation.height)
+    }
+
+    /// Intersects a parent-local rectangle with the inherited clip before narrowing its origin.
+    pub(crate) fn visible(self, allocation: Recti) -> Option<Recti> {
+        if !allocation.has_positive_area() || !self.clip.has_positive_area() {
+            return None;
+        }
+        let [x, y] = self.translated_origin(allocation);
+        let left = x.max(i64::from(self.clip.x));
+        let top = y.max(i64::from(self.clip.y));
+        let right = x.saturating_add(i64::from(allocation.width)).min(i64::from(self.clip.x) + i64::from(self.clip.width));
+        let bottom = y.saturating_add(i64::from(allocation.height)).min(i64::from(self.clip.y) + i64::from(self.clip.height));
+        if left >= right || top >= bottom {
+            return None;
+        }
+        // The intersection's extents fit the inherited clip.
+        Some(Recti::new(clamp_i64_to_i32(left), clamp_i64_to_i32(top), (right - left) as i32, (bottom - top) as i32))
+    }
+
+    /// Composes local coordinates without truncating a later-cancelled scroll offset.
+    fn translated_origin(self, allocation: Recti) -> [i64; 2] {
+        [self.offset[0].saturating_add(i64::from(allocation.x)), self.offset[1].saturating_add(i64::from(allocation.y))]
     }
 }
 
@@ -181,19 +189,43 @@ mod tests {
 
     use super::*;
 
+    /// An overflowing frame origin must still cancel with a representable scroll translation.
+    #[test]
+    fn transform_push_combines_frame_and_scroll_before_narrowing() {
+        let parent = Transform::root(Recti::new(i32::MAX - 8, 0, 8, 32));
+        let mut layout = NodeLayout::from_parts(Recti::new(i32::MAX - 2, 0, 10, 10), Recti::new(4, 0, 6, 10));
+        layout.children.offset = Vec2i::new(-5, 0);
+        let child = parent.push(layout);
+        assert_eq!(child.offset[0], i64::from(i32::MAX) - 3);
+        assert!(!child.clip.has_positive_area());
+    }
+
     /// Verifies translation and clipping remain total when a child rectangle extends past i32.
     #[test]
     fn transform_push_handles_a_child_far_edge_beyond_i32() {
         let parent = Transform {
-            offset: Vec2i::new(1, 0),
+            offset: [1, 0],
             clip: Recti::new(0, 0, 32, 32),
         };
-        let layout = NodeLayout::from_parts(Recti::new(i32::MAX, 0, 1, 1), Recti::new(0, 0, 1, 1), Dimensioni::new(1, 1));
+        let layout = NodeLayout::from_parts(Recti::new(i32::MAX, 0, 1, 1), Recti::new(0, 0, 1, 1));
 
-        // The translated origin saturates, while the mathematically valid far edge MAX + 1 is
-        // evaluated in i64 by positive_intersection and found disjoint from the ordinary viewport.
+        // The translated origin remains wide, and the viewport is disjoint from the drawable.
         let child = parent.push(layout);
-        assert_eq!((child.offset.x, child.offset.y), (i32::MAX, 0));
+        assert_eq!(child.offset, [i64::from(i32::MAX) + 1, 0]);
         assert_eq!((child.clip.x, child.clip.y, child.clip.width, child.clip.height), (0, 0, 0, 0));
+    }
+
+    /// Retained scroll and allocation can cancel across the parent-child boundary.
+    #[test]
+    fn transform_keeps_scroll_offset_wide_until_resolving_child_allocation() {
+        let parent = Transform::root(Recti::new(0, 0, 300, 120));
+        let mut layout = NodeLayout::from_parts(Recti::new(100, 10, 80, 40), Recti::new(4, 3, 74, 36));
+        layout.children.offset = Vec2i::new(i32::MAX, 0);
+        let transform = parent.push(layout);
+        let child = Recti::new(-i32::MAX, 0, 10, 10);
+        let fields = |rect: Recti| (rect.x, rect.y, rect.width, rect.height);
+        assert_eq!(fields(transform.resolve(child)), (104, 13, 10, 10));
+        assert_eq!(transform.visible(child).map(fields), Some((104, 13, 10, 10)));
+        assert_eq!(fields(transform.clip), (104, 13, 74, 36));
     }
 }

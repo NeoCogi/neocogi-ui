@@ -1,5 +1,5 @@
 //! Concrete COM ownership at the retained node boundary.
-use crate::runtime::boundary::{copied_rect, local_rect};
+use crate::runtime::boundary::local_rect;
 use super::Observation;
 use neocogi_ui::abi::core::*;
 use neocogi_com_sdk::{ComPtr, NcCopyFromBufferOffset, NcStatus, NC_E_INVALID_ARG};
@@ -171,16 +171,14 @@ impl ComNode {
     pub(crate) fn place(
         &self,
         traversal: &mut crate::runtime::ui_node::LayoutTraversal,
-        _skin: &Skin,
-        _atlas: &AtlasHandle,
-        rect: crate::runtime::Recti,
+        content: Size,
         current: &mut crate::runtime::ui_node::NodeRuntime,
     ) -> Result<(), NcStatus> {
         let NodeLayoutKind::Branch { policy, children, .. } = &self.layout else {
             return Ok(());
         };
         let _phase = Observation::begin(&self.services.state);
-        match self.services.layout.place(children, policy, traversal, copied_rect(rect)) {
+        match self.services.layout.place(children, policy, traversal, content) {
             Ok(output) => {
                 current.layout.content_size = Dimensioni::new(output.content.width, output.content.height);
                 current.layout.children.clip = local_rect(output.viewport);

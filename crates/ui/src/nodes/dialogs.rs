@@ -824,8 +824,8 @@ impl IContainerLayout for FileDialog {
         IContainerLayout::measure(&mut self.shell, scope, bounds, service)
     }
     /// Places the same children under the caller's scoped layout transaction.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
-        IContainerLayout::place(&mut self.shell, scope, rect, service)
+    fn place(&mut self, scope: LayoutScope, content: Size, service: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
+        IContainerLayout::place(&mut self.shell, scope, content, service)
     }
     /// Preserves ordinary root event filtering without borrowing another object.
     fn accepts_event(&self, event: WidgetEvent, text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {

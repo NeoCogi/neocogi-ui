@@ -398,23 +398,19 @@ macro_rules! direct_container_layout_impl {
             fn place(
                 &mut self,
                 scope: neocogi_ui::abi::core::LayoutScope,
-                rect: neocogi_ui::abi::core::Rect,
+                size: neocogi_ui::abi::core::Size,
                 service: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::ILayoutServiceAbi>,
             ) -> Result<neocogi_ui::abi::core::ContainerGeometry, neocogi_com_sdk::NcStatus> {
                 <$name as crate::nodes::widget_object::HostedWidget>::runtime(self).state.readable()?;
-                if rect.width < 0 || rect.height < 0 {
+                if size.width < 0 || size.height < 0 {
                     return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
                 }
                 let layout = crate::nodes::layout_client::ScopedLayout::new(scope, service)?;
                 let assets = <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self).resources()?;
                 let assets = assets.borrow();
-                let mut ctx = crate::nodes::ContainerLayoutCtx::scoped(
-                    assets.bundle().skin(),
-                    assets.bundle().atlas(),
-                    crate::nodes::boundary::local_rect(rect),
-                    layout,
-                );
-                crate::nodes::ContainerWidget::place(self, &mut ctx, crate::nodes::boundary::local_rect(rect))?;
+                let mut ctx = crate::nodes::ContainerLayoutCtx::scoped(assets.bundle().skin(), assets.bundle().atlas(), size, layout);
+                let rect = crate::nodes::Recti::new(0, 0, size.width, size.height);
+                crate::nodes::ContainerWidget::place(self, &mut ctx, rect)?;
                 Ok(ctx.geometry())
             }
 

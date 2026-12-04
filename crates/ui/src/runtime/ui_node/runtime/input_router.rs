@@ -375,12 +375,12 @@ impl InputRouter {
     }
 
     /// Routes one keyboard/text event directly to the WindowManager-owned focus target.
-    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, root_transform: Transform, style: &Skin, event: &UiInputEvent) -> Result<bool, NcStatus> {
+    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, root_transform: Transform, event: &UiInputEvent) -> Result<bool, NcStatus> {
         self.sanitize_transient_targets(roots, root_transform)?;
         if !contains_focusable_node_in(roots, focus, root_transform)? {
             return Ok(false);
         }
-        Ok(self.route_input_event_to_target(roots, focus, root_transform, style, event)?.is_consumed())
+        Ok(self.route_input_event_to_target(roots, focus, root_transform, event)?.is_consumed())
     }
 
     /// Selects the next or previous eligible Tab stop in retained tree order.
@@ -412,7 +412,6 @@ impl InputRouter {
         &mut self,
         roots: &mut [Node],
         root_transform: Transform,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<bool, NcStatus> {
         let Some(capture) = self.capture.map(|capture| capture.target) else {
@@ -420,7 +419,7 @@ impl InputRouter {
         };
         // Direct delivery will recompute hover from the captured node's clipped allocation.
         self.hover = None;
-        let result = self.route_input_event_to_target(roots, capture, root_transform, style, event)?;
+        let result = self.route_input_event_to_target(roots, capture, root_transform, event)?;
         if !result.is_consumed() {
             // The captured node could not receive its continuation; invalidate and queue CaptureLost.
             self.invalidate_pointer_capture();
@@ -433,7 +432,6 @@ impl InputRouter {
         &mut self,
         node: &mut Node,
         parent_transform: Transform,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<Option<(RuntimeNodeId, RouteResult)>, NcStatus> {
         let Some(pos) = event.position() else { return Ok(None) };
@@ -441,7 +439,7 @@ impl InputRouter {
         // covered sibling.
         let Some(target) = self.hit_test_pointer_node_ref(node, parent_transform, pos)? else { return Ok(None) };
         self.hover = Some(target);
-        self.route_input_event_to_target_path_from(node, target, parent_transform, style, event)
+        self.route_input_event_to_target_path_from(node, target, parent_transform, event)
     }
 
     /// Selects the deepest topmost node whose clipped allocation contains the pointer.
@@ -451,7 +449,7 @@ impl InputRouter {
         }
         let child_transform = parent_transform.push(node.state.layout);
         // Children paint after their parent, so test them in reverse paint order.
-        if let Some(children) = node.data.try_children()? {
+        if child_transform.clip.contains_point(pos) && let Some(children) = node.data.try_children()? {
             for child in children.iter().rev().filter(|child| child.intersects_clip(child_transform)) {
                 if let Some(target) = self.hit_test_pointer_node_ref(child, child_transform, pos)? {
                     return Ok(Some(target));
@@ -470,8 +468,7 @@ impl InputRouter {
         }
 
         // Allocations are parent-local while the inherited clip is already in screen space.
-        let screen_rect = parent_transform.resolve(node.state.layout.allocation);
-        parent_transform.clip.contains_point(pos) && screen_rect.contains_point(pos)
+        parent_transform.visible(node.state.layout.allocation).is_some_and(|rect| rect.contains_point(pos))
     }
 
     /// Routes to one selected target, then bubbles an ignored result through ancestors only.
@@ -480,21 +477,20 @@ impl InputRouter {
         current: &mut Node,
         target: RuntimeNodeId,
         parent_transform: Transform,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<Option<(RuntimeNodeId, RouteResult)>, NcStatus> {
         if current.id() == target {
             // The target was already selected geometrically; its result only controls handling.
-            let result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event)?;
+            let result = self.route_input_event_to_node_only_ref(current, parent_transform, event)?;
             return Ok(Some((target, result)));
         }
 
         // Follow the unique target path without revisiting sibling hit testing.
         let child_transform = parent_transform.push(current.state.layout);
         let mut routed = None;
-        if let Some(mut children) = current.data.try_children()? {
+        if child_transform.clip.has_positive_area() && let Some(mut children) = current.data.try_children()? {
             for child in children.iter_mut().filter(|child| child.intersects_clip(child_transform)) {
-                if let Some(hit) = self.route_input_event_to_target_path_from(child, target, child_transform, style, event)? {
+                if let Some(hit) = self.route_input_event_to_target_path_from(child, target, child_transform, event)? {
                     routed = Some(hit);
                     break;
                 }
@@ -506,7 +502,7 @@ impl InputRouter {
         }
 
         // Ignored delivery bubbles to the structural parent regardless of the parent's own hit.
-        let parent_result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event)?;
+        let parent_result = self.route_input_event_to_node_only_ref(current, parent_transform, event)?;
         Ok(Some(if parent_result.is_consumed() {
             (current.id(), parent_result)
         } else {
@@ -520,12 +516,11 @@ impl InputRouter {
         roots: &mut [Node],
         target: RuntimeNodeId,
         root_transform: Transform,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<RouteResult, NcStatus> {
         // Roots are independent transform origins; stop as soon as the unique target is found.
         for root in roots {
-            if let Some(result) = self.route_input_event_to_target_from(root, target, root_transform, style, event)? {
+            if let Some(result) = self.route_input_event_to_target_from(root, target, root_transform, event)? {
                 return Ok(result);
             }
         }
@@ -540,18 +535,17 @@ impl InputRouter {
         current: &mut Node,
         target: RuntimeNodeId,
         parent_transform: Transform,
-        style: &Skin,
         event: &UiInputEvent,
     ) -> Result<Option<RouteResult>, NcStatus> {
         if current.id() == target {
             // Direct focus/capture delivery stops at the target and never bubbles.
-            return self.route_input_event_to_node_only_ref(current, parent_transform, style, event).map(Some);
+            return self.route_input_event_to_node_only_ref(current, parent_transform, event).map(Some);
         }
         // Children share the transform produced by their current parent layout.
         let child_parent = parent_transform.push(current.state.layout);
-        if let Some(mut children) = current.data.try_children()? {
+        if child_parent.clip.has_positive_area() && let Some(mut children) = current.data.try_children()? {
             for child in children.iter_mut().filter(|child| child.intersects_clip(child_parent)) {
-                if let Some(result) = self.route_input_event_to_target_from(child, target, child_parent, style, event)? {
+                if let Some(result) = self.route_input_event_to_target_from(child, target, child_parent, event)? {
                     return Ok(Some(result));
                 }
             }
@@ -560,15 +554,13 @@ impl InputRouter {
     }
 
     /// Routes an event to exactly one borrowed node without traversing descendants.
-    fn route_input_event_to_node_only_ref(&mut self, node: &mut Node, parent_transform: Transform, style: &Skin, event: &UiInputEvent) -> Result<RouteResult, NcStatus> {
-        // Resolve the same frame/content geometry used by update and paint before localizing the
-        // selected event for the concrete widget or container handler.
-        let frame_role = node_frame_role(node);
+    fn route_input_event_to_node_only_ref(&mut self, node: &mut Node, parent_transform: Transform, event: &UiInputEvent) -> Result<RouteResult, NcStatus> {
+        // Filtering and staging consume the same committed content geometry as layout and paint.
         let screen_rect = parent_transform.resolve(node.state.layout.allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
         let local_rect = Recti::new(0, 0, screen_rect.width, screen_rect.height);
-        let content_rect = crate::runtime::ui_node::frame::frame_geometry(local_rect, frame_role, style).content_or_empty();
-        let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
+        let content_rect = node.state.layout.content;
+        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
         let local_clip = screen_clip.relative_to(screen_origin);
         let content_clip = local_clip
             .positive_intersection(content_rect)
@@ -619,7 +611,7 @@ fn collect_tab_stops(node: &Node, parent_transform: Transform, output: &mut Vec<
         output.push(node.id());
     }
     let child_transform = parent_transform.push(node.state.layout);
-    if let Some(children) = node.data.try_children()? {
+    if child_transform.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
         for child in children.iter() {
             collect_tab_stops(child, child_transform, output)?;
         }

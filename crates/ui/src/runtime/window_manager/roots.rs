@@ -617,11 +617,11 @@ impl SurfaceBody {
     }
 
     /// Routes drag continuation or release to the captured application node, if this is a widget body.
-    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
+    fn route_captured_pointer(&mut self, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Self::Widgets { root, runtime, .. } = self else {
             return Ok(false);
         };
-        runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, event)
+        runtime.route_captured_pointer_input_event(std::slice::from_mut(root), event)
     }
 
     /// Returns whether a widget runtime accepts an ordinary pointer hit for the staged event.
@@ -630,20 +630,20 @@ impl SurfaceBody {
     }
 
     /// Routes one ordinary widget hit and returns any requested focus target.
-    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Result<Option<(RuntimeNodeId, Option<RuntimeNodeId>)>, neocogi_com_sdk::NcStatus> {
+    fn route_pointer(&mut self, event: &UiInputEvent) -> Result<Option<(RuntimeNodeId, Option<RuntimeNodeId>)>, neocogi_com_sdk::NcStatus> {
         let Self::Widgets { root, runtime, .. } = self else {
             return Ok(None);
         };
         // Capture transitions commit when update_node_ref delivers the staged event to `owner`.
-        let Some((owner, _result)) = runtime.route_input_event_to_node_ref(root, style, event)? else { return Ok(None) };
+        let Some((owner, _result)) = runtime.route_input_event_to_node_ref(root, event)? else { return Ok(None) };
         let requested_focus = runtime.take_requested_focus();
         Ok(Some((owner, requested_focus)))
     }
 
     /// Routes keyboard/text input directly to the WindowManager-owned focus node.
-    fn route_focus(&mut self, focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> Result<(), neocogi_com_sdk::NcStatus> {
+    fn route_focus(&mut self, focus: RuntimeNodeId, event: &UiInputEvent) -> Result<(), neocogi_com_sdk::NcStatus> {
         if let Self::Widgets { root, runtime, .. } = self {
-            runtime.route_focus_input_event(std::slice::from_mut(root), focus, style, event)?;
+            runtime.route_focus_input_event(std::slice::from_mut(root), focus, event)?;
         }
         Ok(())
     }

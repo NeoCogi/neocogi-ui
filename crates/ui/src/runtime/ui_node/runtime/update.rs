@@ -46,13 +46,10 @@ impl UiRuntime {
         input: InputSnapshot,
         event: UiInputEvent,
     ) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        let frame_role = node_frame_role(node);
         let screen_rect = parent_transform.resolve(node.state.layout.allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let local_rect = Recti::new(0, 0, screen_rect.width, screen_rect.height);
-        let frame_geometry = crate::runtime::ui_node::frame::frame_geometry(local_rect, frame_role, style);
-        let content_rect = frame_geometry.content_or_empty();
-        let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
+        let content_rect = node.state.layout.content;
+        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
         let child_transform = parent_transform.push(node.state.layout);
 
         if node.id() == target {
@@ -107,15 +104,11 @@ impl UiRuntime {
         focused_node: Option<RuntimeNodeId>,
         observed_focus: &mut bool,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
-        // Reconstruct exactly the frame/content coordinate spaces committed during layout. Widgets
-        // see content-local geometry even though allocations and inherited clips use other spaces.
-        let frame_role = node_frame_role(node);
+        // Widgets see the same finite content allocation committed during placement.
         let screen_rect = parent_transform.resolve(node.state.layout.allocation);
         let screen_origin = Vec2i::new(screen_rect.x, screen_rect.y);
-        let local_rect = Recti::new(0, 0, screen_rect.width, screen_rect.height);
-        let frame_geometry = crate::runtime::ui_node::frame::frame_geometry(local_rect, frame_role, style);
-        let content_rect = frame_geometry.content_or_empty();
-        let screen_clip = parent_transform.clip.positive_intersection(screen_rect).unwrap_or_default();
+        let content_rect = node.state.layout.content;
+        let screen_clip = parent_transform.visible(node.state.layout.allocation).unwrap_or_default();
         let child_transform = parent_transform.push(node.state.layout);
         let local_clip = screen_clip.relative_to(screen_origin);
         let content_clip = local_clip
@@ -161,7 +154,7 @@ impl UiRuntime {
             node.with_children_mut(|children| {
                 for child in children
                     .iter_mut()
-                    .filter(|child| node_is_visible(child) && child.intersects_clip(child_transform))
+                    .filter(|child| node_is_visible(child) && child.should_update(child_transform))
                 {
                     // Forward order is observable by deliberate cross-cell mutation: a later child
                     // sees successful earlier changes, while an already-updated child is not rerun.

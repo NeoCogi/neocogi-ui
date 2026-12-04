@@ -72,13 +72,14 @@ pub(super) fn smoke(runtime: neocogi_com_sdk::RuntimeHandle, ui: &Ui, size: Size
     let inset_owner = provider.inset(host.as_com_ref())?;
     let mut inset = inset_owner.downgrade();
     let parent_probe: neocogi_com_sdk::WeakComBox<IWidgetProbeAbi> = inset.query()?;
+    inset.set_flags(WidgetOptions::FRAME)?;
     inset.set_child(widget).map_err(|(status, _candidate)| status)?;
     // The second parent cannot acquire the same owner: set_child consumes it.
     let root = neocogi_ui_contracts::OwnedWidget::from_interface(inset_owner);
     // Capability discovery happens once while wiring the application, never during UI phases.
-    let window = ui
-        .window("Independent extension", Rect { x: 10, y: 10, width: 400, height: 200 }, root)
-        .map_err(|(status, _candidate)| status)?;
+    let window_rect = Rect { x: 10, y: 10, width: 400, height: 200 };
+    let window = ui.window("Independent extension", window_rect, root).map_err(|(status, _candidate)| status)?;
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE)?;
     let app = events::Dispatcher::into_local(events::Dispatcher::new(
         Model {
             labels: Vec::new(),
@@ -110,6 +111,23 @@ pub(super) fn smoke(runtime: neocogi_com_sdk::RuntimeHandle, ui: &Ui, size: Size
     ui.render(size, renderer)?;
     let activated = probe.calls()?;
     assert!(activated.measures > first.measures, "handler edits are measured before update returns");
+
+    // The independent Inset places its child at its four-pixel padding. Runtime framing
+    // shifts that position by the installed skin's panel insets, exactly once.
+    let assets = host.assets()?;
+    let tables = neocogi_ui_contracts::gfx::AssetTables::read(assets.as_com_ref())?;
+    let frame = tables.surfaces[neocogi_ui_contracts::gfx::abi::SurfaceRole::Panel.raw() as usize].normal.insets;
+    let edge = Point { x: window_rect.x + frame.left + 4, y: window_rect.y + frame.top + 4 };
+    let click = |position| -> Result<(), NcStatus> {
+        ui.input(UiInput::Down { position, buttons: 1 }, "")?;
+        ui.input(UiInput::Up { position, buttons: 1 }, "")?;
+        ui.update_with_events(size, owner.as_com_ref())
+    };
+    click(Point { x: edge.x - 1, y: edge.y })?;
+    click(Point { x: edge.x, y: edge.y - 1 })?;
+    assert_eq!(app.try_borrow()?.processor.labels.len(), 2);
+    click(edge)?;
+    assert_eq!(&app.try_borrow()?.processor.labels[2..], &["activated".to_owned(), "count=101".to_owned()]);
 
     counter.set_count(1_000_000)?;
     assert_eq!(ui.render(size, renderer).map_err(|error| error.status), Err(UI_E_UPDATE_REQUIRED));

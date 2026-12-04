@@ -639,20 +639,22 @@ from an unbounded constraint. Preferred child sizes include each child's own
 frame. The container resolves tracks and relationships before passing an exact
 rectangle to `place_child`; the runtime does not reinterpret that policy.
 
-`IContainerLayout::place` receives the inset content `rect` in **outer-node
-coordinates** (`rect.x`/`rect.y` equal the container's frame insets), and
-`ILayoutService::place_child` uses that same outer-node coordinate space—so
-framed containers must offset child positions by `rect.x` and `rect.y`. By
-contrast, `IContainerLayout::accepts_event`, `IWidget::update`, and
-`IWidget::paint` all use **content-local coordinates** with `(0, 0)` at the
-inset content origin. Any hit region derived from `place` for `accepts_event`
-or `update` must therefore be expressed relative to `(rect.x, rect.y)`.
+`IContainerLayout::place` receives the finite content `Size`. The runtime
+subtracts the frame insets and clamps each axis independently. An outer
+allocation of `80 × 4` with insets left 4, top 3, right 2, and bottom 1
+gives the provider a size of `74 × 0`.
 
-Subtracting structural insets from finite space clamps the remaining extent to
-zero; it never creates a negative or unbounded constraint. A disclosure body may
-therefore receive zero width or height while still expanded. Its header, indent,
-spacing and child participation retain their ordinary meaning. The runtime still
-rejects malformed negative rectangles and propagates genuine child layout errors.
+Child positions passed to `ILayoutService::place_child`, descendant viewports,
+event filtering, update, and paint share **content-local coordinates** with
+`(0, 0)` at the inset origin. The runtime applies the frame inset to child
+positions and the viewport. It applies any provider scroll translation to the
+children while the viewport stays fixed.
+
+An empty axis still allows placement. A disclosure can remain expanded and
+assign a body at its ordinary indent even when the body has zero width or
+height. Child participation changes and layout failures still take effect.
+The runtime rejects negative dimensions. Widget update and paint state expose
+the finite content dimensions and an empty clip when content has no area.
 
 Nested child containers receive a fresh token. Their parent's token returns
 `UI_E_EXPIRED_SCOPE` while the child token is active, then becomes valid again
@@ -667,13 +669,20 @@ returns `UI_E_BUSY` then. A built-in algorithm validates the scoped count before
 running, so an access error cannot be mistaken for an empty child sequence while
 its edge metadata still contains entries.
 
-Placement returns one `ContainerGeometry`: logical content extent, descendant
-viewport and translation, and overflow propagation policy. The runtime clips the
-viewport to the container's content allocation and publishes the result only
-after the call succeeds. `HIDDEN` participation preserves ownership while gating
-update, paint, input and focus for the entire subtree; `DISABLED` preserves update
-and paint while excluding subtree input. Hidden children do not contribute active
-overflow. Setter-change collection still visits hidden owned descendants.
+Placement returns one `ContainerGeometry` with a logical content extent,
+viewport, scroll translation, and overflow propagation policy. Both its logical
+extent and `child_content_size` exclude the corresponding node's frame. When
+folding child overflow into its parent, the runtime projects the logical extent
+from the child's leading frame insets and includes the outer allocation. Logical
+overflow may contribute even when the viewport is empty.
+
+The runtime clips the viewport to the assigned content and publishes the result
+after the call succeeds. Ordinary descendant paint, input and focus require a
+positive effective viewport and allocation. Newly attached or dirty descendants
+can still receive eventless update, and revoked focus or capture still receives its
+targeted loss event. `HIDDEN` preserves ownership while gating ordinary update,
+paint, input, focus, and descendant overflow. `DISABLED` preserves update and paint
+while excluding input. Setter-change collection visits hidden owned descendants.
 
 Report every changed measurement or placement dependency through a truthful
 update result or sticky setter marker. This includes shared scrolling offsets,

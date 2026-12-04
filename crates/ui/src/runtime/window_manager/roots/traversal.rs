@@ -483,7 +483,7 @@ impl WindowManager {
                                     .surface_mut(surface)
                                     .expect("captured window must remain retained")
                                     .body
-                                    .route_captured_pointer(&style, event)?
+                                    .route_captured_pointer(event)?
                             }
                         }
                         SurfaceKey::Popup(_) => self
@@ -491,7 +491,7 @@ impl WindowManager {
                             .surface_mut(surface)
                             .expect("captured popup must remain retained")
                             .body
-                            .route_captured_pointer(&style, event)?,
+                            .route_captured_pointer(event)?,
                     };
                 }
             }
@@ -511,7 +511,7 @@ impl WindowManager {
                 if !handled {
                     let body = &mut self.surfaces.surface_mut(surface).expect("pointer surface must remain retained").body;
                     if body.accepts_pointer_input() {
-                        let requested_focus = body.route_pointer(&style, event)?.and_then(|(_, req)| req);
+                        let requested_focus = body.route_pointer(event)?.and_then(|(_, req)| req);
                         if matches!(event, UiInputEvent::MouseMove { .. }) {
                             tooltip_hover = body.hover_target();
                         }
@@ -548,7 +548,7 @@ impl WindowManager {
                 .surface_mut(surface)
                 .expect("keyboard surface must remain retained")
                 .body
-                .route_focus(target.node, &style, event)?;
+                .route_focus(target.node, event)?;
         }
 
         if let Some((surface, action)) = staged_menu_action {
@@ -1010,7 +1010,7 @@ impl WindowManager {
         }
         let surface = self.surfaces.surface(target.surface)?;
         match &surface.body {
-            SurfaceBody::Widgets { root, runtime, .. } => runtime.text_input_area(root, target.node, self.bundle.skin()),
+            SurfaceBody::Widgets { root, runtime, .. } => runtime.text_input_area(root, target.node),
             SurfaceBody::Menu(_) => None,
         }
     }

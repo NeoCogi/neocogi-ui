@@ -32,8 +32,7 @@ use crate::runtime::ui_node::ComNode;
 use crate::runtime::ui_node::mounted_node::NodeLayoutKind;
 use neocogi_com_sdk::NcStatus;
 
-use crate::runtime::math::RectExt;
-use crate::runtime::{AtlasHandle, Constraints, Dimensioni, Recti, SliceInsets, Skin};
+use crate::runtime::{AtlasHandle, Constraints, Dimensioni, Skin};
 
 use super::{ChildParticipation, Children, NodeLayout, RuntimeNodeId};
 
@@ -43,8 +42,8 @@ struct MeasurementEntry {
     constraints: Constraints,
     /// Complete skin generation observed by the public widget measurement contract.
     revision: crate::runtime::theme::SkinRevision,
-    /// Normalized non-negative outer size returned for this key.
-    preferred: Dimensioni,
+    /// Normalized content preference before adding the node frame.
+    preferred_content: Dimensioni,
 }
 
 /// Bounded preferred-size cache owned directly by one retained node.
@@ -92,7 +91,7 @@ impl MeasurementCache {
         self.entries
             .iter()
             .find(|cached| cached.constraints == constraints && cached.revision == revision)
-            .map(|cached| cached.preferred)
+            .map(|cached| cached.preferred_content)
     }
 
     /// Evicts the oldest constraint key when the fixed cache budget is reached.
@@ -214,22 +213,16 @@ impl Node {
         self.state.id()
     }
 
-    /// Tests retained bounds against an inherited screen-space viewport.
+    /// Tests the committed outer allocation for positive overlap with the inherited viewport.
+    /// Input and paint cannot observe pending geometry outside the committed clip.
     pub(crate) fn intersects_clip(&self, parent_transform: Transform) -> bool {
-        let allocation = self.state.layout.allocation;
-        if !self.state.placed || self.data.is_measurement_dirty() {
-            // New nodes and directly mutated later subtrees participate before layout commits
-            // their resulting geometry.
-            return true;
-        }
-        let content = self.state.layout.content_size;
-        let bounds = Recti::new(
-            allocation.x,
-            allocation.y,
-            allocation.width.max(content.width),
-            allocation.height.max(content.height),
-        );
-        parent_transform.resolve(bounds).overlaps(parent_transform.clip)
+        parent_transform.visible(self.state.layout.allocation).is_some()
+    }
+
+    /// Includes new and directly mutated descendants in eventless updates before layout commits.
+    /// The router still requires a positive clipped allocation for ordinary input.
+    pub(crate) fn should_update(&self, parent_transform: Transform) -> bool {
+        !self.state.placed || self.data.is_measurement_dirty() || self.intersects_clip(parent_transform)
     }
 
     /// Resolves framing once for measurement, placement, input, and paint.
@@ -240,11 +233,13 @@ impl Node {
 
     /// Measures this node's desired outer size. Its parent assigns the later exact allocation.
     pub(crate) fn measure(&mut self, style: &Skin, atlas: &AtlasHandle, constraints: Constraints) -> Result<Dimensioni, NcStatus> {
-        self.measure_with_cache_status(style, atlas, constraints).map(|(size, _)| size)
+        let (content, _) = self.measure_content(style, atlas, constraints)?;
+        let insets = crate::runtime::ui_node::frame::frame_insets(self.frame_role(), style);
+        Ok(crate::runtime::ui_node::frame::outer_preferred(content, insets))
     }
 
-    /// Measures and reports whether the retained result satisfied this exact query.
-    pub(crate) fn measure_with_cache_status(&mut self, style: &Skin, atlas: &AtlasHandle, constraints: Constraints) -> Result<(Dimensioni, bool), NcStatus> {
+    /// Measures content and reports whether the retained result satisfied the exact query.
+    pub(crate) fn measure_content(&mut self, style: &Skin, atlas: &AtlasHandle, constraints: Constraints) -> Result<(Dimensioni, bool), NcStatus> {
         let revision = style.revision();
         if let Some(cached) = self.state.measurement.lookup(constraints, revision) {
             return Ok((cached, true));
@@ -252,10 +247,7 @@ impl Node {
 
         // One policy snapshot defines framing for both leaf and container capabilities.
         // COM failures remain dirty and never enter the preferred-size cache.
-        let frame_insets = self
-            .frame_role()
-            .map(|role| crate::runtime::ui_node::frame::normal_frame_visual(style, role).patch.insets.normalized())
-            .unwrap_or(SliceInsets::ZERO);
+        let frame_insets = crate::runtime::ui_node::frame::frame_insets(self.frame_role(), style);
         let measured_content = match self
             .data
             .measure(style, atlas, crate::runtime::ui_node::frame::content_constraints(constraints, frame_insets))
@@ -269,9 +261,8 @@ impl Node {
         // Widgets cannot return negative geometry. Node placement policy is intentionally absent:
         // the parent consumes this desired size while resolving its own child relationship.
         let preferred_content = Dimensioni::new(measured_content.width.max(0), measured_content.height.max(0));
-        let preferred = crate::runtime::ui_node::frame::outer_preferred(preferred_content, frame_insets);
-        self.state.measurement.insert(MeasurementEntry { constraints, revision, preferred });
-        Ok((preferred, false))
+        self.state.measurement.insert(MeasurementEntry { constraints, revision, preferred_content });
+        Ok((preferred_content, false))
     }
 
     /// Consumes widget mutation markers and invalidates each changed node's ancestor path.
@@ -339,21 +330,22 @@ impl Node {
 mod tests {
     use super::*;
     use crate::runtime::ui_node::node_layout::advance_runtime_node_id;
-    use crate::runtime::Vec2i;
+    use crate::runtime::{Recti, Vec2i};
 
     #[test]
     fn pushing_a_node_uses_node_local_child_geometry() {
-        let mut layout = NodeLayout::from_parts(Recti::new(10, 20, 30, 40), Recti::new(2, 3, 20, 10), Dimensioni::new(30, 40));
+        let mut layout = NodeLayout::from_parts(Recti::new(10, 20, 30, 40), Recti::new(2, 3, 20, 10));
+        layout.children.clip = Recti::new(1, 2, 19, 8);
         layout.children.offset = Vec2i::new(4, -5);
 
         let parent = Transform {
-            offset: Vec2i::new(100, 200),
+            offset: [100, 200],
             clip: Recti::new(0, 0, 1000, 1000),
         };
         let child = parent.push(layout);
 
-        assert_eq!((child.offset.x, child.offset.y), (114, 215));
-        assert_eq!((child.clip.x, child.clip.y, child.clip.width, child.clip.height), (112, 223, 20, 10));
+        assert_eq!(child.offset, [116, 218]);
+        assert_eq!((child.clip.x, child.clip.y, child.clip.width, child.clip.height), (113, 225, 19, 8));
     }
 
     #[test]

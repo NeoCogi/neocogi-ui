@@ -16,15 +16,15 @@ enum LayoutParticipation: u8 {
 
 /// Complete copied parent layout output, published only after a successful placement.
 struct ContainerGeometry {
-    /// Logical extent visible to the parent's overflow policy.
+    /// Logical content extent in the container’s content coordinates, independent of clipping.
     content: Size,
-    /// Descendant viewport in the container's local coordinates, clipped to its content by runtime.
+    /// Descendant viewport in content-local coordinates. The runtime intersects it with assigned content.
     viewport: Rect,
-    /// Horizontal descendant translation in the container's local coordinates.
+    /// Horizontal scroll translation of descendants within the viewport.
     offset_x: i32,
-    /// Vertical descendant translation in the container's local coordinates.
+    /// Vertical scroll translation of descendants within the viewport.
     offset_y: i32,
-    /// Whether visible descendant overflow contributes to this container's extent.
+    /// Whether participating descendants contribute logical overflow, even when the viewport is empty.
     propagate_overflow: bool,
 }
 
@@ -36,11 +36,10 @@ interface ILayoutService {
     fn child_count(&self, scope: LayoutScope) -> Result<u32>;
     /// Measures a child's outer preference, including its own frame geometry.
     fn measure_child(&self, scope: LayoutScope, index: u32, limits: LayoutLimits) -> Result<Size>;
-    /// Assigns one exact child rectangle in the container's outer-node coordinates (the same
-    /// coordinate space as `IContainerLayout::place`'s `rect`, which includes any frame inset
-    /// origin `rect.x`/`rect.y`); runtime never reinterprets sizing policy.
+    /// Assigns an exact child outer rectangle relative to the current container's content origin.
+    /// The runtime applies frame and viewport transforms while preserving the assigned dimensions.
     fn place_child(&self, scope: LayoutScope, index: u32, rect: Rect) -> Result<Size>;
-    /// Reads the content extent produced by the child's most recent placement.
+    /// Reads the child's logical content extent from its most recent placement, excluding its frame insets.
     fn child_content_size(&self, scope: LayoutScope, index: u32) -> Result<Size>;
     /// Sets one child's derived participation, including its entire subtree.
     fn set_participation(&self, scope: LayoutScope, index: u32, participation: LayoutParticipation) -> Result<()>;
@@ -55,10 +54,12 @@ interface IContainerLayout {
     fn children(&self) -> Result<ComPtr<IChildren>>;
     /// Measures content through indexed scoped access; semantic and topology mutations are forbidden.
     fn measure(&mut self, scope: LayoutScope, bounds: LayoutLimits, layout: &ILayoutService) -> Result<Size>;
-    /// Places direct children and returns complete copied viewport/content policy.
-    /// `rect` is the inset content rectangle expressed in outer-node coordinates (`rect.x`/`rect.y`
-    /// equal the container's frame insets), matching `ILayoutService::place_child`.
-    fn place(&mut self, scope: LayoutScope, rect: Rect, layout: &ILayoutService) -> Result<ContainerGeometry>;
+    /// Places direct children and returns complete copied viewport and content policy.
+    /// Each finite dimension is independently clamped to zero after frame insets. Placement
+    /// runs for empty content on the same cache and invalidation rules as positive content.
+    /// Child positions and the viewport are relative to the container's content origin, as
+    /// are event filtering, update and paint.
+    fn place(&mut self, scope: LayoutScope, content: Size, layout: &ILayoutService) -> Result<ContainerGeometry>;
     /// Filters a router-selected event in content-local coordinates (`(0, 0)` at the container's
     /// inset content origin, matching `IWidget::update` and `IWidget::paint`); false permits
     /// ancestor bubbling without exposing covered siblings.
