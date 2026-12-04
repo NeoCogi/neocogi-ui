@@ -2399,3 +2399,116 @@ fn shift_click_inside_active_numeric_edit_preserves_buffer() {
     ui.update(SIZE).unwrap();
     assert_eq!(number_handle.value().unwrap(), 105.0);
 }
+
+/// Escape dismissing a popup returns the earlier PopupDismissed transport error before a failing FocusLost callback,
+/// and never leaks that transport error into a subsequent retry update.
+#[test]
+fn escape_popup_dismissal_returns_transport_error_before_failing_focus_lost() {
+    #[com_object(interfaces(IEventReceiver))]
+    struct CountingFailingDismissal(Rc<Cell<usize>>);
+    impl IEventReceiver for CountingFailingDismissal {
+        fn post(
+            &mut self,
+            _: neocogi_com_sdk::NcValueRef<'_, EventOrigin>,
+            event: neocogi_com_sdk::ComBox<IEventAbi>,
+        ) -> Result<(), (NcStatus, neocogi_com_sdk::ComBox<IEventAbi>)> {
+            self.0.set(self.0.get() + 1);
+            Err((NC_E_INVALID_ARG, event))
+        }
+    }
+
+    struct FailOnceFocusLostLeaf {
+        fail_once: Rc<Cell<bool>>,
+        focus_lost_calls: Rc<Cell<usize>>,
+    }
+    impl neocogi_ui::LeafContent for FailOnceFocusLostLeaf {
+        const KEYBOARD: u16 = 1;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, _: WidgetUpdate, event: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if matches!(event, WidgetEvent::FocusLost) {
+                self.focus_lost_calls.set(self.focus_lost_calls.get() + 1);
+                if self.fail_once.replace(false) {
+                    return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+                }
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let window = ui.window("Escape owner", RECT, ui.widgets().button_unobserved("Bg").unwrap()).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let dismissal_calls = Rc::new(Cell::new(0usize));
+    let receiver = CountingFailingDismissal::into_local(CountingFailingDismissal(dismissal_calls.clone()))
+        .query::<IEventReceiverAbi>()
+        .unwrap();
+    let fail_once = Rc::new(Cell::new(true));
+    let focus_lost_calls = Rc::new(Cell::new(0usize));
+    let leaf = ui
+        .widgets()
+        .leaf(
+            FailOnceFocusLostLeaf {
+                fail_once: fail_once.clone(),
+                focus_lost_calls: focus_lost_calls.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+
+    let binding = EventBinding::from_queue(Some(receiver.as_com_ref())).unwrap();
+    let mut popup = rt
+        .query::<IWindowManagerAbi>()
+        .unwrap()
+        .create_popup(
+            window.as_com_ref(),
+            NcCopyFromBufferOffset::new(0, b"escape-popup"),
+            leaf.into_interface(),
+            neocogi_com_sdk::NcValueRef::new(&binding).unwrap(),
+        )
+        .unwrap();
+    popup.show_at(Rect { x: 40, y: 40, width: 120, height: 60 }).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(popup.visibility().unwrap(), Visibility::Visible);
+
+    // Focus the Tab-stop leaf inside the popup via click.
+    let inside = Point { x: 60, y: 55 };
+    ui.input(UiInput::Pointer(inside), "").unwrap();
+    ui.input(UiInput::Down { position: inside, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Up { position: inside, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(focus_lost_calls.get(), 0);
+
+    // Pressing Escape dismisses the popup (transport returns NC_E_INVALID_ARG) and queues FocusLost.
+    // The first update must return NC_E_INVALID_ARG without running FocusLost yet.
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Escape,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    assert_eq!(ui.update(SIZE).unwrap_err(), NC_E_INVALID_ARG);
+    assert_eq!(popup.visibility().unwrap(), Visibility::Hidden, "popup must remain hidden after dismissal");
+    assert_eq!(dismissal_calls.get(), 1, "dismissal receiver must be called once");
+    assert_eq!(focus_lost_calls.get(), 0, "FocusLost must not supersede earlier dismissal error");
+
+    // Retry invokes the deferred FocusLost, which fails once with NC_E_OUT_OF_RANGE.
+    // The earlier NC_E_INVALID_ARG must not leak into this update.
+    assert_eq!(ui.update(SIZE).unwrap_err(), neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+    assert_eq!(dismissal_calls.get(), 1);
+    assert_eq!(focus_lost_calls.get(), 1);
+
+    // Subsequent retry flushes FocusLost cleanly and succeeds.
+    ui.update(SIZE).unwrap();
+    assert_eq!(dismissal_calls.get(), 1);
+    assert_eq!(focus_lost_calls.get(), 2);
+}

@@ -34,8 +34,10 @@ impl WindowManager {
 
     /// Delivers pending targeted `FocusLost` and `CaptureLost` lifecycle events across all
     /// retained surfaces—including surfaces currently behind a modal or hidden.
-    /// On error, the pending marker remains set so the next cycle retries before new input.
+    /// Drains any earlier latched event-transport error first so later widget callbacks cannot
+    /// supersede it, and on error keeps the pending marker set so the next cycle retries before new input.
     pub(crate) fn flush_revoked_targets(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        self.event_result()?;
         let mut flushed = false;
         let style = self.bundle.skin().clone();
         let atlas = self.bundle.atlas().clone();
@@ -88,6 +90,7 @@ impl WindowManager {
 
     /// Publishes a renderable commit only after every input/callback/layout boundary has completed successfully.
     pub(crate) fn finish_update_cycle(&mut self, dimensions: Dimensioni) {
+        debug_assert!(self.event_error.is_none(), "pending event transport error must be drained before frame commit");
         debug_assert!(self.pending_focus_lost.is_none(), "pending FocusLost must be flushed before frame commit");
         debug_assert!(
             self.surfaces.nodes.iter().all(|node| !node.surface.body.has_pending_capture_lost()),
