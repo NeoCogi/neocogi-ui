@@ -279,11 +279,10 @@ impl IPainter for Recorder {
     /// Validates a complete solid batch before appending; invalid or expired calls publish nothing.
     fn colored_triangles(&mut self, scope: PaintScope, input: NcCopyFromBufferOffset<'_, ColoredVertex>) -> Result<(), NcStatus> {
         self.reserve(scope, core::mem::size_of_val(input.as_slice()), input.len())?;
-        let vertices = input.as_slice();
-        if input.offset() != 0 || !vertices.len().is_multiple_of(3) || vertices.iter().any(|v| !v.x.is_finite() || !v.y.is_finite()) {
+        if input.offset() != 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        self.with_painter(scope, |painter| painter.colored_triangles(vertices))
+        self.with_painter(scope, |painter| painter.colored_triangles(input.as_slice()))
     }
 
     /// Retains the resource outside the command borrow; validation at submission authenticates its owner.

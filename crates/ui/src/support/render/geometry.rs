@@ -36,7 +36,8 @@ pub static UNCLIPPED_RECT: Recti = Recti {
     width: i32::MAX,
     height: i32::MAX,
 };
-use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
+use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_MEMORY, NC_E_OUT_OF_RANGE};
+use neocogi_ui::abi::core::ColoredVertex;
 use neocogi_ui::geometry::{self, WidePoint, WideScalar};
 use rs_math3d::{Color4b, RealVector, Recti, Scalar, Vec2f, Vec2i, Vector};
 use std::ops::Range;
@@ -160,43 +161,55 @@ impl SolidGeometry {
         Ok(SolidTriangleRange::new(start, self.triangles.len()))
     }
 
-    /// Validates, translates, and appends one COM colored-triangle batch directly into the retained
-    /// arena, rolling back on any invalid vertex without allocating a temporary scratch vector.
-    pub fn append_colored_triangles(
+    /// Appends one complete colored batch and prepares the command that will own its range.
+    /// The command reservation only touches caller-owned operation storage. It runs once, after
+    /// coordinate validation, so a malformed batch cannot grow either vector.
+    pub(super) fn append_colored_triangles(
         &mut self,
-        vertices: &[neocogi_ui::abi::core::ColoredVertex],
+        triangles: &[[ColoredVertex; 3]],
         offset: Vec2i,
+        reserve_operation: impl FnOnce() -> Result<(), NcStatus>,
     ) -> Result<Option<SolidTriangleRange>, NcStatus> {
-        if !vertices.len().is_multiple_of(3) {
-            return Err(NC_E_INVALID_ARG);
+        if triangles.is_empty() {
+            return Ok(None);
         }
         let offset = WidePoint::new(geometry::wide_integer(offset.x), geometry::wide_integer(offset.y));
+        let project = |vertex: &ColoredVertex| translated(geometry::wide_fractional_point(Vec2f::new(vertex.x, vertex.y))?, offset);
         let start = self.triangles.len();
-        self.triangles.reserve(vertices.len() / 3);
-        for triangle in vertices.as_chunks::<3>().0 {
-            let mut converted = [SolidVertex {
-                position: Vec2f::new(0.0, 0.0),
-                color: rs_math3d::color4b(0, 0, 0, 0),
-            }; 3];
-            for (slot, vertex) in converted.iter_mut().zip(triangle) {
-                let position = match geometry::wide_fractional_point(Vec2f::new(vertex.x, vertex.y))
-                    .and_then(|point| translated(point, offset))
-                {
-                    Ok(position) => position,
-                    Err(status) => {
-                        self.triangles.truncate(start);
-                        return Err(status);
-                    }
-                };
-                let [r, g, b, a] = vertex.rgba.to_le_bytes();
-                *slot = SolidVertex {
-                    position,
-                    color: rs_math3d::color4b(r, g, b, a),
-                };
+        let reserve_after_conversion = if triangles.len() > self.triangles.capacity() - start {
+            for vertex in triangles.as_flattened() {
+                project(vertex)?;
             }
-            self.triangles.push(SolidTriangle::from(converted));
+            // A failed command allocation must not leave newly allocated triangle storage behind.
+            reserve_operation()?;
+            self.triangles.try_reserve(triangles.len()).map_err(|_| NC_E_OUT_OF_MEMORY)?;
+            None
+        } else {
+            Some(reserve_operation)
+        };
+        let convert = |vertex: &ColoredVertex| {
+            let position = project(vertex)?;
+            let [r, g, b, a] = vertex.rgba.to_le_bytes();
+            Ok::<_, NcStatus>(SolidVertex {
+                position,
+                color: rs_math3d::color4b(r, g, b, a),
+            })
+        };
+        let result = (|| {
+            for [a, b, c] in triangles {
+                self.triangles.push(SolidTriangle::from([convert(a)?, convert(b)?, convert(c)?]));
+            }
+            // With existing capacity, the single conversion pass also validates the batch. A
+            // failed command reservation then rolls back only the unpublished triangle tail.
+            if let Some(reserve) = reserve_after_conversion {
+                reserve()?;
+            }
+            Ok(SolidTriangleRange::new(start, self.triangles.len()))
+        })();
+        if result.is_err() {
+            self.triangles.truncate(start);
         }
-        Ok(SolidTriangleRange::new(start, self.triangles.len()))
+        result
     }
 
     /// Normalizes and expands one line entirely in checked fixed-point math.

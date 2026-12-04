@@ -554,14 +554,20 @@ must still report CHANGED truthfully. The external state, hidden-widget and
 skipped-update obligations above apply equally to this helper. Animation that
 changes only drawing can return NO_CHANGE.
 
-`Painter::colored_triangles` takes local positions and packed RGBA colors. Solid
-content never needs the atlas's white-pixel location: the UI supplies it while
-executing its existing solid geometry commands. Integer `stroke_line`/`fill_polygon`
-and explicit fractional `stroke_line_f32`/`fill_polygon_f32` share the checked
-fixed-point geometry path described above. Line widths are nonnegative, and triangle
-counts are multiples of three. Polygon filling retains the painter's
-existing simple-polygon policy; applications must supply a non-self-intersecting
-boundary in order.
+`Painter::colored_triangles` takes widget-local positions and packed RGBA colors.
+The runtime checks the paint scope and frame budgets before inspecting coordinates.
+The buffer starts at offset zero and contains a multiple of three vertices. The
+first invalid position determines the coordinate error, checked in vertex order
+and independently of clipping. A malformed or over-budget call leaves the retained
+commands and triangle storage unchanged, including capacity. Admitted attempts
+consume frame budget even when coordinate validation or allocation fails. Allocation
+failure returns `NC_E_OUT_OF_MEMORY` and leaves prior commands and geometry intact.
+The runtime supplies the atlas white pixel when executing the batch.
+
+Integer `stroke_line`/`fill_polygon` and explicit fractional
+`stroke_line_f32`/`fill_polygon_f32` share the checked fixed-point geometry path
+described above. Line widths are nonnegative. Polygon filling requires a simple
+boundary in order, with no self-intersection.
 
 `let inner = painter.clipped(rect)?;` creates a borrowed painter value with a
 narrower clip. Commands issued through `inner` intersect that clip with the real

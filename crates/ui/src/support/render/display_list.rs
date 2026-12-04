@@ -243,7 +243,18 @@ impl DisplayList {
         vertices: &[neocogi_ui::abi::core::ColoredVertex],
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(core::mem::size_of_val(vertices), vertices.len())?;
-        if let Some(range) = self.solid_geometry.append_colored_triangles(vertices, origin)? {
+        let (triangles, []) = vertices.as_chunks::<3>() else {
+            return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
+        };
+        let start = self.solid_geometry.triangles().len();
+        let needs_operation = self.adjacent_solid_range(clip, start).is_none();
+        let range = self.solid_geometry.append_colored_triangles(triangles, origin, || {
+            if needs_operation {
+                self.ops.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
+            }
+            Ok(())
+        })?;
+        if let Some(range) = range {
             self.push_solid_range(clip, range);
         }
         Ok(())
@@ -350,19 +361,24 @@ impl DisplayList {
         Ok(())
     }
 
+    /// Finds the previous solid range that can own the next triangle tail without a new command.
+    fn adjacent_solid_range(&mut self, clip: Recti, start: usize) -> Option<&mut SolidTriangleRange> {
+        match self.ops.last_mut()? {
+            DrawOp {
+                clip: previous_clip,
+                kind: DrawKind::SolidTriangles { triangles },
+            } if same_rect(*previous_clip, clip) && triangles.as_range().end == start => Some(triangles),
+            _ => None,
+        }
+    }
+
     /// Associates one newly appended geometry range with operation ordering and clipping.
     fn push_solid_range(&mut self, clip: Recti, range: SolidTriangleRange) {
-        if let Some(DrawOp {
-            clip: previous_clip,
-            kind: DrawKind::SolidTriangles { triangles: previous_triangles },
-        }) = self.ops.last_mut()
-            && same_rect(*previous_clip, clip)
-            && previous_triangles.extend(&range)
-        {
-            return;
+        if let Some(previous) = self.adjacent_solid_range(clip, range.as_range().start) {
+            previous.extend(&range);
+        } else {
+            self.push(clip, DrawKind::SolidTriangles { triangles: range });
         }
-
-        self.push(clip, DrawKind::SolidTriangles { triangles: range });
     }
 
     /// Appends an opaque payload with its effective clip.
@@ -592,6 +608,89 @@ mod tests {
         assert_eq!(list.text, "retry");
     }
 
+    /// Both an invalid first position and a translated failure at the tail leave growth unattempted.
+    #[test]
+    fn rejected_colored_triangles_leave_cold_and_growing_arenas_unchanged() {
+        use crate::test_allocator::AllocationMeasurement;
+        use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
+        use neocogi_ui::abi::core::ColoredVertex;
+
+        let mut list = DisplayList::new();
+        let clip = Recti::new(0, 0, 20, 20);
+        let origin = Vec2i::new(0, 0);
+        let triangle = [
+            ColoredVertex { x: 0.0, y: 0.0, rgba: 0x01020304 },
+            ColoredVertex { x: 2.0, y: 0.0, rgba: 0x05060708 },
+            ColoredVertex { x: 0.0, y: 2.0, rgba: 0x090a0b0c },
+        ];
+        let mut vertices = triangle.repeat(8192);
+        vertices[0].x = 131_073.0;
+        let measurement = AllocationMeasurement::begin();
+        let result = list.push_colored_triangles(clip, origin, &vertices);
+        assert_eq!(measurement.finish().events, 0);
+        assert_eq!(result, Err(NC_E_OUT_OF_RANGE));
+        assert!(list.is_empty());
+        assert_eq!(list.ops.capacity(), 0);
+        assert_eq!(list.solid_geometry.triangle_capacity(), 0);
+        list.clear();
+        assert_eq!(list.ops.capacity(), 0);
+        assert_eq!(list.solid_geometry.triangle_capacity(), 0);
+
+        list.push_colored_triangles(clip, origin, &triangle).unwrap();
+        let triangle_capacity = list.solid_geometry.triangle_capacity();
+        let op_capacity = list.ops.capacity();
+        assert!(vertices.len() / 3 + 1 > triangle_capacity);
+        vertices[0] = triangle[0];
+        // The original coordinate is legal, but the origin takes it beyond the drawable domain.
+        vertices.last_mut().unwrap().x = 131_072.0;
+        let measurement = AllocationMeasurement::begin();
+        let result = list.push_colored_triangles(Recti::default(), Vec2i::new(1, 0), &vertices);
+        assert_eq!(measurement.finish().events, 0);
+        assert_eq!(result, Err(NC_E_OUT_OF_RANGE));
+        assert_eq!(list.ops.capacity(), op_capacity);
+        assert_eq!(list.solid_geometry.triangle_capacity(), triangle_capacity);
+        assert_eq!(list.ops.len(), 1);
+        assert_eq!(list.solid_geometry.triangles().len(), 1);
+        assert!(matches!(&list.ops[0].kind, DrawKind::SolidTriangles { triangles } if triangles.as_range() == (0..1)));
+
+        list.clear();
+        *vertices.last_mut().unwrap() = triangle[2];
+        list.push_colored_triangles(clip, origin, &vertices).unwrap();
+        assert_eq!(list.solid_geometry.triangles().len(), 8192);
+    }
+
+    /// A batch that fits the triangle arena can still require a new command. Validate it before
+    /// allowing the full command vector to grow and roll back a valid triangle before a bad tail.
+    #[test]
+    fn rejected_colored_triangles_leave_full_command_vector_unchanged() {
+        use crate::test_allocator::AllocationMeasurement;
+        use neocogi_ui::abi::core::ColoredVertex;
+
+        let mut list = DisplayList::new();
+        let clip = Recti::new(0, 0, 20, 20);
+        let origin = Vec2i::new(0, 0);
+        let point = ColoredVertex { x: 1.0, y: 2.0, rgba: 0x01020304 };
+        list.solid_geometry.reserve_triangles(3);
+        list.push_colored_triangles(clip, origin, &[point; 3]).unwrap();
+        while list.ops.len() < list.ops.capacity() {
+            list.push_nine_patch(clip, clip, NinePatch::solid(color(1, 2, 3, 255))).unwrap();
+        }
+
+        let op_capacity = list.ops.capacity();
+        let triangle_capacity = list.solid_geometry.triangle_capacity();
+        let mut invalid = [point; 6];
+        invalid[5].x = f32::NAN;
+        let measurement = AllocationMeasurement::begin();
+        let result = list.push_colored_triangles(Recti::new(1, 1, 18, 18), origin, &invalid);
+        assert_eq!(measurement.finish().events, 0);
+        assert_eq!(result, Err(neocogi_com_sdk::NC_E_INVALID_ARG));
+        assert_eq!(list.ops.len(), op_capacity);
+        assert_eq!(list.ops.capacity(), op_capacity);
+        assert_eq!(list.solid_geometry.triangle_capacity(), triangle_capacity);
+        assert_eq!(list.solid_geometry.triangles().len(), 1);
+        assert!(matches!(&list.ops[0].kind, DrawKind::SolidTriangles { triangles } if triangles.as_range() == (0..1)));
+    }
+
     /// Warmed colored-triangle recording reuses retained capacity without temporary heap allocations,
     /// supports virtual origins beyond 131,072 pixels, and rolls back atomically on an invalid tail vertex.
     #[test]
@@ -621,9 +720,9 @@ mod tests {
         // Wide virtual origin beyond 131,072 pixels translates accurately into visible coordinates.
         let wide_origin = Vec2i::new(131_073, -135_000);
         let wide_batch = [
-            ColoredVertex { x: -131_000.0, y: 131_000.0, rgba: 0xFFFF_FFFF },
-            ColoredVertex { x: -130_990.0, y: 131_000.0, rgba: 0xFFFF_FFFF },
-            ColoredVertex { x: -130_995.0, y: 131_015.0, rgba: 0xFFFF_FFFF },
+            ColoredVertex { x: -131_000.0, y: 131_000.0, rgba: 0x01020304 },
+            ColoredVertex { x: -130_990.0, y: 131_000.0, rgba: 0x05060708 },
+            ColoredVertex { x: -130_995.0, y: 131_015.0 + 1.5 / 64.0, rgba: 0x090a0b0c },
         ];
         list.push_colored_triangles(clip, wide_origin, &wide_batch).unwrap();
         assert_eq!(list.ops.len(), 1);
@@ -631,7 +730,12 @@ mod tests {
         let tri = list.solid_geometry.triangles()[0];
         assert_eq!((tri.vertices()[0].position.x, tri.vertices()[0].position.y), (73.0, -4000.0));
         assert_eq!((tri.vertices()[1].position.x, tri.vertices()[1].position.y), (83.0, -4000.0));
-        assert_eq!((tri.vertices()[2].position.x, tri.vertices()[2].position.y), (78.0, -3985.0));
+        assert_eq!((tri.vertices()[2].position.x, tri.vertices()[2].position.y), (78.0, -3985.0 + 2.0 / 64.0));
+        let colors = tri.vertices().map(|vertex| {
+            let color = vertex.color;
+            u32::from_le_bytes([color.x, color.y, color.z, color.w])
+        });
+        assert_eq!(colors, [0x01020304, 0x05060708, 0x090a0b0c]);
 
         // An invalid last vertex must roll back the entire batch and leave prior geometry intact.
         let invalid_tail = [

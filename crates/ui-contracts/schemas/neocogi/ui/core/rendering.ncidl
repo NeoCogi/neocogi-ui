@@ -44,9 +44,13 @@ interface IPainter {
     fn fill_polygon(&mut self, scope: PaintScope, points: &[Point], rgba: u32) -> Result<()>;
     /// Explicit fractional polygon input, using the same checked fixed-point tessellator.
     fn fill_polygon_f32(&mut self, scope: PaintScope, points: &[PaintPoint], rgba: u32) -> Result<()>;
-    /// Records solid triangles in widget-local coordinates. The complete input starts at offset zero,
-    /// has a multiple of three vertices and bounded finite fractional UI positions. Atlas mapping belongs
-    /// to the UI implementation and follows the currently installed resource revision.
+    /// Records a complete batch of solid triangles in widget-local coordinates. The input starts at
+    /// offset zero and has a multiple of three vertices. After scope and budget checks, finite
+    /// bounded local coordinates and their translated positions are checked in input order,
+    /// independently of clipping. Malformed or over-budget batches publish no geometry and grow
+    /// no retained storage.
+    /// Allocation failure returns NC_E_OUT_OF_MEMORY without publishing a partial batch.
+    /// Atlas mapping follows the UI implementation's current resource revision.
     fn colored_triangles(&mut self, scope: PaintScope, vertices: &[ColoredVertex]) -> Result<()>;
     /// Records complete atlas triangles in local coordinates; offset is zero,
     /// length is divisible by three. Positions enter bounded fixed UI geometry. Both floating-point

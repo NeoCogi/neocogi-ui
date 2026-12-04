@@ -367,3 +367,147 @@ fn painter_facade_clips_large_virtual_content_after_scroll_translation() {
     let clip = context.display_list.ops[0].clip;
     assert_eq!((clip.x, clip.y, clip.width, clip.height), (100, 20, 20, 20));
 }
+
+/// A raw readable COM buffer uses the same first-invalid-coordinate rule as native recording.
+#[test]
+fn colored_triangle_errors_use_scope_and_budget_before_vertex_order() {
+    use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
+    use neocogi_platform_contracts::render::abi::MAX_DRAW_INPUT_BYTES;
+
+    let local = recorder(std::rc::Rc::default(), 1);
+    let mut painter: ComPtr<IPainterAbi> = local.query().unwrap();
+    let mut vertices = [ColoredVertex { x: 50.0, y: 20.0, rgba: 0x01020304 }; 3];
+    let bytes = core::mem::size_of_val(&vertices);
+    local
+        .try_borrow_mut()
+        .unwrap()
+        .context
+        .as_mut()
+        .unwrap()
+        .display_list
+        .reserve_draw(MAX_DRAW_INPUT_BYTES - 2 * bytes, 0)
+        .unwrap();
+
+    vertices[0].x = 131_073.0;
+    vertices[2].x = f32::NAN;
+    let empty = PaintScope { invocation: 1, clip: Rect::default() };
+    assert_eq!(
+        painter.colored_triangles(scope(2), NcCopyFromBufferOffset::new(0, &vertices)),
+        Err(UI_E_EXPIRED_SCOPE)
+    );
+    assert_eq!(
+        painter.colored_triangles(empty, NcCopyFromBufferOffset::new(0, &vertices)),
+        Err(NC_E_OUT_OF_RANGE)
+    );
+    vertices[0].x = 50.0;
+    assert_eq!(
+        painter.colored_triangles(empty, NcCopyFromBufferOffset::new(0, &vertices)),
+        Err(NC_E_INVALID_ARG)
+    );
+    assert_eq!(
+        painter.colored_triangles(empty, NcCopyFromBufferOffset::new(0, &vertices)),
+        Err(NC_E_OUT_OF_RANGE)
+    );
+
+    let context = local.try_borrow_mut().unwrap().finish(1).unwrap();
+    assert!(context.display_list.is_empty());
+    assert_eq!(context.display_list.ops.capacity(), 0);
+    assert_eq!(context.display_list.solid_geometry.triangle_capacity(), 0);
+}
+
+/// Generated painter calls can recover from either cold allocation failure and from a warm
+/// triangle append that rolls back when it cannot allocate its required new draw command.
+#[test]
+fn colored_triangle_allocation_failure_preserves_previous_ranges_and_allows_retry() {
+    use crate::runtime::render::display_list::DrawKind;
+    use crate::test_allocator::AllocationMeasurement;
+    use neocogi_com_sdk::NC_E_OUT_OF_MEMORY;
+    use std::num::NonZeroUsize;
+
+    for (needs_triangle_growth, denied_request) in [(true, 1), (true, 2), (false, 1)] {
+        let local = recorder(std::rc::Rc::default(), 1);
+        let mut painter: ComPtr<IPainterAbi> = local.query().unwrap();
+        let scope = scope(1);
+        let vertices = [
+            ColoredVertex { x: 50.0, y: 20.0, rgba: 0x01020304 },
+            ColoredVertex { x: 52.0, y: 20.0, rgba: 0x05060708 },
+            ColoredVertex { x: 50.0, y: 22.0, rgba: 0x090a0b0c },
+        ];
+        painter.colored_triangles(scope, NcCopyFromBufferOffset::new(0, &vertices)).unwrap();
+        let (op_capacity, triangle_capacity) = {
+            let current = local.try_borrow_mut().unwrap();
+            let list = &current.context.as_ref().unwrap().display_list;
+            assert_eq!(list.ops.len(), 1);
+            (list.ops.capacity(), list.solid_geometry.triangle_capacity())
+        };
+        for _ in 1..op_capacity {
+            painter.fill(scope, scope.clip, 0xff010203).unwrap();
+        }
+        let copies = if needs_triangle_growth { triangle_capacity } else { 1 };
+        assert!(needs_triangle_growth || triangle_capacity > 1);
+        let batch = vertices.repeat(copies);
+
+        let measurement = AllocationMeasurement::begin_denying(NonZeroUsize::new(denied_request).unwrap());
+        let result = painter.colored_triangles(scope, NcCopyFromBufferOffset::new(0, &batch));
+        let counts = measurement.finish();
+        assert_eq!(result, Err(NC_E_OUT_OF_MEMORY));
+        assert_eq!(counts.denied, 1);
+        assert_eq!(counts.events as usize, denied_request - 1);
+
+        {
+            let current = local.try_borrow_mut().unwrap();
+            let list = &current.context.as_ref().unwrap().display_list;
+            assert_eq!(list.ops.len(), op_capacity);
+            assert_eq!(list.solid_geometry.triangles().len(), 1);
+            assert_eq!(list.solid_geometry.triangle_capacity(), triangle_capacity);
+            assert!(matches!(&list.ops[0].kind, DrawKind::SolidTriangles { triangles } if triangles.as_range() == (0..1)));
+            if denied_request == 2 {
+                assert!(list.ops.capacity() > op_capacity);
+            } else {
+                assert_eq!(list.ops.capacity(), op_capacity);
+            }
+        }
+
+        painter.colored_triangles(scope, NcCopyFromBufferOffset::new(0, &batch)).unwrap();
+        let context = local.try_borrow_mut().unwrap().finish(1).unwrap();
+        let list = &context.display_list;
+        assert_eq!(list.ops.len(), op_capacity + 1);
+        assert_eq!(list.solid_geometry.triangles().len(), 1 + copies);
+        assert!(matches!(&list.ops[op_capacity].kind, DrawKind::SolidTriangles { triangles } if triangles.as_range() == (1..1 + copies)));
+    }
+}
+
+/// Exercise the cold and warmed allocation counts through the generated painter for both
+/// a small application batch and a large batch whose capacity growth runs preflight.
+#[test]
+fn colored_triangle_com_recording_reuses_warmed_capacity_for_small_and_large_batches() {
+    use crate::test_allocator::AllocationMeasurement;
+
+    for triangles in [1, 8192] {
+        let local = recorder(std::rc::Rc::default(), 1);
+        let mut painter: ComPtr<IPainterAbi> = local.query().unwrap();
+        let vertices = [
+            ColoredVertex { x: 50.0, y: 20.0, rgba: 0x01020304 },
+            ColoredVertex { x: 52.0, y: 20.0, rgba: 0x05060708 },
+            ColoredVertex { x: 50.0, y: 22.0, rgba: 0x090a0b0c },
+        ]
+        .repeat(triangles);
+        let paint_scope = scope(1);
+        let buffer = NcCopyFromBufferOffset::new(0, &vertices);
+        let cold = AllocationMeasurement::begin();
+        painter.colored_triangles(paint_scope, buffer).unwrap();
+        assert_eq!(cold.finish().events, 2, "cold recording grows both vectors");
+
+        let warm = AllocationMeasurement::begin();
+        for _ in 0..32 {
+            local.try_borrow_mut().unwrap().context.as_mut().unwrap().display_list.clear();
+            painter.colored_triangles(paint_scope, buffer).unwrap();
+        }
+        let warmed = warm.finish();
+        assert_eq!(warmed.events, 0);
+        assert_eq!(warmed.deallocations, 0);
+        let context = local.try_borrow_mut().unwrap().finish(1).unwrap();
+        assert_eq!(context.display_list.ops.len(), 1);
+        assert_eq!(context.display_list.solid_geometry.triangles().len(), triangles);
+    }
+}
