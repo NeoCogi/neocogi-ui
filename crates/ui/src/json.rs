@@ -7,9 +7,6 @@ use neocogi_com_sdk::{ComDeserialize, ComSerialize};
 use neocogi_ui_contracts::serialization::Formats;
 pub use neocogi_com_sdk::serialization::{Error, Limits};
 
-/// Validated plugin catalog documents with their independent byte policy.
-pub mod catalog;
-
 /// Maximum traversal policy shared by editable UI documents and theme recipes.
 /// The provider also enforces its own finite JSON syntax depth and node budgets.
 pub fn limits() -> Limits {

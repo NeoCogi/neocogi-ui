@@ -337,7 +337,7 @@ impl IDesignWidgetCatalog for ExtensionProviderObject {
             &CounterAbi::EVENT_SOURCE,
         )
         .map_err(|_| NC_E_INVALID_ARG)?;
-        let bytes = neocogi_ui::json::catalog::encode(&self.formats, &manifest).map_err(|_| NC_E_INVALID_ARG)?;
+        let bytes = neocogi_ui_contracts::design::catalog::encode(&self.formats, &manifest).map_err(|_| NC_E_INVALID_ARG)?;
         let required = u32::try_from(bytes.len()).map_err(|_| NC_E_INVALID_ARG)?;
         if output.capacity() >= bytes.len() {
             output.extend_from_slice(&bytes)?;

@@ -35,7 +35,7 @@ Errors are owned `neocogi_com_sdk::serialization::Error` values with the origina
 status, message, field/index path and available source coordinates. No Rust
 error or parser object crosses a plugin boundary.
 
-`json::catalog::{encode,decode}` validates descriptor revision 14 and its
+`neocogi_ui_contracts::design::catalog::{encode,decode}` validates descriptor revision 14 and its
 64 KiB complete-byte limit before catalog publication. Generated contract values
 remain in `neocogi-ui-contracts`. Opaque plugin settings and saved UI components
 use the SDK's separate NCB-v1 codec.

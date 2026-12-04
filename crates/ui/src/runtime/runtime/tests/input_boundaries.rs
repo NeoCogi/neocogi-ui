@@ -2228,3 +2228,66 @@ fn choice_menu_submit_error_still_hides_popup() {
     assert_eq!(ui.update(SIZE), Ok(()));
     assert_eq!(menu.selection().unwrap(), ChoiceSelection::Selected(2));
 }
+
+/// WidgetFactory::leaf rejects invalid KEYBOARD bits at construction and forbids creation during measure/paint.
+#[test]
+fn leaf_factory_enforces_mutation_phase_and_validates_properties_at_construction() {
+    struct InvalidKeyboardLeaf;
+    impl neocogi_ui::LeafContent for InvalidKeyboardLeaf {
+        const KEYBOARD: u16 = 0x8000;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 10, height: 10 })
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct TooltipFrameLeaf;
+    impl neocogi_ui::LeafContent for TooltipFrameLeaf {
+        const FRAME: neocogi_ui::WidgetFrame = neocogi_ui::WidgetFrame::Tooltip;
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 10, height: 10 })
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+    struct PhaseProbe {
+        factory: neocogi_ui::WidgetFactory,
+        measure_status: Rc<Cell<Option<NcStatus>>>,
+    }
+    impl neocogi_ui::LeafContent for PhaseProbe {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            self.measure_status
+                .set(Some(self.factory.leaf(TooltipFrameLeaf, WidgetOptions::NONE).err().unwrap()));
+            Ok(Size { width: 20, height: 20 })
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    assert!(matches!(
+        ui.widgets().leaf(InvalidKeyboardLeaf, WidgetOptions::NONE),
+        Err(NC_E_INVALID_ARG)
+    ));
+    // WidgetFrame::Tooltip (19) must now pass both construction and mount validation.
+    let tooltip_leaf = ui.widgets().leaf(TooltipFrameLeaf, WidgetOptions::NONE).unwrap();
+    let _tooltip_window = ui.window("Tooltip frame", RECT, tooltip_leaf).unwrap();
+
+    let measure_status = Rc::new(Cell::new(None));
+    let probe = ui
+        .widgets()
+        .leaf(
+            PhaseProbe {
+                factory: ui.widgets().clone(),
+                measure_status: measure_status.clone(),
+            },
+            WidgetOptions::NONE,
+        )
+        .unwrap();
+    let _window = ui.window("Phase probe", RECT, probe).unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(measure_status.get(), Some(UI_E_BUSY));
+}

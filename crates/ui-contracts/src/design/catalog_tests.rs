@@ -1,11 +1,23 @@
 //! Catalog producers and consumers share validation and text-admission rules.
-use super::{encode, decode};
-use neocogi_ui_contracts::design::*;
-use crate::json;
+use super::catalog::{decode, encode};
+use crate::design::*;
+use neocogi_com_sdk::serialization::Limits;
+
+fn test_formats() -> crate::serialization::Formats {
+    crate::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}
+
+fn unguarded_json_to_vec<T: neocogi_com_sdk::ComSerialize + ?Sized>(formats: &crate::serialization::Formats, value: &T) -> Result<Vec<u8>, String> {
+    formats
+        .json(Limits { depth: 128, ..Limits::default() })
+        .serialize(value)
+        .map_err(|error| error.to_string())
+}
 
 /// Every admitted shape fits the entire wire envelope; named graph traversal stays separate.
 #[test]
 fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec() {
+    let formats = test_formats();
     for nodes in 1..=70 {
         for form in 0..3 {
             let mut expression = DesignValueType::Scalar("u32".into());
@@ -17,7 +29,7 @@ fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec
                 };
             }
             for envelope in 0..3 {
-                let mut manifest = counter_manifest();
+                let mut manifest = counter_manifest(&formats);
                 let field = DesignField {
                     name: "value".into(),
                     ty: expression.clone(),
@@ -34,18 +46,14 @@ fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec
                     }
                     _ => unreachable!(),
                 }
-                let unguarded = json::to_vec(&crate::test_formats(), &manifest);
+                let unguarded = unguarded_json_to_vec(&formats, &manifest);
                 if nodes <= MAX_DESIGN_EXPRESSION_NODES {
-                    let bytes = encode(&crate::test_formats(), &manifest).unwrap();
-                    assert_eq!(
-                        decode(&crate::test_formats(), &bytes).unwrap(),
-                        manifest,
-                        "nodes={nodes} form={form} envelope={envelope}"
-                    );
+                    let bytes = encode(&formats, &manifest).unwrap();
+                    assert_eq!(decode(&formats, &bytes).unwrap(), manifest, "nodes={nodes} form={form} envelope={envelope}");
                 } else {
-                    assert!(encode(&crate::test_formats(), &manifest).is_err());
+                    assert!(encode(&formats, &manifest).is_err());
                     if let Ok(bytes) = unguarded {
-                        assert!(decode(&crate::test_formats(), &bytes).is_err());
+                        assert!(decode(&formats, &bytes).is_err());
                     }
                 }
             }
@@ -56,17 +64,18 @@ fn expression_admission_round_trips_complete_envelopes_through_the_guarded_codec
 /// Transport, display and catalog validation must retain weak field ownership.
 #[test]
 fn weak_capability_metadata_round_trips_without_becoming_a_strong_object() {
+    let formats = test_formats();
     let weak = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakObject("example.Service"));
     assert_eq!(weak.to_string(), "WeakComPtr<example.Service>");
     assert_ne!(weak, DesignValueType::Object("example.Service".into()));
-    let json = json::to_string(&crate::test_formats(), &weak).unwrap();
-    assert_eq!(json::from_str::<DesignValueType>(&crate::test_formats(), &json).unwrap(), weak);
+    let bytes = unguarded_json_to_vec(&formats, &weak).unwrap();
+    assert_eq!(formats.json(Limits { depth: 128, ..Limits::default() }).deserialize::<DesignValueType>(&bytes).unwrap(), weak);
     let widget = DesignValueType::from(&neocogi_com_sdk::idl_metadata::ValueType::WeakBoxObject("example.Widget"));
     assert_eq!(widget.to_string(), "WeakComBox<example.Widget>");
     assert_ne!(widget, DesignValueType::WeakObject("example.Widget".into()));
-    let json = json::to_string(&crate::test_formats(), &widget).unwrap();
-    assert_eq!(json::from_str::<DesignValueType>(&crate::test_formats(), &json).unwrap(), widget);
-    let mut manifest = counter_manifest();
+    let bytes = unguarded_json_to_vec(&formats, &widget).unwrap();
+    assert_eq!(formats.json(Limits { depth: 128, ..Limits::default() }).deserialize::<DesignValueType>(&bytes).unwrap(), widget);
+    let mut manifest = counter_manifest(&formats);
     let DesignShape::Enum(variants) = &mut manifest.interface.values[0].shape else {
         panic!("event enum")
     };
@@ -78,11 +87,11 @@ fn weak_capability_metadata_round_trips_without_becoming_a_strong_object() {
 }
 
 /// Supplies one complete stream for validation-boundary tests.
-fn counter_manifest() -> DesignWidgetManifest {
+fn counter_manifest(formats: &crate::serialization::Formats) -> DesignWidgetManifest {
     let mut manifest = DesignWidgetManifest {
         version: DESIGN_DESCRIPTOR_VERSION,
         kind: "example.counter".into(),
-        defaults: encode_settings(&crate::test_formats(), &0i32).unwrap(),
+        defaults: encode_settings(formats, &0i32).unwrap(),
         interface: DesignInterface {
             iid: [1; 16],
             signature: [2; 32],
@@ -114,7 +123,8 @@ fn counter_manifest() -> DesignWidgetManifest {
 /// Event identities and getter graph edges are checked before editor use.
 #[test]
 fn event_interfaces_validate_identities_and_getters() {
-    let valid = counter_manifest();
+    let formats = test_formats();
+    let valid = counter_manifest(&formats);
     for corrupt in 0..7 {
         let mut manifest = valid.clone();
         match corrupt {
@@ -130,40 +140,40 @@ fn event_interfaces_validate_identities_and_getters() {
             6 => manifest.interface.events[0].fields[0].ty = DesignValueType::Named("example.Missing".into()),
             _ => unreachable!(),
         }
-        assert!(encode(&crate::test_formats(), &manifest).is_err(), "corruption {corrupt}");
-        assert!(decode(&crate::test_formats(), &json::to_vec(&crate::test_formats(), &manifest).unwrap()).is_err());
+        assert!(encode(&formats, &manifest).is_err(), "corruption {corrupt}");
+        assert!(decode(&formats, &unguarded_json_to_vec(&formats, &manifest).unwrap()).is_err());
     }
 }
 
 /// A copied catalog description retains typed metadata and checks defaults.
 #[test]
 fn manifest_round_trip_and_validation_guard_generated_bindings() {
-    let manifest = counter_manifest();
-    assert_eq!(
-        decode(&crate::test_formats(), &encode(&crate::test_formats(), &manifest).unwrap()).unwrap(),
-        manifest
-    );
+    let formats = test_formats();
+    let manifest = counter_manifest(&formats);
+    assert_eq!(decode(&formats, &encode(&formats, &manifest).unwrap()).unwrap(), manifest);
     let mut invalid = manifest.clone();
     invalid.version += 1;
-    assert!(encode(&crate::test_formats(), &invalid).is_err());
+    assert!(encode(&formats, &invalid).is_err());
     invalid = manifest.clone();
     invalid.interface.rust_abi = "example_contracts::CounterAbi; panic!()".into();
-    assert!(encode(&crate::test_formats(), &invalid).is_err());
+    assert!(encode(&formats, &invalid).is_err());
+    invalid = manifest.clone();
+    invalid.interface.signature = [0; 32];
+    assert!(encode(&formats, &invalid).is_err());
     invalid = manifest.clone();
     invalid.defaults.resize(MAX_SETTINGS_BYTES + 1, 0);
-    assert!(encode(&crate::test_formats(), &invalid).is_err());
+    assert!(encode(&formats, &invalid).is_err());
 }
+
 /// Producers and COM consumers must apply the same complete binding-path grammar.
 #[test]
 fn rust_binding_paths_share_com_policy_and_report_the_metadata_field() {
+    let formats = test_formats();
     for prefix in ["example_contracts", "example_contracts::r#type", "::example_contracts::r#gen"] {
-        let mut manifest = counter_manifest();
+        let mut manifest = counter_manifest(&formats);
         manifest.interface.rust_abi = format!("{prefix}::CounterAbi");
         manifest.interface.values[0].rust_type = format!("{prefix}::CounterEvent");
-        assert_eq!(
-            decode(&crate::test_formats(), &encode(&crate::test_formats(), &manifest).unwrap()).unwrap(),
-            manifest
-        );
+        assert_eq!(decode(&formats, &encode(&formats, &manifest).unwrap()).unwrap(), manifest);
     }
     for path in [
         "api::type::Event",
@@ -182,17 +192,15 @@ fn rust_binding_paths_share_com_policy_and_report_the_metadata_field() {
     ] {
         let reason = neocogi_com_sdk::validate_rust_path(path).unwrap_err().to_string();
         for (field, is_interface) in [("interface.rust_abi", true), ("interface.values[0].rust_type", false)] {
-            let mut manifest = counter_manifest();
+            let mut manifest = counter_manifest(&formats);
             match is_interface {
                 true => manifest.interface.rust_abi = path.into(),
                 false => manifest.interface.values[0].rust_type = path.into(),
             }
-            let error = encode(&crate::test_formats(), &manifest).unwrap_err();
+            let error = encode(&formats, &manifest).unwrap_err();
             assert!(error.contains("example.counter") && error.contains(field) && error.contains(&reason), "{error}");
-            // An external producer can bypass encode, so decoding must enforce
-            // the identical rule on structurally valid, owned COM JSON storage.
-            let forged = json::to_vec(&crate::test_formats(), &manifest).unwrap();
-            assert_eq!(decode(&crate::test_formats(), &forged).unwrap_err(), error);
+            let forged = unguarded_json_to_vec(&formats, &manifest).unwrap();
+            assert_eq!(decode(&formats, &forged).unwrap_err(), error);
         }
     }
 }
@@ -200,7 +208,8 @@ fn rust_binding_paths_share_com_policy_and_report_the_metadata_field() {
 /// Logical names are graph identities; only explicit Rust bindings become source.
 #[test]
 fn logical_names_do_not_use_rust_keyword_rules() {
-    let mut manifest = counter_manifest();
+    let formats = test_formats();
+    let mut manifest = counter_manifest(&formats);
     manifest.interface.events[0].fields[0].ty = DesignValueType::Named("example.type".into());
     manifest.interface.values[0].qualified_name = "example.type".into();
     manifest.interface.values[0].rust_type = "example_contracts::r#type".into();
@@ -210,40 +219,43 @@ fn logical_names_do_not_use_rust_keyword_rules() {
 /// Both NCB directions admit exactly the same byte boundary and reject trailing data.
 #[test]
 fn settings_encoding_and_decoding_share_the_exact_byte_boundary() {
-    let overhead = encode_settings(&crate::test_formats(), "").unwrap().len();
+    let formats = test_formats();
+    let overhead = encode_settings(&formats, "").unwrap().len();
     let text = "x".repeat(MAX_SETTINGS_BYTES - overhead);
-    let bytes = encode_settings(&crate::test_formats(), text.as_str()).unwrap();
+    let bytes = encode_settings(&formats, text.as_str()).unwrap();
     assert_eq!(bytes.len(), MAX_SETTINGS_BYTES);
-    assert_eq!(decode_settings::<String>(&crate::test_formats(), &bytes).unwrap(), text);
-    assert!(encode_settings(&crate::test_formats(), (text + "x").as_str()).is_err());
+    assert_eq!(decode_settings::<String>(&formats, &bytes).unwrap(), text);
+    assert!(encode_settings(&formats, (text + "x").as_str()).is_err());
     let mut excessive = bytes;
     excessive.push(0);
-    assert!(decode_settings::<String>(&crate::test_formats(), &excessive).is_err());
-    assert!(decode_settings::<bool>(&crate::test_formats(), &[2]).is_err());
+    assert!(decode_settings::<String>(&formats, &excessive).is_err());
+    assert!(decode_settings::<bool>(&formats, &[2]).is_err());
 }
 
 /// Catalog COM JSON text has its own output ceiling, including expansion of opaque bytes.
 #[test]
 fn oversized_descriptor_is_rejected_before_output_materialization() {
-    let mut manifest = counter_manifest();
+    let formats = test_formats();
+    let mut manifest = counter_manifest(&formats);
     manifest.defaults = vec![255; MAX_DESIGN_DESCRIPTOR_BYTES];
-    assert!(encode(&crate::test_formats(), &manifest).is_err());
-    assert!(decode(&crate::test_formats(), &json::to_vec(&crate::test_formats(), &manifest).unwrap()).is_err());
+    assert!(encode(&formats, &manifest).is_err());
+    assert!(decode(&formats, &unguarded_json_to_vec(&formats, &manifest).unwrap()).is_err());
 }
 
-/// The new text transport rejects retired JSON and enforces the exact complete descriptor ceiling.
+/// The text transport rejects retired JSON and enforces the exact complete descriptor ceiling.
 #[test]
 fn catalog_text_has_exact_limits_and_no_json_fallback() {
-    assert!(decode(&crate::test_formats(), br#"{"version":12}"#).is_err());
-    let mut manifest = counter_manifest();
-    let available = MAX_DESIGN_DESCRIPTOR_BYTES - encode(&crate::test_formats(), &manifest).unwrap().len();
+    let formats = test_formats();
+    assert!(decode(&formats, br#"{"version":12}"#).is_err());
+    let mut manifest = counter_manifest(&formats);
+    let available = MAX_DESIGN_DESCRIPTOR_BYTES - encode(&formats, &manifest).unwrap().len();
     manifest.kind.push_str(&"x".repeat(available));
-    let exact = encode(&crate::test_formats(), &manifest).unwrap();
+    let exact = encode(&formats, &manifest).unwrap();
     assert_eq!(exact.len(), MAX_DESIGN_DESCRIPTOR_BYTES);
-    assert_eq!(decode(&crate::test_formats(), &exact).unwrap(), manifest);
+    assert_eq!(decode(&formats, &exact).unwrap(), manifest);
     manifest.kind.push('x');
-    assert!(encode(&crate::test_formats(), &manifest).is_err());
+    assert!(encode(&formats, &manifest).is_err());
     let mut excessive = exact;
     excessive.push(b' ');
-    assert!(decode(&crate::test_formats(), &excessive).is_err());
+    assert!(decode(&formats, &excessive).is_err());
 }

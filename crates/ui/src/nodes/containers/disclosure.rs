@@ -151,7 +151,7 @@ impl Disclosure {
 /// Dispatcher-addressable disclosure header.
 ///
 /// The header owns no descendants and shares only expansion data with its layout parent.
-#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::core::ITextContent, neocogi_ui::abi::core::ILeafLayout), ownership = exclusive)]
+#[neocogi_com_sdk::com_object(interfaces(neocogi_ui::abi::core::ITextContent, neocogi_ui::abi::core::IFontStyle, neocogi_ui::abi::core::ILeafLayout), ownership = exclusive)]
 struct DisclosureHeader {
     /// Non-semantic COM lifecycle and host-backed phase resources.
     runtime: crate::nodes::widget_object::WidgetRuntime,
@@ -159,6 +159,8 @@ struct DisclosureHeader {
     model: Rc<DisclosureState>,
     /// Owned text shared by measurement and painting.
     label: String,
+    /// Semantic or named font resolved during measurement and painting.
+    font: crate::nodes::FontRef,
     /// Chooses indentation and the common frame appearance.
     variant: DisclosureVariant,
 }
@@ -169,8 +171,8 @@ impl DisclosureHeader {
         // Resolve icon and text metrics independently, then build the one-row content preference.
         let padding = style.metrics().padding.max(0);
         let vertical_pad = (padding / 2).max(1);
-        let body_font = style.resolve_font_role(atlas, crate::nodes::FontRole::Body);
-        let font_height = atlas.get_font_height(body_font) as i32;
+        let font = style.resolve_font(atlas, &self.font);
+        let font_height = atlas.get_font_height(font) as i32;
         // Expansion changes only presentation state, not the header's retained allocation. Reserve
         // the component-wise maximum of both possible icons so toggling cannot clip a larger
         // collapse image or require a state-dependent measurement invalidation.
@@ -180,7 +182,7 @@ impl DisclosureHeader {
         let text_width = if self.label.is_empty() {
             0
         } else {
-            atlas.get_text_size(body_font, &self.label).width
+            atlas.get_text_size(font, &self.label).width
         };
         let content_height = font_height.max(icon.height).max(0).saturating_add(vertical_pad.saturating_mul(2));
         let icon_width = content_height.saturating_sub(padding).max(icon.width).max(0);
@@ -239,8 +241,8 @@ impl Widget for DisclosureHeader {
         let offset = row.height.saturating_sub(ctx.skin().metrics().padding);
         // text_x = row_x + text_offset; text_width = row_width - text_offset.
         let text_rect = Recti::new(row.x.saturating_add(offset), row.y, row.width.saturating_sub(offset), row.height);
-        let body_font = ctx.skin().resolve_font_role(ctx.atlas(), crate::nodes::FontRole::Body);
-        ctx.draw_control_text_with_font(body_font, &self.label, text_rect, content_role, ctx.options());
+        let font = ctx.skin().resolve_font(ctx.atlas(), &self.font);
+        ctx.draw_control_text_with_font(font, &self.label, text_rect, content_role, ctx.options());
     }
 
     /// Selects one shared frame for measurement, hit geometry and painting.
@@ -341,7 +343,13 @@ impl DisclosureHeader {
         label: String,
         variant: DisclosureVariant,
     ) -> Self {
-        Self { runtime, model, label, variant }
+        Self {
+            runtime,
+            model,
+            label,
+            font: crate::nodes::FontRef::Role(crate::nodes::FontRole::Body),
+            variant,
+        }
     }
     /// Reads the label used by both preferred-size measurement and complete header painting.
     pub(crate) fn com_label(&self) -> &str {
@@ -381,8 +389,11 @@ impl crate::nodes::widget_object::HostedWidget for DisclosureHeader {
     }
 }
 
-use crate::nodes::widget_object::{HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_leaf_layout_impl, direct_widget_phase_impl};
-use neocogi_ui::abi::core::{IChildrenEditorAbi, ITextContent, ITextContentAbi, IWidgetAbi, IWidgetHostAbi};
+use crate::nodes::widget_object::{
+    FontState, HostedWidget, WidgetRuntime, direct_container_layout_impl, direct_leaf_layout_impl, direct_widget_phase_impl, set_direct_font_role,
+    set_direct_named_font,
+};
+use neocogi_ui::abi::core::{FontRole, IChildrenEditorAbi, IFontStyle, ITextContent, ITextContentAbi, IWidgetAbi, IWidgetHostAbi};
 use neocogi_ui::abi::nodes::{CrossSize, DisclosureAbi, DisclosureStyle, FlowDirection, LinearAbi};
 use neocogi_com_sdk::{ComPtr, INcStringAbi, NcCopyFromBufferOffset, NcStatus, NcString};
 
@@ -422,6 +433,24 @@ impl ITextContent for DisclosureHeader {
             self.runtime_mut().state.record_change(neocogi_ui::abi::core::GeometryChange::Changed);
         }
         Ok(())
+    }
+}
+
+impl FontState for DisclosureHeader {
+    fn font(&self) -> &crate::nodes::FontRef {
+        &self.font
+    }
+    fn set_font(&mut self, font: crate::nodes::FontRef) {
+        self.font = font;
+    }
+}
+
+impl IFontStyle for DisclosureHeader {
+    fn set_font_role(&mut self, role: FontRole) -> Result<(), NcStatus> {
+        set_direct_font_role(self, role)
+    }
+    fn set_named_font(&mut self, name: NcCopyFromBufferOffset<'_, u8>) -> Result<(), NcStatus> {
+        set_direct_named_font(self, name)
     }
 }
 
@@ -537,4 +566,14 @@ fn prepare_children(
 }
 
 #[cfg(all(test, feature = "test-support"))]
-mod tests {}
+mod tests {
+    use neocogi_ui::abi::core::{FontRole, IFontStyleAbi};
+
+    #[test]
+    fn disclosure_header_supports_font_style_interface() {
+        let ui = crate::nodes::bind_builtin_nodes(crate::nodes::test_support::create_runtime(crate::nodes::test_support::test_atlas())).unwrap();
+        let disclosure = ui.widgets().disclosure("Details", super::DisclosureStyle::Header, true).unwrap();
+        let mut header_font = disclosure.as_interface().header().unwrap().query::<IFontStyleAbi>().unwrap();
+        header_font.set_font_role(FontRole::Heading).unwrap();
+    }
+}

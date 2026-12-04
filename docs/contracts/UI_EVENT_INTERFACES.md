@@ -94,7 +94,7 @@ projection. `ComBox<T>` remains forbidden inside repeatable IDL value fields.
 
 Weak fields cannot persist without an explicit reconstruction protocol. IDL
 resolution and authoring metadata distinguish shared and exclusive weak fields;
-the design catalog uses descriptor version 13, including concrete event getter metadata.
+the design catalog uses descriptor version 14, including concrete event getter metadata.
 
 Rust can select concrete event interfaces with generic COM queries. Other hosts
 can use the same IDL interfaces through the C ABI. This protocol does not prescribe

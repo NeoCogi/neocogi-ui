@@ -39,7 +39,7 @@ impl CatalogWidget {
         if written != required || bytes.len() != required {
             return Err("Widget catalog changed a description during discovery".into());
         }
-        crate::json::catalog::decode(formats, &bytes)
+        neocogi_ui_contracts::design::catalog::decode(formats, &bytes)
     }
 
     /// Absence of the optional editor is distinct from failure to open a supported editor.

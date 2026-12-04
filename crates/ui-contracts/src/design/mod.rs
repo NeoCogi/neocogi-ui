@@ -1,6 +1,8 @@
 //! Owned authoring metadata copied from generated IDL or a plugin COM catalog.
 //!
-//! The UI crate owns COM JSON encoding for the versioned payload of `IDesignWidgetCatalog::describe`.
+//! This module owns COM JSON encoding (`catalog::{encode, decode}`) for the versioned payload of
+//! `IDesignWidgetCatalog::describe` as well as NCB settings transport (`encode_settings`,
+//! `decode_settings`), so independent widget plugins never need to link the UI implementation.
 //! It crosses COM as bytes, then is parsed and validated before the designer
 //! exposes a widget kind or calls its generic constructor. Rust static pointers
 //! and descriptor references never cross the plugin boundary.
@@ -44,6 +46,38 @@ pub fn decode_settings<T: ComDeserialize>(formats: &crate::serialization::Format
     validate_settings_size(bytes)?;
     formats.ncb(settings_limits()).deserialize(bytes).map_err(|error| error.to_string())
 }
+
+/// Versioned plugin descriptor COM JSON transport with the catalog's complete byte and depth limits.
+pub mod catalog {
+    use super::{DesignWidgetManifest, MAX_DESIGN_DESCRIPTOR_BYTES};
+
+    /// Shared symmetric JSON policy for plugin catalog descriptors.
+    fn catalog_limits() -> neocogi_com_sdk::serialization::Limits {
+        neocogi_com_sdk::serialization::Limits {
+            bytes: MAX_DESIGN_DESCRIPTOR_BYTES,
+            depth: 128,
+            ..Default::default()
+        }
+    }
+
+    /// Encodes validated metadata within the catalog's complete byte ceiling.
+    /// The canonical version is declared by the contracts; older catalog revisions are not accepted.
+    pub fn encode(formats: &crate::serialization::Formats, manifest: &DesignWidgetManifest) -> Result<Vec<u8>, String> {
+        manifest.validate()?;
+        formats.json(catalog_limits()).serialize(manifest).map_err(|error| error.to_string())
+    }
+
+    /// Decodes bounded owned metadata and validates every graph/path before registry publication.
+    pub fn decode(formats: &crate::serialization::Formats, bytes: &[u8]) -> Result<DesignWidgetManifest, String> {
+        let manifest: DesignWidgetManifest = formats.json(catalog_limits()).deserialize(bytes).map_err(|error| error.to_string())?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+}
+
+#[cfg(test)]
+#[path = "catalog_tests.rs"]
+mod catalog_tests;
 
 /// Revision 14 uses COM JSON transport for concrete COM event interfaces and getters.
 /// Provider-owned NCB settings retain their independent schema.
@@ -347,7 +381,11 @@ impl DesignWidgetManifest {
     /// COM owns Rust binding syntax; graph names and references are checked separately.
     /// Failures in binding strings include the widget kind and exact metadata field.
     pub fn validate(&self) -> Result<(), String> {
-        if self.version != DESIGN_DESCRIPTOR_VERSION || self.kind.is_empty() || self.interface.iid == [0; 16] {
+        if self.version != DESIGN_DESCRIPTOR_VERSION
+            || self.kind.is_empty()
+            || self.interface.iid == [0; 16]
+            || self.interface.signature == [0; 32]
+        {
             return Err("Invalid design widget descriptor identity or version".into());
         }
         neocogi_com_sdk::validate_rust_path(&self.interface.rust_abi).map_err(|error| format!("Widget {:?}, interface.rust_abi: {error}", self.kind))?;
@@ -678,6 +716,9 @@ mod tests {
         assert!(invalid.validate().is_err());
         invalid = manifest.clone();
         invalid.interface.rust_abi = "example_contracts::CounterAbi; panic!()".into();
+        assert!(invalid.validate().is_err());
+        invalid = manifest.clone();
+        invalid.interface.signature = [0; 32];
         assert!(invalid.validate().is_err());
         invalid = manifest.clone();
         invalid.defaults.resize(MAX_SETTINGS_BYTES + 1, 0);

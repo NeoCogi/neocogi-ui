@@ -205,10 +205,65 @@ impl WidgetProperties {
     /// Rejects unsupported routing/appearance values at the component boundary.
     pub fn validate(self) -> Result<(), NcStatus> {
         self.options.validate()?;
-        if self.keyboard & !1023 != 0 || self.frame.raw() > 16 {
+        let valid_frame = matches!(
+            self.frame,
+            WidgetFrame::Generic
+                | WidgetFrame::Button
+                | WidgetFrame::Checkbox
+                | WidgetFrame::TextInput
+                | WidgetFrame::Item
+                | WidgetFrame::Combo
+                | WidgetFrame::SliderTrack
+                | WidgetFrame::SliderThumb
+                | WidgetFrame::ScrollbarTrack
+                | WidgetFrame::ScrollbarThumb
+                | WidgetFrame::CloseButton
+                | WidgetFrame::MinimizeButton
+                | WidgetFrame::MaximizeButton
+                | WidgetFrame::RestoreButton
+                | WidgetFrame::ResizeGrip
+                | WidgetFrame::Window
+                | WidgetFrame::Panel
+                | WidgetFrame::ScrollbarArrow
+                | WidgetFrame::ComboIndicator
+                | WidgetFrame::Tooltip
+                | WidgetFrame::TextSelection
+        );
+        if self.keyboard & !1023 != 0 || !valid_frame {
             return Err(NC_E_INVALID_ARG);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod widget_properties_tests {
+    use super::*;
+
+    #[test]
+    fn widget_properties_accepts_every_defined_widget_frame_and_rejects_out_of_range() {
+        for raw in 0u8..=20 {
+            let props = WidgetProperties {
+                options: WidgetOptions::NONE,
+                keyboard: 0,
+                frame: WidgetFrame::from_raw(raw),
+            };
+            assert_eq!(props.validate(), Ok(()), "frame {raw} should be valid");
+        }
+        for invalid in [21u8, 255] {
+            let props = WidgetProperties {
+                options: WidgetOptions::NONE,
+                keyboard: 0,
+                frame: WidgetFrame::from_raw(invalid),
+            };
+            assert_eq!(props.validate(), Err(NC_E_INVALID_ARG), "frame {invalid} should fail");
+        }
+        let bad_keyboard = WidgetProperties {
+            options: WidgetOptions::NONE,
+            keyboard: 1024,
+            frame: WidgetFrame::Generic,
+        };
+        assert_eq!(bad_keyboard.validate(), Err(NC_E_INVALID_ARG));
     }
 }
 

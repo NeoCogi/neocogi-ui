@@ -109,9 +109,16 @@ impl<Content: LeafContent> ILeafLayout for LeafObject<Content> {
 impl WidgetFactory {
     /// Creates one local COM leaf with statically dispatched inline content and normal runtime authority.
     pub fn leaf<Content: LeafContent>(&self, content: Content, options: WidgetOptions) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
-        options.validate()?;
+        let host = self.host()?;
+        host.check_mutation()?;
+        WidgetProperties {
+            options,
+            keyboard: Content::KEYBOARD,
+            frame: Content::FRAME,
+        }
+        .validate()?;
         let object = LeafObject::into_box(LeafObject {
-            state: WidgetState::new(self.host()?, options),
+            state: WidgetState::new(host, options),
             content,
         });
         Ok(OwnedWidget::from_interface(object.query().expect("LeafObject declares IWidget")))
@@ -212,10 +219,17 @@ impl<Content: DispatchingLeafContent> IWidgetDispatcher for DispatchingLeafObjec
 impl WidgetFactory {
     /// Creates one dispatching leaf; its optional projection owns no second state or receiver.
     pub fn dispatching_leaf<Content: DispatchingLeafContent>(&self, content: Content, options: WidgetOptions) -> Result<OwnedWidget<IWidgetAbi>, NcStatus> {
-        options.validate()?;
+        let host = self.host()?;
+        host.check_mutation()?;
+        WidgetProperties {
+            options,
+            keyboard: Content::KEYBOARD,
+            frame: Content::FRAME,
+        }
+        .validate()?;
         let object = DispatchingLeafObject::into_box(DispatchingLeafObject {
             leaf: LeafObject {
-                state: WidgetState::new(self.host()?, options),
+                state: WidgetState::new(host, options),
                 content,
             },
         });
