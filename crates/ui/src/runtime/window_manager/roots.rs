@@ -56,11 +56,14 @@ use super::root_chrome::{
 /// Failure reason reported by a checked window or popup operation.
 ///
 /// Window chrome and popup definitions are owned directly by the window manager, so failures
-/// describe only stale identity or explicit ownership and layer policy. Operations that borrow
+/// include stale identity, ownership and layer policy, and notification refusal after a
+/// committed change. Operations that borrow
 /// their target return this value directly. Fallible creation wraps it in
 /// [`SurfaceCreationError`] so the uniquely owned [`Window`] or [`Node`] is not lost.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SurfaceMutationError {
+    /// The operation committed state, but a synchronous notification failed.
+    Notification(neocogi_com_sdk::NcStatus),
     /// Removal would destroy a currently executing widget or checked-out child collection.
     Busy,
     /// The supplied [`WindowHandle`] is stale or belongs to another Context.
@@ -83,12 +86,29 @@ pub enum SurfaceMutationError {
     MenuLimit,
 }
 
+impl SurfaceMutationError {
+    /// Converts structural rejections while preserving an exact event receiver status.
+    pub(crate) fn status(self) -> neocogi_com_sdk::NcStatus {
+        use neocogi_ui::abi::core::{UI_E_BUSY, UI_E_CLOSED, UI_E_POLICY};
+        use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
+        match self {
+            Self::Notification(status) => status,
+            Self::UnknownWindow | Self::UnknownPopup => UI_E_CLOSED,
+            Self::Busy => UI_E_BUSY,
+            Self::InvalidLayer(_) => NC_E_INVALID_ARG,
+            Self::MenuLimit => NC_E_OUT_OF_RANGE,
+            Self::InvalidDialogOwner | Self::InvalidChildWindowParent | Self::ManagedLayer | Self::InvalidPopupParent | Self::IneligibleWidget => UI_E_POLICY,
+        }
+    }
+}
+
 impl fmt::Display for SurfaceMutationError {
     /// Describes the rejected capability or surface policy without exposing private identities.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Keep every public variant independently meaningful so this reason can be displayed both
         // on its own and as the source of an owner-preserving creation error.
         match self {
+            Self::Notification(status) => write!(f, "surface notification failed ({status:?})"),
             Self::Busy => f.write_str("a widget in the removed subtree is executing"),
             Self::UnknownWindow => f.write_str("the window handle is stale or belongs to another Context"),
             Self::UnknownPopup => f.write_str("the popup handle is stale or belongs to another Context"),

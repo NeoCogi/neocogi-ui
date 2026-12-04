@@ -251,12 +251,21 @@ impl WindowManager {
         })
     }
 
+    /// Closes retained popups, clears menu navigation and returns the sole public dismissal.
+    pub(super) fn commit_menu_close(&mut self) -> Option<PopupId> {
+        let dismissed = self.commit_popup_suffix(0);
+        self.clear_menu_selection();
+        dismissed
+    }
+
+    /// Completes menu close before exposing a rejected dismissal.
+    pub(super) fn dismiss_menu(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let dismissed = self.commit_menu_close();
+        self.post_popup_dismissed(dismissed)
+    }
+
     /// Clears every derived menu-child selection after restoring the parent surface.
-    pub(super) fn finish_keyboard_menu(&mut self, dismiss_popups: bool) {
-        if dismiss_popups {
-            // Item submission and explicit Alt/F10 cancellation close the complete menu ancestry.
-            self.dismiss_active_popups();
-        }
+    pub(super) fn clear_menu_selection(&mut self) {
         for node in &mut self.surfaces.nodes {
             if let Some(root) = node.root_mut()
                 && let Some(bar) = root.menu_bar.as_deref_mut()
@@ -272,14 +281,14 @@ impl WindowManager {
     }
 
     /// Opens one branch popup and selects an edge item for continued keyboard navigation.
-    pub(super) fn open_menu_slot(&mut self, surface: SurfaceKey, slot: usize, select_last: bool) -> bool {
+    pub(super) fn open_menu_slot(&mut self, surface: SurfaceKey, slot: usize, select_last: bool) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Some(target) = self.menu_popup_for_slot(surface, slot) else {
-            return false;
+            return Ok(false);
         };
         let _ = self.menu_surface_mut(surface).is_some_and(|menu| menu.focus_slot(slot));
-        if self.open_popup_id(target).is_err() {
-            return false;
-        }
+        let Ok(dismissed) = self.open_popup_id(target) else {
+            return Ok(false);
+        };
         let child = self
             .menu_surface_mut(SurfaceKey::Popup(target))
             .expect("a menu branch must own a compact menu-popup surface");
@@ -287,13 +296,15 @@ impl WindowManager {
         // The popup forest identity and the selected local child now describe the complete menu
         // focus route; no separate manager-owned menu-root mirror is necessary.
         self.active_surface = Some(SurfaceKey::Popup(target));
-        selected
+        self.validate_focus();
+        self.post_popup_dismissed(dismissed)?;
+        Ok(selected)
     }
 
     /// Enters the active window's intrinsic menu bar while preserving application widget focus.
-    pub(super) fn begin_keyboard_menu(&mut self) -> bool {
-        let Some(surface) = self.keyboard_input_surface() else { return false };
-        let Some(root) = self.surfaces.owning_root(surface) else { return false };
+    pub(super) fn begin_keyboard_menu(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        let Some(surface) = self.keyboard_input_surface() else { return Ok(false) };
+        let Some(root) = self.surfaces.owning_root(surface) else { return Ok(false) };
         if !self
             .surfaces
             .root_node(root)
@@ -301,66 +312,68 @@ impl WindowManager {
             .and_then(|state| state.menu_bar.as_deref())
             .is_some()
         {
-            return false;
+            return Ok(false);
         }
 
         // An application popup and an intrinsic menu cannot share the sole transient branch.
         // Dismiss it before borrowing the bar and installing the first selection.
-        self.dismiss_active_popups();
+        let dismissed = self.commit_popup_suffix(0);
         let selected = self.menu_surface_mut(SurfaceKey::Root(root)).is_some_and(MenuSurface::focus_first);
         if selected {
             self.active_surface = Some(SurfaceKey::Root(root));
             self.validate_focus();
         }
-        selected
+        self.post_popup_dismissed(dismissed)?;
+        Ok(selected)
     }
 
     /// Moves the selected bar heading and optionally replaces the open top-level popup.
-    pub(super) fn move_keyboard_menu_heading(&mut self, root: RootId, forward: bool, open: bool) -> bool {
+    pub(super) fn move_keyboard_menu_heading(&mut self, root: RootId, forward: bool, open: bool) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let bar = SurfaceKey::Root(root);
         let Some(menu) = self.menu_surface_mut(bar) else {
-            return false;
+            return Ok(false);
         };
         if !menu.move_keyboard_focus(forward) {
-            return false;
+            return Ok(false);
         }
-        let Some(slot) = menu.keyboard_slot() else { return false };
-        !open || self.open_menu_slot(bar, slot, false)
+        let Some(slot) = menu.keyboard_slot() else { return Ok(false) };
+        if open { self.open_menu_slot(bar, slot, false) } else { Ok(true) }
     }
 
     /// Closes one popup level and restores selection to its parent trigger.
-    pub(super) fn close_keyboard_menu_level(&mut self) -> bool {
+    pub(super) fn close_keyboard_menu_level(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Some(popup) = self.surfaces.active_popup else {
-            self.finish_keyboard_menu(false);
-            return true;
+            self.clear_menu_selection();
+            return Ok(true);
         };
         let Some(node) = self.surfaces.popup_node(popup) else {
-            self.finish_keyboard_menu(true);
-            return true;
+            self.dismiss_menu()?;
+            return Ok(true);
         };
         let Some(parent) = node.parent else {
-            self.finish_keyboard_menu(true);
-            return true;
+            self.dismiss_menu()?;
+            return Ok(true);
         };
         let PopupState::Menu { trigger_slot } = node.popup().expect("popup key must retain popup policy") else {
-            self.finish_keyboard_menu(true);
-            return true;
+            self.dismiss_menu()?;
+            return Ok(true);
         };
         let trigger_slot = *trigger_slot;
         let depth = self.surfaces.popup_depth(popup).expect("active menu popup must retain rooted ancestry");
-        self.truncate_active_popup_path(depth);
+        let dismissed = self.commit_popup_suffix(depth);
         let _ = self.menu_surface_mut(parent).is_some_and(|menu| menu.focus_slot(trigger_slot));
-        true
+        self.post_popup_dismissed(dismissed)?;
+        Ok(true)
     }
 
     /// Applies a key press inside the current bar or popup scope.
-    pub(super) fn apply_keyboard_menu_key(&mut self, root: RootId, event: crate::runtime::KeyEvent) -> bool {
+    pub(super) fn apply_keyboard_menu_key(&mut self, root: RootId, event: crate::runtime::KeyEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         if !event.is_pressed() {
             // All releases remain manager-owned while the menu scope is active.
-            return true;
+            return Ok(true);
         }
         let Some(surface) = self.active_menu_surface() else {
-            return false;
+            return Ok(false);
         };
         let popup = matches!(surface, SurfaceKey::Popup(_));
         // Only a relational popup attached directly to a root has sibling bar headings. A
@@ -373,37 +386,37 @@ impl WindowManager {
             SurfaceKey::Root(_) => false,
         };
         match event.key {
-            crate::runtime::Key::Enter | crate::runtime::Key::Space if !self.menu_surface(surface).is_some_and(MenuSurface::accepts_activation) => true,
-            crate::runtime::Key::ArrowDown if popup => self.menu_surface_mut(surface).is_some_and(|menu| menu.move_keyboard_focus(true)),
-            crate::runtime::Key::ArrowUp if popup => self.menu_surface_mut(surface).is_some_and(|menu| menu.move_keyboard_focus(false)),
-            crate::runtime::Key::PageDown if popup => self.menu_surface_mut(surface).is_some_and(|menu| menu.page_keyboard_focus(true)),
-            crate::runtime::Key::PageUp if popup => self.menu_surface_mut(surface).is_some_and(|menu| menu.page_keyboard_focus(false)),
-            crate::runtime::Key::Home => self.menu_surface_mut(surface).is_some_and(MenuSurface::focus_first),
-            crate::runtime::Key::End => self.menu_surface_mut(surface).is_some_and(MenuSurface::focus_last),
+            crate::runtime::Key::Enter | crate::runtime::Key::Space if !self.menu_surface(surface).is_some_and(MenuSurface::accepts_activation) => Ok(true),
+            crate::runtime::Key::ArrowDown if popup => Ok(self.menu_surface_mut(surface).is_some_and(|menu| menu.move_keyboard_focus(true))),
+            crate::runtime::Key::ArrowUp if popup => Ok(self.menu_surface_mut(surface).is_some_and(|menu| menu.move_keyboard_focus(false))),
+            crate::runtime::Key::PageDown if popup => Ok(self.menu_surface_mut(surface).is_some_and(|menu| menu.page_keyboard_focus(true))),
+            crate::runtime::Key::PageUp if popup => Ok(self.menu_surface_mut(surface).is_some_and(|menu| menu.page_keyboard_focus(false))),
+            crate::runtime::Key::Home => Ok(self.menu_surface_mut(surface).is_some_and(MenuSurface::focus_first)),
+            crate::runtime::Key::End => Ok(self.menu_surface_mut(surface).is_some_and(MenuSurface::focus_last)),
             crate::runtime::Key::ArrowRight if !popup => self.move_keyboard_menu_heading(root, true, false),
             crate::runtime::Key::ArrowLeft if !popup => self.move_keyboard_menu_heading(root, false, false),
             crate::runtime::Key::ArrowDown if !popup => {
                 let Some(slot) = self.menu_surface(surface).and_then(MenuSurface::keyboard_slot) else {
-                    return true;
+                    return Ok(true);
                 };
                 self.open_menu_slot(surface, slot, false)
             }
             crate::runtime::Key::Enter | crate::runtime::Key::Space if !popup && !event.repeat => {
                 let Some(slot) = self.menu_surface(surface).and_then(MenuSurface::keyboard_slot) else {
-                    return true;
+                    return Ok(true);
                 };
                 self.open_menu_slot(surface, slot, false)
             }
             crate::runtime::Key::ArrowUp if !popup => {
                 let Some(slot) = self.menu_surface(surface).and_then(MenuSurface::keyboard_slot) else {
-                    return true;
+                    return Ok(true);
                 };
                 self.open_menu_slot(surface, slot, true)
             }
             crate::runtime::Key::ArrowRight if popup => match self.menu_surface(surface).and_then(MenuSurface::keyboard_branch_slot) {
                 Some(slot) => self.open_menu_slot(surface, slot, false),
                 None if bar_popup => self.move_keyboard_menu_heading(root, true, true),
-                None => true,
+                None => Ok(true),
             },
             crate::runtime::Key::ArrowLeft if popup => {
                 let SurfaceKey::Popup(popup) = surface else { unreachable!() };
@@ -411,35 +424,31 @@ impl WindowManager {
                     self.move_keyboard_menu_heading(root, false, true)
                 } else if self.surfaces.popup_depth(popup) == Some(0) {
                     // A standalone popup menu has no parent row or sibling heading to visit.
-                    true
+                    Ok(true)
                 } else {
                     self.close_keyboard_menu_level()
                 }
             }
             crate::runtime::Key::Enter | crate::runtime::Key::Space if popup && !event.repeat => {
-                let action = self.menu_surface_mut(surface).and_then(MenuSurface::activate_keyboard_slot);
+                let action = self.menu_surface(surface).and_then(MenuSurface::activate_keyboard_slot);
                 match action {
                     Some(MenuAction::OpenSlot(slot)) => self.open_menu_slot(surface, slot, false),
-                    Some(MenuAction::HoverOpenSlot(_) | MenuAction::HoverCloseChild) => true,
-                    Some(MenuAction::SubmitAndClose(result)) => {
-                        self.posted(result);
-                        self.finish_keyboard_menu(true);
-                        true
-                    }
-                    None => true,
+                    Some(MenuAction::HoverOpenSlot(_) | MenuAction::HoverCloseChild) => Ok(true),
+                    Some(MenuAction::SubmitSlot(slot)) => self.submit_menu_slot(surface, slot).map(|()| true),
+                    None => Ok(true),
                 }
             }
             crate::runtime::Key::Escape => self.close_keyboard_menu_level(),
-            _ => true,
+            _ => Ok(true),
         }
     }
 
     /// Handles Alt/F10 scope transitions and active menu navigation before widget key routing.
-    pub(super) fn route_menu_keyboard(&mut self, event: &UiInputEvent) -> bool {
+    pub(super) fn route_menu_keyboard(&mut self, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let UiInputEvent::Key { event } = event else {
             // Text input belongs to neither mnemonics nor type-ahead in this MVP, but an active
             // menu still consumes it so suspended application focus cannot edit behind the menu.
-            return self.active_menu_surface().is_some() && matches!(event, UiInputEvent::Text { .. });
+            return Ok(self.active_menu_surface().is_some() && matches!(event, UiInputEvent::Text { .. }));
         };
 
         if event.key == crate::runtime::Key::Alt {
@@ -447,12 +456,12 @@ impl WindowManager {
                 self.pending_menu_alt = !event.repeat;
             } else if std::mem::take(&mut self.pending_menu_alt) {
                 if self.active_menu_surface().is_some() {
-                    self.finish_keyboard_menu(true);
+                    self.dismiss_menu()?;
                 } else {
-                    let _ = self.begin_keyboard_menu();
+                    self.begin_keyboard_menu()?;
                 }
             }
-            return true;
+            return Ok(true);
         }
         if event.is_pressed() && self.pending_menu_alt {
             // Any chorded key cancels Alt-tap activation; this event may continue to a focused
@@ -464,64 +473,64 @@ impl WindowManager {
         if plain_f10 {
             if event.is_pressed() && !event.repeat {
                 if self.active_menu_surface().is_some() {
-                    self.finish_keyboard_menu(true);
+                    self.dismiss_menu()?;
                 } else {
-                    let _ = self.begin_keyboard_menu();
+                    self.begin_keyboard_menu()?;
                 }
             }
-            return true;
+            return Ok(true);
         }
 
         let Some(root) = self.active_menu_root() else {
-            return false;
+            return Ok(false);
         };
         self.apply_keyboard_menu_key(root, *event)
     }
 
     /// Dismisses an active application popup on one initial non-repeated Escape press.
-    pub(super) fn route_application_popup_keyboard(&mut self, event: &UiInputEvent) -> bool {
+    pub(super) fn route_application_popup_keyboard(&mut self, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Text and pointer events cannot participate in the popup's keyboard command. Keeping the
         // variant test at the boundary also leaves their normal routing entirely untouched.
         let UiInputEvent::Key { event } = event else {
-            return false;
+            return Ok(false);
         };
         // Dismissal is deliberately a press-only command. Repeats and releases continue through
         // ordinary routing to the surface active for those later transitions, avoiding retained
         // key-tail state in WindowManager and avoiding a global reservation of Escape key-up.
         if event.key != crate::runtime::Key::Escape || !event.is_pressed() || event.repeat {
-            return false;
+            return Ok(false);
         }
 
         // Only the concrete active application-popup surface may begin this command. Menu popups,
         // ordinary roots, and modal scopes retain their independent Escape policies.
         let Some(SurfaceKey::Popup(popup)) = self.active_surface else {
-            return false;
+            return Ok(false);
         };
         let Some(node) = self.surfaces.popup_node(popup) else {
-            return false;
+            return Ok(false);
         };
         if !self.surface_accepts_input(SurfaceKey::Popup(popup))
             || !self.surfaces.popup_is_active(popup)
             || !matches!(node.popup(), Some(PopupState::Application { .. }))
             || !matches!(node.surface.body, SurfaceBody::Widgets { .. })
         {
-            return false;
+            return Ok(false);
         }
 
         // Truncation immediately restores the direct parent as the active keyboard surface. Any
         // later physical transitions are independent input and will resolve against that surface.
         let depth = self.surfaces.popup_depth(popup).expect("active application popup must retain rooted ancestry");
-        self.truncate_active_popup_path(depth);
-        true
+        self.truncate_active_popup_path(depth)?;
+        Ok(true)
     }
 
     /// Handles the Windows-style Ctrl+F6 window-cycle command before widget key routing.
-    pub(super) fn route_window_keyboard(&mut self, event: &UiInputEvent) -> bool {
+    pub(super) fn route_window_keyboard(&mut self, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let UiInputEvent::Key { event } = event else {
-            return false;
+            return Ok(false);
         };
         if event.key != crate::runtime::Key::Function(6) {
-            return false;
+            return Ok(false);
         }
 
         // Once a qualifying press is accepted, every later F6 transition remains manager-owned
@@ -530,42 +539,43 @@ impl WindowManager {
             if !event.is_pressed() {
                 self.window_cycle_key_down = false;
             }
-            return true;
+            return Ok(true);
         }
         let forward_modifiers = crate::runtime::Modifiers::CTRL;
         let reverse_modifiers = crate::runtime::Modifiers::CTRL | crate::runtime::Modifiers::SHIFT;
         let is_cycle_chord = event.modifiers == forward_modifiers || event.modifiers == reverse_modifiers;
         if !is_cycle_chord {
-            return false;
+            return Ok(false);
         }
         if !event.is_pressed() {
             // Consume an isolated matching release defensively without inventing an activation.
-            return true;
+            return Ok(true);
         }
         self.window_cycle_key_down = true;
 
         // Repeated presses belong to the accepted physical chord but do not race through windows.
         // An active intrinsic menu or modal dialog likewise retains its current keyboard scope.
         if event.repeat || self.active_menu_surface().is_some() || self.surfaces.active_modal_root().is_some() {
-            return true;
+            return Ok(true);
         }
 
         // Resolve the source before closing an application popup because that popup may currently
         // own capture and therefore identify the active ordinary window. Each candidate runtime
         // remains mounted, preserving its remembered widget focus across the switch.
         let current = self.keyboard_input_surface().and_then(|surface| self.surfaces.owning_root(surface));
-        self.dismiss_active_popups();
-        let Some(target) = self.surfaces.window_cycle_target(current, event.modifiers == reverse_modifiers) else {
-            return true;
-        };
-        self.active_surface = Some(SurfaceKey::Root(target));
-        self.bring_window_to_front_id(target)
-            .expect("a visible cycle target collected from the forest must remain registered");
-        true
+        let dismissed = self.commit_popup_suffix(0);
+        if let Some(target) = self.surfaces.window_cycle_target(current, event.modifiers == reverse_modifiers) {
+            self.active_surface = Some(SurfaceKey::Root(target));
+            self.bring_window_to_front_id(target)
+                .expect("a visible ordinary cycle target cannot displace an active popup after closing it");
+            self.validate_focus();
+        }
+        self.post_popup_dismissed(dismissed)?;
+        Ok(true)
     }
 
     /// Applies one pointer-produced menu action after releasing the originating surface borrow.
-    pub(super) fn apply_menu_action(&mut self, surface: SurfaceKey, action: MenuAction, previous_top: Option<PopupId>) {
+    pub(super) fn apply_menu_action(&mut self, surface: SurfaceKey, action: MenuAction, previous_top: Option<PopupId>) -> Result<(), neocogi_com_sdk::NcStatus> {
         match action {
             MenuAction::OpenSlot(slot) => {
                 let target = self
@@ -574,16 +584,16 @@ impl WindowManager {
                 // Outside dismissal already closed the old path before this bar press reached the
                 // window. A repeated heading press therefore closes the keyboard scope as well.
                 if matches!(surface, SurfaceKey::Root(_)) && previous_top == Some(target) {
-                    self.finish_keyboard_menu(false);
-                    return;
+                    self.clear_menu_selection();
+                    return Ok(());
                 }
-                let _ = self.open_menu_slot(surface, slot, false);
+                self.open_menu_slot(surface, slot, false)?;
             }
             MenuAction::HoverOpenSlot(slot) => {
                 // Hot-tracking never toggles the current heading closed. MenuSurface emits this
                 // action only when the hovered branch differs from the child already projected from
                 // the active forest path, so opening it atomically replaces only the required suffix.
-                let _ = self.open_menu_slot(surface, slot, false);
+                self.open_menu_slot(surface, slot, false)?;
             }
             MenuAction::HoverCloseChild => {
                 // Only popup rows can produce this action: every menu-bar slot is a branch. Retain
@@ -591,23 +601,28 @@ impl WindowManager {
                 if let SurfaceKey::Popup(popup) = surface
                     && let Some(depth) = self.surfaces.popup_depth(popup)
                 {
-                    self.truncate_active_popup_path(depth.saturating_add(1));
+                    self.truncate_active_popup_path(depth.saturating_add(1))?;
                 }
             }
-            MenuAction::SubmitAndClose(result) => {
-                self.posted(result);
-                // Dismissal transfers any existing pointer capture before clearing the popup.
-                self.finish_keyboard_menu(true);
-            }
+            MenuAction::SubmitSlot(slot) => self.submit_menu_slot(surface, slot)?,
         }
+        Ok(())
+    }
+
+    /// Commits close and capture before emitting activation, then attempts dismissal in FIFO order.
+    fn submit_menu_slot(&mut self, surface: SurfaceKey, slot: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let dismissed = self.commit_menu_close();
+        let activation = self.menu_surface_mut(surface).expect("closing retains the selected menu row").submit_slot(slot);
+        let dismissal = self.post_popup_dismissed(dismissed);
+        activation.and(dismissal)
     }
 
     /// Routes one event to window chrome and reports whether the overlay consumed it.
-    pub(super) fn route_chrome_event(&mut self, root: RootId, event: &UiInputEvent, caption_controls_visible: bool, minimized_content_height: i32) -> bool {
+    pub(super) fn route_chrome_event(&mut self, root: RootId, event: &UiInputEvent, caption_controls_visible: bool, minimized_content_height: i32) -> Result<bool, neocogi_com_sdk::NcStatus> {
         if self.root_node(root).is_err() || !self.surface_accepts_input(SurfaceKey::Root(root)) {
-            return false;
+            return Ok(false);
         }
-        match event {
+        Ok(match event {
             UiInputEvent::MouseDown { pos, button } if button.intersects(MouseButton::LEFT) => {
                 match self.root_node(root).ok().and_then(|node| node.chrome_part_at(*pos)) {
                     Some(RootChromePart::Caption(button)) if caption_controls_visible => {
@@ -659,8 +674,8 @@ impl WindowManager {
                             node.surface.rect.height = initial.height.saturating_add(delta.y).max(minimum.height);
                         }
                     }
-                    RootInteraction::Caption(_) => return true,
-                    RootInteraction::None => return node.chrome_part_at(*pos).is_some(),
+                    RootInteraction::Caption(_) => return Ok(true),
+                    RootInteraction::None => return Ok(node.chrome_part_at(*pos).is_some()),
                 }
                 if (node.surface.rect.x, node.surface.rect.y, node.surface.rect.width, node.surface.rect.height)
                     != (initial.x, initial.y, initial.width, initial.height)
@@ -669,8 +684,8 @@ impl WindowManager {
                     let rect = node.surface.rect;
                     let result = neocogi_ui::abi::core::events::window_geometry_changed(crate::runtime::boundary::copied_rect(rect))
                         .and_then(|event| node.emit_window_event(event));
-                    self.posted(result);
                     self.invalidate_ui_commit();
+                    result?;
                 }
                 true
             }
@@ -694,18 +709,18 @@ impl WindowManager {
                 if let RootInteraction::Caption(button) = interaction
                     && released_part == Some(RootChromePart::Caption(button))
                 {
-                    self.activate_caption_button(root, button, minimized_content_height);
+                    self.activate_caption_button(root, button, minimized_content_height)?;
                 }
                 true
             }
             _ => event
                 .position()
                 .is_some_and(|point| self.root_node(root).ok().and_then(|node| node.chrome_part_at(point)).is_some()),
-        }
+        })
     }
 
     /// Applies one caption action after its capture has ended on the originating button.
-    pub(super) fn activate_caption_button(&mut self, root: RootId, button: RootCaptionButton, minimized_content_height: i32) {
+    fn activate_caption_button(&mut self, root: RootId, button: RootCaptionButton, minimized_content_height: i32) -> Result<(), neocogi_com_sdk::NcStatus> {
         match button {
             RootCaptionButton::Close => {
                 // A caption click is intent. The behavioral parent may decline,
@@ -716,7 +731,7 @@ impl WindowManager {
                         .expect("caption target must remain registered")
                         .emit_window_event(event)
                 });
-                self.posted(result);
+                result
             }
             RootCaptionButton::Minimize => {
                 let node = self.root_node_mut(root).expect("caption target must remain registered");
@@ -741,8 +756,8 @@ impl WindowManager {
                     };
                 let rect = crate::runtime::boundary::copied_rect(node.surface.rect);
                 let result = event(rect).and_then(|event| node.emit_window_event(event));
-                self.posted(result);
                 self.invalidate_ui_commit();
+                result
             }
             RootCaptionButton::Maximize => {
                 let node = self.root_node_mut(root).expect("caption target must remain registered");
@@ -769,8 +784,8 @@ impl WindowManager {
                     };
                 let rect = crate::runtime::boundary::copied_rect(node.surface.rect);
                 let result = event(rect).and_then(|event| node.emit_window_event(event));
-                self.posted(result);
                 self.invalidate_ui_commit();
+                result
             }
         }
     }

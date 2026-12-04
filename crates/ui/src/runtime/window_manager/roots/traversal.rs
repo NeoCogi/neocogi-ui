@@ -22,22 +22,21 @@ impl WindowManager {
 
     /// Revokes retained focus and gestures after the raw input queue consumes Cancel.
     /// Scope teardown may post popup dismissal events before End sees the committed state.
-    pub(crate) fn cancel_input_scope(&mut self) {
-        self.finish_keyboard_menu(true);
+    pub(crate) fn cancel_input_scope(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let dismissed = self.commit_menu_close();
         self.tooltips.clear();
         self.window_cycle_key_down = false;
         self.set_focus(None);
         for node in &mut self.surfaces.nodes {
             self.revoked_pointer_buttons |= node.clear_transient_targets();
         }
+        self.post_popup_dismissed(dismissed)
     }
 
     /// Delivers pending targeted `FocusLost` and `CaptureLost` lifecycle events across all
     /// retained surfaces—including surfaces currently behind a modal or hidden.
-    /// Drains any earlier latched event-transport error first so later widget callbacks cannot
-    /// supersede it, and on error keeps the pending marker set so the next cycle retries before new input.
+    /// Keeps the pending marker set on error so the next cycle retries before new input.
     pub(crate) fn flush_revoked_targets(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        self.event_result()?;
         let mut flushed = false;
         let style = self.bundle.skin().clone();
         let atlas = self.bundle.atlas().clone();
@@ -90,7 +89,6 @@ impl WindowManager {
 
     /// Publishes a renderable commit only after every input/callback/layout boundary has completed successfully.
     pub(crate) fn finish_update_cycle(&mut self, dimensions: Dimensioni) {
-        debug_assert!(self.event_error.is_none(), "pending event transport error must be drained before frame commit");
         debug_assert!(self.pending_focus_lost.is_none(), "pending FocusLost must be flushed before frame commit");
         debug_assert!(
             self.surfaces.nodes.iter().all(|node| !node.surface.body.has_pending_capture_lost()),
@@ -201,8 +199,9 @@ impl WindowManager {
             if let SurfaceKey::Popup(popup) = key {
                 let Some((request, allow_overlap)) = self.resolved_popup_placement(key) else {
                     let keep = self.surfaces.popup_depth(popup).expect("visible popup has an active depth");
-                    self.truncate_active_popup_path(keep);
+                    let dismissed = self.commit_popup_suffix(keep);
                     self.sync_menu_presentation();
+                    self.post_popup_dismissed(dismissed)?;
                     continue;
                 };
                 self.surfaces
@@ -288,9 +287,9 @@ impl WindowManager {
                 (false, false, false)
             }
             false => {
-                let popup = self.route_application_popup_keyboard(event);
-                let menu = !popup && self.route_menu_keyboard(event);
-                let window = !popup && !menu && self.route_window_keyboard(event);
+                let popup = self.route_application_popup_keyboard(event)?;
+                let menu = !popup && self.route_menu_keyboard(event)?;
+                let window = !popup && !menu && self.route_window_keyboard(event)?;
                 (popup, menu, window)
             }
         };
@@ -307,9 +306,12 @@ impl WindowManager {
         let event = filtered.as_deref().unwrap_or(event);
         let menu_press = matches!(event, UiInputEvent::MouseDown { button, .. } if button.intersects(MouseButton::LEFT));
         let previous_top = menu_press.then(|| self.surfaces.active_top_popup()).flatten();
-        if matches!(event, UiInputEvent::MouseDown { .. }) {
+        if let UiInputEvent::MouseDown { button, .. } = event {
             // Dismiss before target resolution so the same outside press reaches the revealed surface.
-            self.dismiss_outside_popup(input.mouse_pos);
+            if let Err(status) = self.dismiss_outside_popup(input.mouse_pos) {
+                self.revoked_pointer_buttons |= *button;
+                return Err(status);
+            }
         }
 
         // Select and activate the topmost eligible pointer surface from the newly visible order.
@@ -340,14 +342,14 @@ impl WindowManager {
         {
             // The outside press already truncated the popup path above. Release only menu keyboard
             // selection here so the same click can continue into application content.
-            self.finish_keyboard_menu(false);
+            self.clear_menu_selection();
         }
         if matches!(event, UiInputEvent::MouseDown { .. })
             && let Some(surface) = interactive_hover
         {
             self.activate_pointer_surface(surface);
             let owner = self.surfaces.owning_root(surface).expect("visible surface must retain a root ancestor");
-            self.bring_window_to_front_id(owner).expect("pointer target owner must remain registered");
+            self.bring_window_to_front_id(owner).map_err(SurfaceMutationError::status)?;
             // A fresh gesture preempts every competing pointer capture but never any scope's
             // remembered keyboard focus. The selected focusable body target may replace its own
             // focus during routing below.
@@ -428,7 +430,7 @@ impl WindowManager {
                             if chrome_captured {
                                 // Continuation belongs to an already-visible caption or another
                                 // chrome capture, so activation-time first-press filtering no longer applies.
-                                self.route_chrome_event(root, event, true, style.window_chrome().minimized_content_height)
+                                self.route_chrome_event(root, event, true, style.window_chrome().minimized_content_height)?
                             } else {
                                 self.surfaces
                                     .surface_mut(surface)
@@ -450,7 +452,7 @@ impl WindowManager {
                 handled = match surface {
                     SurfaceKey::Root(root) => {
                         let caption_controls_visible = pointer_owner_was_active || style.window_chrome().show_without_activation == 1;
-                        self.route_chrome_event(root, event, caption_controls_visible, style.window_chrome().minimized_content_height)
+                        self.route_chrome_event(root, event, caption_controls_visible, style.window_chrome().minimized_content_height)?
                     }
                     SurfaceKey::Popup(_) => false,
                 };
@@ -502,6 +504,12 @@ impl WindowManager {
                 .route_focus(target.node, &style, event);
         }
 
+        if let Some((surface, action)) = staged_menu_action {
+            // The menu borrow has ended. Finish the selected action before any widget callback.
+            self.apply_menu_action(surface, action, previous_top)?;
+            self.validate_focus();
+        }
+
         // Reconcile transient state for surfaces excluded by the routed event, then update every
         // eligible body in the shared visible order using the same immutable input snapshot.
         let modal = self.surfaces.active_modal_root();
@@ -515,11 +523,6 @@ impl WindowManager {
             }
         }
         self.update_eligible_widget_trees(atlas, input)?;
-        if let Some((surface, action)) = staged_menu_action {
-            // Direct routing has ended its concrete surface borrow before forest visibility changes.
-            self.apply_menu_action(surface, action, previous_top);
-            self.validate_focus();
-        }
         if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
             self.tooltips.dismiss();
         } else {
@@ -774,9 +777,9 @@ impl WindowManager {
     }
 
     /// Truncates an active popup branch according to one outside press.
-    pub(super) fn dismiss_outside_popup(&mut self, mouse: Vec2i) {
+    pub(super) fn dismiss_outside_popup(&mut self, mouse: Vec2i) -> Result<(), neocogi_com_sdk::NcStatus> {
         if self.surfaces.active_popup.is_none() {
-            return;
+            return Ok(());
         }
         // Use the same front-surface resolution as pointer routing. Raw popup rectangles may be
         // occluded by a window in a higher layer and therefore cannot alone keep a popup open.
@@ -786,7 +789,7 @@ impl WindowManager {
             }
             _ => 0,
         };
-        self.truncate_active_popup_path(keep);
+        self.truncate_active_popup_path(keep)
     }
 
     /// Records the exact keyboard surface selected by one pointer press.

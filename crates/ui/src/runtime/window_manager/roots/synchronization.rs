@@ -99,7 +99,7 @@ impl WindowManager {
     pub(crate) fn destroy_popup(&mut self, popup: &PopupHandle) -> Result<(), SurfaceMutationError> {
         let id = self.popup_id(popup)?;
         self.surfaces.ensure_subtree_idle(SurfaceKey::Popup(id))?;
-        self.hide_popup(popup)?;
+        let notified = self.hide_popup(popup);
         let mut removed = vec![SurfaceKey::Popup(id)];
         let mut index = 0;
         while index < removed.len() {
@@ -112,6 +112,6 @@ impl WindowManager {
         self.surfaces.rebuild_visible_order();
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        Ok(())
+        notified
     }
 }

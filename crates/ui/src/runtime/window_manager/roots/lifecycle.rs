@@ -278,7 +278,7 @@ impl WindowManager {
         };
         // A top-level popup's sole parent edge points directly to its owning root.
         let surface = Surface::new(name.to_owned(), Self::default_popup_options(), Recti::default(), content, None);
-        Ok(self.register_application_popup(SurfaceKey::Root(owner), surface, queue))
+        Ok(self.register_application_popup(owner, surface, queue))
     }
 
     pub fn create_menu_popup(
@@ -297,7 +297,7 @@ impl WindowManager {
         }
         let (name, entries) = menu.into_parts();
         let (rows, children) = Self::consume_menu_entries(entries);
-        let handle = self.register_application_popup(SurfaceKey::Root(owner), Surface::menu(name, MenuSurface::new(rows, true)), queue);
+        let handle = self.register_application_popup(owner, Surface::menu(name, MenuSurface::new(rows, true)), queue);
 
         // Nested declarations retain the same relational children used beneath a menu-bar heading.
         // Only the root popup has an application handle and exact screen anchor.
@@ -328,7 +328,7 @@ impl WindowManager {
         // The trigger determines horizontal extent; only menu height is intrinsic. The menu
         // surface draws its own outline, so a second window-frame or padding would misalign it.
         surface.options = WindowOption::NO_PADDING | WindowOption::NO_TITLE | WindowOption::NO_RESIZE | WindowOption::AUTO_HEIGHT;
-        let handle = self.register_application_popup(SurfaceKey::Root(owner), surface, None);
+        let handle = self.register_application_popup(owner, surface, None);
         for (trigger_slot, entries) in children {
             self.register_choice_menu_popup(SurfaceKey::Popup(handle.id()), trigger_slot, entries, committed);
         }
@@ -359,7 +359,8 @@ impl WindowManager {
             // Retain the application popup while dismissing only its old relational suffix. This
             // prevents programmatic selection or label edits from closing an already open combo.
             let keep = self.surfaces.popup_depth(id).ok_or(SurfaceMutationError::UnknownPopup)? + 1;
-            self.truncate_active_popup_path(keep);
+            let dismissed = self.commit_popup_suffix(keep);
+            debug_assert!(dismissed.is_none());
         }
         let (_, entries) = menu.into_parts();
         let (rows, children) = Self::consume_menu_entries(entries);
@@ -389,15 +390,12 @@ impl WindowManager {
     /// Opens a choice menu and restores the complete branch containing its committed leaf.
     pub(crate) fn show_choice_popup_at(&mut self, popup: &PopupHandle, anchor: Recti) -> Result<(), SurfaceMutationError> {
         let root = self.popup_id(popup)?;
-        if self.surfaces.popup_is_active(root) {
-            self.show_popup_anchored(popup, anchor, neocogi_ui::abi::core::PopupSide::Below)?;
-        } else {
-            let path = self.prepare_choice_path(root)?;
-            self.show_popup_anchored(popup, anchor, neocogi_ui::abi::core::PopupSide::Below)?;
-            self.activate_choice_path(path)?;
-        }
-        self.invalidate_ui_commit();
-        Ok(())
+        let path = if self.surfaces.popup_is_active(root) { Vec::new() } else { self.prepare_choice_path(root)? };
+        let placement = self.anchored_popup_placement(popup, anchor, neocogi_ui::abi::core::PopupSide::Below, false)?;
+        let dismissed = self.commit_popup_request(popup, placement)?;
+        let activated = self.activate_choice_path(path);
+        let notified = self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification);
+        activated.and(notified)
     }
 
     /// Resets transient choice state and resolves the relational path to the committed leaf.
@@ -449,7 +447,8 @@ impl WindowManager {
             if !self.menu_surface_mut(parent).is_some_and(|menu| menu.focus_slot(trigger_slot)) {
                 return Err(SurfaceMutationError::InvalidPopupParent);
             }
-            self.open_popup_id(child)?;
+            let dismissed = self.open_popup_id(child)?;
+            debug_assert!(dismissed.is_none(), "choice descendants only replace private siblings");
             self.active_surface = Some(SurfaceKey::Popup(child));
         }
         Ok(())
@@ -473,13 +472,13 @@ impl WindowManager {
     }
 
     /// Registers one application-addressable popup below an already validated root.
-    pub(super) fn register_application_popup(&mut self, parent: SurfaceKey, surface: Surface, queue: Option<neocogi_ui::abi::core::EventPort>) -> PopupHandle {
+    fn register_application_popup(&mut self, owner: RootId, surface: Surface, queue: Option<neocogi_ui::abi::core::EventPort>) -> PopupHandle {
         let id = PopupId::allocate();
         // The forest record owns delivery; the handle needs only its existing lookup identity.
         let events = queue.unwrap_or_default();
         self.surfaces.insert_popup(SurfaceNode {
             key: SurfaceKey::Popup(id),
-            parent: Some(parent),
+            parent: Some(SurfaceKey::Root(owner)),
             surface,
             kind: SurfaceKind::Popup(PopupState::Application {
                 placement: PopupPlacement::At(Recti::default()),
@@ -613,15 +612,16 @@ impl WindowManager {
             }
         }
         // Transient branches cannot remain open above an owner that no longer accepts input.
-        if active_menu_root.is_some_and(|owner| !self.surfaces.root_is_effectively_enabled(owner)) {
-            self.finish_keyboard_menu(true);
-        }
-        if active_popup_owner.is_some_and(|owner| !self.surfaces.root_is_effectively_enabled(owner)) {
-            self.dismiss_active_popups();
-        }
+        let dismissed = if active_menu_root.is_some_and(|owner| !self.surfaces.root_is_effectively_enabled(owner)) {
+            self.commit_menu_close()
+        } else if active_popup_owner.is_some_and(|owner| !self.surfaces.root_is_effectively_enabled(owner)) {
+            self.commit_popup_suffix(0)
+        } else {
+            None
+        };
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        Ok(())
+        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
     }
 
     /// Replaces popup frame, padding, and automatic-size policy through its typed handle.
@@ -637,13 +637,15 @@ impl WindowManager {
                 self.revoked_pointer_buttons |= node.clear_transient_targets();
             }
         }
-        if disabled && self.surfaces.popup_is_active(popup) {
+        let dismissed = if disabled && self.surfaces.popup_is_active(popup) {
             let depth = self.surfaces.popup_depth(popup).expect("active popup must retain rooted ancestry");
-            self.truncate_active_popup_path(depth);
-        }
+            self.commit_popup_suffix(depth)
+        } else {
+            None
+        };
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        Ok(())
+        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
     }
 
     /// Assigns an independent window to one fixed application stacking layer.
@@ -692,17 +694,14 @@ impl WindowManager {
         if self.root_node(root)?.root().expect("window has root policy").mode != RootMode::Modal {
             return Err(SurfaceMutationError::InvalidDialogOwner);
         }
-        self.prepare_modal_show(root)?;
-        let delivered = self.event_result();
-        if delivered.is_ok() {
-            self.show_window_root(root, RootMode::Modal)?;
-            self.invalidate_ui_commit();
-        }
-        Ok(delivered)
+        let dismissed = self.prepare_modal_show(root)?;
+        // Dedicated modal admission waits for the obstructing popup's notification.
+        let delivered = self.post_popup_dismissed(dismissed);
+        Ok(delivered.and_then(|()| self.show_window_root(root, RootMode::Modal)))
     }
 
     /// Validates the modal owner and retires input scopes that cannot coexist with this modal.
-    fn prepare_modal_show(&mut self, root: RootId) -> Result<(), SurfaceMutationError> {
+    fn prepare_modal_show(&mut self, root: RootId) -> Result<Option<PopupId>, SurfaceMutationError> {
         let owner = match self.root_node(root)?.parent {
             Some(SurfaceKey::Root(owner)) => owner,
             _ => return Err(SurfaceMutationError::InvalidDialogOwner),
@@ -710,25 +709,26 @@ impl WindowManager {
         if !self.root_is_visible(owner) {
             return Err(SurfaceMutationError::InvalidDialogOwner);
         }
-        if self.active_menu_root().is_some_and(|menu_root| menu_root != root) {
-            self.finish_keyboard_menu(true);
-        }
-        if self.surfaces.active_modal_root() != Some(root) {
-            self.dismiss_active_popups();
-        }
-        Ok(())
+        let dismissed = if self.active_menu_root().is_some_and(|menu_root| menu_root != root) {
+            self.commit_menu_close()
+        } else if self.surfaces.active_modal_root() != Some(root) {
+            self.commit_popup_suffix(0)
+        } else {
+            None
+        };
+        Ok(dismissed)
     }
 
     /// Commits the shown root after any required popup and menu dismissal.
-    fn show_window_root(&mut self, root: RootId, mode: RootMode) -> Result<(), SurfaceMutationError> {
-        let (_, result) = self.root_node_mut(root)?.set_root_visible(true);
-        self.posted(result);
+    fn show_window_root(&mut self, root: RootId, mode: RootMode) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let (_, result) = self.root_node_mut(root).expect("admitted root remains retained").set_root_visible(true);
         self.surfaces.move_root_to_front(root);
         if mode == RootMode::Modal {
             self.active_surface = Some(SurfaceKey::Root(root));
         }
         self.reconcile_active_surface();
-        Ok(())
+        self.invalidate_ui_commit();
+        result
     }
 
     /// Applies visibility policy to one already authenticated internal window identity.
@@ -737,29 +737,33 @@ impl WindowManager {
         if visible {
             // Dialogs additionally require an effectively visible ordinary owner. Ordinary windows
             // may retain a true local bit beneath a hidden parent and recover with that parent.
-            if mode == RootMode::Modal {
-                self.prepare_modal_show(root)?;
-            }
-            self.show_window_root(root, mode)?;
+            let dismissed = if mode == RootMode::Modal { self.prepare_modal_show(root)? } else { None };
+            let notified = self.post_popup_dismissed(dismissed);
+            // Generic visibility commits even if notification failed. Dedicated modal admission
+            // above treats the same dismissal as a prerequisite.
+            let shown = self.show_window_root(root, mode);
+            return notified.and(shown).map_err(SurfaceMutationError::Notification);
         } else {
             // Descendant children retain their own visibility intent, but every modal descendant is
             // explicitly closed so showing the family again cannot resurrect a dismissed dialog.
             let affected = self.owned_root_ids(root);
-            if self.active_menu_root().is_some_and(|menu_root| affected.contains(&menu_root)) {
-                self.finish_keyboard_menu(true);
-            }
-            if self.active_popup_owner().is_some_and(|owner| affected.contains(&owner)) {
-                self.dismiss_active_popups();
-            }
+            let dismissed = if self.active_menu_root().is_some_and(|menu_root| affected.contains(&menu_root)) {
+                self.commit_menu_close()
+            } else if self.active_popup_owner().is_some_and(|owner| affected.contains(&owner)) {
+                self.commit_popup_suffix(0)
+            } else {
+                None
+            };
+            let mut notified = self.post_popup_dismissed(dismissed);
             let (revoked, result) = self.root_node_mut(root)?.set_root_visible(false);
             self.revoked_pointer_buttons |= revoked;
-            self.posted(result);
+            notified = notified.and(result);
             for affected_root in affected.iter().copied().filter(|affected| *affected != root) {
                 let node = self.root_node_mut(affected_root).expect("collected root must remain retained");
                 if node.root().is_some_and(|state| state.mode == RootMode::Modal) {
                     let (revoked, result) = node.set_root_visible(false);
                     self.revoked_pointer_buttons |= revoked;
-                    self.posted(result);
+                    notified = notified.and(result);
                 } else {
                     // Hidden structural descendants are absent from traversal, so revoke their
                     // transient identities without overwriting the visibility they should recover.
@@ -778,9 +782,9 @@ impl WindowManager {
             }
             self.surfaces.rebuild_visible_order();
             self.reconcile_active_surface();
+            self.invalidate_ui_commit();
+            notified.map_err(SurfaceMutationError::Notification)
         }
-        self.invalidate_ui_commit();
-        Ok(())
     }
 
     /// Shows one popup at the current pointer position.
@@ -823,6 +827,14 @@ impl WindowManager {
     fn show_anchored_request(
         &mut self, popup: &PopupHandle, anchor: Recti, side: neocogi_ui::abi::core::PopupSide, pointer: bool,
     ) -> Result<(), SurfaceMutationError> {
+        let placement = self.anchored_popup_placement(popup, anchor, side, pointer)?;
+        self.show_popup_request(popup, placement)
+    }
+
+    /// Resolves anchored intent before changing the active path.
+    fn anchored_popup_placement(
+        &self, popup: &PopupHandle, anchor: Recti, side: neocogi_ui::abi::core::PopupSide, pointer: bool,
+    ) -> Result<PopupPlacement, SurfaceMutationError> {
         let id = self.popup_id(popup)?;
         let node = self.surfaces.popup_node(id).ok_or(SurfaceMutationError::UnknownPopup)?;
         let Some(PopupState::Application { placement, .. }) = node.popup() else {
@@ -832,27 +844,33 @@ impl WindowManager {
         if node.surface.body.menu().is_some_and(|menu| menu.is_choice()) {
             preferred.width = anchor.width;
         }
-        self.show_popup_request(
-            popup,
-            PopupPlacement::Anchored {
+        Ok(PopupPlacement::Anchored {
                 anchor,
                 side,
                 preferred: Dimensioni::new(preferred.width, preferred.height),
                 pointer: pointer && matches!(&node.surface.body, SurfaceBody::Widgets { .. }),
-            },
-        )
+        })
     }
 
     /// Publishes placement only after owner/path validation; repositioning retains current descendants.
     fn show_popup_request(&mut self, handle: &PopupHandle, placement: PopupPlacement) -> Result<(), SurfaceMutationError> {
+        let dismissed = self.commit_popup_request(handle, placement)?;
+        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
+    }
+
+    /// Updates placement and routing before reporting any displaced popup notification.
+    fn commit_popup_request(&mut self, handle: &PopupHandle, placement: PopupPlacement) -> Result<Option<PopupId>, SurfaceMutationError> {
         let popup = self.popup_id(handle)?;
         let was_active = self.surfaces.popup_is_active(popup);
-        if !was_active {
-            self.open_popup_id(popup)?;
+        let dismissed = if was_active {
+            None
+        } else {
+            let dismissed = self.open_popup_id(popup)?;
             if self.active_menu_surface().is_some() {
-                self.finish_keyboard_menu(false);
+                self.clear_menu_selection();
             }
-        }
+            dismissed
+        };
         let node = self.surfaces.popup_node_mut(popup).expect("authenticated popup remains retained");
         let focus_widgets = !was_active && matches!(node.surface.body, SurfaceBody::Widgets { .. });
         let PopupState::Application { placement: current, focus_on_layout, .. } = node.popup_mut().expect("application popup policy") else {
@@ -865,11 +883,11 @@ impl WindowManager {
             self.reconcile_active_surface();
         }
         self.invalidate_ui_commit();
-        Ok(())
+        Ok(dismissed)
     }
 
     /// Opens one retained popup identity without replacing its configured placement relation.
-    pub(super) fn open_popup_id(&mut self, popup: PopupId) -> Result<(), SurfaceMutationError> {
+    pub(super) fn open_popup_id(&mut self, popup: PopupId) -> Result<Option<PopupId>, SurfaceMutationError> {
         let node = self.surfaces.popup_node(popup).ok_or(SurfaceMutationError::UnknownPopup)?;
         let parent = node.parent.expect("every popup must retain one parent edge");
         if node.surface.options.intersects(WindowOption::DISABLED) {
@@ -897,12 +915,12 @@ impl WindowManager {
             }
         };
 
-        self.truncate_active_popup_path(keep);
+        let dismissed = self.commit_popup_suffix(keep);
         if !retained {
             self.surfaces.set_active_popup(Some(popup));
         }
         self.invalidate_ui_commit();
-        Ok(())
+        Ok(dismissed)
     }
 
     /// Hides one active popup and all of its active descendants.
@@ -910,7 +928,7 @@ impl WindowManager {
         let popup = self.popup_id(popup)?;
         if self.surfaces.popup_is_active(popup) {
             let depth = self.surfaces.popup_depth(popup).expect("active popup must have rooted ancestry");
-            self.truncate_active_popup_path(depth);
+            self.truncate_active_popup_path(depth).map_err(SurfaceMutationError::Notification)?;
         }
         Ok(())
     }
@@ -918,9 +936,9 @@ impl WindowManager {
     /// Raises one authenticated window inside its structural layer.
     pub fn bring_window_to_front(&mut self, window: &WindowHandle) -> Result<(), SurfaceMutationError> {
         let root = self.window_id(window)?;
-        self.bring_window_to_front_id(root)?;
+        let result = self.bring_window_to_front_id(root);
         self.reconcile_active_surface();
-        Ok(())
+        result
     }
 
     /// Raises one already authenticated internal window identity inside its structural layer.
@@ -928,19 +946,23 @@ impl WindowManager {
         let state = self.root_node(root)?.root().expect("root lookup must return root policy");
         let mode = state.mode;
         let visible = state.visible;
-        if mode == RootMode::Modal && visible && self.surfaces.active_modal_root() != Some(root) {
+        let dismissed = if mode == RootMode::Modal && visible && self.surfaces.active_modal_root() != Some(root) {
             if self.active_menu_root().is_some_and(|menu_root| menu_root != root) {
-                self.finish_keyboard_menu(true);
+                self.commit_menu_close()
+            } else {
+                self.commit_popup_suffix(0)
             }
-            self.dismiss_active_popups();
-        }
+        } else {
+            None
+        };
         self.surfaces.move_root_to_front(root);
         if mode == RootMode::Modal && visible {
             // Fronting a visible dialog selects that concrete root as the modal keyboard surface.
             self.active_surface = Some(SurfaceKey::Root(root));
+            self.reconcile_active_surface();
         }
         self.invalidate_ui_commit();
-        Ok(())
+        self.post_popup_dismissed(dismissed).map_err(SurfaceMutationError::Notification)
     }
 
     /// Destroys one window together with every child window, dialog, and popup below it.
@@ -950,12 +972,14 @@ impl WindowManager {
         // Materialize the root subtree before mutating storage so popup dismissal and active-window
         // cleanup can use one stable membership set.
         let removed = self.owned_root_ids(root);
-        if self.active_menu_root().is_some_and(|menu_root| removed.contains(&menu_root)) {
-            self.finish_keyboard_menu(true);
-        }
-        if self.active_popup_owner().is_some_and(|owner| removed.contains(&owner)) {
-            self.dismiss_active_popups();
-        }
+        let dismissed = if self.active_menu_root().is_some_and(|menu_root| removed.contains(&menu_root)) {
+            self.commit_menu_close()
+        } else if self.active_popup_owner().is_some_and(|owner| removed.contains(&owner)) {
+            self.commit_popup_suffix(0)
+        } else {
+            None
+        };
+        let mut notified = self.post_popup_dismissed(dismissed);
         if self
             .active_surface
             .and_then(|active| self.surfaces.owning_root(active))
@@ -966,16 +990,16 @@ impl WindowManager {
         for &id in &removed {
             // Commit the final fact before removing the record. Consumer queues own it
             // independently, so components can settle requests after native teardown.
-            let node = self.root_node_mut(id)?;
+            let node = self.root_node_mut(id).expect("collected root remains until notification");
             let revoked = node.clear_transient_targets();
             let result = neocogi_ui::abi::core::events::window_destroyed().and_then(|event| node.emit_window_event(event));
             self.revoked_pointer_buttons |= revoked;
-            self.posted(result);
+            notified = notified.and(result);
         }
         self.surfaces.remove_roots(&removed);
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
-        Ok(())
+        notified.map_err(SurfaceMutationError::Notification)
     }
 
     /// Resolves an already authenticated internal root identity to its concrete forest node.
@@ -1067,9 +1091,10 @@ impl WindowManager {
         self.surfaces.active_popup.and_then(|popup| self.surfaces.owning_root(SurfaceKey::Popup(popup)))
     }
 
-    /// Removes the active path suffix after `keep`, notifying deepest popups first.
-    pub(super) fn truncate_active_popup_path(&mut self, keep: usize) {
-        let Some(mut current) = self.surfaces.active_popup else { return };
+    /// Commits the new path and returns the removed application popup, if it had one.
+    /// Each path has at most one application popup. All descendants are private menu surfaces.
+    pub(super) fn commit_popup_suffix(&mut self, keep: usize) -> Option<PopupId> {
+        let mut current = self.surfaces.active_popup?;
         let restore_owner = match self.active_surface {
             Some(SurfaceKey::Popup(active))
                 if self.surfaces.popup_is_active(active) && self.surfaces.popup_depth(active).is_some_and(|depth| depth >= keep) =>
@@ -1080,6 +1105,7 @@ impl WindowManager {
             _ => None,
         };
         let mut retained_leaf = Some(current);
+        let mut dismissed = None;
         while self.surfaces.popup_depth(current).is_some_and(|depth| depth >= keep) {
             let parent = match self.surfaces.popup_node(current).and_then(|node| node.parent) {
                 Some(SurfaceKey::Popup(parent)) => Some(parent),
@@ -1089,8 +1115,9 @@ impl WindowManager {
             // Once the popup leaves the active ancestry only the manager can consume the remainder
             // of an application capture gesture, so remember capture before clearing the runtime.
             self.revoked_pointer_buttons |= popup.clear_transient_targets();
-            let result = popup.dismiss_popup();
-            self.posted(result);
+            if matches!(popup.popup(), Some(PopupState::Application { .. })) {
+                dismissed = Some(current);
+            }
             retained_leaf = parent;
             let Some(parent) = parent else { break };
             current = parent;
@@ -1110,10 +1137,21 @@ impl WindowManager {
         }
         self.reconcile_active_surface();
         self.invalidate_ui_commit();
+        dismissed
     }
 
-    /// Dismisses the complete active popup branch.
-    pub(super) fn dismiss_active_popups(&mut self) {
-        self.truncate_active_popup_path(0);
+    /// Posts the dismissal after path, capture, and focus state have committed.
+    pub(super) fn post_popup_dismissed(&mut self, dismissed: Option<PopupId>) -> Result<(), neocogi_com_sdk::NcStatus> {
+        match dismissed {
+            Some(popup) => self.surfaces.popup_node_mut(popup).expect("closed popup remains until notification").dismiss_popup(),
+            None => Ok(()),
+        }
     }
+
+    /// Commits and notifies one popup suffix close in the same operation.
+    pub(super) fn truncate_active_popup_path(&mut self, keep: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
+        let dismissed = self.commit_popup_suffix(keep);
+        self.post_popup_dismissed(dismissed)
+    }
+
 }

@@ -162,7 +162,9 @@ fn choice_submission_and_model_replacement_are_distinct() {
     let mut surface = MenuSurface::choices(rows, Some(11));
     assert!(surface.move_keyboard_focus(true));
     assert_eq!(surface.keyboard_slot(), Some(1));
-    assert!(matches!(surface.activate_keyboard_slot(), Some(MenuAction::SubmitAndClose(Ok(())))));
+    assert!(matches!(surface.activate_keyboard_slot(), Some(MenuAction::SubmitSlot(1))));
+    assert_eq!(surface.take_choice_submission(), None);
+    surface.submit_slot(1).unwrap();
     assert_eq!(surface.take_choice_submission(), Some(22));
     assert_eq!(surface.take_choice_submission(), None);
 
@@ -280,8 +282,10 @@ fn huge_menu_rows_stay_distinct_until_screen_translation() {
             false
         )
         .action,
-        Some(MenuAction::SubmitAndClose(Ok(())))
+        Some(MenuAction::SubmitSlot(63))
     ));
+    assert_eq!(menu.take_choice_submission(), None);
+    menu.submit_slot(63).unwrap();
     assert_eq!(menu.take_choice_submission(), Some(63));
 }
 
@@ -410,5 +414,7 @@ fn choice_styles_are_independent_of_command_menus_and_global_padding() {
         true,
     );
     assert!(route.handled);
+    assert!(matches!(route.action, Some(MenuAction::SubmitSlot(1))));
+    choices.submit_slot(1).unwrap();
     assert_eq!(choices.take_choice_submission(), Some(1), "the measured second row owns its pointer hit");
 }

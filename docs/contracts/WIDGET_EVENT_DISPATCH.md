@@ -153,7 +153,11 @@ application messages before End. End is attempted even if Begin, routing or
 dispatch fails; the first failure remains authoritative. A failed Begin consumes
 the attempted input without routing it. Consuming Cancel always revokes retained
 focus, restore hints, and capture within its Begin/End scope, including when Begin or pre-route
-cleanup fails. Any evicted focus or capture owner is queued for targeted
+cleanup fails. Settle a selected manager action's popup, capture, and focus changes
+before attempting its notifications. A rejected notification returns before the
+next independent routing operation or ordinary widget update. An outside press
+whose dismissal notification fails is consumed and its button continuation is
+suppressed. Any evicted focus or capture owner is queued for targeted
 `WidgetEvent::FocusLost` / `WidgetEvent::CaptureLost` delivery across all retained
 surfaces (including surfaces currently behind a modal or hidden). On recovery,
 pending teardown deliveries flush after initial layout and before application dispatch

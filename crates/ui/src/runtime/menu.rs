@@ -395,8 +395,8 @@ pub(crate) enum MenuAction {
     HoverOpenSlot(usize),
     /// Close the open child branch after hovering a direct non-branch sibling.
     HoverCloseChild,
-    /// Close the complete active path after an enabled item queued its typed event.
-    SubmitAndClose(Result<(), neocogi_com_sdk::NcStatus>),
+    /// Submit one enabled row and close the active path in the manager.
+    SubmitSlot(usize),
 }
 
 /// A compact row's full content position; aggregate heights never narrow to screen units.
@@ -987,23 +987,35 @@ impl MenuSurface {
         matches!(self.rows.get(slot), Some(MenuSlot::Branch { .. })).then_some(slot)
     }
 
-    /// Activates the selected branch or enabled item and queues the item's typed event.
-    pub(crate) fn activate_keyboard_slot(&mut self) -> Option<MenuAction> {
-        let slot = self.keyboard_slot?;
-        match self.rows.get_mut(slot)? {
+    /// Selects the action for the keyboard row without posting or committing a choice.
+    pub(crate) fn activate_keyboard_slot(&self) -> Option<MenuAction> {
+        self.activation(self.keyboard_slot?)
+    }
+
+    /// Decodes the same enabled row for pointer and keyboard submission.
+    fn activation(&self, slot: usize) -> Option<MenuAction> {
+        match self.rows.get(slot)? {
             MenuSlot::Branch { .. } => Some(MenuAction::OpenSlot(slot)),
-            MenuSlot::Choice { id, enabled: true, .. } => {
-                let MenuMode::Choices { submitted, .. } = &mut self.mode else { return None };
+            MenuSlot::Choice { enabled: true, .. } => Some(MenuAction::SubmitSlot(slot)),
+            MenuSlot::Item(item) if item.parameters.enabled => Some(MenuAction::SubmitSlot(slot)),
+            _ => None,
+        }
+    }
+
+    /// Submits a row after the manager has closed its retained path.
+    pub(crate) fn submit_slot(&mut self, slot: usize) -> Result<(), neocogi_com_sdk::NcStatus> {
+        match self.rows.get_mut(slot) {
+            Some(MenuSlot::Choice { id, enabled: true, .. }) => {
+                let MenuMode::Choices { submitted, .. } = &mut self.mode else {
+                    unreachable!("choice rows belong to a choice menu");
+                };
                 *submitted = Some(*id);
-                Some(MenuAction::SubmitAndClose(Ok(())))
+                Ok(())
             }
-            MenuSlot::Item(item) if item.parameters.enabled => {
-                // Queue only the semantic event; WindowManager closes the complete path after this
-                // mutable surface borrow ends and before application dispatch begins.
-                let posted = neocogi_ui::abi::core::events::activated().and_then(|event| item.submitted_event.post(event));
-                Some(MenuAction::SubmitAndClose(posted))
+            Some(MenuSlot::Item(item)) if item.parameters.enabled => {
+                neocogi_ui::abi::core::events::activated().and_then(|event| item.submitted_event.post(event))
             }
-            MenuSlot::Choice { enabled: false, .. } | MenuSlot::Item(_) | MenuSlot::Separator => None,
+            _ => unreachable!("submission must name the chosen enabled row"),
         }
     }
 
@@ -1127,21 +1139,7 @@ impl MenuSurface {
         // out of the application tree even when popup closure removes this surface from traversal.
         if matches!(input, UiInputEvent::MouseDown { button, .. } if button.intersects(MouseButton::LEFT)) {
             self.capture = MenuCapture::Row;
-            let action = slot.and_then(|slot| match self.rows.get_mut(slot)? {
-                MenuSlot::Branch { .. } => Some(MenuAction::OpenSlot(slot)),
-                MenuSlot::Choice { id, enabled: true, .. } => {
-                    let MenuMode::Choices { submitted, .. } = &mut self.mode else { return None };
-                    *submitted = Some(*id);
-                    Some(MenuAction::SubmitAndClose(Ok(())))
-                }
-                MenuSlot::Item(item) if item.parameters.enabled => {
-                    // Emission only queues a typed value. Application code cannot run until the
-                    // manager has consumed `SubmitAndClose` and released every surface borrow.
-                    let posted = neocogi_ui::abi::core::events::activated().and_then(|event| item.submitted_event.post(event));
-                    Some(MenuAction::SubmitAndClose(posted))
-                }
-                MenuSlot::Choice { enabled: false, .. } | MenuSlot::Item(_) | MenuSlot::Separator => None,
-            });
+            let action = slot.and_then(|slot| self.activation(slot));
             return MenuRoute::handled(action);
         }
         if matches!(input, UiInputEvent::MouseUp { button, .. } if button.intersects(MouseButton::LEFT)) {

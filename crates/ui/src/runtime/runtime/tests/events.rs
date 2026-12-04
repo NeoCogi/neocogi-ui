@@ -708,4 +708,5 @@ fn failed_lifecycle_post_preserves_visibility_and_returns_its_receiver_error() {
     assert_eq!(window.snapshot().unwrap().visibility, Visibility::Hidden);
 
     assert_eq!(window.close(), Err(NC_E_INVALID_ARG));
+    assert_eq!(window.close(), Ok(()), "receiver rejection cannot undo removal");
 }

@@ -123,6 +123,12 @@ struct ContainerProbe {
     abandon: Cell<bool>,
     /// Optional reentrant edit attempted inside mount validation's foreign call.
     mount_edit: RefCell<Option<WeakComBox<IChildrenEditorAbi>>>,
+    /// Records actual input policy and delivery when enabled.
+    input: Cell<bool>,
+    /// Events observed by the foreign input filter.
+    filtered: RefCell<Vec<WidgetEvent>>,
+    /// Routed events delivered through IWidget.
+    delivered: RefCell<Vec<WidgetEvent>>,
 }
 
 #[com_object(interfaces(IWidget, IContainerLayout), ownership = exclusive)]
@@ -191,8 +197,11 @@ impl IWidget for TestContainer {
         self.state.clear_flags(flags)
     }
     /// This fixture's layout inputs change through setters only.
-    fn update(&mut self, _state: WidgetUpdate, _event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
+    fn update(&mut self, _state: WidgetUpdate, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<GeometryChange, NcStatus> {
         self.state.writable()?;
+        if self.probe.input.get() {
+            self.probe.delivered.borrow_mut().push(event);
+        }
         Ok(GeometryChange::NoChange)
     }
     /// Returns sticky setter changes without exporting its concrete state.
@@ -272,8 +281,11 @@ impl IContainerLayout for TestContainer {
         Ok(ContainerGeometry::new(rect))
     }
     /// Concrete application policy can filter an event after geometric target selection.
-    fn accepts_event(&self, _event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
-        Ok(false)
+    fn accepts_event(&self, event: WidgetEvent, _text: NcCopyFromBufferOffset<'_, u8>) -> Result<bool, NcStatus> {
+        if self.probe.input.get() {
+            self.probe.filtered.borrow_mut().push(event);
+        }
+        Ok(self.probe.input.get())
     }
 }
 
@@ -1449,4 +1461,57 @@ fn responsive_scroll_cycle_uses_chosen_geometry_and_retained_measurement_cache()
     ui.update(size).unwrap();
     assert!(observed.info().unwrap().maximum.y > 5);
     window.close().unwrap();
+}
+
+/// A refused dismissal consumes the outside press before the revealed filter can run.
+#[test]
+fn rejected_outside_press_settles_dismissal_and_filters_only_its_button() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (mut widget, _, probe) = container(&rt, Rc::default());
+    widget.replace_flags(WidgetOptions::NONE).unwrap();
+    probe.input.set(true);
+    let window = mount(&rt, widget).unwrap();
+
+    let dismissals = Rc::new(Cell::new(0));
+    let (sender, _messages) = std::sync::mpsc::channel();
+    let receiver = neocogi_ui::test_event_queue!(
+        IPopupAbi, (), sender, |queue, _origin, event| {
+            event.query_ref::<IPopupDismissedEventAbi>()?;
+            queue.calls.set(queue.calls.get() + 1);
+            Err::<(), _>(NC_E_INVALID_ARG)?;
+        }, { calls: Rc<Cell<usize>> = dismissals.clone() }
+    ).unwrap();
+    let menus = ui.menus().unwrap();
+    let builder = menus.create("Context").unwrap();
+    builder.item("Action").unwrap();
+    let mut popup = menus.popup_with_queue(window.as_com_ref(), &builder, Some(receiver.as_com_ref())).unwrap();
+    popup.show_at(Rect { x: 180, y: 60, width: 20, height: 20 }).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // The compact menu handles right down without capturing it. The failed outside left press
+    // must leave that independent physical button available for delivery to the revealed body.
+    ui.input(UiInput::Down { position: Point { x: 190, y: 68 }, buttons: 2 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(popup.visibility(), Ok(Visibility::Visible));
+    probe.delivered.borrow_mut().clear();
+    probe.filtered.borrow_mut().clear();
+
+    let outside = Point { x: 70, y: 140 };
+    let continuation = Point { x: 75, y: 145 };
+    ui.input(UiInput::Down { position: outside, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Pointer(continuation), "").unwrap();
+    ui.input(UiInput::Up { position: continuation, buttons: 3 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+    assert_eq!(dismissals.get(), 1);
+    assert!(probe.filtered.borrow().is_empty());
+    assert!(probe.delivered.borrow().is_empty());
+
+    ui.update(SIZE).unwrap();
+    let delivered = probe.delivered.borrow();
+    assert!(delivered.iter().any(|event| matches!(event, WidgetEvent::Drag { buttons: 2, .. })));
+    assert!(delivered.iter().any(|event| matches!(event, WidgetEvent::Up { buttons: 2, .. })));
+    assert!(!delivered.iter().any(|event| matches!(event, WidgetEvent::Drag { buttons, .. } | WidgetEvent::Up { buttons, .. } if buttons & 1 != 0)));
+    assert_eq!(dismissals.get(), 1);
 }

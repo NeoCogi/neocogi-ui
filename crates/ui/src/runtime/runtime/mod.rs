@@ -188,19 +188,18 @@ impl RuntimeStorage {
         }
         // Retirements have their own observable lifecycle. Settle any earlier failure
         // before starting another edit, so teardown cannot replace its status.
-        let posted = manager.event_result();
-        let phase = self.phase_result();
-        posted.and(phase)?;
+        self.phase_result()?;
         let settled = (|| {
             while !abandoned.is_empty() {
                 for dialog in abandoned {
                     // Destruction also retires owned popups and restores ordinary input scope.
                     // If a subtree is busy its weak binding remains in the forest for retry.
-                    manager.destroy_window(&dialog).map_err(windows::status)?;
-                    self.pending.set(true);
-                    let posted = manager.event_result();
+                    let destroyed = manager.destroy_window(&dialog);
+                    if matches!(destroyed, Ok(()) | Err(crate::runtime::window_manager::SurfaceMutationError::Notification(_))) {
+                        self.pending.set(true);
+                    }
                     let phase = self.phase_result();
-                    posted.and(phase)?;
+                    destroyed.map_err(windows::status).and(phase)?;
                 }
                 // A destructor can release another controller, while the checked-out context
                 // prevents attaching more dialogs. Reach quiescence before routing another input.
@@ -524,13 +523,11 @@ impl Runtime {
             storage.retire_expired_modals(&mut context)?;
             storage.collect_changes(&mut context)?;
             context.window_manager.begin_update_cycle(dimensions)?;
-            context.window_manager.event_result()?;
             storage.phase_result()?;
             // Deliver any pending FocusLost/CaptureLost teardown (from a prior failed Cancel
             // or from COM setters between updates) before application dispatch or queued input.
             let flushed = context.window_manager.flush_revoked_targets()?;
             if flushed {
-                context.window_manager.event_result()?;
                 storage.phase_result()?;
             }
         }
@@ -570,14 +567,12 @@ impl Runtime {
                     let cancelled = if cancelling {
                         // Dequeue cleared the held input. The retained scope must also end
                         // even if Begin or pre-route modal retirement has already failed.
-                        context.window_manager.cancel_input_scope();
-                        context.window_manager.event_result().and(storage.phase_result())
+                        context.window_manager.cancel_input_scope().and(storage.phase_result())
                     } else {
                         Ok(())
                     };
                     ready.and(cancelled)?;
                     let updated = context.window_manager.update_cycle_step(input.as_ref(), first)?;
-                    context.window_manager.event_result()?;
                     storage.phase_result()?;
                     updated
                 };
@@ -626,7 +621,6 @@ impl Runtime {
             let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;
             let flushed = context.window_manager.flush_revoked_targets()?;
             if flushed {
-                context.window_manager.event_result()?;
                 storage.phase_result()?;
             }
             retired || flushed
@@ -660,7 +654,6 @@ impl Runtime {
                 let mut context = self.storage.context()?;
                 let flushed = context.window_manager.flush_revoked_targets()?;
                 if flushed {
-                    context.window_manager.event_result()?;
                     self.storage.phase_result()?;
                 }
                 flushed
@@ -675,7 +668,6 @@ impl Runtime {
                 let mut context = self.storage.context()?;
                 let reconciled = context.sync_choice_menus()?;
                 if reconciled {
-                    context.window_manager.event_result()?;
                     self.storage.phase_result()?;
                 }
                 reconciled
@@ -795,7 +787,6 @@ impl RuntimeStorage {
     fn layout_context(&self, context: &mut RuntimeContext, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.collect_changes(context)?;
         context.window_manager.layout_update_cycle(dimensions)?;
-        context.window_manager.event_result()?;
         self.phase_result()
     }
 }

@@ -26,13 +26,14 @@ impl NativeSurface {
     }
 
     /// Idempotently removes the native subtree; an ancestor may already have removed it.
-    pub(super) fn close(&self, manager: &mut WindowManager) -> Result<(), NcStatus> {
+    pub(super) fn close(&self, manager: &mut WindowManager) -> Result<Result<(), NcStatus>, NcStatus> {
         let result = match self {
             Self::Window(window) => manager.destroy_window(window),
             Self::Popup(popup) => manager.destroy_popup(popup),
         };
         match result {
-            Ok(()) | Err(SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup) => Ok(()),
+            Ok(()) | Err(SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup) => Ok(Ok(())),
+            Err(SurfaceMutationError::Notification(error)) => Ok(Err(error)),
             Err(error) => Err(status(error)),
         }
     }
@@ -40,13 +41,7 @@ impl NativeSurface {
 
 /// Converts concrete policy errors at the ABI boundary without conflating closure and policy.
 pub(super) fn status(error: SurfaceMutationError) -> NcStatus {
-    match error {
-        SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup => UI_E_CLOSED,
-        SurfaceMutationError::InvalidLayer(_) => NC_E_INVALID_ARG,
-        SurfaceMutationError::Busy => UI_E_BUSY,
-        SurfaceMutationError::MenuLimit => neocogi_com_sdk::NC_E_OUT_OF_RANGE,
-        _ => UI_E_POLICY,
-    }
+    error.status()
 }
 
 /// Checks a title before either UTF-8 scanning or copying it into retained chrome state.
@@ -386,7 +381,7 @@ impl LogicalWindow {
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
         let manager = &mut context.window_manager;
-        match edit {
+        let result = match edit {
             WindowEdit::Rect(rect) => manager.set_window_rect(&self.window, local_rect(rect)),
             WindowEdit::Title(title) => manager.set_window_name(&self.window, title),
             WindowEdit::Visibility(visible) => manager.set_window_visible(&self.window, visible),
@@ -395,10 +390,11 @@ impl LogicalWindow {
             WindowEdit::Focus(widget) => manager.focus_widget(&self.window, widget),
             WindowEdit::Raise => manager.bring_window_to_front(&self.window),
             WindowEdit::ChildClip(clip) => manager.set_child_window_clip(&self.window, clip),
+        };
+        if matches!(result, Ok(()) | Err(SurfaceMutationError::Notification(_))) {
+            runtime.pending.set(true);
         }
-        .map_err(status)?;
-        runtime.pending.set(true);
-        context.window_manager.event_result()
+        result.map_err(status)
     }
 }
 
@@ -475,11 +471,10 @@ impl IWindow for LogicalWindow {
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
         runtime.factory.state.error.set(None);
-        NativeSurface::Window(self.window.clone()).close(&mut context.window_manager)?;
+        let posted = NativeSurface::Window(self.window.clone()).close(&mut context.window_manager)?;
         self.closed.set(true);
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        let posted = context.window_manager.event_result();
         let phase = runtime.factory.state.error.take().map_or(Ok(()), Err);
         posted.and(phase)
     }
@@ -561,7 +556,7 @@ impl LogicalPopup {
         let runtime = self.owner()?;
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
-        match edit {
+        let result = match edit {
             // Pointer-relative placement is resolved inside the same manager transaction that
             // activates the popup, so application code cannot observe an intermediate anchor.
             PopupEdit::Show => context.window_manager.show_popup(&self.popup),
@@ -573,10 +568,11 @@ impl LogicalPopup {
             PopupEdit::Hide => context.window_manager.hide_popup(&self.popup),
             // Option changes remain popup-specific and cannot accidentally mutate window chrome.
             PopupEdit::Options { options } => context.window_manager.set_popup_options(&self.popup, options),
+        };
+        if matches!(result, Ok(()) | Err(SurfaceMutationError::Notification(_))) {
+            runtime.pending.set(true);
         }
-        .map_err(status)?;
-        runtime.pending.set(true);
-        context.window_manager.event_result()
+        result.map_err(status)
     }
 }
 
@@ -638,11 +634,10 @@ impl IPopup for LogicalPopup {
         runtime.factory.host.check_mutation()?;
         let mut context = runtime.context()?;
         runtime.factory.state.error.set(None);
-        NativeSurface::Popup(self.popup.clone()).close(&mut context.window_manager)?;
+        let posted = NativeSurface::Popup(self.popup.clone()).close(&mut context.window_manager)?;
         self.closed = true;
         runtime.pending.set(true);
         runtime.prune_mounts(&context.window_manager);
-        let posted = context.window_manager.event_result();
         let phase = runtime.factory.state.error.take().map_or(Ok(()), Err);
         posted.and(phase)
     }

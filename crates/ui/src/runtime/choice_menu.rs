@@ -569,8 +569,6 @@ impl ChoiceMenuController {
             Err(error) => record_error(error),
         }
         if let Some(error) = first_error {
-            // Drain any secondary transport error from local cleanup so it cannot leak into retry.
-            let _ = manager.event_result();
             return Err(error);
         }
         Ok((disposition, presentation_changed))
@@ -605,9 +603,6 @@ impl ChoiceMenuManager {
                     self.controllers.remove(index);
                 }
             }
-            // Drain any popup-dismissal transport error immediately after each controller so a
-            // later controller cannot mask an earlier failure or mutate another surface after it.
-            manager.event_result()?;
         }
         Ok(changed)
     }
@@ -615,17 +610,7 @@ impl ChoiceMenuManager {
 
 /// Converts generic surface policy failures at this private composition boundary.
 fn surface_status(error: SurfaceMutationError) -> NcStatus {
-    match error {
-        SurfaceMutationError::MenuLimit => neocogi_com_sdk::NC_E_OUT_OF_RANGE,
-        SurfaceMutationError::Busy => neocogi_ui::abi::core::UI_E_BUSY,
-        SurfaceMutationError::UnknownWindow | SurfaceMutationError::UnknownPopup => neocogi_ui::abi::core::UI_E_CLOSED,
-        SurfaceMutationError::InvalidLayer(_) => NC_E_INVALID_ARG,
-        SurfaceMutationError::InvalidDialogOwner
-        | SurfaceMutationError::InvalidChildWindowParent
-        | SurfaceMutationError::ManagedLayer
-        | SurfaceMutationError::IneligibleWidget
-        | SurfaceMutationError::InvalidPopupParent => neocogi_ui::abi::core::UI_E_POLICY,
-    }
+    error.status()
 }
 
 /// Encodes optional selection with a tagged absence variant rather than a sentinel identity.

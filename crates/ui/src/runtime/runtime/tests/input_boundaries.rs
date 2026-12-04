@@ -2512,3 +2512,96 @@ fn escape_popup_dismissal_returns_transport_error_before_failing_focus_lost() {
     assert_eq!(dismissal_calls.get(), 1);
     assert_eq!(focus_lost_calls.get(), 2);
 }
+
+
+/// Pointer submission settles both ports and retires the popup before widget updates.
+#[test]
+fn pointer_menu_settles_activation_and_dismissal_before_widget_update() {
+    struct FailAfterActivation {
+        posted: Rc<Cell<bool>>,
+        calls: Rc<Cell<usize>>,
+    }
+    impl neocogi_ui::LeafContent for FailAfterActivation {
+        fn measure(&self, _: neocogi_ui::LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            Ok(Size { width: 80, height: 30 })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            if self.posted.get() {
+                self.calls.set(self.calls.get() + 1);
+                if self.calls.get() == 1 {
+                    return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+                }
+            }
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    for (activation_error, dismissal_error) in [
+        (Some(NC_E_INVALID_ARG), Some(UI_E_BUSY)),
+        (None, Some(UI_E_BUSY)),
+        (None, None),
+    ] {
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+        let posted = Rc::new(Cell::new(false));
+        let ordinary_calls = Rc::new(Cell::new(0));
+        let leaf = ui.widgets().leaf(FailAfterActivation { posted: posted.clone(), calls: ordinary_calls.clone() }, WidgetOptions::NONE).unwrap();
+        let window = ui.window("Command owner", RECT, leaf).unwrap();
+        let menus = ui.menus().unwrap();
+        let builder = menus.create("Commands").unwrap();
+        let (sender, messages) = std::sync::mpsc::channel();
+        let activation = neocogi_ui::test_event_queue!(
+            IMenuItemAbi, (), sender, |queue, _origin, event| {
+                event.query_ref::<IActivatedEventAbi>()?;
+                assert!(!queue.posted.replace(true), "activation must only be attempted once");
+                if let Some(status) = queue.rejected {
+                    return Err(status);
+                }
+            }, { posted: Rc<Cell<bool>> = posted.clone(), rejected: Option<NcStatus> = activation_error }
+        ).unwrap();
+        let _item = builder.item_with_queue("Run", Some(activation.as_com_ref())).unwrap();
+        let dismissals = Rc::new(Cell::new(0));
+        let (dismissal_sender, _dismissal_messages) = std::sync::mpsc::channel();
+        let dismissal = neocogi_ui::test_event_queue!(
+            IPopupAbi, (), dismissal_sender, |queue, _origin, event| {
+                event.query_ref::<IPopupDismissedEventAbi>()?;
+                assert!(queue.posted.get(), "activation must precede dismissal");
+                queue.calls.set(queue.calls.get() + 1);
+                if let Some(status) = queue.rejected {
+                    return Err(status);
+                }
+            }, {
+                posted: Rc<Cell<bool>> = posted.clone(), calls: Rc<Cell<usize>> = dismissals.clone(),
+                rejected: Option<NcStatus> = dismissal_error,
+            }
+        ).unwrap();
+        let mut popup = menus.popup_with_queue(window.as_com_ref(), &builder, Some(dismissal.as_com_ref())).unwrap();
+        popup.show_at(Rect { x: 60, y: 60, width: 20, height: 20 }).unwrap();
+        ui.update(SIZE).unwrap();
+        let app = TestApp::new((popup.clone(), 0), messages, |state, ()| {
+            assert_eq!(state.0.visibility()?, Visibility::Hidden);
+            state.1 += 1;
+            Ok(())
+        });
+        ui.input(UiInput::Down { position: Point { x: 70, y: 68 }, buttons: 1 }, "").unwrap();
+        let earlier_error = activation_error.or(dismissal_error);
+        let expected = earlier_error.unwrap_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+        assert_eq!(ui.update_with_events(SIZE, app.as_interface()), Err(expected));
+        assert_eq!(popup.visibility(), Ok(Visibility::Hidden));
+        assert_eq!(dismissals.get(), 1);
+        assert_eq!(ordinary_calls.get(), usize::from(earlier_error.is_none()));
+        assert_eq!(app.state().1, 0);
+
+        let retry = ui.update_with_events(SIZE, app.as_interface());
+        if earlier_error.is_some() {
+            assert_eq!(retry, Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+            ui.update_with_events(SIZE, app.as_interface()).unwrap();
+        } else {
+            retry.unwrap();
+        }
+        assert_eq!(app.state().1, usize::from(activation_error.is_none()));
+        assert_eq!(dismissals.get(), 1);
+    }
+}
