@@ -31,6 +31,7 @@
 //! Input target selection and transient pointer-target lifecycle within one surface tree.
 
 use super::*;
+use neocogi_com_sdk::NcStatus;
 
 /// Per-tree state machine that turns normalized raw input into one node-local delivery.
 ///
@@ -202,9 +203,9 @@ impl InputRouter {
     }
 
     /// Resolves topology changes before the manager filters and routes a continuation.
-    pub(super) fn take_revoked_pointer_buttons(&mut self, roots: &mut [Node], root_transform: Transform) -> MouseButton {
-        self.sanitize_transient_targets(roots, root_transform);
-        std::mem::replace(&mut self.revoked, MouseButton::NONE)
+    pub(super) fn take_revoked_pointer_buttons(&mut self, roots: &[Node], root_transform: Transform) -> Result<MouseButton, NcStatus> {
+        self.sanitize_transient_targets(roots, root_transform)?;
+        Ok(std::mem::replace(&mut self.revoked, MouseButton::NONE))
     }
 
     /// Returns whether the cross-root policy admits pointer routing for the current event.
@@ -325,62 +326,19 @@ impl InputRouter {
         }
     }
 
-    /// Delivers one already-targeted event through common router interaction rules.
-    fn route_widget_input(
-        &mut self,
-        state: &NodeRuntime,
-        rect: Recti,
-        clip: Recti,
-        opt: WidgetOption,
-        keyboard: KeyboardBehavior,
-        accepts_event: bool,
-        event: &UiInputEvent,
-    ) -> RouteResult {
-        let id = state.id();
-        let captured = self.capture.is_some_and(|capture| capture.target == id);
-        // Target selection may reach a geometrically matching node whose dynamic options or
-        // surface policy declines this event. Such a node remains available for ancestor-only
-        // bubbling.
-        if opt.intersects(WidgetOption::NO_INTERACT) || !Self::options_accept_event(opt, event) || !accepts_event {
-            return RouteResult::Ignored;
-        }
-
-        if event.is_focus_input() {
-            // Keyboard/text events are delivered directly to the WindowManager-selected focus node.
-            self.push_routed_event(id, event.clone(), RouteResult::Consumed);
-            return RouteResult::Consumed;
-        }
-
-        // Capture lets drag/release escape the original rectangle; all other pointer events still
-        // need to hit both the node allocation and its effective clip.
-        let event_hits_rect = event.position().is_some_and(|pos| rect.contains_point(pos) && clip.contains_point(pos));
-        match event {
-            UiInputEvent::MouseDown { button, .. } if event_hits_rect => {
-                // The option affects only keyboard focus assignment for this accepted press.
-                // Returning Captured independently establishes pointer ownership when update runs.
-                let takes_keyboard_focus = keyboard.is_focusable() && !opt.intersects(WidgetOption::NO_POINTER_FOCUS);
-                self.claim_pointer_press(id, *button, takes_keyboard_focus);
-                self.push_routed_event(id, event.clone(), RouteResult::Captured);
+    /// Stages one admitted event, preserving delivery-time capture commitment.
+    fn stage_widget_input(&mut self, id: RuntimeNodeId, options: WidgetOption, keyboard: KeyboardBehavior, captured: bool, event: &UiInputEvent) -> RouteResult {
+        let result = match event {
+            UiInputEvent::MouseDown { button, .. } => {
+                let takes_focus = keyboard.is_focusable() && !options.intersects(WidgetOption::NO_POINTER_FOCUS);
+                self.claim_pointer_press(id, *button, takes_focus);
                 RouteResult::Captured
             }
-            UiInputEvent::MouseDrag { .. } if captured || event_hits_rect => {
-                // An uncaptured drag can be consumed under the pointer but does not create capture.
-                let result = if captured { RouteResult::Captured } else { RouteResult::Consumed };
-                self.push_routed_event(id, event.clone(), result);
-                result
-            }
-            UiInputEvent::MouseUp { .. } if captured || event_hits_rect => {
-                // Routing releases capture when the recipient observes this event during update.
-                self.push_routed_event(id, event.clone(), RouteResult::Consumed);
-                RouteResult::Consumed
-            }
-            UiInputEvent::MouseMove { .. } | UiInputEvent::Scroll { .. } if event_hits_rect => {
-                // Hover and wheel delivery are hit-based and never acquire capture.
-                self.push_routed_event(id, event.clone(), RouteResult::Consumed);
-                RouteResult::Consumed
-            }
-            _ => RouteResult::Ignored,
-        }
+            UiInputEvent::MouseDrag { .. } if captured => RouteResult::Captured,
+            _ => RouteResult::Consumed,
+        };
+        self.push_routed_event(id, event.clone(), result);
+        result
     }
 
     /// Clears interaction state that points at a removed or container-gated descendant.
@@ -388,30 +346,22 @@ impl InputRouter {
     /// Sanitization runs at layout/update boundaries and before direct target delivery, when no
     /// container state borrow is active. A replacement node cannot inherit a stale target because
     /// every owning node has a fresh ID.
-    pub(super) fn sanitize_transient_targets(&mut self, roots: &mut [Node], root_transform: Transform) {
-        // The transform remains owned by UiRuntime's committed layout. Passing it in keeps the
-        // router independent of measurement, placement, and paint state.
-        self.hover = self.hover.filter(|id| contains_active_node_in(roots, *id, root_transform));
-        if self
-            .routed_event
-            .as_ref()
-            .is_some_and(|(id, _, _)| !contains_active_node_in(roots, *id, root_transform))
-        {
+    pub(super) fn sanitize_transient_targets(&mut self, roots: &[Node], root_transform: Transform) -> Result<(), NcStatus> {
+        // A failed store lookup leaves these identities intact for recovery.
+        let active = |id| contains_active_node_in(roots, id, root_transform);
+        let keep_hover = self.hover.map(active).transpose()?.unwrap_or(true);
+        let keep_routed = self.routed_event.as_ref().map(|(id, _, _)| active(*id)).transpose()?.unwrap_or(true);
+        let keep_capture = self.capture.map(|capture| active(capture.target)).transpose()?.unwrap_or(true);
+        if !keep_hover {
+            self.hover = None;
+        }
+        if !keep_routed {
             self.drop_routed_event(None);
         }
-
-        let capture_valid = self.capture.is_none_or(|capture| contains_active_node_in(roots, capture.target, root_transform));
-        if !capture_valid {
+        if !keep_capture {
             self.invalidate_pointer_capture();
         }
-
-        debug_assert!(self.hover.is_none_or(|id| contains_active_node_in(roots, id, root_transform)));
-        debug_assert!(
-            self.routed_event
-                .as_ref()
-                .is_none_or(|(id, _, _)| contains_active_node_in(roots, *id, root_transform))
-        );
-        debug_assert!(self.capture.is_none() || capture_valid);
+        Ok(())
     }
 
     /// Invalidates current capture after its retained target becomes externally ineligible.
@@ -424,29 +374,24 @@ impl InputRouter {
         }
     }
 
-    /// Returns whether `id` currently exists as an interactive, focusable node in this tree.
-    pub(super) fn is_focusable_node(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> bool {
-        contains_focusable_node_in(roots, id, root_transform)
-    }
-
     /// Routes one keyboard/text event directly to the WindowManager-owned focus target.
-    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, root_transform: Transform, style: &Skin, event: &UiInputEvent) -> bool {
-        self.sanitize_transient_targets(roots, root_transform);
-        if !contains_focusable_node_in(roots, focus, root_transform) {
-            return false;
+    pub(super) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, root_transform: Transform, style: &Skin, event: &UiInputEvent) -> Result<bool, NcStatus> {
+        self.sanitize_transient_targets(roots, root_transform)?;
+        if !contains_focusable_node_in(roots, focus, root_transform)? {
+            return Ok(false);
         }
-        self.route_input_event_to_target(roots, focus, root_transform, style, event).is_consumed()
+        Ok(self.route_input_event_to_target(roots, focus, root_transform, style, event)?.is_consumed())
     }
 
     /// Selects the next or previous eligible Tab stop in retained tree order.
-    pub(super) fn next_tab_stop(&mut self, roots: &mut [Node], root_transform: Transform, current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
-        self.sanitize_transient_targets(roots, root_transform);
+    pub(super) fn next_tab_stop(&mut self, roots: &mut [Node], root_transform: Transform, current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, NcStatus> {
+        self.sanitize_transient_targets(roots, root_transform)?;
         self.tab_stops.clear();
         for root in roots.iter() {
-            collect_tab_stops(root, root_transform, &mut self.tab_stops);
+            collect_tab_stops(root, root_transform, &mut self.tab_stops)?;
         }
         if self.tab_stops.is_empty() {
-            return None;
+            return Ok(None);
         }
 
         // A missing current identity starts at the direction-appropriate edge. Otherwise move one
@@ -459,7 +404,7 @@ impl InputRouter {
             (Some(index), false) => index + 1,
             (None, false) => 0,
         };
-        Some(self.tab_stops[next])
+        Ok(Some(self.tab_stops[next]))
     }
 
     /// Routes one pointer event to the capturing node, returning whether a live capture claimed it.
@@ -469,18 +414,18 @@ impl InputRouter {
         root_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> bool {
+    ) -> Result<bool, NcStatus> {
         let Some(capture) = self.capture.map(|capture| capture.target) else {
-            return false;
+            return Ok(false);
         };
         // Direct delivery will recompute hover from the captured node's clipped allocation.
         self.hover = None;
-        let result = self.route_input_event_to_target(roots, capture, root_transform, style, event);
+        let result = self.route_input_event_to_target(roots, capture, root_transform, style, event)?;
         if !result.is_consumed() {
             // The captured node could not receive its continuation; invalidate and queue CaptureLost.
             self.invalidate_pointer_capture();
         }
-        true
+        Ok(true)
     }
 
     /// Routes one topmost ordinary hit and bubbles an ignored event only through its ancestors.
@@ -490,38 +435,30 @@ impl InputRouter {
         parent_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> Option<(RuntimeNodeId, RouteResult)> {
-        let pos = event.position()?;
+    ) -> Result<Option<(RuntimeNodeId, RouteResult)>, NcStatus> {
+        let Some(pos) = event.position() else { return Ok(None) };
         // Select exactly one target before any handler runs so ignored events cannot reveal a
         // covered sibling.
-        let target = self.hit_test_pointer_node_ref(node, parent_transform, pos)?;
+        let Some(target) = self.hit_test_pointer_node_ref(node, parent_transform, pos)? else { return Ok(None) };
         self.hover = Some(target);
         self.route_input_event_to_target_path_from(node, target, parent_transform, style, event)
     }
 
     /// Selects the deepest topmost node whose clipped allocation contains the pointer.
-    pub(super) fn hit_test_pointer_node_ref(&self, node: &Node, parent_transform: Transform, pos: Vec2i) -> Option<RuntimeNodeId> {
-        // Layout eligibility filters the whole branch before any geometry or widget policy is
-        // considered. The router, not layout, remains responsible for target selection.
+    pub(super) fn hit_test_pointer_node_ref(&self, node: &Node, parent_transform: Transform, pos: Vec2i) -> Result<Option<RuntimeNodeId>, NcStatus> {
         if !node_accepts_input(node) {
-            return None;
+            return Ok(None);
         }
         let child_transform = parent_transform.push(node.state.layout);
-        // Children paint after their ordinary parent surface, so inspect them in reverse paint
-        // order before considering the current node.
-        if node_children_visible(node)
-            && let Some(target) = node.with_children(|children| {
-                children
-                    .iter()
-                    .rev()
-                    .filter(|child| child.intersects_clip(child_transform))
-                    .find_map(|child| self.hit_test_pointer_node_ref(child, child_transform, pos))
-            })
-        {
-            return Some(target);
+        // Children paint after their parent, so test them in reverse paint order.
+        if let Some(children) = node.data.try_children()? {
+            for child in children.iter().rev().filter(|child| child.intersects_clip(child_transform)) {
+                if let Some(target) = self.hit_test_pointer_node_ref(child, child_transform, pos)? {
+                    return Ok(Some(target));
+                }
+            }
         }
-
-        self.pointer_hits_node(node, parent_transform, pos).then(|| node.id())
+        Ok(self.pointer_hits_node(node, parent_transform, pos).then(|| node.id()))
     }
 
     /// Tests one node's own allocation using only router-owned geometry and options.
@@ -545,32 +482,36 @@ impl InputRouter {
         parent_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> Option<(RuntimeNodeId, RouteResult)> {
+    ) -> Result<Option<(RuntimeNodeId, RouteResult)>, NcStatus> {
         if current.id() == target {
             // The target was already selected geometrically; its result only controls handling.
-            let result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event);
-            return Some((target, result));
+            let result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event)?;
+            return Ok(Some((target, result)));
         }
 
         // Follow the unique target path without revisiting sibling hit testing.
         let child_transform = parent_transform.push(current.state.layout);
-        let (owner, result) = current.with_children_mut(|children| {
-            children
-                .iter_mut()
-                .filter(|child| child.intersects_clip(child_transform))
-                .find_map(|child| self.route_input_event_to_target_path_from(child, target, child_transform, style, event))
-        })??;
+        let mut routed = None;
+        if let Some(mut children) = current.data.try_children()? {
+            for child in children.iter_mut().filter(|child| child.intersects_clip(child_transform)) {
+                if let Some(hit) = self.route_input_event_to_target_path_from(child, target, child_transform, style, event)? {
+                    routed = Some(hit);
+                    break;
+                }
+            }
+        }
+        let Some((owner, result)) = routed else { return Ok(None) };
         if result.is_consumed() {
-            return Some((owner, result));
+            return Ok(Some((owner, result)));
         }
 
         // Ignored delivery bubbles to the structural parent regardless of the parent's own hit.
-        let parent_result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event);
-        Some(if parent_result.is_consumed() {
+        let parent_result = self.route_input_event_to_node_only_ref(current, parent_transform, style, event)?;
+        Ok(Some(if parent_result.is_consumed() {
             (current.id(), parent_result)
         } else {
             (owner, result)
-        })
+        }))
     }
 
     /// Routes directly to one target during a single transform-carrying tree traversal.
@@ -581,14 +522,14 @@ impl InputRouter {
         root_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> RouteResult {
+    ) -> Result<RouteResult, NcStatus> {
         // Roots are independent transform origins; stop as soon as the unique target is found.
         for root in roots {
-            if let Some(result) = self.route_input_event_to_target_from(root, target, root_transform, style, event) {
-                return result;
+            if let Some(result) = self.route_input_event_to_target_from(root, target, root_transform, style, event)? {
+                return Ok(result);
             }
         }
-        RouteResult::Ignored
+        Ok(RouteResult::Ignored)
     }
 
     /// Descends toward one target while carrying the exact parent transform for each level.
@@ -601,23 +542,25 @@ impl InputRouter {
         parent_transform: Transform,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> Option<RouteResult> {
+    ) -> Result<Option<RouteResult>, NcStatus> {
         if current.id() == target {
             // Direct focus/capture delivery stops at the target and never bubbles.
-            return Some(self.route_input_event_to_node_only_ref(current, parent_transform, style, event));
+            return self.route_input_event_to_node_only_ref(current, parent_transform, style, event).map(Some);
         }
         // Children share the transform produced by their current parent layout.
         let child_parent = parent_transform.push(current.state.layout);
-        current.with_children_mut(|children| {
-            children
-                .iter_mut()
-                .filter(|child| child.intersects_clip(child_parent))
-                .find_map(|child| self.route_input_event_to_target_from(child, target, child_parent, style, event))
-        })?
+        if let Some(mut children) = current.data.try_children()? {
+            for child in children.iter_mut().filter(|child| child.intersects_clip(child_parent)) {
+                if let Some(result) = self.route_input_event_to_target_from(child, target, child_parent, style, event)? {
+                    return Ok(Some(result));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Routes an event to exactly one borrowed node without traversing descendants.
-    fn route_input_event_to_node_only_ref(&mut self, node: &mut Node, parent_transform: Transform, style: &Skin, event: &UiInputEvent) -> RouteResult {
+    fn route_input_event_to_node_only_ref(&mut self, node: &mut Node, parent_transform: Transform, style: &Skin, event: &UiInputEvent) -> Result<RouteResult, NcStatus> {
         // Resolve the same frame/content geometry used by update and paint before localizing the
         // selected event for the concrete widget or container handler.
         let frame_role = node_frame_role(node);
@@ -631,7 +574,13 @@ impl InputRouter {
             .positive_intersection(content_rect)
             .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
         let local_event = super::widget_context::localize_event(screen_origin, event.clone());
-        let captured = self.capture.is_some_and(|capture| capture.target == node.id());
+        let captured = self.capture.is_some_and(|capture| {
+            capture.target == node.id() && match event {
+                UiInputEvent::MouseDrag { buttons, .. } => capture.buttons.intersects(*buttons),
+                UiInputEvent::MouseUp { button, .. } => capture.buttons.intersects(*button),
+                _ => false,
+            }
+        });
 
         if captured && let Some(pos) = event.position() {
             // Capture changes delivery only. Hover still follows the same allocation predicate as
@@ -640,42 +589,42 @@ impl InputRouter {
         }
 
         let (options, keyboard, _) = node.data.policy();
-        // Once captured, drag/release delivery cannot be vetoed by changing branch policy.
-        // Localize into content-local space so accepts_event agrees with update and paint.
-        let captured_continuation = captured && matches!(&local_event, UiInputEvent::MouseDrag { .. } | UiInputEvent::MouseUp { .. });
-        let accepts_event = captured_continuation || {
+        // Apply native routing eligibility before invoking any foreign filter. A frame border
+        // can shield siblings even when its container has no content hit at that position.
+        if options.intersects(WidgetOption::NO_INTERACT) || !Self::options_accept_event(options, event) {
+            return Ok(RouteResult::Ignored);
+        }
+        let (rect, clip) = if node.is_container() { (content_rect, content_clip) } else { (local_rect, local_clip) };
+        let hits = local_event.position().is_some_and(|pos| rect.contains_point(pos) && clip.contains_point(pos));
+        if !event.is_focus_input() && !captured && !hits {
+            return Ok(RouteResult::Ignored);
+        }
+        if !captured && node.is_container() {
             let content_event = super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), local_event.clone());
-            node.data.accepts_event(&content_event)
-        };
-        let (rect, clip) = if node.is_container() {
-            (content_rect, content_clip)
-        } else {
-            (local_rect, local_clip)
-        };
-        self.route_widget_input(&node.state, rect, clip, options, keyboard, accepts_event, &local_event)
+            if !node.data.accepts_event(&content_event)? {
+                return Ok(RouteResult::Ignored);
+            }
+        }
+        Ok(self.stage_widget_input(node.id(), options, keyboard, captured, &local_event))
     }
 }
 
 /// Collects eligible Tab stops in stable parent-first retained order.
-fn collect_tab_stops(node: &Node, parent_transform: Transform, output: &mut Vec<RuntimeNodeId>) {
-    // Participation and clipping are the same gates used by pointer and focused-key routing. The
-    // MVP deliberately skips fully clipped descendants until scroll-to-focus policy is introduced.
+fn collect_tab_stops(node: &Node, parent_transform: Transform, output: &mut Vec<RuntimeNodeId>) -> Result<(), NcStatus> {
     if !node_accepts_input(node) || !node.intersects_clip(parent_transform) {
-        return;
+        return Ok(());
     }
-    let (opt, keyboard) = node_interaction_config(node);
-    if !opt.intersects(WidgetOption::NO_INTERACT) && keyboard.is_tab_stop() {
+    let (options, keyboard) = node_interaction_config(node);
+    if !options.intersects(WidgetOption::NO_INTERACT) && keyboard.is_tab_stop() {
         output.push(node.id());
     }
-    if !node_children_visible(node) {
-        return;
-    }
     let child_transform = parent_transform.push(node.state.layout);
-    node.with_children(|children| {
+    if let Some(children) = node.data.try_children()? {
         for child in children.iter() {
-            collect_tab_stops(child, child_transform, output);
+            collect_tab_stops(child, child_transform, output)?;
         }
-    });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -749,7 +698,7 @@ mod tests {
         assert!(router.pending_capture_lost().is_none());
 
         router.push_routed_event(id, down, RouteResult::Captured);
-        router.sanitize_transient_targets(&mut [], Transform::root(Recti::default()));
+        router.sanitize_transient_targets(&[], Transform::root(Recti::default())).unwrap();
         assert_eq!(router.begin_update(MouseButton::LEFT).bits(), MouseButton::LEFT.bits());
         assert!(router.pending_capture_lost().is_none());
     }

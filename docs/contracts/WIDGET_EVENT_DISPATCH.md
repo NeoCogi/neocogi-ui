@@ -156,8 +156,11 @@ focus, restore hints, and capture within its Begin/End scope, including when Beg
 cleanup fails. Settle a selected manager action's popup, capture, and focus changes
 before attempting its notifications. A rejected notification returns before the
 next independent routing operation or ordinary widget update. An outside press
-whose dismissal notification fails is consumed and its button continuation is
-suppressed. Any evicted focus or capture owner is queued for targeted
+whose dismissal notification fails is consumed. The runtime suppresses button
+continuation for presses abandoned before delivery, including a failed Begin,
+pre-route lifecycle delivery, or a container input filter error. A delivered
+press owns its capture even if that widget's update returns an error. Any evicted
+focus or capture owner is queued for targeted
 `WidgetEvent::FocusLost` / `WidgetEvent::CaptureLost` delivery across all retained
 surfaces (including surfaces currently behind a modal or hidden). On recovery,
 pending teardown deliveries flush after initial layout and before application dispatch
@@ -175,6 +178,12 @@ Each matching release retires its bit. Cancel transfers its active captures to t
 same filter, and a new press rearms its own bits after outside dismissal and preemption.
 The input boundary
 continues to report the full normalized raw input consumed by the runtime.
+
+Check the selected widget's delivery eligibility before calling a container's
+`accepts_event` policy. A false result allows fallback through eligible ancestors.
+An error stops traversal immediately, including when an owned child store
+cannot be checked out. Captured drag and release keep their existing owner and
+bypass this policy for the captured button continuation.
 
 Applications that defer decoding can enqueue these markers in the same owned
 FIFO as semantic events. Each decoded command then carries its own input identity,

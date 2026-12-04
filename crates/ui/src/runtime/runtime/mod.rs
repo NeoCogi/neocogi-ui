@@ -496,7 +496,8 @@ impl Runtime {
         }
         neocogi_ui::geometry::integer(size.width)?;
         neocogi_ui::geometry::integer(size.height)?;
-        if storage.updating.replace(true) {
+        // Foreign attachment callbacks can run while their parent store is checked out.
+        if storage.factory.attaching.get() || storage.updating.replace(true) {
             return Err(UI_E_BUSY);
         }
         let _guard = UpdateGuard(&storage.updating);
@@ -554,9 +555,6 @@ impl Runtime {
                     Ok(())
                 };
                 let cancelling = matches!(input, Some(UiInputEvent::Cancel));
-                if !cancelling {
-                    begin?;
-                }
                 let updated = {
                     let mut context = storage
                         .open()
@@ -571,7 +569,11 @@ impl Runtime {
                     } else {
                         Ok(())
                     };
-                    ready.and(cancelled)?;
+                    ready.and(cancelled).inspect_err(|_| {
+                        if let Some(event) = input.as_ref() {
+                            context.window_manager.abandon_pointer_press(event);
+                        }
+                    })?;
                     let updated = context.window_manager.update_cycle_step(input.as_ref(), first)?;
                     storage.phase_result()?;
                     updated

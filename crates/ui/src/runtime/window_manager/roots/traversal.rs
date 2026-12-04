@@ -1,6 +1,16 @@
 //! Committed layout, eligible updates, clipping and painter traversal.
 use super::*;
 
+/// Tooltip observations from completed routing. Ordinary widget update consumes staged input.
+struct RoutedInput {
+    /// Topmost surface under the pointer before routing changes visibility.
+    hover_surface: Option<SurfaceKey>,
+    /// Geometric widget hover target on that surface, if application content handled the hit.
+    hover_widget: Option<RuntimeNodeId>,
+    /// Whether the tab command changed the remembered keyboard target.
+    focus_changed: bool,
+}
+
 impl WindowManager {
     /// Begins one cycle and lays out every visible tree before either callbacks or input routing.
     pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
@@ -18,6 +28,13 @@ impl WindowManager {
     /// Held state advances with this dequeue; no manager/traversal borrow spans that notification.
     pub(crate) fn next_input_event(&mut self) -> Option<UiInputEvent> {
         self.input.pop_event()
+    }
+
+    /// Suppresses continuation of a consumed press that never entered widget delivery.
+    pub(crate) fn abandon_pointer_press(&mut self, event: &UiInputEvent) {
+        if let UiInputEvent::MouseDown { button, .. } = event {
+            self.revoked_pointer_buttons |= *button;
+        }
     }
 
     /// Revokes retained focus and gestures after the raw input queue consumes Cancel.
@@ -216,8 +233,8 @@ impl WindowManager {
             // Layout can first revoke a menu track and then fail another part of the
             // surface allocation. Capture ownership must follow that first transition.
             self.revoked_pointer_buttons |= previous_buttons - buttons;
-            let popup_focus = if result.is_ok() && node.take_popup_focus_request() {
-                node.surface.body.next_tab_stop(None, false)
+            let popup_focus = if result.is_ok() {
+                node.resolve_popup_focus_request()?
             } else {
                 None
             };
@@ -255,7 +272,7 @@ impl WindowManager {
         input: crate::runtime::input::InputSnapshot,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Flush any FocusLost/CaptureLost queued by prior COM setters before routing new input.
-        self.flush_revoked_targets()?;
+        self.flush_revoked_targets().inspect_err(|_| self.abandon_pointer_press(event))?;
         if matches!(event, UiInputEvent::PointerLeft) {
             self.tooltips.leave_pointer();
             self.clear_menu_pointer_hover();
@@ -267,6 +284,39 @@ impl WindowManager {
             self.update_eligible_widget_trees(atlas, input)?;
             return Ok(());
         }
+        let routed = self.route_input(event, input).inspect_err(|_| self.abandon_pointer_press(event))?;
+        // Reconcile transient state for surfaces excluded by the routed event, then update every
+        // eligible body in the shared visible order using the same immutable input snapshot.
+        let modal = self.surfaces.active_modal_root();
+        for index in 0..self.surfaces.nodes.len() {
+            let key = self.surfaces.nodes[index].key;
+            let visible = self.surfaces.is_displayed(key);
+            if !visible {
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_transient_targets();
+            } else if !self.surface_is_eligible(key, modal) || !self.surface_accepts_input(key) {
+                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
+            }
+        }
+        self.update_eligible_widget_trees(atlas, input)?;
+        if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
+            self.tooltips.dismiss();
+        } else {
+            if matches!(event, UiInputEvent::MouseMove { .. }) {
+                self.observe_tooltip_hover(routed.hover_surface, routed.hover_widget, input.mouse_pos);
+            }
+            if routed.focus_changed && input.mouse_buttons.is_empty() {
+                self.observe_tooltip_focus();
+            }
+        }
+        Ok(())
+    }
+
+    /// Settles manager actions and selects one recipient before ordinary traversal can deliver it.
+    fn route_input(
+        &mut self,
+        event: &UiInputEvent,
+        input: crate::runtime::input::InputSnapshot,
+    ) -> Result<RoutedInput, neocogi_com_sdk::NcStatus> {
         match event {
             UiInputEvent::MouseDown { .. } | UiInputEvent::MouseDrag { .. } | UiInputEvent::Scroll { .. } => self.tooltips.dismiss(),
             UiInputEvent::Key { event } if event.key == crate::runtime::Key::Escape && event.is_pressed() => self.tooltips.dismiss(),
@@ -275,7 +325,7 @@ impl WindowManager {
         // Resolve event-wide dismissal and menu-toggle context before selecting a recipient. An
         // outside press may change the visible forest and must do so before hit testing below.
         let style = self.bundle.skin().clone();
-        let delegated_keyboard = self.delegates_keyboard();
+        let delegated_keyboard = self.delegates_keyboard()?;
         let (popup_keyboard_handled, menu_keyboard_handled, window_keyboard_handled) = match delegated_keyboard {
             true => {
                 // Focus can enter a nested scope between a manager-owned press and
@@ -299,19 +349,16 @@ impl WindowManager {
         if let Some(surface) = captured.and_then(|key| self.surfaces.surface_mut(key))
         {
             // The former target might have been removed inside a still-live surface.
-            self.revoked_pointer_buttons |= surface.body.take_revoked_pointer_buttons();
+            self.revoked_pointer_buttons |= surface.body.take_revoked_pointer_buttons()?;
         }
         let filtered = self.filter_revoked_pointer_event(event);
         let discard_pointer = filtered.is_none();
         let event = filtered.as_deref().unwrap_or(event);
         let menu_press = matches!(event, UiInputEvent::MouseDown { button, .. } if button.intersects(MouseButton::LEFT));
         let previous_top = menu_press.then(|| self.surfaces.active_top_popup()).flatten();
-        if let UiInputEvent::MouseDown { button, .. } = event {
-            // Dismiss before target resolution so the same outside press reaches the revealed surface.
-            if let Err(status) = self.dismiss_outside_popup(input.mouse_pos) {
-                self.revoked_pointer_buttons |= *button;
-                return Err(status);
-            }
+        if matches!(event, UiInputEvent::MouseDown { .. }) {
+            // Dismiss before target resolution so a successful outside press reaches the revealed surface.
+            self.dismiss_outside_popup(input.mouse_pos)?;
         }
 
         // Select and activate the topmost eligible pointer surface from the newly visible order.
@@ -436,7 +483,7 @@ impl WindowManager {
                                     .surface_mut(surface)
                                     .expect("captured window must remain retained")
                                     .body
-                                    .route_captured_pointer(&style, event)
+                                    .route_captured_pointer(&style, event)?
                             }
                         }
                         SurfaceKey::Popup(_) => self
@@ -444,7 +491,7 @@ impl WindowManager {
                             .surface_mut(surface)
                             .expect("captured popup must remain retained")
                             .body
-                            .route_captured_pointer(&style, event),
+                            .route_captured_pointer(&style, event)?,
                     };
                 }
             }
@@ -464,7 +511,7 @@ impl WindowManager {
                 if !handled {
                     let body = &mut self.surfaces.surface_mut(surface).expect("pointer surface must remain retained").body;
                     if body.accepts_pointer_input() {
-                        let requested_focus = body.route_pointer(&style, event).and_then(|(_, req)| req);
+                        let requested_focus = body.route_pointer(&style, event)?.and_then(|(_, req)| req);
                         if matches!(event, UiInputEvent::MouseMove { .. }) {
                             tooltip_hover = body.hover_target();
                         }
@@ -488,7 +535,7 @@ impl WindowManager {
                     .surface_mut(surface)
                     .expect("keyboard surface must remain retained")
                     .body
-                    .next_tab_stop(current, reverse);
+                    .next_tab_stop(current, reverse)?;
                 let next_target = next.map(|node| FocusTarget { surface, node });
                 tooltip_focus_changed = self.set_focus(next_target);
             }
@@ -501,7 +548,7 @@ impl WindowManager {
                 .surface_mut(surface)
                 .expect("keyboard surface must remain retained")
                 .body
-                .route_focus(target.node, &style, event);
+                .route_focus(target.node, &style, event)?;
         }
 
         if let Some((surface, action)) = staged_menu_action {
@@ -510,30 +557,7 @@ impl WindowManager {
             self.validate_focus();
         }
 
-        // Reconcile transient state for surfaces excluded by the routed event, then update every
-        // eligible body in the shared visible order using the same immutable input snapshot.
-        let modal = self.surfaces.active_modal_root();
-        for index in 0..self.surfaces.nodes.len() {
-            let key = self.surfaces.nodes[index].key;
-            let visible = self.surfaces.is_displayed(key);
-            if !visible {
-                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_transient_targets();
-            } else if !self.surface_is_eligible(key, modal) || !self.surface_accepts_input(key) {
-                self.revoked_pointer_buttons |= self.surfaces.nodes[index].clear_pointer_targets();
-            }
-        }
-        self.update_eligible_widget_trees(atlas, input)?;
-        if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
-            self.tooltips.dismiss();
-        } else {
-            if matches!(event, UiInputEvent::MouseMove { .. }) {
-                self.observe_tooltip_hover(hover, tooltip_hover, input.mouse_pos);
-            }
-            if tooltip_focus_changed && input.mouse_buttons.is_empty() {
-                self.observe_tooltip_focus();
-            }
-        }
-        Ok(())
+        Ok(RoutedInput { hover_surface: hover, hover_widget: tooltip_hover, focus_changed: tooltip_focus_changed })
     }
 
     /// Records one ordinary root family with each parent's application content below its children.
@@ -992,19 +1016,19 @@ impl WindowManager {
     }
 
     /// Delegates scope commands only when no outer menu or modal owns the focused surface.
-    pub(super) fn delegates_keyboard(&self) -> bool {
+    pub(super) fn delegates_keyboard(&self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Some(target) = self.focused else {
-            return false;
+            return Ok(false);
         };
         if self.effective_widget_surface() != Some(target.surface) {
-            return false;
+            return Ok(false);
         }
         let Some(surface) = self.surfaces.surface(target.surface) else {
-            return false;
+            return Ok(false);
         };
         match &surface.body {
             SurfaceBody::Widgets { root, runtime, .. } => runtime.delegates_keyboard(root, target.node),
-            SurfaceBody::Menu(_) => false,
+            SurfaceBody::Menu(_) => Ok(false),
         }
     }
 

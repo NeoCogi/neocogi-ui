@@ -578,10 +578,10 @@ impl SurfaceBody {
     }
 
     /// Resolves newly invalidated widget capture before the manager chooses a recipient.
-    fn take_revoked_pointer_buttons(&mut self) -> MouseButton {
+    fn take_revoked_pointer_buttons(&mut self) -> Result<MouseButton, neocogi_com_sdk::NcStatus> {
         match self {
             Self::Widgets { root, runtime, .. } => runtime.take_revoked_pointer_buttons(root),
-            Self::Menu(_) => MouseButton::NONE,
+            Self::Menu(_) => Ok(MouseButton::NONE),
         }
     }
 
@@ -617,9 +617,9 @@ impl SurfaceBody {
     }
 
     /// Routes drag continuation or release to the captured application node, if this is a widget body.
-    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> bool {
+    fn route_captured_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let Self::Widgets { root, runtime, .. } = self else {
-            return false;
+            return Ok(false);
         };
         runtime.route_captured_pointer_input_event(std::slice::from_mut(root), style, event)
     }
@@ -630,27 +630,28 @@ impl SurfaceBody {
     }
 
     /// Routes one ordinary widget hit and returns any requested focus target.
-    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Option<(RuntimeNodeId, Option<RuntimeNodeId>)> {
+    fn route_pointer(&mut self, style: &Skin, event: &UiInputEvent) -> Result<Option<(RuntimeNodeId, Option<RuntimeNodeId>)>, neocogi_com_sdk::NcStatus> {
         let Self::Widgets { root, runtime, .. } = self else {
-            return None;
+            return Ok(None);
         };
         // Capture transitions commit when update_node_ref delivers the staged event to `owner`.
-        let (owner, _result) = runtime.route_input_event_to_node_ref(root, style, event)?;
+        let Some((owner, _result)) = runtime.route_input_event_to_node_ref(root, style, event)? else { return Ok(None) };
         let requested_focus = runtime.take_requested_focus();
-        Some((owner, requested_focus))
+        Ok(Some((owner, requested_focus)))
     }
 
     /// Routes keyboard/text input directly to the WindowManager-owned focus node.
-    fn route_focus(&mut self, focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) {
+    fn route_focus(&mut self, focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> Result<(), neocogi_com_sdk::NcStatus> {
         if let Self::Widgets { root, runtime, .. } = self {
-            runtime.route_focus_input_event(std::slice::from_mut(root), focus, style, event);
+            runtime.route_focus_input_event(std::slice::from_mut(root), focus, style, event)?;
         }
+        Ok(())
     }
 
     /// Selects the next or previous eligible Tab stop in this widget body.
-    fn next_tab_stop(&mut self, current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
+    fn next_tab_stop(&mut self, current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
         let Self::Widgets { root, runtime, .. } = self else {
-            return None;
+            return Ok(None);
         };
         runtime.next_tab_stop(std::slice::from_mut(root), current, reverse)
     }
@@ -1034,13 +1035,16 @@ impl SurfaceNode {
         Ok(())
     }
 
-    /// Consumes the application-popup request to focus its first target after layout.
-    fn take_popup_focus_request(&mut self) -> bool {
-        let Some(PopupState::Application { focus_on_layout, .. }) = self.popup_mut() else {
-            return false;
-        };
-        // A request belongs to one visibility transition and must not reset focus every frame.
-        std::mem::take(focus_on_layout)
+    /// Resolves the popup's initial focus after layout. A failed lookup leaves its request pending.
+    fn resolve_popup_focus_request(&mut self) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
+        if !matches!(self.popup(), Some(PopupState::Application { focus_on_layout: true, .. })) {
+            return Ok(None);
+        }
+        let target = self.surface.body.next_tab_stop(None, false)?;
+        if let Some(PopupState::Application { focus_on_layout, .. }) = self.popup_mut() {
+            *focus_on_layout = false;
+        }
+        Ok(target)
     }
 
     /// Lays out this node and its optional root-owned menu bar through concrete bodies.

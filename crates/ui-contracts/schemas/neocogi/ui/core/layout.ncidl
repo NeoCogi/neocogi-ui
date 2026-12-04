@@ -62,7 +62,8 @@ interface IContainerLayout {
     /// Filters a router-selected event in content-local coordinates (`(0, 0)` at the container's
     /// inset content origin, matching `IWidget::update` and `IWidget::paint`); false permits
     /// ancestor bubbling without exposing covered siblings.
-    /// The runtime bypasses this filter for captured drag/release continuation.
+    /// Runtime delivery eligibility is checked before this call. An error stops routing.
+    /// The runtime bypasses this filter for drag/release continuation of the captured buttons.
     fn accepts_event(&self, event: WidgetEvent, text: &[u8]) -> Result<bool>;
 }
 

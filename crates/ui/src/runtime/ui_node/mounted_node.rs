@@ -198,19 +198,22 @@ impl ComNode {
         }
     }
 
-    /// Takes branch storage without holding any interior borrow across the runtime's recursive traversal.
-    pub(crate) fn children(&self) -> Option<ChildTransaction> {
+    /// Checks out authoritative children. A leaf has no store, while a busy branch fails.
+    pub(crate) fn try_children(&self) -> Result<Option<ChildTransaction>, NcStatus> {
         let NodeLayoutKind::Branch { children, .. } = &self.layout else {
-            return None;
+            return Ok(None);
         };
-        match children.take() {
-            Ok(children) => Some(children),
-            Err(error) => {
-                self.services.state.fail(error);
-                self.mark_measurement_dirty();
-                None
-            }
-        }
+        children.take().map(Some).inspect_err(|_| self.mark_measurement_dirty())
+    }
+
+    /// Records failure for observational callers whose interface cannot return a status.
+    pub(crate) fn record_observation_error(&self, error: NcStatus) {
+        self.services.state.fail(error);
+    }
+
+    /// Legacy observation defers failed checkout to the host phase guard.
+    pub(crate) fn children(&self) -> Option<ChildTransaction> {
+        self.try_children().inspect_err(|&error| self.record_observation_error(error)).ok().flatten()
     }
 
     /// Identifies a branch without another COM query or child-count call.
@@ -219,19 +222,14 @@ impl ComNode {
     }
 
     /// Applies optional branch event policy under observational authority before router commitment.
-    pub(crate) fn accepts_event(&self, input: &UiInputEvent) -> bool {
+    pub(crate) fn accepts_event(&self, input: &UiInputEvent) -> Result<bool, NcStatus> {
         let NodeLayoutKind::Branch { policy, .. } = &self.layout else {
-            return true;
+            return Ok(true);
         };
         let _phase = Observation::begin(&self.services.state);
         let (event, bytes) = super::input_contract::event(Some(input));
-        match policy.accepts_event(event, NcCopyFromBufferOffset::new(0, bytes)) {
-            Ok(accepts) => accepts,
-            Err(error) => {
-                self.services.state.fail(error);
-                false
-            }
-        }
+        policy.accepts_event(event, NcCopyFromBufferOffset::new(0, bytes))
+            .inspect_err(|_| self.services.state.changes_pending.set(true))
     }
 }
 

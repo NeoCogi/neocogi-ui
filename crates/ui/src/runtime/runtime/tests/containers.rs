@@ -125,6 +125,15 @@ struct ContainerProbe {
     mount_edit: RefCell<Option<WeakComBox<IChildrenEditorAbi>>>,
     /// Records actual input policy and delivery when enabled.
     input: Cell<bool>,
+    /// Declines an eligible event so it can bubble to an ancestor.
+    decline_input: Cell<bool>,
+    /// Opts this fixture into the runtime focus and Tab policy.
+    keyboard: Cell<u16>,
+    /// One filter error and a later update error distinguish failure precedence.
+    filter_failure: Cell<Option<NcStatus>>,
+    update_failure: Cell<Option<NcStatus>>,
+    /// Reenters update during foreign attachment before the child store is returned.
+    mount_update: RefCell<Option<ComPtr<UiRuntimeAbi>>>,
     /// Events observed by the foreign input filter.
     filtered: RefCell<Vec<WidgetEvent>>,
     /// Routed events delivered through IWidget.
@@ -170,13 +179,17 @@ impl IWidget for TestContainer {
         if let Some(editor) = editor {
             assert_eq!(editor.clear(), Err(UI_E_BUSY));
         }
+        let runtime = self.probe.mount_update.borrow_mut().take();
+        if let Some(runtime) = runtime {
+            assert_eq!(runtime.update(SIZE), Err(UI_E_BUSY));
+        }
         self.state.mount()
     }
     /// This geometry-only container leaves pointer targeting to enabled descendants.
     fn properties(&self) -> Result<WidgetProperties, NcStatus> {
         Ok(WidgetProperties {
             options: self.state.requested_flags()?,
-            keyboard: 0,
+            keyboard: self.probe.keyboard.get(),
             frame: WidgetFrame::Panel,
         })
     }
@@ -202,7 +215,10 @@ impl IWidget for TestContainer {
         if self.probe.input.get() {
             self.probe.delivered.borrow_mut().push(event);
         }
-        Ok(GeometryChange::NoChange)
+        match self.probe.update_failure.take() {
+            Some(status) => Err(status),
+            None => Ok(GeometryChange::NoChange),
+        }
     }
     /// Returns sticky setter changes without exporting its concrete state.
     fn take_change(&mut self) -> Result<GeometryChange, NcStatus> {
@@ -285,7 +301,10 @@ impl IContainerLayout for TestContainer {
         if self.probe.input.get() {
             self.probe.filtered.borrow_mut().push(event);
         }
-        Ok(self.probe.input.get())
+        match self.probe.filter_failure.take() {
+            Some(status) => Err(status),
+            None => Ok(self.probe.input.get() && !self.probe.decline_input.get()),
+        }
     }
 }
 
@@ -1514,4 +1533,162 @@ fn rejected_outside_press_settles_dismissal_and_filters_only_its_button() {
     assert!(delivered.iter().any(|event| matches!(event, WidgetEvent::Up { buttons: 2, .. })));
     assert!(!delivered.iter().any(|event| matches!(event, WidgetEvent::Drag { buttons, .. } | WidgetEvent::Up { buttons, .. } if buttons & 1 != 0)));
     assert_eq!(dismissals.get(), 1);
+}
+
+/// Filter rejection stops routing before bubbling and ordinary update, and abandons the press.
+#[test]
+fn container_filter_error_precedes_other_callbacks_and_retires_press() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (mut parent, editor, parent_probe) = container(&rt, Rc::default());
+    let (mut child, _, child_probe) = container(&rt, Rc::default());
+    parent.replace_flags(WidgetOptions::NONE).unwrap();
+    child.replace_flags(WidgetOptions::NONE).unwrap();
+    editor.insert(0, child).unwrap();
+    parent_probe.input.set(true);
+    child_probe.input.set(true);
+    let _window = mount(&rt, parent).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: 70, y: 57 };
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(child_probe.filtered.borrow().iter().any(|event| matches!(event, WidgetEvent::Move { .. })));
+    parent_probe.filtered.borrow_mut().clear();
+    parent_probe.delivered.borrow_mut().clear();
+    child_probe.filtered.borrow_mut().clear();
+    child_probe.delivered.borrow_mut().clear();
+    child_probe.filter_failure.set(Some(NC_E_INVALID_ARG));
+    parent_probe.update_failure.set(Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert!(matches!(child_probe.filtered.borrow().as_slice(), [WidgetEvent::Down { buttons: 1, .. }]));
+    assert!(child_probe.delivered.borrow().is_empty());
+    assert!(parent_probe.filtered.borrow().is_empty());
+    assert!(parent_probe.delivered.borrow().is_empty());
+
+    // A later motion and release after rejected admission never reach the widgets. The first
+    // retry can still encounter the deliberately separate ordinary update error.
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    ui.update(SIZE).unwrap();
+    for probe in [&parent_probe, &child_probe] {
+        assert!(!probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Drag { .. } | WidgetEvent::Up { .. })));
+    }
+
+    // A non-GRAB_SCROLL child must not run its filter for wheel input. A fresh press rearms
+    // that button, and a successful false result still bubbles to the structural ancestor.
+    child_probe.filter_failure.set(Some(NC_E_INVALID_ARG));
+    ui.input(UiInput::Scroll(Point { x: 0, y: 5 }), "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(child_probe.filter_failure.take(), Some(NC_E_INVALID_ARG));
+    child_probe.decline_input.set(true);
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(parent_probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { buttons: 1, .. })));
+
+    // A release for a different button still runs the filter even when it hits the capture owner.
+    ui.input(UiInput::Down { position: Point { x: 500, y: 300 }, buttons: 2 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    parent_probe.filter_failure.set(Some(NC_E_INVALID_ARG));
+    ui.input(UiInput::Up { position: pos, buttons: 2 }, "").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+
+    // The actual captured continuation bypasses the same failing policy.
+    parent_probe.filter_failure.set(Some(NC_E_INVALID_ARG));
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(parent_probe.filter_failure.take(), Some(NC_E_INVALID_ARG));
+    assert!(parent_probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Up { buttons: 1, .. })));
+}
+
+/// Attachment callbacks cannot route input while their parent's child store is checked out.
+#[test]
+fn reentrant_child_mount_rejects_update_before_consuming_queued_press() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (mut parent, editor, parent_probe) = container(&rt, Rc::default());
+    parent.replace_flags(WidgetOptions::NONE).unwrap();
+    parent_probe.input.set(true);
+    let _window = mount(&rt, parent).unwrap();
+    ui.update(SIZE).unwrap();
+    parent_probe.delivered.borrow_mut().clear();
+
+    let pos = Point { x: 70, y: 57 };
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    let (child, _, child_probe) = container(&rt, Rc::default());
+    *child_probe.mount_update.borrow_mut() = Some(rt.clone());
+    editor.insert(0, child).unwrap();
+    assert!(child_probe.mount_update.borrow().is_none());
+    assert!(parent_probe.delivered.borrow().is_empty());
+
+    ui.update(SIZE).unwrap();
+    assert!(parent_probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { buttons: 1, .. })));
+}
+
+/// Begin can reject a press before routing. Its continuation still excludes the abandoned bit.
+#[test]
+fn rejected_begin_retires_press_without_filter_or_delivery() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (mut widget, _, probe) = container(&rt, Rc::default());
+    widget.replace_flags(WidgetOptions::NONE).unwrap();
+    probe.input.set(true);
+    let _window = mount(&rt, widget).unwrap();
+    ui.update(SIZE).unwrap();
+    probe.filtered.borrow_mut().clear();
+    probe.delivered.borrow_mut().clear();
+
+    let (_sender, messages) = std::sync::mpsc::channel();
+    let app = neocogi_ui::events::testing::TestApp::new(0, messages, |_, ()| Ok(()))
+        .with_input_boundary(|ends, boundary, _| match boundary {
+            InputBoundary::Begin { event: WidgetEvent::Down { buttons: 1, .. } } => Err(NC_E_INVALID_ARG),
+            InputBoundary::End => {
+                *ends += 1;
+                Ok(())
+            }
+            _ => Ok(()),
+        });
+    let point = Point { x: 70, y: 57 };
+    ui.input(UiInput::Down { position: point, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Pointer(point), "").unwrap();
+    ui.input(UiInput::Up { position: point, buttons: 1 }, "").unwrap();
+    assert_eq!(app.update(&ui, SIZE), Err(NC_E_INVALID_ARG));
+    assert_eq!(*app.state(), 1);
+    assert!(probe.filtered.borrow().is_empty());
+    assert!(probe.delivered.borrow().is_empty());
+    app.update(&ui, SIZE).unwrap();
+    assert_eq!(*app.state(), 3);
+    assert!(probe.filtered.borrow().is_empty());
+    assert!(!probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Drag { .. } | WidgetEvent::Up { .. })));
+}
+
+/// A focused container's policy failure propagates through direct text routing.
+#[test]
+fn focused_container_filter_error_stops_text_before_ordinary_update() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (mut widget, _, probe) = container(&rt, Rc::default());
+    widget.replace_flags(WidgetOptions::NONE).unwrap();
+    probe.input.set(true);
+    probe.keyboard.set(crate::runtime::KeyboardBehavior::TAB_STOP.bits());
+    let _window = mount(&rt, widget).unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke { key: KeyCode::Tab, action: KeyAction::Pressed { repeat: false }, modifiers: 0 }),
+        "",
+    ).unwrap();
+    ui.update(SIZE).unwrap();
+    probe.filtered.borrow_mut().clear();
+    probe.delivered.borrow_mut().clear();
+    probe.filter_failure.set(Some(NC_E_INVALID_ARG));
+    probe.update_failure.set(Some(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+
+    ui.input(UiInput::Text, "focused").unwrap();
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert!(matches!(probe.filtered.borrow().as_slice(), [WidgetEvent::Text]));
+    assert!(probe.delivered.borrow().is_empty());
+    assert_eq!(ui.update(SIZE), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
 }

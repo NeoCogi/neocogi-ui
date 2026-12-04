@@ -86,18 +86,12 @@ impl UiRuntime {
             return Ok(true);
         }
 
-        if node.is_container() {
-            let found = node
-                .with_children_mut(|children| {
-                    for child in children.iter_mut() {
-                        if self.deliver_lifecycle_event(child, child_transform, target, focused_node, style, atlas, input, event.clone())? {
-                            return Ok::<bool, neocogi_com_sdk::NcStatus>(true);
-                        }
-                    }
-                    Ok(false)
-                })
-                .transpose()?;
-            return Ok(found.unwrap_or(false));
+        if let Some(mut children) = node.data.try_children()? {
+            for child in children.iter_mut() {
+                if self.deliver_lifecycle_event(child, child_transform, target, focused_node, style, atlas, input, event.clone())? {
+                    return Ok(true);
+                }
+            }
         }
         Ok(false)
     }

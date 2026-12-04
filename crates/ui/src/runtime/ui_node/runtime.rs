@@ -82,6 +82,8 @@ impl UiRuntime {
     /// Reuses ordinary pointer hit testing after layout without staging a widget update.
     pub(crate) fn hit_test(&self, root: &Node, point: Vec2i) -> Option<RuntimeNodeId> {
         self.input_router.hit_test_pointer_node_ref(root, self.root_transform, point)
+            .inspect_err(|&error| root.data.record_observation_error(error))
+            .ok().flatten()
     }
 
     /// Observes one eligible anchor while its child store is borrowed. The caller can
@@ -107,12 +109,17 @@ impl UiRuntime {
 
     /// Returns whether `id` remains an interactive, focusable node in this tree's latest layout.
     pub(crate) fn is_focusable(&self, root: &Node, id: RuntimeNodeId) -> bool {
-        InputRouter::is_focusable_node(std::slice::from_ref(root), id, self.root_transform)
+        contains_focusable_node_in(std::slice::from_ref(root), id, self.root_transform)
+            .inspect_err(|&error| root.data.record_observation_error(error))
+            .unwrap_or(false)
     }
 
     /// Reports whether the given focused node owns a nested keyboard scope.
-    pub(crate) fn delegates_keyboard(&self, root: &Node, target: RuntimeNodeId) -> bool {
-        focused_keyboard_scope(root, target, self.root_transform)
+    pub(crate) fn delegates_keyboard(&self, root: &Node, target: RuntimeNodeId) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        contains_input_node_in(std::slice::from_ref(root), target, self.root_transform, |node| {
+            let (options, keyboard) = node_interaction_config(node);
+            !options.intersects(WidgetOption::NO_INTERACT) && keyboard.contains(KeyboardBehavior::KEYBOARD_SCOPE)
+        })
     }
 
     /// Projects editable focus through the same transforms and eligibility gates as routing.
@@ -224,7 +231,7 @@ impl UiRuntime {
         // Cache only derived geometry; the persistent Node remains the authoritative tree.
         self.root_content_size = root.state.layout.content_size;
         // Layout may hide or remove the current transient target, so validate identities now.
-        self.input_router.sanitize_transient_targets(std::slice::from_mut(root), self.root_transform);
+        self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform)?;
         Ok(())
     }
 
@@ -240,7 +247,7 @@ impl UiRuntime {
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         // Update is parent-first and consumes at most one event previously routed to one identity.
         self.update_node_ref(root, self.root_transform, style, atlas, input, focused_node, observed_focus)?;
-        self.input_router.sanitize_transient_targets(std::slice::from_mut(root), self.root_transform);
+        self.input_router.sanitize_transient_targets(std::slice::from_ref(root), self.root_transform)?;
         Ok(())
     }
 
@@ -260,24 +267,24 @@ impl UiRuntime {
     }
 
     /// Hands the manager locally invalidated buttons before routing the next continuation.
-    pub(crate) fn take_revoked_pointer_buttons(&mut self, root: &mut Node) -> MouseButton {
-        self.input_router.take_revoked_pointer_buttons(std::slice::from_mut(root), self.root_transform)
+    pub(crate) fn take_revoked_pointer_buttons(&mut self, root: &Node) -> Result<MouseButton, neocogi_com_sdk::NcStatus> {
+        self.input_router.take_revoked_pointer_buttons(std::slice::from_ref(root), self.root_transform)
     }
 
     /// Routes drag/release continuation to the current capture owner, when one remains valid.
-    pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], style: &Skin, event: &UiInputEvent) -> bool {
+    pub(crate) fn route_captured_pointer_input_event(&mut self, roots: &mut [Node], style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Supply committed layout state explicitly; InputRouter owns no measurement or transform.
         self.input_router
             .route_captured_pointer_input_event(roots, self.root_transform, style, event)
     }
 
     /// Routes keyboard or text input directly to the WindowManager-owned focus node.
-    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> bool {
+    pub(crate) fn route_focus_input_event(&mut self, roots: &mut [Node], focus: RuntimeNodeId, style: &Skin, event: &UiInputEvent) -> Result<bool, neocogi_com_sdk::NcStatus> {
         self.input_router.route_focus_input_event(roots, focus, self.root_transform, style, event)
     }
 
     /// Selects the next or previous eligible Tab stop in retained tree order.
-    pub(crate) fn next_tab_stop(&mut self, roots: &mut [Node], current: Option<RuntimeNodeId>, reverse: bool) -> Option<RuntimeNodeId> {
+    pub(crate) fn next_tab_stop(&mut self, roots: &mut [Node], current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
         self.input_router.next_tab_stop(roots, self.root_transform, current, reverse)
     }
 
@@ -287,7 +294,7 @@ impl UiRuntime {
         node: &mut Node,
         style: &Skin,
         event: &UiInputEvent,
-    ) -> Option<(RuntimeNodeId, input_router::RouteResult)> {
+    ) -> Result<Option<(RuntimeNodeId, input_router::RouteResult)>, neocogi_com_sdk::NcStatus> {
         self.input_router.route_input_event_to_node_ref(node, self.root_transform, style, event)
     }
 }
@@ -312,68 +319,40 @@ fn inspect_placed_widget<T>(node: &Node, parent: Transform, matches: &impl Fn(&N
     node.with_children(|children| children.iter().find_map(|child| inspect_placed_widget(child, transform, matches, inspect)))
 }
 
-/// Returns whether a node participates in traversal through every ancestor visibility gate.
-fn contains_active_node_in(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> bool {
-    roots.iter().any(|root| contains_active_node(root, id, root_transform))
+/// Checks that a transient pointer identity remains in the active tree.
+fn contains_active_node_in(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> Result<bool, neocogi_com_sdk::NcStatus> {
+    contains_input_node_in(roots, id, root_transform, |node| !node.data.policy().0.intersects(WidgetOption::NO_INTERACT))
 }
 
-/// Returns whether one identity remains an eligible persistent keyboard-focus owner.
-fn contains_focusable_node_in(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> bool {
-    roots.iter().any(|root| contains_focusable_node(root, id, root_transform))
-}
-
-/// Searches committed geometry without retaining another focus tree or widget cache.
-fn focused_keyboard_scope(node: &Node, target: RuntimeNodeId, parent: Transform) -> bool {
-    if !node_accepts_input(node) || !node.intersects_clip(parent) {
-        return false;
-    }
-    if node.id() == target {
+/// Checks that a retained identity can still own keyboard focus.
+fn contains_focusable_node_in(roots: &[Node], id: RuntimeNodeId, root_transform: Transform) -> Result<bool, neocogi_com_sdk::NcStatus> {
+    contains_input_node_in(roots, id, root_transform, |node| {
         let (options, keyboard) = node_interaction_config(node);
-        return !options.intersects(WidgetOption::NO_INTERACT) && keyboard.contains(KeyboardBehavior::KEYBOARD_SCOPE);
-    }
-    if !node_children_visible(node) {
-        return false;
-    }
-    let child_parent = parent.push(node.state.layout);
-    node.with_children(|children| children.iter().any(|child| focused_keyboard_scope(child, target, child_parent)))
-}
-
-/// Searches one active branch for a focusable identity without retaining widget borrows.
-fn contains_focusable_node(node: &Node, id: RuntimeNodeId, parent_transform: Transform) -> bool {
-    if !node_accepts_input(node) || !node.intersects_clip(parent_transform) {
-        return false;
-    }
-    if node.id() == id {
-        let (opt, keyboard) = node_interaction_config(node);
-        return !opt.intersects(WidgetOption::NO_INTERACT) && keyboard.is_focusable();
-    }
-    if !node_children_visible(node) {
-        return false;
-    }
-    let child_transform = parent_transform.push(node.state.layout);
-    node.with_children(|children| children.iter().any(|child| contains_focusable_node(child, id, child_transform)))
-}
-
-/// Searches one retained branch while enforcing every layout participation and clip gate.
-fn contains_active_node(node: &Node, id: RuntimeNodeId, parent_transform: Transform) -> bool {
-    // A disabled or hidden child filters its complete subtree from router-owned identities.
-    // Roots use the default active value, so the same predicate is valid at every depth.
-    if !matches!(node.state.participation, crate::runtime::ChildParticipation::Active) || !node.intersects_clip(parent_transform) {
-        return false;
-    }
-    if node.id() == id {
-        return !node.data.policy().0.intersects(WidgetOption::NO_INTERACT);
-    }
-    if !node_children_visible(node) {
-        return false;
-    }
-    let child_transform = parent_transform.push(node.state.layout);
-    node.with_children(|children| {
-        children
-            .iter()
-            .filter(|child| child.intersects_clip(child_transform))
-            .any(|child| contains_active_node(child, id, child_transform))
+        !options.intersects(WidgetOption::NO_INTERACT) && keyboard.is_focusable()
     })
+}
+
+/// Searches the eligible tree, preserving a failed child checkout as a routing error.
+fn contains_input_node_in<'a>(
+    roots: impl IntoIterator<Item = &'a Node>,
+    id: RuntimeNodeId,
+    parent: Transform,
+    admissible: impl Fn(&Node) -> bool + Copy,
+) -> Result<bool, neocogi_com_sdk::NcStatus> {
+    for node in roots {
+        if !node_accepts_input(node) || !node.intersects_clip(parent) {
+            continue;
+        }
+        if node.id() == id {
+            return Ok(admissible(node));
+        }
+        if let Some(children) = node.data.try_children()?
+            && contains_input_node_in(children.iter(), id, parent.push(node.state.layout), admissible)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Returns whether this node kind can expose retained descendants to any runtime phase.
