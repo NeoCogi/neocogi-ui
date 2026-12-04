@@ -221,7 +221,7 @@ pub(crate) fn textbox_update(
     let mut outcome = TextboxUpdateOutcome::default();
     let r = ctx.local_rect();
     if matches!(input, Some(UiInputEvent::FocusLost)) {
-        // Explicit blur resets caret to end, clears selection, and cancels any in-flight clipboard transfer.
+        // Explicit FocusLost resets caret to end, clears selection, and cancels any in-flight clipboard transfer.
         editing.move_to(buf, cursor, buf.len(), false);
         return outcome;
     }

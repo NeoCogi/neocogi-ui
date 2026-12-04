@@ -107,7 +107,7 @@ impl WindowManager {
             let fallback = modal.map(SurfaceKey::Root).filter(|surface| self.surface_can_receive_input(*surface));
             self.active_surface = fallback;
         }
-        self.reconcile_focus();
+        self.validate_focus();
     }
 
     /// Rewrites menu trigger presentation from the deepest authoritative popup leaf.
@@ -268,7 +268,7 @@ impl WindowManager {
             }
         }
         self.pending_menu_alt = false;
-        self.reconcile_focus();
+        self.validate_focus();
     }
 
     /// Opens one branch popup and selects an edge item for continued keyboard navigation.
@@ -310,7 +310,7 @@ impl WindowManager {
         let selected = self.menu_surface_mut(SurfaceKey::Root(root)).is_some_and(MenuSurface::focus_first);
         if selected {
             self.active_surface = Some(SurfaceKey::Root(root));
-            self.reconcile_focus();
+            self.validate_focus();
         }
         selected
     }

@@ -64,7 +64,7 @@ impl RuntimeContext {
     }
 
     /// Reconciles typed choice-menu intent with generic popup operations through exclusive ownership.
-    pub(crate) fn reconcile_choice_menus(&mut self) -> Result<bool, NcStatus> {
+    pub(crate) fn sync_choice_menus(&mut self) -> Result<bool, NcStatus> {
         self.choice_menus.reconcile(&mut self.window_manager)
     }
 

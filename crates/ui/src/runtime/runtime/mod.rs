@@ -180,7 +180,7 @@ impl RuntimeStorage {
     }
 
     /// Retires expired managed modals only when traversal and callback borrows have returned.
-    fn reconcile_modal_controllers(&self, context: &mut RuntimeContext) -> Result<bool, NcStatus> {
+    fn retire_expired_modals(&self, context: &mut RuntimeContext) -> Result<bool, NcStatus> {
         let manager = &mut context.window_manager;
         let mut abandoned = manager.abandoned_dialogs();
         if abandoned.is_empty() {
@@ -521,7 +521,7 @@ impl Runtime {
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
             storage.pending.set(true);
-            storage.reconcile_modal_controllers(&mut context)?;
+            storage.retire_expired_modals(&mut context)?;
             storage.collect_changes(&mut context)?;
             context.window_manager.begin_update_cycle(dimensions)?;
             context.window_manager.event_result()?;
@@ -664,7 +664,7 @@ impl Runtime {
             }
             let reconciled = {
                 let mut context = self.storage.context()?;
-                let reconciled = context.reconcile_choice_menus()?;
+                let reconciled = context.sync_choice_menus()?;
                 if reconciled {
                     context.window_manager.event_result()?;
                     self.storage.phase_result()?;
@@ -686,7 +686,7 @@ impl Runtime {
                 let handled = self.storage.factory.state.event_origins.with_origin(origin, || widget.dispatch_next())??;
                 self.storage.open()?;
                 let mut context = self.storage.context()?;
-                let retired = self.storage.reconcile_modal_controllers(&mut context)?;
+                let retired = self.storage.retire_expired_modals(&mut context)?;
                 if context.window_manager.take_dispatch_order_changed() {
                     self.storage.factory.state.dispatch_order_changed.set(true);
                 }
@@ -699,7 +699,7 @@ impl Runtime {
                 {
                     progressed = true;
                     // Topology-changing or lifecycle-revoking callbacks must also count when they
-                    // report no message, so later dispatchers never run before layout/blur settles.
+                    // report no message, so later dispatchers never run before layout/focus-loss settles.
                     spend_dispatch_budget(remaining)?;
                     // Reconsider descendants after every delivered message.
                     // No later cached widget may run against outdated topology.
@@ -726,7 +726,7 @@ impl Runtime {
                     // An empty-inbox callback may publish deferred geometry or revoke focus/capture.
                     // Reconcile and flush it before routing later input or committing the frame.
                     let mut context = self.storage.context()?;
-                    let retired = self.storage.reconcile_modal_controllers(&mut context)?;
+                    let retired = self.storage.retire_expired_modals(&mut context)?;
                     let surface_changed = context.window_manager.take_dispatch_order_changed();
                     if surface_changed {
                         self.storage.factory.state.dispatch_order_changed.set(true);
@@ -770,13 +770,13 @@ impl RuntimeStorage {
     fn layout_boundary(&self, dimensions: Dimensioni) -> Result<(), NcStatus> {
         self.open()?;
         let mut context = self.context()?;
-        self.reconcile_modal_controllers(&mut context)?;
+        self.retire_expired_modals(&mut context)?;
         self.layout_context(&mut context, dimensions)
     }
 
     /// Rebuilds geometry if an input bookkeeping callback expired a modal outside ordinary dispatch.
     fn layout_after_modal_retirement(&self, context: &mut RuntimeContext, dimensions: Dimensioni) -> Result<(), NcStatus> {
-        while self.reconcile_modal_controllers(context)? {
+        while self.retire_expired_modals(context)? {
             self.layout_context(context, dimensions)?;
         }
         Ok(())

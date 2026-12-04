@@ -97,7 +97,7 @@ pub trait Widget {
     /// capture is runtime-owned and has no separate widget lifecycle callback. Delivery of a
     /// consumed or captured event alone does not invalidate measurement. Return [`Change::Changed`]
     /// whenever this call changes inputs read by measurement or child placement, including on a
-    /// `None` update (animation, shared-state synchronization, or committing an editor on blur).
+    /// `None` update (animation, shared-state synchronization, or committing an editor on focus loss).
     /// The runtime propagates that invalidation upward before the next input is routed.
     ///
     /// [`Change::NoChange`] does not suppress event dispatch, painting, descendant updates, or

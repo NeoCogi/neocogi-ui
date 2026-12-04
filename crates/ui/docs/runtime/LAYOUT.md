@@ -97,7 +97,7 @@ ancestor is no longer eligible. Within the active surface, `Tab` and `Shift+Tab`
 the focused node with the next enabled, visible `TAB_STOP` widget in retained sibling
 order and wrap at the ends. Hidden, clipped, disabled, and pointer-focus-only widgets are
 skipped. Opening a modal dialog, opening a menu, disabling a window, or switching windows
-blurs the previously focused widget via `WidgetEvent::FocusLost`; each surface keeps only
+revokes focus on the previously focused widget via `WidgetEvent::FocusLost`; each surface keeps only
 a passive restore hint that re-acquires focus when its scope becomes active again unless
 `Cancel` or hide cleared it. Custom widgets opt into focus, traversal, and the shared
 Windows-style action mapping through `WidgetProperties::keyboard`; their default behavior

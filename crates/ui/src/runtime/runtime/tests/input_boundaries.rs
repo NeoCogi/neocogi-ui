@@ -578,7 +578,7 @@ fn menu_click_and_dispatch_modal_flush_focus_lost_before_commit() {
         assert_eq!(observed.value().unwrap(), 42.0);
     }
 
-    // 2. A NO_POINTER_FOCUS button Clicked handler opening a modal blurs the textbox in the same update.
+    // 2. A NO_POINTER_FOCUS button Clicked handler opening a modal revokes textbox focus in the same update.
     {
         let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
         let (send, messages) = std::sync::mpsc::channel();
@@ -710,9 +710,9 @@ fn committed_focus_latches_even_when_later_sibling_fails_update() {
     }
 
     let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
-    let blurs = Rc::new(Cell::new(0));
+    let focus_losses = Rc::new(Cell::new(0));
     let fail = Rc::new(Cell::new(false));
-    let observer = ui.widgets().leaf(FocusObserver(blurs.clone()), WidgetOptions::NONE).unwrap();
+    let observer = ui.widgets().leaf(FocusObserver(focus_losses.clone()), WidgetOptions::NONE).unwrap();
     let observer_ref = observer.node_interface().unwrap();
     let failing = ui.widgets().leaf(FailOnce(fail.clone()), WidgetOptions::NONE).unwrap();
     let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
@@ -729,12 +729,12 @@ fn committed_focus_latches_even_when_later_sibling_fails_update() {
     // Cancel must still deliver FocusLost to observer.
     ui.input(UiInput::Cancel, "").unwrap();
     ui.update(SIZE).unwrap();
-    assert_eq!(blurs.get(), 1);
+    assert_eq!(focus_losses.get(), 1);
 }
 
-/// bring_to_front round-trip between two modals blurs the displaced modal's textbox.
+/// bring_to_front round-trip between two modals revokes the displaced modal's textbox focus.
 #[test]
-fn bring_window_to_front_round_trip_blurs_previous_modal_focus() {
+fn bring_window_to_front_round_trip_revokes_previous_modal_focus() {
     let press = |key| UiInput::Key(KeyStroke {
         key,
         action: neocogi_ui::KeyAction::Pressed { repeat: false },
@@ -1716,7 +1716,7 @@ fn choice_menu_open_flushes_focus_lost_before_widget_dispatch() {
         );
         let leaf = ui.widgets().leaf(FocusTraceLeaf(trace.clone()), WidgetOptions::NONE).unwrap();
         handle.insert(0, leaf, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
-        let window = ui.window("Choice blur order", RECT, composite.into_interface::<IWidgetAbi>().unwrap()).unwrap();
+        let window = ui.window("Choice focus-loss order", RECT, composite.into_interface::<IWidgetAbi>().unwrap()).unwrap();
         ui.update(SIZE).unwrap();
 
         // Focus the leaf via pointer press.

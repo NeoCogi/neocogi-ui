@@ -363,7 +363,7 @@ fn textarea_layout(bounds: Recti, atlas: &AtlasHandle, state: &TextEditor, font:
 fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, state: &mut TextEditor, font: FontId) -> TextAreaUpdateOutcome {
     if matches!(input, Some(UiInputEvent::FocusLost)) {
         // Check FocusLost before taking `state.reveal_caret` so a programmatic caret reveal
-        // scheduled prior to blur survives until the next ordinary update.
+        // scheduled prior to FocusLost survives until the next ordinary update.
         state.editing.pending = None;
         return TextAreaUpdateOutcome::default();
     }

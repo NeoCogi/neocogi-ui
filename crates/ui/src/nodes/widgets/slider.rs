@@ -255,7 +255,7 @@ impl Slider {
             return Ok(crate::nodes::Change::NoChange);
         }
         // Keyboard, wheel, pointer, and committed text share one snap-and-clamp policy. Numeric
-        // text may commit on blur with no routed event; its changed candidate reaches this path.
+        // text may commit on focus loss with no routed event; its changed candidate reaches this path.
         value = clamp_slider_value(snap_slider_value(value, self.low, self.step), self.low, self.high);
         self.value = value;
         if last != value {
@@ -940,9 +940,9 @@ mod tests {
         });
     }
 
-    /// Eventless blur commits are user edits and share the step policy of pointer/key/wheel input.
+    /// Eventless focus-loss commits are user edits and share the step policy of pointer/key/wheel input.
     #[test]
-    fn slider_text_commit_on_blur_snaps_once_and_reports_changed_geometry() {
+    fn slider_text_commit_on_focus_loss_snaps_once_and_reports_changed_geometry() {
         let slider = crate::nodes::test_support::algorithm::Algorithm::<Slider>::from(
             SliderParameters::with_opt(2.0, 0.0, 10.0, 1.0, DecimalPrecision::ZERO, WidgetOption::FRAME).unwrap(),
         );

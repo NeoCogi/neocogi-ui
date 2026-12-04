@@ -127,7 +127,7 @@ fn capture_is_exclusive_across_windows_and_release_preserves_keyboard_focus() {
     pointer(&fixture.ui, Point { x: 230, y: 30 }, true);
     fixture.frame(VIEW).unwrap();
     assert!(update(&b).active);
-    // The second window activates; the first window's widget is blurred via FocusLost.
+    // The second window activates; the first window's widget loses focus via FocusLost.
     assert!(!update(&b).focused);
     assert!(!update(&a).focused);
     assert!(!update(&a).active);

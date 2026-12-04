@@ -337,7 +337,7 @@ commits. Function keys use numbers 1–24. Key-repeat is valid only on presses.
 A cancel event clears held/focus/capture state in order; widgets must also handle
 an eventless update with changed focus/active snapshots. Update every visible
 widget even when it received no routed event: animation, shared-state
-synchronization and editor blur commits can change geometry then.
+synchronization and editor focus-loss commits can change geometry then.
 
 Widget update implementations call `decode_widget_event(event, text)` before
 using input. This checks the ABI tag, complete UTF-8 with offset zero, key and

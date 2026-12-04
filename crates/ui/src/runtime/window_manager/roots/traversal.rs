@@ -228,7 +228,7 @@ impl WindowManager {
             result?;
             index += 1;
         }
-        self.reconcile_focus();
+        self.validate_focus();
         Ok(())
     }
 
@@ -470,8 +470,8 @@ impl WindowManager {
                 }
             }
         } else if popup_keyboard_handled || menu_keyboard_handled || window_keyboard_handled {
-            // Manager keyboard routing mutated only scope and compact-surface state. Focus
-            // reconciliation below will blur any displaced widget cleanly.
+            // Manager keyboard routing mutated only scope and compact-surface state.
+            // Focus validation below will revoke any displaced widget's focus cleanly.
         } else if tab_navigation {
             // Both transitions belong to the scope command, so neither Tab press nor release leaks
             // into a newly focused widget. Only the press advances; a held key may still advance
@@ -515,7 +515,7 @@ impl WindowManager {
         if let Some((surface, action)) = staged_menu_action {
             // Direct routing has ended its concrete surface borrow before forest visibility changes.
             self.apply_menu_action(surface, action, previous_top);
-            self.reconcile_focus();
+            self.validate_focus();
         }
         if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
             self.tooltips.dismiss();
@@ -945,7 +945,7 @@ impl WindowManager {
 
     /// Enforces the single-focus invariant: `self.focused` must belong to the current
     /// `effective_widget_surface()` and remain a valid focusable node in its tree.
-    pub(super) fn reconcile_focus(&mut self) {
+    pub(super) fn validate_focus(&mut self) {
         let Some(surface) = self.effective_widget_surface() else {
             self.set_focus(None);
             return;

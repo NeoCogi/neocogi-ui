@@ -56,8 +56,8 @@ impl UiRuntime {
         let child_transform = parent_transform.push(node.state.layout);
 
         if node.id() == target {
-            // Preserve the independent non-revoked lifecycle state: CaptureLost must not blur
-            // a still-focused editor, and FocusLost must not cancel an active pointer drag.
+            // Preserve the independent non-revoked lifecycle state: CaptureLost must not revoke
+            // keyboard focus on a still-focused editor, and FocusLost must not cancel an active pointer drag.
             let focused = !matches!(event, UiInputEvent::FocusLost) && focused_node == Some(target);
             let active = !matches!(event, UiInputEvent::CaptureLost) && self.input_router.is_left_captured(target, input.mouse_buttons);
             let local_clip = screen_clip.relative_to(screen_origin);
