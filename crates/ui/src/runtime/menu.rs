@@ -501,6 +501,8 @@ pub(crate) struct MenuSurface {
     max_visible_items: Option<u32>,
     /// Reveal is requested by navigation/open, never by an ordinary repaint.
     reveal_pending: bool,
+    /// Selected row as of the most recent placed geometry, independent of measurement caches.
+    placed_candidate: Option<(usize, MenuRowBounds)>,
     /// Screen-space content rectangle assigned during the latest layout commit.
     rect: Recti,
     /// Screen-space viewport clip shared by hit testing and paint.
@@ -509,7 +511,50 @@ pub(crate) struct MenuSurface {
     geometry: MenuSurfaceLayout,
 }
 
+/// The placement-dependent menu state that can be restored without touching its row model.
+pub(crate) struct MenuPlacement {
+    /// Screen rectangle and its inherited clip.
+    rect: Recti,
+    clip: Recti,
+    /// Local row viewport and mapping to the scrollbar.
+    viewport: Recti,
+    scrollbar: Option<ScrollbarGeometry>,
+    offset_y: i64,
+    /// A successful placement consumes a reveal request and may revoke a gesture.
+    reveal_pending: bool,
+    placed_candidate: Option<(usize, MenuRowBounds)>,
+    capture: MenuCapture,
+    hovered_slot: Option<usize>,
+}
+
 impl MenuSurface {
+    /// Copies placed values before an enclosing layout proposes a new allocation.
+    pub(crate) fn placement(&self) -> MenuPlacement {
+        MenuPlacement {
+            rect: self.rect,
+            clip: self.clip,
+            viewport: self.viewport,
+            scrollbar: self.scrollbar,
+            offset_y: self.offset_y,
+            reveal_pending: self.reveal_pending,
+            placed_candidate: self.placed_candidate,
+            capture: self.capture,
+            hovered_slot: self.hovered_slot,
+        }
+    }
+
+    /// Restores placed projections without callbacks or rebuilding rows.
+    pub(crate) fn restore_placement(&mut self, next: MenuPlacement) {
+        self.rect = next.rect;
+        self.clip = next.clip;
+        self.viewport = next.viewport;
+        self.scrollbar = next.scrollbar;
+        self.offset_y = next.offset_y;
+        self.reveal_pending = next.reveal_pending;
+        self.placed_candidate = next.placed_candidate;
+        self.capture = next.capture;
+        self.hovered_slot = next.hovered_slot;
+    }
     /// Creates one compact concrete presentation surface.
     pub(crate) fn new(rows: Vec<MenuSlot>, popup: bool) -> Self {
         debug_assert!(
@@ -530,6 +575,7 @@ impl MenuSurface {
             scrollbar: None,
             max_visible_items: None,
             reveal_pending: false,
+            placed_candidate: None,
             rect: Recti::default(),
             clip: Recti::default(),
             geometry: MenuSurfaceLayout::default(),
@@ -563,6 +609,7 @@ impl MenuSurface {
             .iter()
             .position(|row| matches!(row, MenuSlot::Choice { id, enabled: true, .. } if Some(*id) == committed));
         self.geometry = MenuSurfaceLayout::default();
+        self.placed_candidate = None;
         self.capture = MenuCapture::None;
         self.reveal_pending = true;
         true
@@ -620,8 +667,7 @@ impl MenuSurface {
         // Menus deliberately keep intrinsic row geometry. Root layout stretches only the bar's
         // assigned width, while popup outer auto-size consumes this exact preferred size. Moving
         // the old slot vector into the helper retains its allocation across committed layouts.
-        let preserve_candidate = self.candidate_visible();
-        let previous_candidate = self.keyboard_slot.and_then(|slot| self.geometry.slots.get(slot)).copied();
+        let preserve_candidate = self.placed_candidate_visible();
         let slots = std::mem::take(&mut self.geometry.slots);
         self.geometry = if self.popup {
             layout_popup(&self.rows, style, atlas, self.panel_role(), slots)
@@ -638,7 +684,7 @@ impl MenuSurface {
             let visible = self.geometry.slots.len().min(limit as usize);
             self.geometry.size.height = clamp_i64_to_i32(visible as i64 * i64::from(height) + i64::from(self.geometry.insets.vertical_extent()));
         }
-        if preserve_candidate && previous_candidate != self.keyboard_slot.and_then(|slot| self.geometry.slots.get(slot)).copied() {
+        if preserve_candidate && self.placed_candidate != self.measured_candidate() {
             self.reveal_pending = true;
         }
         self.geometry.size.width = self.width_for_height(self.geometry.size.height);
@@ -684,15 +730,10 @@ impl MenuSurface {
         let previous_scrollbar = self.scrollbar;
         self.rect = rect;
         self.clip = viewport;
-        let preserve_candidate = self.candidate_visible();
+        let preserve_candidate = self.placed_candidate_visible();
         let previous_height = self.viewport.height;
         let (body, gutter) = self.body_for_size(Dimensioni::new(rect.width, rect.height));
         self.viewport = body;
-        if self.popup {
-            for slot in &mut self.geometry.slots {
-                slot.width = self.viewport.width;
-            }
-        }
         self.set_offset(self.offset_y);
         if std::mem::take(&mut self.reveal_pending) || (preserve_candidate && previous_height != self.viewport.height) {
             self.reveal_candidate();
@@ -718,6 +759,7 @@ impl MenuSurface {
         {
             self.capture = MenuCapture::None;
         }
+        self.placed_candidate = self.measured_candidate();
     }
 
     /// Installs presentation policy without rebuilding rows or disturbing selection/capture.
@@ -810,12 +852,18 @@ impl MenuSurface {
 
     /// Whether the current candidate was fully visible before a geometry change.
     /// An offscreen candidate deliberately left behind by wheel input must not force reveal.
-    fn candidate_visible(&self) -> bool {
+    fn placed_candidate_visible(&self) -> bool {
         self.viewport.height > 0
-            && self
-                .keyboard_slot
-                .and_then(|slot| self.geometry.slots.get(slot))
-                .is_some_and(|row| row.y >= self.offset_y && row.y + i64::from(row.height) <= self.offset_y + i64::from(self.viewport.height))
+            && self.placed_candidate.is_some_and(|(slot, row)| {
+                self.keyboard_slot == Some(slot) && row.y >= self.offset_y
+                    && row.y + i64::from(row.height) <= self.offset_y + i64::from(self.viewport.height)
+            })
+    }
+
+    /// Captures the selected row in the current measured layout for placement validation.
+    fn measured_candidate(&self) -> Option<(usize, MenuRowBounds)> {
+        let slot = self.keyboard_slot?;
+        self.geometry.slots.get(slot).copied().map(|row| (slot, row))
     }
 
     /// Reveals a navigation target once, preserving wheel-only scrolling on later layouts.
@@ -1059,7 +1107,7 @@ impl MenuSurface {
                 .contains_point(local)
                 .then(|| {
                     self.visible_slots()
-                        .find(|&slot| self.geometry.slots[slot].local_rect(self.offset_y, self.viewport.y).contains_point(local))
+                        .find(|&slot| self.local_slot_rect(slot).is_some_and(|row| row.contains_point(local)))
                 })
                 .flatten();
             return MenuRoute::handled(None);
@@ -1105,7 +1153,7 @@ impl MenuSurface {
         let slot = (inside && self.viewport.contains_point(local))
             .then(|| {
                 self.visible_slots()
-                    .find(|&slot| self.geometry.slots[slot].local_rect(self.offset_y, self.viewport.y).contains_point(local))
+                    .find(|&slot| self.local_slot_rect(slot).is_some_and(|row| row.contains_point(local)))
             })
             .flatten();
         self.hovered_slot = slot;
@@ -1194,7 +1242,7 @@ impl MenuSurface {
         ctx.with_clip(self.viewport, |ctx| {
             for slot in self.visible_slots() {
                 let entry = &self.rows[slot];
-                let row = self.geometry.slots[slot].local_rect(self.offset_y, self.viewport.y);
+                let row = self.local_slot_rect(slot).expect("visible row has intrinsic geometry");
                 match entry {
                     MenuSlot::Item(item) => {
                         let hovered = self.hovered_slot == Some(slot);
@@ -1269,7 +1317,7 @@ impl MenuSurface {
 
     /// Resolves one local slot into screen coordinates for popup anchoring and diagnostics.
     pub(crate) fn slot_rect(&self, slot: usize) -> Option<Recti> {
-        let bounds = self.geometry.slots.get(slot)?.local_rect(self.offset_y, self.viewport.y);
+        let bounds = self.local_slot_rect(slot)?;
         if self.popup
             && (self.viewport.height <= 0
                 || bounds.y < self.viewport.y
@@ -1283,6 +1331,15 @@ impl MenuSurface {
             bounds.width,
             bounds.height,
         ))
+    }
+
+    /// Resolves an intrinsic row against the exact placed viewport shared by paint and hit tests.
+    fn local_slot_rect(&self, slot: usize) -> Option<Recti> {
+        let mut rect = self.geometry.slots.get(slot)?.local_rect(self.offset_y, self.viewport.y);
+        if self.popup {
+            rect.width = self.viewport.width;
+        }
+        Some(rect)
     }
 
     /// Outer border box, used instead of a gutter-shrunken row edge for submenu attachment.

@@ -290,6 +290,11 @@ impl UiRuntime {
         self.input_router.next_tab_stop(roots, self.root_transform.working(), current, reverse)
     }
 
+    /// Reads the first candidate popup tab stop without changing any pointer ownership.
+    pub(crate) fn first_tab_stop(&mut self, root: &Node) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
+        self.input_router.find_tab_stop(std::slice::from_ref(root), self.root_transform.working(), None, false)
+    }
+
     /// Routes one ordinary pointer hit to the deepest topmost application node.
     pub(crate) fn route_input_event_to_node_ref(
         &mut self,

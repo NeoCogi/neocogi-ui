@@ -412,6 +412,11 @@ impl InputRouter {
     /// Selects the next or previous eligible Tab stop in retained tree order.
     pub(super) fn next_tab_stop(&mut self, roots: &mut [Node], root_transform: Transform, current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, NcStatus> {
         self.sanitize_transient_targets(roots, root_transform)?;
+        self.find_tab_stop(roots, root_transform, current, reverse)
+    }
+
+    /// Resolves focus from a candidate without advancing or revoking any live input state.
+    pub(super) fn find_tab_stop(&mut self, roots: &[Node], root_transform: Transform, current: Option<RuntimeNodeId>, reverse: bool) -> Result<Option<RuntimeNodeId>, NcStatus> {
         self.tab_stops.clear();
         for root in roots.iter() {
             collect_tab_stops(root, root_transform, &mut self.tab_stops)?;

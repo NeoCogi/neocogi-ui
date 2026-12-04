@@ -2037,6 +2037,127 @@ fn one_shot_child_placement_invalidation_survives_an_enclosing_abort() {
     assert_eq!(leaf_x(), 4);
 }
 
+/// The surface journal restores ordinary window geometry and a menu thumb gesture on abort.
+#[test]
+fn failed_later_surface_preserves_earlier_window_and_menu_placement() {
+    let (rt, storage) = runtime_with_child_store_access();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let text = ui.widgets().text_block("one", TextWrapping::None).unwrap();
+    let mut editing = text.handle();
+    let window = ui.window("first surface", RECT, text).unwrap();
+    window.set_layer(0).unwrap();
+    window.set_options(WindowOptions::AUTO_HEIGHT | WindowOptions::NO_TITLE).unwrap();
+    let (later, _, failing) = container(&rt, Rc::default());
+    let later = mount(&rt, later).unwrap();
+    let menus = ui.menus().unwrap();
+    let entries = menus.create("commands").unwrap();
+    for _ in 0..40 {
+        entries.item("long item").unwrap();
+    }
+    let mut popup = menus.popup(window.as_com_ref(), &entries).unwrap();
+    popup.show_at(Rect { x: 70, y: 40, width: 90, height: 20 }).unwrap();
+    ui.update(SIZE).unwrap();
+    let before = window.snapshot().unwrap().rect;
+    let popup_rect = || storage.context().unwrap().window_manager.test_popup_rects()[0];
+    let before_popup = crate::runtime::boundary::copied_rect(popup_rect());
+    let gesture = || storage.context().unwrap().window_manager.test_active_popup_gesture();
+    let thumb = Point { x: before_popup.x + before_popup.width - 4, y: before_popup.y + 4 };
+    ui.input(UiInput::Down { position: thumb, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(gesture().intersects(crate::runtime::MouseButton::LEFT));
+    let tentative = Size { height: SIZE.height / 2, ..SIZE };
+
+    editing.set_text("one\ntwo\nthree").unwrap();
+    later.set_rect(Rect { x: RECT.x + 1, ..RECT }).unwrap();
+    failing.fail_place.set(true);
+    assert_eq!(ui.update(tentative), Err(NC_E_INVALID_ARG));
+    assert_eq!(window.snapshot().unwrap().rect, before);
+    assert_eq!(crate::runtime::boundary::copied_rect(popup_rect()), before_popup);
+    assert!(gesture().intersects(crate::runtime::MouseButton::LEFT));
+
+    failing.fail_place.set(false);
+    ui.update(tentative).unwrap();
+    assert!(window.snapshot().unwrap().rect.height > before.height);
+    assert!(popup_rect().height < before_popup.height);
+    assert!(gesture().is_empty());
+}
+
+/// A discarded popup placement leaves its one-shot focus request for the successful retry.
+#[test]
+fn later_surface_failure_does_not_consume_popup_initial_focus() {
+    let (rt, storage) = runtime_with_child_store_access();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let parent = ui.window("owner", RECT, ui.widgets().button_unobserved("owner").unwrap()).unwrap();
+    parent.set_layer(0).unwrap();
+    let (later, _, failing) = container(&rt, Rc::default());
+    let _later = mount(&rt, later).unwrap();
+    let text = ui.widgets().textbox_unobserved("initial").unwrap();
+    let editor = text.handle();
+    let mut popup = ui.popup(parent.as_com_ref(), "edit", text).unwrap();
+    popup.show_at(Rect { x: 70, y: 50, width: 150, height: 30 }).unwrap();
+    let pending = || storage.context().unwrap().window_manager.test_popup_focus_pending();
+    assert!(pending());
+    failing.fail_place.set(true);
+    assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+    assert!(pending());
+
+    failing.fail_place.set(false);
+    ui.input(UiInput::Text, "+").unwrap();
+    ui.update(SIZE).unwrap();
+    assert!(!pending());
+    assert!(editor.text().unwrap().contains('+'));
+}
+
+/// Changed menu metrics must preserve reveal across abort only for a previously visible row.
+#[test]
+fn menu_reveals_previously_visible_selection_after_failed_metric_change() {
+    for wheel_away in [false, true] {
+        let (mut rt, storage) = runtime_with_child_store_access();
+        rt.set_render_host(
+            neocogi_ui::gfx::testing::host().as_com_ref(),
+            neocogi_ui::gfx::testing::framebuffer().as_com_ref(),
+        ).unwrap();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+        let window = ui.window("owner", RECT, ui.widgets().button_unobserved("owner").unwrap()).unwrap();
+        window.set_layer(0).unwrap();
+        let (later, _, failing) = container(&rt, Rc::default());
+        let _later = mount(&rt, later).unwrap();
+        let menus = ui.menus().unwrap();
+        let rows = menus.create("context").unwrap();
+        for _ in 0..60 {
+            rows.item("row").unwrap();
+        }
+        let mut popup = menus.popup(window.as_com_ref(), &rows).unwrap();
+        popup.show_at(Rect { x: 70, y: 40, width: 100, height: 20 }).unwrap();
+        ui.input(UiInput::Key(KeyStroke {
+            key: KeyCode::End,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }), "").unwrap();
+        ui.update(SIZE).unwrap();
+        let visible = || storage.context().unwrap().window_manager.test_popup_selected_row_visible();
+        assert!(visible());
+        if wheel_away {
+            let rect = storage.context().unwrap().window_manager.test_popup_rects()[0];
+            ui.input(UiInput::Pointer(Point { x: rect.x + 5, y: rect.y + 5 }), "").unwrap();
+            ui.input(UiInput::Scroll(Point { x: 0, y: -20000 }), "").unwrap();
+            ui.update(SIZE).unwrap();
+            assert!(!visible());
+        }
+
+        let base = rt.assets().unwrap();
+        let mut data = neocogi_ui::assets::AssetData::read(base.as_com_ref()).unwrap();
+        data.tables.metrics.padding = 14;
+        let assets = data.into_revision(base.as_com_ref()).unwrap();
+        rt.install_assets(assets.as_com_ref()).unwrap();
+        failing.fail_place.set(true);
+        assert_eq!(ui.update(SIZE), Err(NC_E_INVALID_ARG));
+        failing.fail_place.set(false);
+        ui.update(SIZE).unwrap();
+        assert_eq!(visible(), !wheel_away);
+    }
+}
+
 /// A refused dismissal consumes the outside press before the revealed filter can run.
 #[test]
 fn rejected_outside_press_settles_dismissal_and_filters_only_its_button() {

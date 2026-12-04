@@ -11,6 +11,71 @@ struct RoutedInput {
     focus_changed: bool,
 }
 
+/// Checked focus projection, ready to publish without another tree walk.
+struct FocusValidation {
+    /// Eligible selected or restored target.
+    target: Option<FocusTarget>,
+    /// Surface whose restore hint was proven ineligible.
+    forget: Option<SurfaceKey>,
+}
+
+/// One-shot placement work for a newly shown widget popup.
+pub(super) enum PopupFocus {
+    /// This surface has no initialization pending.
+    Unchanged,
+    /// A successful placement consumes the request, including an empty popup.
+    Initialize(Option<RuntimeNodeId>),
+}
+
+/// Saved manager-owned geometry and pending consequences for one visited surface.
+pub(in crate::runtime::window_manager) struct SurfacePlacement {
+    /// Stable retained record throughout this geometry segment.
+    key: SurfaceKey,
+    /// Window rectangle, inherited clip, and chrome as of the start of this segment.
+    rect: Recti,
+    clip: Recti,
+    chrome: RootChromeGeometry,
+    /// If present, the attached menu's viewport, offset and capture at the same boundary.
+    menu: Option<crate::runtime::menu::MenuPlacement>,
+    /// Owned gestures that may be revoked only after the candidate commits.
+    previous_buttons: MouseButton,
+    /// Widget revocations fully checked against the proposed geometry.
+    cleanup: Option<TargetCleanup>,
+    /// A one-shot popup initialization to consume only with successful placement.
+    focus: PopupFocus,
+}
+
+impl SurfacePlacement {
+    /// Saves only concrete projections, without retaining new widget owners or menus.
+    fn save(node: &SurfaceNode) -> Self {
+        let menu = node.root().and_then(|root| root.menu_bar.as_deref()).or_else(|| node.surface.body.menu());
+        Self {
+            key: node.key,
+            rect: node.surface.rect,
+            clip: node.surface.clip,
+            chrome: node.surface.geometry,
+            menu: menu.map(MenuSurface::placement),
+            previous_buttons: node.pointer_gesture_buttons(),
+            cleanup: None,
+            focus: PopupFocus::Unchanged,
+        }
+    }
+
+    /// Reinstalls prior placed values after failure. Preferred-size caches stay reusable.
+    fn restore(self, node: &mut SurfaceNode) {
+        node.surface.rect = self.rect;
+        node.surface.clip = self.clip;
+        node.surface.geometry = self.chrome;
+        if let Some(menu) = self.menu {
+            let target = match &mut node.kind {
+                SurfaceKind::Root(root) => root.menu_bar.as_deref_mut(),
+                SurfaceKind::Popup(_) => node.surface.body.menu_mut(),
+            };
+            target.expect("geometry segment retains its menus").restore_placement(menu);
+        }
+    }
+}
+
 impl WindowManager {
     /// Begins one cycle and lays out every visible tree before either callbacks or input routing.
     pub(crate) fn begin_update_cycle(&mut self, dimensions: Dimensioni) -> Result<(), neocogi_com_sdk::NcStatus> {
@@ -192,11 +257,31 @@ impl WindowManager {
         }
     }
 
-    /// Lays out the reusable parent-first visible traversal and commits inherited surface clips.
+    /// Lays out visible surfaces and settles candidate projections at selected manager boundaries.
     pub(super) fn layout(&mut self, viewport: Recti, atlas: &crate::runtime::AtlasHandle) -> Result<(), neocogi_com_sdk::NcStatus> {
         let batch = self.placement.clone();
         let placement = batch.begin();
-        let mut cleanups = Vec::new();
+        let mut projections = std::mem::take(&mut self.surface_placements);
+        let result = self.layout_segments(viewport, atlas, &batch, &placement, &mut projections);
+        // A rejecting manager action can follow an already committed segment. Its topology and
+        // notifications survive; only the uncommitted tail still has saved projections.
+        for entry in projections.drain(..).rev() {
+            let node = self.surfaces.node_mut(entry.key).expect("uncommitted geometry retains its surface");
+            entry.restore(node);
+        }
+        self.surface_placements = projections;
+        result
+    }
+
+    /// Walks visible surfaces in dependency order, keeping placement work outside notification calls.
+    fn layout_segments(
+        &mut self,
+        viewport: Recti,
+        atlas: &crate::runtime::AtlasHandle,
+        batch: &PlacementBatch,
+        placement: &crate::runtime::placement::PlacementPass,
+        projections: &mut Vec<SurfacePlacement>,
+    ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.sync_menu_presentation();
         let style = self.bundle.skin().clone();
         let modal = self.surfaces.active_modal_root();
@@ -217,61 +302,59 @@ impl WindowManager {
         while index < self.surfaces.visible_order.len() {
             let key = self.surfaces.visible_order[index];
             let clip = self.resolved_surface_clip(key, viewport);
-            if let SurfaceKey::Popup(popup) = key {
-                let Some((request, allow_overlap)) = self.resolved_popup_placement(key) else {
-                    self.commit_geometry_segment(&placement, &mut cleanups);
+            let popup_placement = if let SurfaceKey::Popup(popup) = key {
+                let Some(request) = self.resolved_popup_placement(key) else {
+                    self.commit_geometry_segment(placement, projections);
                     let keep = self.surfaces.popup_depth(popup).expect("visible popup has an active depth");
                     let dismissed = self.commit_popup_suffix(keep);
                     self.sync_menu_presentation();
                     self.settle_popup_dismissal(dismissed)?;
                     continue;
                 };
-                self.surfaces
-                    .surface_mut(key)
-                    .expect("visible popup remains retained")
-                    .fit_popup(request, allow_overlap, clip, &style, atlas)?;
-            }
-            let node = self.surfaces.node_mut(key).expect("visible surface must remain retained");
-            let previous_buttons = node.pointer_gesture_buttons();
-            let result = node.layout(&style, atlas, clip, &batch);
-            let buttons = node.pointer_gesture_buttons();
-            // Layout can first revoke a menu track and then fail another part of the
-            // surface allocation. Capture ownership must follow that first transition.
-            self.revoked_pointer_buttons |= previous_buttons - buttons;
-            let popup_focus = if result.is_ok() {
-                node.resolve_popup_focus_request()?
+                Some(request)
             } else {
                 None
             };
-            if let Some(target) = popup_focus {
-                node.restore_focus = Some(target);
-                if self.effective_widget_surface() == Some(key) {
-                    self.set_focus(Some(FocusTarget { surface: key, node: target }));
-                }
+            let node = self.surfaces.node_mut(key).expect("visible surface must remain retained");
+            projections.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
+            projections.push(SurfacePlacement::save(node));
+            let entry = projections.last_mut().expect("just saved the current surface");
+            if let Some((request, allow_overlap)) = popup_placement {
+                node.surface.fit_popup(request, allow_overlap, clip, &style, atlas)?;
             }
-            if let Some(cleanup) = result? {
-                cleanups.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
-                cleanups.push((key, cleanup));
-            }
+            entry.cleanup = node.layout(&style, atlas, clip, batch)?;
+            entry.focus = node.prepare_popup_focus_request()?;
             index += 1;
         }
-        self.validate_focus()?;
-        self.commit_geometry_segment(&placement, &mut cleanups);
+        let active = self.effective_widget_surface();
+        let initial_focus = projections.iter().any(|entry| Some(entry.key) == active && matches!(entry.focus, PopupFocus::Initialize(Some(_))));
+        let focus = (!initial_focus).then(|| self.prepare_focus_validation()).transpose()?;
+        self.commit_geometry_segment(placement, projections);
+        if let Some(focus) = focus {
+            self.apply_focus_validation(focus);
+        }
         Ok(())
     }
 
-    /// Publishes the checked segment and applies its already selected widget revocations.
+    /// Publishes checked geometry, then consumes only the revocations and focus it selected.
     fn commit_geometry_segment(
         &mut self,
         placement: &crate::runtime::placement::PlacementPass,
-        cleanups: &mut Vec<(SurfaceKey, TargetCleanup)>,
+        projections: &mut Vec<SurfacePlacement>,
     ) {
         placement.commit_segment();
-        for (key, cleanup) in cleanups.drain(..) {
-            let body = &mut self.surfaces.surface_mut(key).expect("geometry segment retains its surfaces").body;
-            let previous = body.pointer_gesture_buttons();
-            body.apply_layout_cleanup(cleanup);
-            self.revoked_pointer_buttons |= previous - body.pointer_gesture_buttons();
+        for entry in projections.drain(..) {
+            let node = self.surfaces.node_mut(entry.key).expect("geometry segment retains its surface");
+            if let Some(cleanup) = entry.cleanup {
+                node.surface.body.apply_layout_cleanup(cleanup);
+            }
+            self.revoked_pointer_buttons |= entry.previous_buttons - node.pointer_gesture_buttons();
+            if let PopupFocus::Initialize(target) = entry.focus {
+                node.consume_popup_focus_request(target);
+                if let Some(target) = target && self.effective_widget_surface() == Some(entry.key) {
+                    self.set_focus(Some(FocusTarget { surface: entry.key, node: target }));
+                }
+            }
         }
     }
 
@@ -286,6 +369,30 @@ impl WindowManager {
                 SurfaceKey::Root(_) => None,
             })
             .collect()
+    }
+
+    /// Observes whether the active menu retained its gesture after a rejected geometry attempt.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn test_active_popup_gesture(&self) -> MouseButton {
+        self.surfaces.active_popup
+            .and_then(|popup| self.surfaces.popup_node(popup))
+            .map_or(MouseButton::NONE, SurfaceNode::pointer_gesture_buttons)
+    }
+
+    /// Reads the initial-focus request without creating or selecting a widget.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn test_popup_focus_pending(&self) -> bool {
+        self.surfaces.active_popup
+            .and_then(|popup| self.surfaces.popup_node(popup))
+            .is_some_and(|node| matches!(node.popup(), Some(PopupState::Application { focus_on_layout: true, .. })))
+    }
+
+    /// Returns whether the active menu's selected keyboard row is inside its viewport.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn test_popup_selected_row_visible(&self) -> bool {
+        self.active_menu_surface()
+            .and_then(|key| self.menu_surface(key))
+            .is_some_and(|menu| menu.keyboard_slot().and_then(|slot| menu.slot_rect(slot)).is_some())
     }
 
     /// Routes and applies one normalized event across every eligible surface.
@@ -1009,29 +1116,39 @@ impl WindowManager {
     /// Failed checkout leaves surviving hints intact so the owning operation can retry restoration.
     pub(super) fn validate_focus(&mut self) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.clear_focus_outside_active_surface();
+        let validation = self.prepare_focus_validation()?;
+        self.apply_focus_validation(validation);
+        Ok(())
+    }
+
+    /// Resolves focus without releasing any retained provider capabilities.
+    fn prepare_focus_validation(&self) -> Result<FocusValidation, neocogi_com_sdk::NcStatus> {
         let Some(surface) = self.effective_widget_surface() else {
-            return Ok(());
+            return Ok(FocusValidation { target: None, forget: None });
         };
         let node = self.surfaces.node(surface).expect("eligible surface remains retained");
-        if let Some(target) = self.focused && node.surface.body.is_focusable(target.node)? {
-            return Ok(());
+        let current = self.focused.filter(|target| target.surface == surface);
+        if let Some(target) = current && node.surface.body.is_focusable(target.node)? {
+            return Ok(FocusValidation { target: Some(target), forget: None });
         }
         let restore_candidate = node.restore_focus;
         let restored = match restore_candidate {
-            Some(id) if self.focused.is_none_or(|target| target.node != id) && node.surface.body.is_focusable(id)? => {
+            Some(id) if current.is_none_or(|target| target.node != id) && node.surface.body.is_focusable(id)? => {
                 Some(FocusTarget { surface, node: id })
             }
             _ => None,
         };
-        if restore_candidate.is_some() && restored.is_none() {
-            // A widget disabled, hidden, clipped, or removed inside the active surface drops its
-            // restore hint so re-enabling it later cannot silently reclaim focus on its own.
-            if let Some(node) = self.surfaces.node_mut(surface) {
-                node.restore_focus = None;
-            }
+        Ok(FocusValidation { target: restored, forget: (restore_candidate.is_some() && restored.is_none()).then_some(surface) })
+    }
+
+    /// Applies the checked selection after settling any geometry it used.
+    fn apply_focus_validation(&mut self, decision: FocusValidation) {
+        if let Some(surface) = decision.forget
+            && let Some(node) = self.surfaces.node_mut(surface)
+        {
+            node.restore_focus = None;
         }
-        self.set_focus(restored);
-        Ok(())
+        self.set_focus(decision.target);
     }
 
     /// Resolves native text input from committed editable focus, excluding active menu commands.

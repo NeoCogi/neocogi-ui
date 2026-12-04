@@ -704,6 +704,14 @@ still resets its public ranges and viewport synchronously. A separately
 implemented layout service has authority over its own publication contract.
 RichTextArea settles its scroll projection at the end of its own placement.
 
+Window rectangles, chrome, and menu viewports computed by layout share the
+same enclosing result. An aborted geometry segment preserves the previous
+menu gesture and any unconsumed request for a popup's initial focus.
+Menu retry compares a selected row with its last placed bounds after a
+metric change, so a previously visible row still receives its reveal.
+When layout selects a required popup dismissal, the runtime settles the
+checked geometry and the dismissal before proceeding to later surfaces.
+
 Report every changed measurement or placement dependency through a truthful
 update result or sticky setter marker. This includes shared scrolling offsets,
 responsive participation policy, expanded/collapsed state, and layout inputs

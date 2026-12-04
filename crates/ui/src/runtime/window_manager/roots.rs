@@ -42,6 +42,7 @@ mod traversal;
 mod tooltips;
 
 pub(super) use tooltips::Tooltips;
+pub(super) use traversal::SurfacePlacement;
 
 use super::*;
 use crate::runtime::menu::{MenuAction, MenuEntry, MenuSlot, MenuSurface};
@@ -1046,16 +1047,23 @@ impl SurfaceNode {
         Ok(())
     }
 
-    /// Resolves the popup's initial focus after layout. A failed lookup leaves its request pending.
-    fn resolve_popup_focus_request(&mut self) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
+    /// Selects the first eligible popup target without consuming the one-shot request.
+    fn prepare_popup_focus_request(&mut self) -> Result<traversal::PopupFocus, neocogi_com_sdk::NcStatus> {
         if !matches!(self.popup(), Some(PopupState::Application { focus_on_layout: true, .. })) {
-            return Ok(None);
+            return Ok(traversal::PopupFocus::Unchanged);
         }
-        let target = self.surface.body.next_tab_stop(None, false)?;
+        let SurfaceBody::Widgets { root, runtime, .. } = &mut self.surface.body else { return Ok(traversal::PopupFocus::Initialize(None)) };
+        runtime.first_tab_stop(root).map(traversal::PopupFocus::Initialize)
+    }
+
+    /// Commits the checked initialization of a shown widget popup.
+    fn consume_popup_focus_request(&mut self, target: Option<RuntimeNodeId>) {
         if let Some(PopupState::Application { focus_on_layout, .. }) = self.popup_mut() {
             *focus_on_layout = false;
         }
-        Ok(target)
+        if target.is_some() {
+            self.restore_focus = target;
+        }
     }
 
     /// Lays out this node and its optional root-owned menu bar through concrete bodies.
