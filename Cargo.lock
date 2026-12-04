@@ -929,7 +929,6 @@ version = "0.3.0-alpha.1"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-com-serialization",
- "neocogi-ui",
  "neocogi-ui-contracts",
  "neocogi-ui-samples",
 ]
