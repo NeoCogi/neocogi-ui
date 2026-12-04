@@ -753,7 +753,7 @@ impl WindowManager {
             // Generic visibility commits even if notification failed. Dedicated modal admission
             // above treats the same dismissal as a prerequisite.
             let shown = self.show_window_root(root, mode);
-            return notified.and(shown).map_err(SurfaceMutationError::Committed);
+            notified.and(shown).map_err(SurfaceMutationError::Committed)
         } else {
             // Descendant children retain their own visibility intent, but every modal descendant is
             // explicitly closed so showing the family again cannot resurrect a dismissed dialog.
