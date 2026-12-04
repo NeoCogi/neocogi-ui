@@ -118,6 +118,7 @@ pub(crate) fn update_state(rect: Rect, clip: Rect) -> WidgetUpdate {
         rect,
         clip,
         screen: rect,
+        screen_outer: rect,
         hovered: true,
         focused: true,
         clicked: false,

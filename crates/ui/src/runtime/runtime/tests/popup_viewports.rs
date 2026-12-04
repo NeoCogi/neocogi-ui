@@ -208,6 +208,25 @@ fn combo_forwards_visible_limit_without_duplicating_semantic_state() {
     assert_eq!(combo.selection().unwrap(), ChoiceSelection::Selected(2));
 }
 
+/// A one-pixel frame allocation still supplies its actual lower edge to the menu.
+#[test]
+fn undersized_combo_anchors_to_its_committed_outer_allocation() {
+    let fixture = PopupFixture::new(10);
+    let column = fixture.ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    let mut rows = column.handle();
+    let window = fixture.ui.window("undersized combo", RECT, column).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    let combo = fixture.ui.combo_box_unobserved(window.as_com_ref(), &["a", "b"], ChoiceSelection::Selected(0)).unwrap();
+    let header = combo.node_interface().unwrap();
+    rows.insert(0, combo, LinearEdge::new(LayoutTrack::Fixed { extent: 1 })).unwrap();
+    fixture.ui.update(SIZE).unwrap();
+    window.focus_widget(header.as_com_ref()).unwrap();
+    key(&fixture.ui, KeyCode::Enter);
+    fixture.ui.update(SIZE).unwrap();
+    let popup = &fixture.popups()[0];
+    assert_eq!((popup.x, popup.y, popup.width), (RECT.x, RECT.y + 1, RECT.width));
+}
+
 /// A stretched combo keeps the same measured width and visible button clearance.
 #[test]
 fn combo_indicator_spacing_survives_a_tall_row() {

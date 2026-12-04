@@ -10,6 +10,7 @@ fn state(clicked: bool) -> WidgetUpdate {
         rect,
         clip: rect,
         screen: rect,
+        screen_outer: rect,
         hovered: true,
         focused: true,
         clicked,

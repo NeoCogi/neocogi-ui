@@ -256,7 +256,8 @@ macro_rules! direct_widget_phase_impl {
                 let input = crate::nodes::input_contract::local_event(event, text)?;
                 let assets = <$name as crate::nodes::widget_object::HostedWidget>::runtime_mut(self).resources()?;
                 let assets = assets.borrow();
-                let mut ctx = crate::nodes::WidgetUpdateCtx::new_with_content_geometry(
+                let mut ctx = crate::nodes::WidgetUpdateCtx::new_with_geometry(
+                    crate::nodes::boundary::local_rect(state.screen_outer),
                     crate::nodes::boundary::local_rect(state.screen),
                     crate::nodes::math::RectExt::translated(
                         crate::nodes::boundary::local_rect(state.clip),

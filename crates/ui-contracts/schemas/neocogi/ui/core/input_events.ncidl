@@ -64,6 +64,8 @@ struct WidgetUpdate {
     clip: Rect,
     /// Content allocation in native drawable coordinates, for input-method placement.
     screen: Rect,
+    /// Complete outer allocation in drawable coordinates, before content insets and viewport clipping.
+    screen_outer: Rect,
     /// Pointer currently hovers this surface.
     hovered: bool,
     /// This widget is the runtime's sole keyboard focus owner.

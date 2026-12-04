@@ -197,6 +197,13 @@ same filter, and a new press rearms its own bits after outside dismissal and pre
 The input boundary
 continues to report the full normalized raw input consumed by the runtime.
 
+`WidgetUpdate.screen_outer` carries the complete committed widget allocation in
+drawable coordinates, including any frame. Use it to anchor geometry that
+depends on the widget's border, such as the Combo popup. `screen` gives the
+drawable-space content allocation. `rect` and `clip` give its local extent and
+effective clip. Widget providers and hosts must build against the same generated
+update contract.
+
 Check the selected widget's delivery eligibility before calling a container's
 `accepts_event` policy. A false result allows fallback through eligible ancestors.
 An error stops traversal immediately, including when an owned child store

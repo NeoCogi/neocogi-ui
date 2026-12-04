@@ -92,6 +92,7 @@ pub fn snapshot(ctx: &WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, keyboar
         rect: copied_rect(ctx.local_rect()),
         clip: copied_rect(ctx.local_clip()),
         screen: copied_rect(ctx.screen_content_rect()),
+        screen_outer: copied_rect(ctx.screen_outer_rect()),
         hovered: ctx.hovered(),
         focused: ctx.focused(),
         clicked: ctx.clicked(),

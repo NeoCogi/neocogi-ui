@@ -63,7 +63,8 @@ impl UiRuntime {
                 .unwrap_or_else(|| Recti::new(content_rect.x, content_rect.y, 0, 0));
             let screen_content_rect = content_rect.translated(screen_origin);
             let screen_content_clip = content_clip.translated(screen_origin);
-            let widget_ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
+            let widget_ctx = crate::runtime::WidgetUpdateCtx::new_with_geometry(
+                screen_rect,
                 screen_content_rect,
                 screen_content_clip,
                 style,
@@ -126,7 +127,8 @@ impl UiRuntime {
                 *observed_focus = true;
             }
             let event = update.event.map(|event| super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), event));
-            let ctx = crate::runtime::WidgetUpdateCtx::new_with_content_geometry(
+            let ctx = crate::runtime::WidgetUpdateCtx::new_with_geometry(
+                screen_rect,
                 screen_content_rect,
                 screen_content_clip,
                 style,

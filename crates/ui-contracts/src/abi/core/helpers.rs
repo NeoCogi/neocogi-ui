@@ -175,6 +175,8 @@ impl WidgetUpdate {
             || self.rect.height < 0
             || self.screen.width != self.rect.width
             || self.screen.height != self.rect.height
+            || self.screen_outer.width < 0
+            || self.screen_outer.height < 0
             || self.clip.width < 0
             || self.clip.height < 0
             || self.mouse_buttons & !7 != 0

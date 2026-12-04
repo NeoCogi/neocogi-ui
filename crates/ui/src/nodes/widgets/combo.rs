@@ -117,30 +117,6 @@ impl Combo {
     fn paint_label(&self) -> Cow<'_, str> {
         self.resolve_label().unwrap_or_else(|_| Cow::Borrowed(&self.placeholder))
     }
-
-    /// Reconstructs the header border box used as the popup's exact outer-width anchor.
-    fn popup_anchor(&self, ctx: &WidgetUpdateCtx<'_>) -> neocogi_ui::abi::core::Rect {
-        // Traversal intentionally gives widgets their content rectangle. Recover this control's
-        // border box with the same normal-state insets used by measurement and layout, including
-        // the valid unframed case without introducing theme-dependent pixel constants.
-        let options = self.runtime.state.requested_flags().expect("a mounted combo update has readable common state");
-        let options = WidgetOption::from_bits_retain(u32::from(options.raw()));
-        let insets = if options.intersects(WidgetOption::FRAME) {
-            crate::nodes::frame::normal_frame_visual(ctx.skin(), self.frame_appearance_role())
-                .patch
-                .insets
-                .normalized()
-        } else {
-            crate::nodes::SliceInsets::ZERO
-        };
-        let header = crate::nodes::frame::outer_from_content(ctx.screen_content_rect(), insets);
-        neocogi_ui::abi::core::Rect {
-            x: header.x,
-            y: header.y,
-            width: header.width,
-            height: header.height,
-        }
-    }
 }
 
 impl Combo {
@@ -169,7 +145,7 @@ impl Combo {
     /// Converts header activation into one private popup-state-machine transition.
     fn update_widget(&mut self, ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>) -> Result<(), neocogi_com_sdk::NcStatus> {
         if let Some(action) = ctx.action(input, self.keyboard_behavior()) {
-            let anchor = self.popup_anchor(ctx);
+            let anchor = crate::nodes::boundary::copied_rect(ctx.screen_outer_rect());
             match action {
                 KeyboardAction::Activate => {
                     self.menu.toggle_at(anchor)?;

@@ -185,6 +185,8 @@ impl<'a> WidgetContextData<'a> {
 pub struct WidgetUpdateCtx<'a> {
     /// Common read-only data, intentionally separated from phase capabilities.
     common: WidgetContextData<'a>,
+    /// Complete drawable-space allocation, including the runtime-owned outer frame.
+    screen_outer: Recti,
     /// Whether this widget is inside the current hover root.
     in_hover_root: bool,
     /// Mouse buttons held after applying the current raw input event.
@@ -210,7 +212,8 @@ impl<'a> WidgetUpdateCtx<'a> {
         mouse_buttons: MouseButton,
         modifiers: Modifiers,
     ) -> Self {
-        Self::new_with_content_geometry(
+        Self::new_with_geometry(
+            rect,
             rect,
             screen_clip,
             style,
@@ -225,9 +228,10 @@ impl<'a> WidgetUpdateCtx<'a> {
         )
     }
 
-    /// Creates update services for one traversal-derived content rectangle.
+    /// Creates update services for the committed outer allocation and its derived content.
     #[allow(clippy::too_many_arguments)]
-    pub fn new_with_content_geometry(
+    pub fn new_with_geometry(
+        screen_outer: Recti,
         content_rect: Recti,
         screen_clip: Recti,
         style: &'a Skin,
@@ -242,6 +246,7 @@ impl<'a> WidgetUpdateCtx<'a> {
     ) -> Self {
         Self {
             common: WidgetContextData::new(content_rect, screen_clip, style, atlas, hovered, focused, clicked, active),
+            screen_outer,
             in_hover_root,
             mouse_buttons,
             modifiers,
@@ -250,8 +255,7 @@ impl<'a> WidgetUpdateCtx<'a> {
 
     /// Returns the derived content rectangle in widget-local coordinates.
     ///
-    /// Routed pointer positions use this same `(0, 0)`-origin coordinate space. The runtime-owned
-    /// outer border and hit rectangle is not exposed.
+    /// Routed pointer positions use this same `(0, 0)`-origin coordinate space.
     pub fn local_rect(&self) -> Recti {
         self.common.local_rect()
     }
@@ -259,6 +263,11 @@ impl<'a> WidgetUpdateCtx<'a> {
     /// Returns the widget's derived content allocation in screen coordinates.
     pub fn screen_content_rect(&self) -> Recti {
         self.common.content_rect
+    }
+
+    /// Returns the complete committed allocation for anchored overlays and related UI.
+    pub fn screen_outer_rect(&self) -> Recti {
+        self.screen_outer
     }
 
     /// Returns the effective content-local clip committed for this update.
