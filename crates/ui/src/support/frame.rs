@@ -305,6 +305,14 @@ mod tests {
             local_frame(neocogi_ui::abi::core::WidgetFrame::ScrollbarArrow),
             Ok(FrameRole::Control(crate::support::ControlRole::ScrollbarArrow))
         );
+        for raw in 0u8..=u8::MAX {
+            let frame = neocogi_ui::abi::core::WidgetFrame::from_raw(raw);
+            assert_eq!(
+                frame.is_known(),
+                local_frame(frame).is_ok(),
+                "schema WidgetFrame::is_known() and runtime local_frame() diverged at raw tag {raw}"
+            );
+        }
     }
 
     /// Replaces the generic frame role used by the frame geometry under test.

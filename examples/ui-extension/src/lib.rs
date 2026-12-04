@@ -273,7 +273,7 @@ impl IContainerLayout for Inset {
             height: child.height.saturating_add(inset),
         })
     }
-    /// All child coordinates are local; runtime supplies final clipping/translation and validates complete placement.
+    /// Child coordinates use the container's outer-node origin supplied by `rect.x`/`rect.y`.
     fn place(&mut self, scope: LayoutScope, rect: Rect, layout: ComRef<'_, ILayoutServiceAbi>) -> Result<ContainerGeometry, NcStatus> {
         self.common.state.readable()?;
         if rect.width < 0 || rect.height < 0 {
@@ -286,8 +286,8 @@ impl IContainerLayout for Inset {
                 scope,
                 0,
                 Rect {
-                    x: padding,
-                    y: padding,
+                    x: rect.x.saturating_add(padding),
+                    y: rect.y.saturating_add(padding),
                     width: rect.width.saturating_sub(padding * 2).max(0),
                     height: rect.height.saturating_sub(padding * 2).max(0),
                 },
@@ -420,4 +420,108 @@ fn acquire_root(runtime: ::neocogi_com_sdk::RuntimeHandle) -> Result<neocogi_com
 /// Explicit static test provider; target composition never calls this helper.
 fn test_formats() -> neocogi_ui_contracts::serialization::Formats {
     neocogi_ui_contracts::serialization::Formats::new(neocogi_com_serialization::factory().as_com_ref()).unwrap()
+}
+
+#[cfg(test)]
+mod inset_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[com_object(interfaces(IWidgetHost))]
+    struct DummyHost;
+    impl IWidgetHost for DummyHost {
+        fn check_open(&self) -> Result<(), NcStatus> {
+            Ok(())
+        }
+        fn check_mutation(&self) -> Result<(), NcStatus> {
+            Ok(())
+        }
+        fn create_children(&self) -> Result<ComBox<IChildrenEditorAbi>, NcStatus> {
+            Err(NC_E_INVALID_ARG)
+        }
+        fn post_event(
+            &self,
+            _: ComRef<'_, neocogi_ui_contracts::IEventReceiverAbi>,
+            event: ComBox<neocogi_ui_contracts::IEventAbi>,
+        ) -> Result<(), (NcStatus, ComBox<neocogi_ui_contracts::IEventAbi>)> {
+            Err((NC_E_INVALID_ARG, event))
+        }
+        fn clipboard(&self) -> Result<ComPtr<ITextClipboardAbi>, NcStatus> {
+            Err(NC_E_INVALID_ARG)
+        }
+        fn assets(&self) -> Result<ComPtr<neocogi_ui_contracts::IAssetBundleAbi>, NcStatus> {
+            Err(NC_E_INVALID_ARG)
+        }
+        fn mark_geometry_changed(&self) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    #[com_object(interfaces(IChildrenEditor), ownership = exclusive)]
+    struct DummyEditor;
+    impl IChildrenEditor for DummyEditor {
+        fn view(&self) -> Result<ComPtr<IChildrenAbi>, NcStatus> {
+            Err(NC_E_INVALID_ARG)
+        }
+        fn insert(&self, _: u32, widget: ComBox<IWidgetAbi>) -> Result<(), (NcStatus, ComBox<IWidgetAbi>)> {
+            Err((NC_E_INVALID_ARG, widget))
+        }
+        fn replace(&self, _: u32, widget: ComBox<IWidgetAbi>) -> Result<(), (NcStatus, ComBox<IWidgetAbi>)> {
+            Err((NC_E_INVALID_ARG, widget))
+        }
+        fn remove(&self, _: u32) -> Result<(), NcStatus> {
+            Err(NC_E_INVALID_ARG)
+        }
+        fn clear(&self) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    #[com_object(interfaces(ILayoutService))]
+    struct RecordingLayout(Rc<Cell<Option<Rect>>>);
+    impl ILayoutService for RecordingLayout {
+        fn child_count(&self, _: LayoutScope) -> Result<u32, NcStatus> {
+            Ok(1)
+        }
+        fn measure_child(&self, _: LayoutScope, _: u32, _: LayoutLimits) -> Result<Size, NcStatus> {
+            Ok(Size { width: 20, height: 10 })
+        }
+        fn place_child(&self, _: LayoutScope, _: u32, rect: Rect) -> Result<Size, NcStatus> {
+            self.0.set(Some(rect));
+            Ok(Size { width: rect.width, height: rect.height })
+        }
+        fn child_content_size(&self, _: LayoutScope, _: u32) -> Result<Size, NcStatus> {
+            Ok(Size { width: 20, height: 10 })
+        }
+        fn set_participation(&self, _: LayoutScope, _: u32, _: LayoutParticipation) -> Result<(), NcStatus> {
+            Ok(())
+        }
+        fn child_placement_changed(&self, _: LayoutScope, _: u32) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    /// Framed `Inset` offsets child placement by both the outer-node content origin (`rect.x`/`rect.y`) and padding.
+    #[test]
+    fn inset_place_adds_frame_content_origin_to_child_allocation() {
+        let host = DummyHost::from_value(DummyHost).query::<IWidgetHostAbi>().unwrap();
+        let editor = DummyEditor::into_box(DummyEditor).query::<IChildrenEditorAbi>().unwrap();
+        let mut inset = Inset {
+            common: Common::new(host.as_com_ref(), WidgetOptions::FRAME).unwrap(),
+            padding: 5,
+            editor,
+        };
+        let recorded = Rc::new(Cell::new(None));
+        let layout = RecordingLayout::into_local(RecordingLayout(recorded.clone()))
+            .query::<ILayoutServiceAbi>()
+            .unwrap();
+        let content_rect = Rect { x: 4, y: 3, width: 80, height: 40 };
+        let geometry = inset.place(LayoutScope { invocation: 1 }, content_rect, layout.as_com_ref()).unwrap();
+        assert_eq!(geometry.viewport, content_rect);
+        assert_eq!(
+            recorded.get(),
+            Some(Rect { x: 9, y: 8, width: 70, height: 30 })
+        );
+    }
 }

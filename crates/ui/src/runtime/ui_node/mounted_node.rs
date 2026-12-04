@@ -87,6 +87,7 @@ impl ComNode {
             let _phase = Observation::begin(&self.services.state);
             self.widget.properties().and_then(|properties| {
                 properties.validate()?;
+                local_frame(properties.frame)?;
                 Ok(properties)
             })
         };

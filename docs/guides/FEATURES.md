@@ -28,7 +28,7 @@ creates no retained tree, renderer, theme parser or process runtime.
 | `neocogi-ui` | `save-to-rust` | Atomic source export from validated tables; includes `gfx`. |
 | `neocogi-ui` | `compiled-assets` | Forwards contracts' compressed-table support. |
 | `neocogi-ui` | `test-support` | Real CPU render-device and retained-engine fixtures; includes `ui`, `gfx`, `skin`, `document` and Platform test support. Implementation unit suites require this fixture feature; service-feature tests do not. |
-| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `font-dialog`, `skin`, `theme-json`, and `document` features forward to the static SDK. |
+| `neocogi-ui-dylib` | defaults: `ui,gfx` | One loadable UI service root. Additional `builder`, `font-dialog`, `skin`, and `theme-json` features forward to the static SDK. |
 
 Register the static SDK's `plugin_descriptor()` or load the single UI dylib. Both
 publish `neocogi.ui` with a `UiLibraryFactory` root. Use

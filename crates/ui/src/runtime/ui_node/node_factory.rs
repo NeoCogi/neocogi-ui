@@ -98,6 +98,7 @@ impl NodeFactory {
                 .ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
             let properties = widget.properties()?;
             properties.validate()?;
+            super::mounted_node::local_frame(properties.frame)?;
             // All capability and topology checks precede the widget's sole attachment claim.
             widget.mount()?;
             if let NodeLayoutKind::Branch { children, .. } = &layout {

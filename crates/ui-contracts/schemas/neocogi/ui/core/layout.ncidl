@@ -36,7 +36,9 @@ interface ILayoutService {
     fn child_count(&self, scope: LayoutScope) -> Result<u32>;
     /// Measures a child's outer preference, including its own frame geometry.
     fn measure_child(&self, scope: LayoutScope, index: u32, limits: LayoutLimits) -> Result<Size>;
-    /// Assigns one exact parent-content rectangle; runtime never reinterprets sizing policy.
+    /// Assigns one exact child rectangle in the container's outer-node coordinates (the same
+    /// coordinate space as `IContainerLayout::place`'s `rect`, which includes any frame inset
+    /// origin `rect.x`/`rect.y`); runtime never reinterprets sizing policy.
     fn place_child(&self, scope: LayoutScope, index: u32, rect: Rect) -> Result<Size>;
     /// Reads the content extent produced by the child's most recent placement.
     fn child_content_size(&self, scope: LayoutScope, index: u32) -> Result<Size>;
@@ -54,8 +56,12 @@ interface IContainerLayout {
     /// Measures content through indexed scoped access; semantic and topology mutations are forbidden.
     fn measure(&mut self, scope: LayoutScope, bounds: LayoutLimits, layout: &ILayoutService) -> Result<Size>;
     /// Places direct children and returns complete copied viewport/content policy.
+    /// `rect` is the inset content rectangle expressed in outer-node coordinates (`rect.x`/`rect.y`
+    /// equal the container's frame insets), matching `ILayoutService::place_child`.
     fn place(&mut self, scope: LayoutScope, rect: Rect, layout: &ILayoutService) -> Result<ContainerGeometry>;
-    /// Filters a router-selected event; false permits ancestor bubbling without exposing covered siblings.
+    /// Filters a router-selected event in content-local coordinates (`(0, 0)` at the container's
+    /// inset content origin, matching `IWidget::update` and `IWidget::paint`); false permits
+    /// ancestor bubbling without exposing covered siblings.
     /// The runtime bypasses this filter for captured drag/release continuation.
     fn accepts_event(&self, event: WidgetEvent, text: &[u8]) -> Result<bool>;
 }

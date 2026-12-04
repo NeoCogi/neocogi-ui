@@ -633,6 +633,15 @@ from an unbounded constraint. Preferred child sizes include each child's own
 frame. The container resolves tracks and relationships before passing an exact
 rectangle to `place_child`; the runtime does not reinterpret that policy.
 
+`IContainerLayout::place` receives the inset content `rect` in **outer-node
+coordinates** (`rect.x`/`rect.y` equal the container's frame insets), and
+`ILayoutService::place_child` uses that same outer-node coordinate space—so
+framed containers must offset child positions by `rect.x` and `rect.y`. By
+contrast, `IContainerLayout::accepts_event`, `IWidget::update`, and
+`IWidget::paint` all use **content-local coordinates** with `(0, 0)` at the
+inset content origin. Any hit region derived from `place` for `accepts_event`
+or `update` must therefore be expressed relative to `(rect.x, rect.y)`.
+
 Subtracting structural insets from finite space clamps the remaining extent to
 zero; it never creates a negative or unbounded constraint. A disclosure body may
 therefore receive zero width or height while still expanded. Its header, indent,

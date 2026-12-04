@@ -205,31 +205,7 @@ impl WidgetProperties {
     /// Rejects unsupported routing/appearance values at the component boundary.
     pub fn validate(self) -> Result<(), NcStatus> {
         self.options.validate()?;
-        let valid_frame = matches!(
-            self.frame,
-            WidgetFrame::Generic
-                | WidgetFrame::Button
-                | WidgetFrame::Checkbox
-                | WidgetFrame::TextInput
-                | WidgetFrame::Item
-                | WidgetFrame::Combo
-                | WidgetFrame::SliderTrack
-                | WidgetFrame::SliderThumb
-                | WidgetFrame::ScrollbarTrack
-                | WidgetFrame::ScrollbarThumb
-                | WidgetFrame::CloseButton
-                | WidgetFrame::MinimizeButton
-                | WidgetFrame::MaximizeButton
-                | WidgetFrame::RestoreButton
-                | WidgetFrame::ResizeGrip
-                | WidgetFrame::Window
-                | WidgetFrame::Panel
-                | WidgetFrame::ScrollbarArrow
-                | WidgetFrame::ComboIndicator
-                | WidgetFrame::Tooltip
-                | WidgetFrame::TextSelection
-        );
-        if self.keyboard & !1023 != 0 || !valid_frame {
+        if self.keyboard & !1023 != 0 || !self.frame.is_known() {
             return Err(NC_E_INVALID_ARG);
         }
         Ok(())
