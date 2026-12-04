@@ -466,6 +466,13 @@ their maximum edges as well as their origins and nonnegative extents. A rectangl
 or stroke width may span 262144 pixels between the two limits. Drawable dimensions are positive and at most
 131072 per axis. Host pointer positions and scroll input are checked before enqueueing;
 rejected geometry does not publish a partial window edit or input transition.
+The window manager applies this same rectangle domain to published caption moves,
+resizes, maximize and restore, and intrinsic sizing. Moving clamps the origin
+while preserving the extent. A resize or auto-sized axis keeps its origin and
+caps the extent at the remaining coordinate range. If a required minimum cannot
+fit there, the operation returns `NC_E_OUT_OF_RANGE`. Caption-managed size modes
+own the allocation until ordinary sizing resumes. Expanding a compact window
+preserves its saved height and shifts its origin upward only as far as needed.
 Localized pointer differences can span both ends of the domain and remain wide until
 conversion to the existing integer event records.
 

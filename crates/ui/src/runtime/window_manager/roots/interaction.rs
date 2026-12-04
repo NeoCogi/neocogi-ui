@@ -661,29 +661,29 @@ impl WindowManager {
             UiInputEvent::MouseDrag { pos, delta, .. } => {
                 let node = self.root_node_mut(root).expect("drag target must remain retained");
                 let initial = node.surface.rect;
-                match node.root().expect("drag target must be a root").interaction {
-                    RootInteraction::Moving => {
-                        node.surface.rect.x = initial.x.saturating_add(delta.x);
-                        node.surface.rect.y = initial.y.saturating_add(delta.y);
-                    }
+                let current = node.surface.window_rect();
+                let state = node.root().expect("drag target must be a root");
+                let next = match state.interaction {
+                    // Chrome still consumes the captured gesture while the viewport owns placement.
+                    RootInteraction::Moving if state.restore_rect.is_some() => return Ok(true),
+                    RootInteraction::Moving => current.moved(*delta),
                     RootInteraction::Resizing(axis) => {
                         let minimum = node.surface.geometry.minimum_outer;
-                        if matches!(axis, RootResizeAxis::Width | RootResizeAxis::Both) {
-                            node.surface.rect.width = initial.width.saturating_add(delta.x).max(minimum.width);
-                        }
-                        if matches!(axis, RootResizeAxis::Height | RootResizeAxis::Both) {
-                            node.surface.rect.height = initial.height.saturating_add(delta.y).max(minimum.height);
-                        }
+                        current.resized(
+                            matches!(axis, RootResizeAxis::Width | RootResizeAxis::Both)
+                                .then_some((initial.width.saturating_add(delta.x), minimum.width)),
+                            matches!(axis, RootResizeAxis::Height | RootResizeAxis::Both)
+                                .then_some((initial.height.saturating_add(delta.y), minimum.height)),
+                        )?
                     }
                     RootInteraction::Caption(_) => return Ok(true),
                     RootInteraction::None => return Ok(node.chrome_part_at(*pos).is_some()),
-                }
-                if (node.surface.rect.x, node.surface.rect.y, node.surface.rect.width, node.surface.rect.height)
-                    != (initial.x, initial.y, initial.width, initial.height)
-                {
+                };
+                let copied = crate::runtime::boundary::copied_rect(next.native());
+                if copied != crate::runtime::boundary::copied_rect(initial) {
                     // Snapshot after geometry mutation so subscribers receive the committed value.
-                    let rect = node.surface.rect;
-                    let result = neocogi_ui::abi::core::events::window_geometry_changed(crate::runtime::boundary::copied_rect(rect))
+                    node.surface.set_window_rect(next);
+                    let result = neocogi_ui::abi::core::events::window_geometry_changed(copied)
                         .and_then(|event| node.emit_window_event(event));
                     self.invalidate_ui_commit();
                     result?;
@@ -727,12 +727,11 @@ impl WindowManager {
                 // A caption click is intent. The behavioral parent may decline,
                 // hide or remove the window after handling its queued event.
                 // Keep visibility and ownership unchanged, even if posting fails.
-                let result = neocogi_ui::abi::core::events::window_close_requested().and_then(|event| {
+                neocogi_ui::abi::core::events::window_close_requested().and_then(|event| {
                     self.root_node_mut(root)
                         .expect("caption target must remain registered")
                         .emit_window_event(event)
-                });
-                result
+                })
             }
             RootCaptionButton::Minimize => {
                 let node = self.root_node_mut(root).expect("caption target must remain registered");
@@ -742,17 +741,19 @@ impl WindowManager {
                         // Maximized windows restore against their live viewport; ordinary windows use
                         // the exact height saved by the preceding minimize action.
                         let maximized = node.root().expect("caption target must be a root").restore_rect.is_some();
-                        node.surface.rect.height = if maximized { node.surface.clip.height } else { height };
+                        let height = if maximized { node.surface.clip.height } else { height };
+                        node.surface.set_window_rect(node.surface.window_rect().restore_height(height));
                         neocogi_ui::abi::core::events::window_restored as fn(_) -> _
                     } else {
                         let expanded_height = node.surface.rect.height;
                         node.root_mut().expect("caption target must be a root").unminimized_height = Some(expanded_height);
-                        node.surface.rect.height = node
+                        let compact = node
                             .surface
                             .rect
                             .height
                             .saturating_sub(node.surface.geometry.body.height)
                             .saturating_add(minimized_content_height.max(0));
+                        node.surface.set_window_rect(node.surface.window_rect().with_height(compact));
                         neocogi_ui::abi::core::events::window_minimized as fn(_) -> _
                     };
                 let rect = crate::runtime::boundary::copied_rect(node.surface.rect);
@@ -762,28 +763,24 @@ impl WindowManager {
             }
             RootCaptionButton::Maximize => {
                 let node = self.root_node_mut(root).expect("caption target must remain registered");
-                let state = node.root_mut().expect("caption target must be a root");
-                let restore = state.restore_rect.take();
-                let unminimized_height = state.unminimized_height.take();
-                if let Some(height) = unminimized_height {
-                    // Maximizing a compact window starts from its expanded normal geometry.
-                    node.surface.rect.height = height;
-                }
+                let state = node.root().expect("caption target must be a root");
+                let current = node.surface.window_rect();
+                let normal = state.unminimized_height.map_or(current, |height| current.restore_height(height));
+                let (rect, restore) = match state.restore_rect {
+                    Some(restore) => (restore, None),
+                    None => (WindowRect::checked(node.surface.clip)?, Some(normal)),
+                };
                 let event: fn(neocogi_ui::abi::core::Rect) -> Result<neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IEventAbi>, neocogi_com_sdk::NcStatus> =
-                    if let Some(rect) = restore {
-                        // Restore exactly the normal placement captured by the preceding maximize.
-                        node.surface.rect = rect;
-                        neocogi_ui::abi::core::events::window_restored as fn(_) -> _
-                    } else {
-                        // The committed clip is the complete available viewport for top-level, child,
-                        // and modal roots. Save normal placement before replacing it.
-                        let normal = node.surface.rect;
-                        let rect = node.surface.clip;
-                        node.root_mut().expect("caption target must be a root").restore_rect = Some(normal);
-                        node.surface.rect = rect;
+                    if restore.is_some() {
                         neocogi_ui::abi::core::events::window_maximized as fn(_) -> _
+                    } else {
+                        neocogi_ui::abi::core::events::window_restored as fn(_) -> _
                     };
-                let rect = crate::runtime::boundary::copied_rect(node.surface.rect);
+                let state = node.root_mut().expect("caption target must be a root");
+                state.restore_rect = restore;
+                state.unminimized_height = None;
+                node.surface.set_window_rect(rect);
+                let rect = crate::runtime::boundary::copied_rect(rect.native());
                 let result = event(rect).and_then(|event| node.emit_window_event(event));
                 self.invalidate_ui_commit();
                 result

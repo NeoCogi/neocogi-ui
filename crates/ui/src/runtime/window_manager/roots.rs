@@ -341,6 +341,16 @@ impl Surface {
         }
     }
 
+    /// Reclaims the admission proof for this already validated ordinary root.
+    fn window_rect(&self) -> WindowRect {
+        WindowRect::checked(self.rect).expect("ordinary roots retain validated outer rectangles")
+    }
+
+    /// Publishes an ordinary outer rectangle from an admitted writer.
+    fn set_window_rect(&mut self, rect: WindowRect) {
+        self.rect = rect.native();
+    }
+
     /// Creates an auto-sized popup around one concrete menu surface.
     fn menu(name: String, surface: MenuSurface) -> Self {
         // MenuPopup owns its own semantic border and interior. Avoid wrapping it in WindowFrame:
@@ -383,7 +393,8 @@ impl Surface {
         let auto_height = self.options.intersects(WindowOption::AUTO_HEIGHT);
         let mut menu_bar = menu_bar;
         let menu_intrinsic = menu_bar.as_deref_mut().map(|bar| bar.measure(style, atlas));
-        if self.options.intersects(WindowOption::AUTO_SIZE) && !matches!(frame_kind, RootFrameKind::Popup) {
+        // A caption-managed mode owns the complete allocation until it restores normal sizing.
+        if !managed_size && self.options.intersects(WindowOption::AUTO_SIZE) && !matches!(frame_kind, RootFrameKind::Popup) {
             // Convert retained outer bounds to application-body bounds before asking the content
             // tree for intrinsic size. Fixed axes retain their programmed outer extent.
             let shell = root_chrome_geometry(self.rect, Dimensioni::default(), menu_intrinsic, &self.name, options, frame_kind, style, atlas);
@@ -402,13 +413,12 @@ impl Surface {
                 },
             );
             let child = self.body.measure(style, atlas, constraints)?;
-            let intrinsic = root_chrome_geometry(Recti::default(), child, menu_intrinsic, &self.name, options, frame_kind, style, atlas).intrinsic_outer;
-            if auto_width {
-                self.rect.width = intrinsic.width;
-            }
-            if auto_height {
-                self.rect.height = intrinsic.height;
-            }
+            let chrome = root_chrome_geometry(Recti::default(), child, menu_intrinsic, &self.name, options, frame_kind, style, atlas);
+            let fitted = self.window_rect().resized(
+                auto_width.then_some((chrome.intrinsic_outer.width, chrome.minimum_outer.width)),
+                auto_height.then_some((chrome.intrinsic_outer.height, chrome.minimum_outer.height)),
+            )?;
+            self.set_window_rect(fitted);
         }
 
         // Store one geometry snapshot shared by application layout, chrome hit testing, and paint.
@@ -416,7 +426,8 @@ impl Surface {
         if let Some(content_height) = minimized_content_height {
             // Derive the compact outer height from the ordinary committed body. Reusing the same
             // geometry function keeps frame, title, menu, padding, paint, and hit testing aligned.
-            self.rect.height = self.rect.height.saturating_sub(self.geometry.body.height).saturating_add(content_height.max(0));
+            let compact = self.rect.height.saturating_sub(self.geometry.body.height).saturating_add(content_height.max(0));
+            self.set_window_rect(self.window_rect().with_height(compact));
             self.geometry = root_chrome_geometry(self.rect, Dimensioni::default(), menu_intrinsic, &self.name, options, frame_kind, style, atlas);
         }
         if let (Some(bar), Some(rect)) = (menu_bar, self.geometry.menu_bar) {
@@ -814,7 +825,7 @@ struct RootState {
     ///
     /// `None` means normal placement; `Some` simultaneously records restoration geometry and the
     /// maximized mode without a second boolean that could disagree with it.
-    restore_rect: Option<Recti>,
+    restore_rect: Option<WindowRect>,
     /// Expanded outer height retained while the minimize button shows a compact window.
     unminimized_height: Option<i32>,
     /// Strong owner of the unified window geometry/lifecycle event stream.
@@ -1033,9 +1044,9 @@ impl SurfaceNode {
         if let Some(rect) = restore_rect {
             // Removing the positive maximize affordance also exits its mode, preserving the exact
             // normal rectangle rather than leaving an un-restorable maximized window.
-            self.surface.rect = rect;
+            self.surface.set_window_rect(rect);
             if remains_minimized {
-                self.root_mut().expect("chrome options are defined only for roots").unminimized_height = Some(rect.height);
+                self.root_mut().expect("chrome options are defined only for roots").unminimized_height = Some(rect.native().height);
             }
         }
         if let Some(height) = unminimized_height
@@ -1043,7 +1054,8 @@ impl SurfaceNode {
         {
             // A maximized window expands to its live viewport; an ordinary one restores the height
             // captured by minimize. If both modes were removed, `restore_rect` already won above.
-            self.surface.rect.height = if remains_maximized { self.surface.clip.height } else { height };
+            let expanded = if remains_maximized { self.surface.clip.height } else { height };
+            self.surface.set_window_rect(self.surface.window_rect().restore_height(expanded));
         }
         let disabled = options.intersects(WindowOption::DISABLED);
         let revokes_interaction = (options.intersects(WindowOption::NO_TITLE) && interaction == RootInteraction::Moving)
@@ -1130,11 +1142,11 @@ impl SurfaceNode {
         if maximized {
             // Follow the effective viewport on every layout so native drawable or ancestor-clip
             // changes resize a maximized top-level or child window without losing restoration data.
-            self.surface.rect = viewport;
+            self.surface.set_window_rect(WindowRect::checked(viewport)?);
         } else if let Some(height) = unminimized_height {
             // Begin from the saved expanded height on every layout. The shared geometry pass below
             // can then respond consistently to theme, menu, and content-inset changes.
-            self.surface.rect.height = height;
+            self.surface.set_window_rect(self.surface.window_rect().with_height(height));
         }
         let frame_kind = match &self.kind {
             // Modal roots retain dialog artwork, ordinary roots retain window artwork, and every

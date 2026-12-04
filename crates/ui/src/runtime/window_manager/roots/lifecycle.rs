@@ -190,7 +190,7 @@ impl WindowManager {
         self.surfaces.insert_root(SurfaceNode {
             key: SurfaceKey::Root(id),
             parent: parent.map(SurfaceKey::Root),
-            surface: Surface::new(name, options, rect, content, content_layout),
+            surface: Surface::new(name, options, rect.native(), content, content_layout),
             kind: SurfaceKind::Root(RootState {
                 mode,
                 visible,
@@ -586,7 +586,7 @@ impl WindowManager {
     }
 
     /// Replaces a window outer rectangle silently.
-    pub fn set_window_rect(&mut self, window: &WindowHandle, rect: Recti) -> Result<(), SurfaceMutationError> {
+    pub(crate) fn set_window_rect(&mut self, window: &WindowHandle, rect: WindowRect) -> Result<(), SurfaceMutationError> {
         let root = self.window_id(window)?;
         let node = self.root_node_mut(root)?;
         // An explicit application rectangle becomes the new normal placement and exits both
@@ -594,7 +594,7 @@ impl WindowManager {
         let state = node.root_mut().expect("window identity must resolve root policy");
         state.restore_rect = None;
         state.unminimized_height = None;
-        node.surface.rect = rect;
+        node.surface.set_window_rect(rect);
         self.invalidate_ui_commit();
         Ok(())
     }

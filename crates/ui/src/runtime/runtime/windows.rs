@@ -2,7 +2,7 @@
 use super::*;
 use crate::runtime::{
     PopupHandle, WindowHandle, Window,
-    window_manager::{WindowManager, SurfaceMutationError, WindowOption, LayerBinding, ChildWindowClip},
+    window_manager::{WindowManager, SurfaceMutationError, WindowOption, WindowRect, LayerBinding, ChildWindowClip},
 };
 use neocogi_com_sdk::{ComBox, INcStringAbi, NcString, NcValueRef, WeakComBox, NC_E_DROPPED};
 use std::rc::Weak;
@@ -135,7 +135,7 @@ impl RuntimeStorage {
     ) -> Result<ComPtr<IUnknown>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
         let prepared = (|| {
             self.factory.host.check_mutation()?;
-            neocogi_ui::geometry::rectangle(rect)?;
+            let rect = WindowRect::new(rect)?;
             let title = checked_title(title)?;
             let context = self.context()?;
             let edit = self.factory.begin_topology_edit()?;
@@ -162,9 +162,9 @@ impl RuntimeStorage {
                 Err(neocogi_com_sdk::NC_E_NOINTERFACE) => None,
                 Err(status) => return Err(status),
             };
-            Ok((edit, placement, title, context, content_layout))
+            Ok((edit, placement, title, rect, context, content_layout))
         })();
-        let (edit, placement, title, mut context, content_layout) = match prepared {
+        let (edit, placement, title, rect, mut context, content_layout) = match prepared {
             Ok(prepared) => prepared,
             Err(status) => return Err((status, root)),
         };
@@ -176,7 +176,7 @@ impl RuntimeStorage {
                 Rc::downgrade(self),
                 manager,
                 placement,
-                Window::new(title, local_rect(rect), node, content_layout),
+                Window::new(title, rect, node, content_layout),
                 queue,
             ),
             Placement::Popup(parent, queue) => {
@@ -314,7 +314,7 @@ impl IModalWindows for Runtime {
 /// Explicit data for a window edit; no closure hides the data or operation being applied.
 enum WindowEdit<'a> {
     /// Replaces screen allocation and exits manager-owned minimize/maximize modes.
-    Rect(Rect),
+    Rect(WindowRect),
     /// Replaces UTF-8 title text.
     Title(String),
     /// Changes local visibility intent.
@@ -398,7 +398,7 @@ impl LogicalWindow {
         let mut context = runtime.context()?;
         let manager = &mut context.window_manager;
         let result = match edit {
-            WindowEdit::Rect(rect) => manager.set_window_rect(&self.window, local_rect(rect)),
+            WindowEdit::Rect(rect) => manager.set_window_rect(&self.window, rect),
             WindowEdit::Title(title) => manager.set_window_name(&self.window, title),
             WindowEdit::Visibility(visible) => manager.set_window_visible(&self.window, visible),
             WindowEdit::Options(options) => manager.set_window_options(&self.window, options),
@@ -432,8 +432,7 @@ impl IWindow for LogicalWindow {
     }
     /// Rejects negative allocation before changing manager geometry.
     fn set_rect(&self, rect: Rect) -> Result<(), NcStatus> {
-        neocogi_ui::geometry::rectangle(rect)?;
-        self.edit(WindowEdit::Rect(rect))
+        self.edit(WindowEdit::Rect(WindowRect::new(rect)?))
     }
     /// Preserves the difference between local intent and structurally effective visibility.
     fn set_visibility(&self, visibility: Visibility) -> Result<(), NcStatus> {

@@ -65,12 +65,14 @@ use crate::runtime::{Dimensioni, MouseButton, Node, Recti, Skin, SkinBundle, UiR
 use roots::{SurfaceForest, SurfaceKey, Tooltips};
 mod root_chrome;
 mod roots;
+mod window_rect;
 
 pub use root_chrome::WindowHandle;
 // Popup identity/events and checked surface failures describe forest policy rather than chrome.
 // Re-export both borrowed-mutation and owner-preserving creation errors with the public window API.
 pub use roots::{PopupHandle, SurfaceMutationError};
 pub(crate) use roots::WindowRemoval;
+pub(crate) use window_rect::WindowRect;
 
 bitflags! {
     #[derive(Copy, Clone)]
@@ -123,7 +125,7 @@ pub struct Window {
     /// Diagnostic name and visible title text.
     name: String,
     /// Initial outer rectangle in screen coordinates.
-    rect: Recti,
+    rect: WindowRect,
     /// Uniquely owned application body displayed below an optional menu bar.
     content: Node,
     /// Specialized content layout belongs to the window boundary, never generic node state.
@@ -136,7 +138,7 @@ pub struct Window {
 
 impl Window {
     /// Creates a window definition without a menu bar.
-    pub fn new(name: impl Into<String>, rect: Recti, content: Node, content_layout: Option<WindowContentBinding>) -> Self {
+    pub(crate) fn new(name: impl Into<String>, rect: WindowRect, content: Node, content_layout: Option<WindowContentBinding>) -> Self {
         // Keep all construction values together so creation cannot install a detached bar later.
         Self {
             name: name.into(),
@@ -149,7 +151,7 @@ impl Window {
     }
 
     /// Transfers all construction values to the private manager implementation.
-    pub(crate) fn into_parts(self) -> (String, Recti, Node, Option<MenuBar>, ChildWindowClip, Option<WindowContentBinding>) {
+    pub(crate) fn into_parts(self) -> (String, WindowRect, Node, Option<MenuBar>, ChildWindowClip, Option<WindowContentBinding>) {
         // Destructuring makes the single ownership transfer explicit at the registration boundary.
         (self.name, self.rect, self.content, self.menu_bar, self.child_window_clip, self.content_layout)
     }

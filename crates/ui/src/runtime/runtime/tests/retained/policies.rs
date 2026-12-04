@@ -475,6 +475,181 @@ fn title_drag_and_close_deliver_window_events_through_the_production_session() {
     assert!(body.label().is_ok());
 }
 
+/// Title moves and border drags publish rectangles the same public setter can accept.
+#[test]
+fn caption_move_and_resize_preserve_ordinary_rectangle_edges() {
+    let limit = neocogi_ui::geometry::COORDINATE_LIMIT;
+    for (rect, press, moved, expected) in [
+        (
+            Rect { x: -16, y: 30, width: limit, height: 120 },
+            Point { x: 70, y: 40 },
+            Point { x: 170, y: 40 },
+            Rect { x: 0, y: 30, width: limit, height: 120 },
+        ),
+        (
+            Rect { x: 100, y: 30, width: 200, height: 120 },
+            Point { x: 299, y: 85 },
+            Point { x: limit, y: 85 },
+            Rect { x: 100, y: 30, width: limit - 100, height: 120 },
+        ),
+    ] {
+        let fixture = Headless::standard();
+        let (queue, inbox) = neocogi_ui::events::channel();
+        let root = fixture.ui.widgets().button_unobserved("body").unwrap();
+        let owner = fixture.ui.window_with_queue("chrome", rect, root, Some(queue.as_com_ref())).unwrap();
+        fixture.ui.update(VIEW).unwrap();
+        pointer(&fixture.ui, press, true);
+        fixture.ui.input(UiInput::Pointer(moved), "").unwrap();
+        pointer(&fixture.ui, moved, false);
+        fixture.ui.update(VIEW).unwrap();
+        let event = inbox.try_recv().unwrap();
+        let receipt = event.query::<IWindowGeometryChangedEventAbi>().unwrap().unwrap();
+        assert_eq!(receipt.rect(), Ok(expected));
+        assert_eq!(owner.snapshot().unwrap().rect, expected);
+        owner.set_rect(receipt.rect().unwrap()).unwrap();
+    }
+}
+
+/// Maximum and restored caption facts use the same validated geometry as snapshots.
+#[test]
+fn caption_maximize_and_restore_publish_settable_rectangles() {
+    let fixture = Headless::standard();
+    let (queue, inbox) = neocogi_ui::events::channel();
+    let root = fixture.ui.widgets().button_unobserved("body").unwrap();
+    let normal = Rect { x: 30, y: 30, width: 180, height: 120 };
+    let owner = fixture.ui.window_with_queue("maximize", normal, root, Some(queue.as_com_ref())).unwrap();
+    owner.set_options(WindowOptions::FRAME | WindowOptions::MAXIMIZE_BUTTON | WindowOptions::NO_CLOSE).unwrap();
+    fixture.ui.update(VIEW).unwrap();
+    let toggle = |rect: Rect| {
+        let control = Point { x: rect.x + rect.width - 10, y: rect.y + 10 };
+        pointer(&fixture.ui, control, true);
+        pointer(&fixture.ui, control, false);
+        fixture.ui.update(VIEW).unwrap();
+    };
+    toggle(normal);
+    let event = inbox.try_recv().unwrap();
+    let maximized = event.query::<IWindowMaximizedEventAbi>().unwrap().unwrap().rect().unwrap();
+    assert_eq!(maximized, owner.snapshot().unwrap().rect);
+    let title = Point { x: 75, y: maximized.y + 10 };
+    let dragged = Point { x: 55, y: title.y };
+    pointer(&fixture.ui, title, true);
+    fixture.ui.input(UiInput::Pointer(dragged), "").unwrap();
+    pointer(&fixture.ui, dragged, false);
+    fixture.ui.update(VIEW).unwrap();
+    assert_eq!(owner.snapshot().unwrap().rect, maximized);
+    assert!(inbox.try_recv().is_err(), "a viewport-controlled window cannot report a rejected title move");
+    toggle(maximized);
+    let event = inbox.try_recv().unwrap();
+    let restored = event.query::<IWindowRestoredEventAbi>().unwrap().unwrap().rect().unwrap();
+    assert_eq!(restored, normal);
+    assert_eq!(restored, owner.snapshot().unwrap().rect);
+    owner.set_rect(maximized).unwrap();
+    owner.set_rect(restored).unwrap();
+}
+
+/// A clipped maximized child uses its inherited viewport until normal auto sizing resumes.
+#[test]
+fn maximized_child_uses_viewport_instead_of_reapplying_ordinary_auto_width() {
+    let fixture = Headless::standard();
+    let limit = neocogi_ui::geometry::COORDINATE_LIMIT;
+    let size = Size { width: limit, ..VIEW };
+    let clip = Rect { x: limit - 40, y: 20, width: 40, height: 160 };
+    let parent_root = fixture.ui.widgets().button_unobserved("parent").unwrap();
+    let parent = fixture.ui.window("parent", clip, parent_root).unwrap();
+    parent.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+    parent.set_child_clip(ChildClip::Content).unwrap();
+
+    let (queue, inbox) = neocogi_ui::events::channel();
+    let root = fixture.ui.widgets().button_unobserved(&"a".repeat(150)).unwrap();
+    let normal = Rect { x: limit - 200, y: 30, width: 200, height: 120 };
+    let child = fixture.ui.child_window_with_queue(parent.as_com_ref(), "wide child", normal, root, Some(queue.as_com_ref())).unwrap();
+    child.set_options(WindowOptions::FRAME | WindowOptions::MAXIMIZE_BUTTON | WindowOptions::NO_CLOSE | WindowOptions::AUTO_WIDTH).unwrap();
+    fixture.ui.update(size).unwrap();
+    assert_eq!(child.snapshot().unwrap().rect, normal);
+    let toggle = |rect: Rect| {
+        let control = Point { x: rect.x + rect.width - 10, y: rect.y + 10 };
+        pointer(&fixture.ui, control, true);
+        pointer(&fixture.ui, control, false);
+        fixture.ui.update(size).unwrap();
+    };
+    toggle(normal);
+    assert_eq!(child.snapshot().unwrap().rect, clip);
+    let event = inbox.try_recv().unwrap();
+    assert_eq!(event.query::<IWindowMaximizedEventAbi>().unwrap().unwrap().rect(), Ok(clip));
+    toggle(clip);
+    assert_eq!(child.snapshot().unwrap().rect, normal);
+    let event = inbox.try_recv().unwrap();
+    assert_eq!(event.query::<IWindowRestoredEventAbi>().unwrap().unwrap().rect(), Ok(normal));
+    child.set_rect(clip).unwrap();
+    child.set_rect(normal).unwrap();
+}
+
+/// Expanding a compact window at the lower edge preserves its authored expanded height.
+#[test]
+fn compact_window_at_coordinate_edge_restores_full_height() {
+    let limit = neocogi_ui::geometry::COORDINATE_LIMIT;
+    let size = Size { height: limit, ..VIEW };
+    for use_caption in [true, false] {
+        let fixture = Headless::standard();
+        let (queue, inbox) = neocogi_ui::events::channel();
+        let root = fixture.ui.widgets().button_unobserved("body").unwrap();
+        let normal = Rect { x: 30, y: 30, width: 180, height: 120 };
+        let owner = fixture.ui.window_with_queue("compact", normal, root, Some(queue.as_com_ref())).unwrap();
+        let flags = WindowOptions::FRAME | WindowOptions::NO_CLOSE;
+        owner.set_options(flags | WindowOptions::MINIMIZE_BUTTON).unwrap();
+        let toggle = |rect: Rect| {
+            let control = Point { x: rect.x + rect.width - 10, y: rect.y + 10 };
+            pointer(&fixture.ui, control, true);
+            pointer(&fixture.ui, control, false);
+            fixture.ui.update(size).unwrap();
+        };
+        fixture.ui.update(size).unwrap();
+        toggle(normal);
+        let compact = owner.snapshot().unwrap().rect;
+        assert!(compact.height < normal.height);
+        assert!(inbox.try_recv().unwrap().query::<IWindowMinimizedEventAbi>().unwrap().is_some());
+        let title = Point { x: 80, y: compact.y + 10 };
+        let edge = Point { y: limit, ..title };
+        pointer(&fixture.ui, title, true);
+        fixture.ui.input(UiInput::Pointer(edge), "").unwrap();
+        pointer(&fixture.ui, edge, false);
+        fixture.ui.update(size).unwrap();
+        let moved = owner.snapshot().unwrap().rect;
+        assert_eq!(moved.y + moved.height, limit);
+        assert!(inbox.try_recv().unwrap().query::<IWindowGeometryChangedEventAbi>().unwrap().is_some());
+        let expanded = Rect { y: limit - normal.height, ..normal };
+        if use_caption {
+            toggle(moved);
+            let receipt = inbox.try_recv().unwrap();
+            assert_eq!(receipt.query::<IWindowRestoredEventAbi>().unwrap().unwrap().rect(), Ok(expanded));
+        } else {
+            owner.set_options(flags).unwrap();
+        }
+        assert_eq!(owner.snapshot().unwrap().rect, expanded);
+        owner.set_rect(expanded).unwrap();
+    }
+}
+
+/// Intrinsic width caps at the fixed origin and refuses an unrepresentable chrome minimum.
+#[test]
+fn auto_width_caps_intrinsic_content_and_reports_impossible_minimum() {
+    let fixture = Headless::standard();
+    let limit = neocogi_ui::geometry::COORDINATE_LIMIT;
+    let label = fixture.ui.widgets().button_unobserved(&"a".repeat(250)).unwrap();
+    let rect = Rect { x: limit - 300, y: 20, width: 50, height: 60 };
+    let owner = fixture.ui.window("auto width", rect, label).unwrap();
+    owner.set_options(WindowOptions::FRAME | WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::AUTO_WIDTH).unwrap();
+    fixture.ui.update(VIEW).unwrap();
+    let capped = owner.snapshot().unwrap().rect;
+    assert_eq!(capped, Rect { width: 300, ..rect });
+    owner.set_rect(capped).unwrap();
+
+    let edge = Rect { x: limit, width: 0, ..rect };
+    owner.set_rect(edge).unwrap();
+    assert_eq!(fixture.ui.update(VIEW), Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE));
+    assert_eq!(owner.snapshot().unwrap().rect, edge);
+}
+
 /// Right, bottom and corner capture change only their declared resize axes.
 #[test]
 fn chrome_resize_regions_preserve_unselected_axes() {
