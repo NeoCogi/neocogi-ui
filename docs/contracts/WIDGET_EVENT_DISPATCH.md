@@ -129,7 +129,21 @@ each input, several times per update. Repeated idle calls must not create work.
 enum: `MessageHandled`, `PendingChangesApplied`, or `Idle`. Both work outcomes
 charge the shared budget and revisit child dispatch/layout before later input,
 even when applying changes only posts a private message without a geometry edit.
-`Idle` ends the boundary only when geometry/topology notifications are quiet too.
+`Idle` ends the boundary once accepted choice edits, geometry/topology
+notifications, and retained focus/capture losses are settled. The runtime also
+checks managed controller liveness because its final owner can drop without
+calling a setter.
+
+The final tooltip observation and any resulting lifecycle dispatch remain inside
+the update. Input enqueued by those handlers is routed in that update before
+the runtime publishes its frame. An unchanged tooltip observation is reused
+when the driver returns to the final phase. Render and IME share committed
+readiness, including the raw input queue, retained lifecycle work, and fallible
+visible-tree dirty checks. Render also requires the committed drawable size.
+Providers use the host's change notification when they replace tooltip text.
+That notification invalidates the sample even when the displayed geometry is
+unchanged. A successful layout can release a managed controller, so the driver
+rechecks its lifetime before visiting another dispatcher.
 Unknown wire values are rejected with `NC_E_INVALID_TAG` before later input.
 Busy admission cannot consume a message or enter the pending-change hook; errors
 stop the update, preserve committed edits, and leave retry policy with the model.
@@ -151,7 +165,9 @@ these hooks. The default Rust processor/host hook does nothing.
 After Begin, the runtime routes that input and settles all descendant and
 application messages before End. End is attempted even if Begin, routing or
 dispatch fails; the first failure remains authoritative. A failed Begin consumes
-the attempted input without routing it. Consuming Cancel always revokes retained
+the attempted input without routing it. The runtime reconciles accepted manager
+consequences, including an expired choice owner, after Begin and End before
+resuming routing. Consuming Cancel always revokes retained
 focus, restore hints, and capture within its Begin/End scope, including when Begin or pre-route
 cleanup fails. Settle a selected manager action's popup, capture, and focus changes
 before attempting its notifications. A rejected notification returns before the

@@ -5,7 +5,7 @@
 
 use crate::runtime::{
     Dimensioni, Recti, SkinBundle,
-    choice_menu::{ChoiceMenuManager, IChoiceMenuStateAbi},
+    choice_menu::{ChoiceMenuManager, ChoiceWork, IChoiceMenuStateAbi},
     window_manager::{PopupHandle, WindowManager},
 };
 use neocogi_com_sdk::{ComPtr, ComRef, NcStatus};
@@ -68,15 +68,36 @@ impl RuntimeContext {
         self.choice_menus.sync(&mut self.window_manager)
     }
 
+    /// Gives a new choice model the coordinator's notification without retaining the context.
+    pub(crate) fn choice_work(&self) -> std::rc::Rc<ChoiceWork> {
+        self.choice_menus.work.clone()
+    }
+
+    /// Reports unconsumed choice edits without querying any widget or COM object.
+    pub(crate) fn choice_work_pending(&self) -> bool {
+        self.choice_menus.work.pending()
+    }
+
     /// Returns the focused editor's committed drawable rectangle, when one exists.
     pub(crate) fn text_input_area(&self) -> Result<Option<Recti>, NcStatus> {
+        if !self.frame_ready(None)? {
+            return Ok(None);
+        }
         self.window_manager.text_input_area()
+    }
+
+    /// Shares the same fallible committed observation for render and IME.
+    fn frame_ready(&self, dimensions: Option<Dimensioni>) -> Result<bool, NcStatus> {
+        if self.choice_work_pending() {
+            return Ok(false);
+        }
+        self.window_manager.frame_ready(dimensions)
     }
 
     /// Validates the complete retained frame before renderer or compositor maintenance.
     pub(crate) fn check_render(&self, size: Size) -> Result<(), NcStatus> {
         let dimensions = Dimensioni::new(size.width, size.height);
-        if !self.window_manager.can_render(dimensions)? {
+        if !self.frame_ready(Some(dimensions))? {
             return Err(neocogi_ui::abi::core::UI_E_UPDATE_REQUIRED);
         }
         Ok(())

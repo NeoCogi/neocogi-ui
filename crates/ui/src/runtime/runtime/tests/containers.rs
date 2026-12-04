@@ -1976,6 +1976,58 @@ fn nested_runtime_commit_cannot_publish_an_outer_layout_candidate() {
     assert_eq!(checkout.get(0).unwrap().state.layout().allocation.height, 30);
 }
 
+/// Placement may release a managed controller after the pre-layout liveness check.
+#[test]
+fn layout_retirement_settles_before_the_next_dispatcher_visit() {
+    use std::sync::mpsc::Receiver;
+
+    #[com_object(interfaces(IApplicationDispatcher), ownership = exclusive)]
+    struct RetireDuringPlacement {
+        controller: Option<ComBox<IModalControllerAbi>>,
+        window: ComPtr<IWindowAbi>,
+        placement: Rc<ContainerProbe>,
+        retired: WeakComBox<IWidgetAbi>,
+        inbox: Receiver<neocogi_ui::events::EventMessage>,
+        checked: Rc<Cell<bool>>,
+    }
+
+    impl IApplicationDispatcher for RetireDuringPlacement {
+        fn input_boundary(&mut self, _: InputBoundary) -> Result<(), NcStatus> {
+            Ok(())
+        }
+        fn dispatch_next(&mut self) -> Result<ApplicationDispatch, NcStatus> {
+            if let Some(controller) = self.controller.take() {
+                *self.placement.place_probe.borrow_mut() = Some(Box::new(move || {
+                    drop(controller);
+                    Ok(())
+                }));
+                self.window.set_rect(Rect { height: RECT.height + 1, ..RECT })?;
+                return Ok(ApplicationDispatch::PendingChangesApplied);
+            }
+            if !self.checked.replace(true) {
+                assert!(!self.retired.is_alive());
+                let receipt = self.inbox.try_recv().unwrap();
+                assert!(receipt.query::<IWindowDestroyedEventAbi>()?.is_some());
+            }
+            Ok(ApplicationDispatch::Idle)
+        }
+    }
+
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (root, _, placement) = container(&rt, Rc::default());
+    let window = mount(&rt, root).unwrap();
+    let (queue, inbox) = neocogi_ui::events::channel();
+    let (controller, retired) = super::tooltips::hidden_dialog(&ui, &rt, window.as_com_ref(), queue.as_com_ref());
+    ui.update(SIZE).unwrap();
+    assert!(retired.is_alive());
+    let checked = Rc::new(Cell::new(false));
+    let driver = RetireDuringPlacement { controller: Some(controller), window, placement, retired, inbox, checked: checked.clone() };
+    let dispatcher = RetireDuringPlacement::into_box(driver).query::<IApplicationDispatcherAbi>().unwrap();
+    ui.update_with_events(SIZE, dispatcher.as_com_ref()).unwrap();
+    assert!(checked.get());
+}
+
 /// A new measurement can be retained after an abort without validating the old placement.
 #[test]
 fn same_allocation_retries_placement_after_new_skin_measurement_survives_an_abort() {

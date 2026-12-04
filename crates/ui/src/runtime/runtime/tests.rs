@@ -421,6 +421,12 @@ struct WidgetProbe {
     events: RefCell<Vec<WidgetEvent>>,
     /// Independently owned text observations survive the original borrowed buffer.
     texts: RefCell<Vec<String>>,
+    /// One callback to run during generated tooltip observation.
+    tooltip_read: RefCell<Option<Box<dyn FnOnce()>>>,
+    /// Counts provider reads even when no follow-up callback is installed.
+    tooltip_reads: Cell<u32>,
+    /// Exercises a valid provider that reports an existing geometry marker while reading help.
+    tooltip_notifies_during_read: Cell<bool>,
     /// Whether this custom widget currently accepts committed text.
     text_input: Cell<bool>,
     /// Provider destruction follows owner removal once, despite retained weak handles.
@@ -435,7 +441,7 @@ struct WidgetProbe {
     fail_paint: Cell<bool>,
 }
 
-#[com_object(interfaces(IWidget, ILeafLayout), ownership = exclusive)]
+#[com_object(interfaces(IWidget, ILeafLayout, ITooltip), ownership = exclusive)]
 /// Independently implemented leaf delegates lifetime only to a factory-owned fixture object.
 struct RetainingWidget {
     /// Gives the custom implementation the same runtime ownership identity and mount-once rules.
@@ -445,6 +451,25 @@ struct RetainingWidget {
     runtime: ComPtr<UiRuntimeAbi>,
     /// Test state is owned and survives every COM call.
     probe: Rc<WidgetProbe>,
+}
+
+impl ITooltip for RetainingWidget {
+    fn read_tooltip_text(&self) -> Result<ComPtr<neocogi_com_sdk::INcStringAbi>, NcStatus> {
+        self.probe.tooltip_reads.set(self.probe.tooltip_reads.get() + 1);
+        if self.probe.tooltip_notifies_during_read.get() {
+            assert!(self.probe.tooltip_reads.get() <= 2, "tooltip sampling fed its own invalidation");
+            self.button.host()?.mark_geometry_changed()?;
+        }
+        let observe = self.probe.tooltip_read.borrow_mut().take();
+        if let Some(observe) = observe {
+            observe();
+        }
+        self.button.query_weak::<ITooltipAbi>()?.read_tooltip_text()
+    }
+
+    fn set_tooltip_text(&mut self, text: ComRef<'_, neocogi_com_sdk::INcStringAbi>) -> Result<(), NcStatus> {
+        self.button.query_weak::<ITooltipAbi>()?.set_tooltip_text(text)
+    }
 }
 
 impl ILeafLayout for RetainingWidget {

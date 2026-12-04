@@ -9,6 +9,7 @@ use neocogi_com_sdk::{ComPtr, INcStringAbi, ComStringExt, NcCopyFromBufferOffset
 use neocogi_ui::abi::core::{ChoiceMenuEntry, ChoiceSelection, IChoiceMenu, IChoiceMenuAbi, IChoiceMenuVtblFor, MenuTextRange, Rect};
 
 use neocogi_ui::{MAX_MENU_ENTRIES, MAX_MENU_DEPTH};
+use std::{cell::Cell, rc::Rc};
 
 /// Complete private popup lifecycle; every transition is centralized in [`ChoiceMenuState`].
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -137,6 +138,22 @@ pub(crate) mod probes {
     }
 }
 
+/// Wakes the runtime's choice reconciliation when any owned model accepts an edit.
+#[derive(Default)]
+pub(crate) struct ChoiceWork(Cell<bool>);
+
+impl ChoiceWork {
+    /// Reports accepted intent without entering any choice-menu COM gate.
+    pub(crate) fn pending(&self) -> bool {
+        self.0.get()
+    }
+
+    /// Remembers work until the owner attempts reconciliation.
+    fn mark(&self) {
+        self.0.set(true);
+    }
+}
+
 #[com_object(interfaces(IChoiceMenuState, IChoiceMenu))]
 /// Plain authoritative choice menu state mutated exclusively through `IChoiceMenuState`'s mutable receiver.
 pub(crate) struct ChoiceMenuState {
@@ -154,6 +171,8 @@ pub(crate) struct ChoiceMenuState {
     popup: ChoicePopupLifecycle,
     /// Runtime-owned source for actual user commits only.
     changed_event: neocogi_ui::abi::core::EventPort,
+    /// Signals the private runtime coordinator without retaining it or any widget.
+    work: Rc<ChoiceWork>,
 }
 
 impl ChoiceMenuState {
@@ -162,6 +181,7 @@ impl ChoiceMenuState {
         definition: ChoiceDefinition,
         selection: Option<u64>,
         queue: Option<ComPtr<neocogi_ui::abi::core::IEventReceiverAbi>>,
+        work: Rc<ChoiceWork>,
     ) -> Result<ComPtr<IChoiceMenuStateAbi>, NcStatus> {
         validate_selection(selection, &definition.text, &definition.entries)?;
         let local = Self::into_local(Self {
@@ -172,6 +192,7 @@ impl ChoiceMenuState {
             popup_anchor: Rect::default(),
             popup: ChoicePopupLifecycle::Closed,
             changed_event: neocogi_ui::abi::core::EventPort::new(),
+            work,
         });
         // No caller can submit a choice until this factory returns. Connect its
         // weak public identity through checked local access before that boundary.
@@ -183,6 +204,7 @@ impl ChoiceMenuState {
     /// Advances the semantic revision after one observable model change.
     fn advance_revision(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+        self.work.mark();
     }
 
     /// Applies header popup intent using exhaustive lifecycle pattern matching.
@@ -193,6 +215,7 @@ impl ChoiceMenuState {
         if self.definition.choices.is_empty() && intent != ChoicePopupIntent::Close {
             return Ok(());
         }
+        let prior = (self.popup, self.popup_anchor);
         self.popup = match (self.popup, intent) {
             (ChoicePopupLifecycle::Closed | ChoicePopupLifecycle::CloseRequested, ChoicePopupIntent::Toggle | ChoicePopupIntent::Open) => {
                 self.popup_anchor = anchor;
@@ -213,6 +236,9 @@ impl ChoiceMenuState {
             (ChoicePopupLifecycle::Detached, _) => ChoicePopupLifecycle::Detached,
             (_, _) => return Err(NC_E_INVALID_ARG),
         };
+        if prior != (self.popup, self.popup_anchor) {
+            self.work.mark();
+        }
         Ok(())
     }
 
@@ -244,6 +270,15 @@ impl ChoiceMenuState {
             ChoicePopupLifecycle::RemoveRequested => ChoicePopupLifecycle::RemoveRequested,
             ChoicePopupLifecycle::Detached => ChoicePopupLifecycle::Detached,
         };
+    }
+}
+
+impl Drop for ChoiceMenuState {
+    /// The last header owner can disappear inside a callback that reports Idle.
+    fn drop(&mut self) {
+        if self.popup != ChoicePopupLifecycle::Detached {
+            self.work.mark();
+        }
     }
 }
 
@@ -364,6 +399,7 @@ impl IChoiceMenuState for ChoiceMenuState {
     /// Makes explicit menu-service retirement idempotent. Header destruction needs no call.
     fn retire(&mut self) -> Result<(), NcStatus> {
         self.changed_event.close();
+        let prior = self.popup;
         self.popup = match self.popup {
             ChoicePopupLifecycle::Detached => ChoicePopupLifecycle::Detached,
             ChoicePopupLifecycle::Closed
@@ -372,6 +408,9 @@ impl IChoiceMenuState for ChoiceMenuState {
             | ChoicePopupLifecycle::CloseRequested
             | ChoicePopupLifecycle::RemoveRequested => ChoicePopupLifecycle::RemoveRequested,
         };
+        if self.popup != prior {
+            self.work.mark();
+        }
         Ok(())
     }
 }
@@ -387,7 +426,10 @@ impl IChoiceMenu for ChoiceMenuState {
         if count == 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        self.max_visible_items = count;
+        if self.max_visible_items != count {
+            self.max_visible_items = count;
+            self.work.mark();
+        }
         Ok(())
     }
 
@@ -580,6 +622,8 @@ impl ChoiceMenuController {
 pub(crate) struct ChoiceMenuManager {
     /// Live controller set, independent from generic root storage and traversal.
     controllers: Vec<ChoiceMenuController>,
+    /// Callback-free notification shared only with these controllers' models.
+    pub(crate) work: Rc<ChoiceWork>,
 }
 
 impl ChoiceMenuManager {
@@ -592,6 +636,12 @@ impl ChoiceMenuManager {
 
     /// Synchronizes all controllers using exclusive manager and coordinator access.
     pub(crate) fn sync(&mut self, manager: &mut WindowManager) -> Result<bool, NcStatus> {
+        self.work.0.set(false);
+        self.sync_controllers(manager).inspect_err(|_| self.work.mark())
+    }
+
+    /// Reconciles the retained set, keeping any work published reentrantly during this pass.
+    fn sync_controllers(&mut self, manager: &mut WindowManager) -> Result<bool, NcStatus> {
         let mut changed = false;
         let mut index = 0;
         while index < self.controllers.len() {
@@ -772,6 +822,7 @@ mod tests {
             popup_anchor: Rect::default(),
             popup: ChoicePopupLifecycle::Closed,
             changed_event: Default::default(),
+            work: Default::default(),
         }
     }
 
@@ -788,7 +839,7 @@ mod tests {
                 .collect();
             probes::take();
             let definition = ChoiceDefinition::new("a".into(), entries).unwrap();
-            let mut state = ChoiceMenuState::create(definition, None, None).unwrap();
+            let mut state = ChoiceMenuState::create(definition, None, None, Rc::default()).unwrap();
             let menu = state.query::<IChoiceMenuAbi>().unwrap();
             assert_eq!(probes::take().builds, 1);
             assert_eq!(menu.choice_count().unwrap(), count as u64);
@@ -820,7 +871,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(definition.choices, [0, 2, 4]);
-        let mut state = ChoiceMenuState::create(definition, Some(999), None).unwrap();
+        let mut state = ChoiceMenuState::create(definition, Some(999), None, Rc::default()).unwrap();
         let menu = state.query::<IChoiceMenuAbi>().unwrap();
         let retained = menu.choice_label(2).unwrap();
         for ordinal in 0..3 {

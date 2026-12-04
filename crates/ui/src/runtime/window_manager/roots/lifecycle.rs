@@ -34,6 +34,11 @@ impl WindowManager {
         }).collect()
     }
 
+    /// Detects pending managed lifetime work without allocating or entering a COM call.
+    pub(crate) fn has_abandoned_dialogs(&self) -> bool {
+        self.surfaces.nodes.iter().any(|node| node.root().and_then(|root| root.controller.as_ref()).is_some_and(|owner| !owner.is_alive()))
+    }
+
     /// Completes an application popup's delivery in its creating transaction,
     /// after ordinary COM allocation supplies its weak identity. No popup input
     /// or application call can occur before the factory exposes its capability.

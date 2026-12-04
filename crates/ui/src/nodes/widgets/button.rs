@@ -455,7 +455,9 @@ impl ITooltip for Button {
 
     fn set_tooltip_text(&mut self, text: ComRef<'_, INcStringAbi>) -> Result<(), NcStatus> {
         self.runtime().state.writable()?;
-        self.tooltip = Some(text.try_add_ref()?);
+        let text = text.try_add_ref()?;
+        self.runtime().state.host().mark_geometry_changed()?;
+        self.tooltip = Some(text);
         Ok(())
     }
 }

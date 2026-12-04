@@ -21,6 +21,8 @@ pub(crate) struct HostState {
     pub(crate) dispatcher_count: Cell<usize>,
     /// Conservative uncollected geometry notification; mutation and observation may signal it.
     pub(crate) changes_pending: Cell<bool>,
+    /// Published provider edits can affect tooltip text even with identical geometry.
+    pub(crate) observation_revision: Cell<u64>,
     /// Construction is reached weakly so widgets cannot keep the owning runtime alive.
     pub(crate) factory: RefCell<std::rc::Weak<super::node_factory::NodeFactory>>,
     /// Logical runtime lifetime, independent of reference counts.
@@ -51,6 +53,11 @@ impl IWidgetHost for WidgetHost {
     /// Notification is not a widget mutation and remains legal during recovery/collection.
     fn mark_geometry_changed(&self) -> Result<(), NcStatus> {
         self.check_open()?;
+        // A provider may report existing dirty geometry while being observed. Only an
+        // authored edit outside an observation invalidates that observation's content.
+        if !self.state.observing.get() {
+            self.state.observation_revision.set(self.state.observation_revision.get().wrapping_add(1));
+        }
         self.state.changes_pending.set(true);
         Ok(())
     }

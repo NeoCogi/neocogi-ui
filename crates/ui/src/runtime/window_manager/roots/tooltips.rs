@@ -33,6 +33,21 @@ enum Source {
     Keyboard,
 }
 
+/// Owns the exact input and geometry used for a provider read in the current update.
+#[derive(Clone, Copy, PartialEq)]
+struct TooltipObservation {
+    /// Mounted identity and the owning stacking boundary.
+    target: (SurfaceKey, RuntimeNodeId),
+    /// Anchor and containing clip where the help can paint.
+    geometry: (neocogi_ui::Rect, neocogi_ui::Rect),
+    /// Pointer trigger anchor and current pointer, or absence for keyboard help.
+    pointer: Option<((i32, i32), (i32, i32))>,
+    /// Active theme affects measurements and the tooltip patch.
+    skin: crate::support::theme::SkinRevision,
+    /// A provider can replace the sampled content without changing its placement.
+    provider_revision: u64,
+}
+
 impl Trigger {
     /// Moving within the same pointer target preserves the deadline.
     fn same_target(self, other: Self) -> bool {
@@ -55,7 +70,9 @@ enum Phase {
     Waiting(Trigger, Duration),
     /// Latest committed presentation and its sole provider observer.
     Visible(Trigger, WeakComBox<ITooltipAbi>, TooltipPaint),
-    /// The last trigger was dismissed or had no help. Wait for a change.
+    /// The provider had no usable content at the last observed revision and placement.
+    Unavailable(Trigger, TooltipObservation),
+    /// The trigger was dismissed by input or cannot expose a tooltip capability.
     Dismissed(Trigger),
 }
 
@@ -64,7 +81,7 @@ impl Phase {
     fn trigger_mut(&mut self) -> Option<&mut Trigger> {
         match self {
             Self::Idle => None,
-            Self::Waiting(trigger, _) | Self::Visible(trigger, _, _) | Self::Dismissed(trigger) => Some(trigger),
+            Self::Waiting(trigger, _) | Self::Visible(trigger, _, _) | Self::Unavailable(trigger, _) | Self::Dismissed(trigger) => Some(trigger),
         }
     }
 }
@@ -76,6 +93,8 @@ pub(crate) struct Tooltips {
     phase: Phase,
     /// Shared by any trigger changes and the final commit within this update.
     now: Option<Duration>,
+    /// A successful late lifecycle callback need not read an unchanged tooltip again.
+    observed: Option<TooltipObservation>,
     /// Deterministic clock sample for the next update in integration tests.
     #[cfg(all(test, feature = "test-support"))]
     test_now: Option<Duration>,
@@ -85,6 +104,7 @@ impl Tooltips {
     /// Clears the clock sample without reading the clock on idle frames.
     pub(super) fn begin_update(&mut self) {
         self.now = None;
+        self.observed = None;
         #[cfg(all(test, feature = "test-support"))]
         {
             self.now = self.test_now.take();
@@ -135,7 +155,7 @@ impl Tooltips {
 
     /// Supplies a frame's final validation only for waiting and visible tips.
     pub(super) fn needs_update(&self) -> bool {
-        matches!(self.phase, Phase::Waiting(..) | Phase::Visible(..))
+        matches!(self.phase, Phase::Waiting(..) | Phase::Visible(..) | Phase::Unavailable(..))
     }
 
     /// Paints the committed overlay in the owner's existing window pass.
@@ -282,10 +302,10 @@ impl WindowManager {
     }
 
     /// Revalidates one trigger after layout and publishes only owned paint data.
-    pub(crate) fn commit_tooltip(&mut self) -> Result<(), NcStatus> {
+    pub(crate) fn commit_tooltip(&mut self, provider_revision: u64) -> Result<(), NcStatus> {
         let (trigger, deadline) = match &self.tooltips.phase {
             Phase::Waiting(trigger, deadline) => (*trigger, Some(*deadline)),
-            Phase::Visible(trigger, _, _) => (*trigger, None),
+            Phase::Visible(trigger, _, _) | Phase::Unavailable(trigger, _) => (*trigger, None),
             _ => return Ok(()),
         };
         let Some((anchor, clip)) = self.tooltip_geometry(trigger)? else {
@@ -297,34 +317,65 @@ impl WindowManager {
         {
             return Ok(());
         }
+        let rect = |rect: Recti| neocogi_ui::Rect { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+        let pointer = match trigger.source {
+            Source::Pointer(point) => {
+                let current = self.input.snapshot().mouse_pos;
+                Some(((point.x, point.y), (current.x, current.y)))
+            }
+            Source::Keyboard => None,
+        };
+        let observation = TooltipObservation {
+            target: (trigger.surface, trigger.widget),
+            geometry: (rect(anchor), rect(clip)),
+            pointer,
+            skin: self.bundle.skin().revision(),
+            provider_revision,
+        };
+        if self.tooltips.observed == Some(observation) {
+            if let Phase::Visible(_, _, tip) = &self.tooltips.phase
+                && !self.tooltip_visible_at(trigger, anchor, tip.bounds)?
+            {
+                self.tooltips.phase = Phase::Dismissed(trigger);
+            }
+            return Ok(());
+        }
+        if matches!(&self.tooltips.phase, Phase::Unavailable(_, previous) if *previous == observation) {
+            return Ok(());
+        }
+        self.tooltips.observed = Some(observation);
         let capability = match &self.tooltips.phase {
             Phase::Visible(_, capability, _) => Some(capability.clone()),
             _ => self.inspect_tooltip_anchor(trigger, |node, _| node.tooltip_capability())?.flatten(),
         };
-        let presentation = capability.and_then(|capability| {
+        let Some(capability) = capability else {
+            self.tooltips.phase = Phase::Dismissed(trigger);
+            return Ok(());
+        };
+        let presentation = (|| {
             let text = capability.read_tooltip_text().ok()?.to_string_bounded(MAX_TEXT_BYTES).ok()?;
             if text.is_empty() {
                 return None;
             }
-            TooltipPaint::fit(text, anchor, clip, self.bundle.skin(), self.bundle.atlas()).map(|tip| (capability, tip))
-        });
-        if let Some((capability, tip)) = presentation {
-            let visible = match trigger.source {
-                Source::Keyboard => true,
-                Source::Pointer(anchor_point) => {
-                    let pointer = self.input.snapshot().mouse_pos;
-                    (pointer.x, pointer.y) == (anchor_point.x, anchor_point.y)
-                        || (anchor.contains_point(pointer) && self.pointer_hits_tooltip_anchor(trigger, pointer)?)
-                        || (tip.bounds.contains_point(pointer) && self.tooltip_surface_covers_point(trigger.surface, self.input_surface_at(pointer)))
-                }
-            };
-            if visible {
-                self.tooltips.phase = Phase::Visible(trigger, capability, tip);
-                return Ok(());
-            }
-        }
-        self.tooltips.phase = Phase::Dismissed(trigger);
+            TooltipPaint::fit(text, anchor, clip, self.bundle.skin(), self.bundle.atlas())
+        })();
+        self.tooltips.phase = match presentation {
+            Some(tip) if self.tooltip_visible_at(trigger, anchor, tip.bounds)? => Phase::Visible(trigger, capability, tip),
+            Some(_) => Phase::Dismissed(trigger),
+            None => Phase::Unavailable(trigger, observation),
+        };
         Ok(())
+    }
+
+    /// Rechecks coverage even when the provider sample can be reused.
+    fn tooltip_visible_at(&self, trigger: Trigger, anchor: Recti, tooltip: Recti) -> Result<bool, NcStatus> {
+        let Source::Pointer(anchor_point) = trigger.source else {
+            return Ok(true);
+        };
+        let pointer = self.input.snapshot().mouse_pos;
+        Ok((pointer.x, pointer.y) == (anchor_point.x, anchor_point.y)
+            || (anchor.contains_point(pointer) && self.pointer_hits_tooltip_anchor(trigger, pointer)?)
+            || (tooltip.contains_point(pointer) && self.tooltip_surface_covers_point(trigger.surface, self.input_surface_at(pointer))))
     }
 
     /// Validates the authoritative widget, its owner, and its current clip.

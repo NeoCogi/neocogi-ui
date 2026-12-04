@@ -1809,6 +1809,97 @@ fn idle_application_dispatcher_revoking_focus_flushes_before_commit() {
     assert_eq!(*trace.borrow(), vec!["focus_lost"]);
 }
 
+/// A choice owner can request opening or expire in either input hook.
+#[test]
+fn input_hooks_settle_choice_intent_and_lifetime_before_routing() {
+    #[com_object(interfaces(IApplicationDispatcher), ownership = exclusive)]
+    struct ChoiceDuringInput {
+        choice: Option<ComPtr<IChoiceMenuAbi>>,
+        at_begin: bool,
+        open: bool,
+    }
+
+    impl IApplicationDispatcher for ChoiceDuringInput {
+        fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
+            if matches!(boundary, InputBoundary::Begin { .. }) == self.at_begin {
+                let choice = self.choice.take();
+                if self.open && let Some(mut choice) = choice {
+                    choice.show_at(Rect { x: RECT.x + 10, y: RECT.y + 80, width: 100, height: 24 })?;
+                }
+            }
+            Ok(())
+        }
+        fn dispatch_next(&mut self) -> Result<ApplicationDispatch, NcStatus> {
+            Ok(ApplicationDispatch::Idle)
+        }
+    }
+
+    for (at_begin, open, expected) in [(true, true, ""), (false, true, "first"), (true, false, "firstsecond"), (false, false, "second")] {
+        let rt = runtime();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+        let textbox = ui.widgets().textbox_unobserved("").unwrap();
+        let handle = textbox.handle();
+        let widget = textbox.node_interface().unwrap();
+        let window = ui.window("Editor", RECT, textbox).unwrap();
+        let item = ChoiceMenuEntry::Choice { id: 1, label: MenuTextRange { first: 0, count: 1 } };
+        let mut choice = rt.query::<IChoiceMenusAbi>().unwrap().create_choice_menu(
+            window.as_com_ref(),
+            NcCopyFromBufferOffset::new(0, b"a"),
+            NcCopyFromBufferOffset::new(0, &[item]),
+            ChoiceSelection::Selected(1),
+            neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+        ).unwrap();
+        ui.update(SIZE).unwrap();
+        window.focus_widget(widget.as_com_ref()).unwrap();
+        ui.update(SIZE).unwrap();
+        if !open {
+            choice.show_at(Rect { x: RECT.x + 10, y: RECT.y + 80, width: 100, height: 24 }).unwrap();
+            ui.update(SIZE).unwrap();
+        }
+        let _retained = open.then(|| choice.clone());
+        ui.input(UiInput::Text, "first").unwrap();
+        ui.input(UiInput::Text, "second").unwrap();
+        let owner = ChoiceDuringInput { choice: Some(choice), at_begin, open };
+        let dispatcher = ChoiceDuringInput::into_box(owner).query::<IApplicationDispatcherAbi>().unwrap();
+        ui.update_with_events(SIZE, dispatcher.as_com_ref()).unwrap();
+        assert_eq!(handle.text().unwrap(), expected, "at_begin={at_begin}, open={open}");
+        assert_eq!(matches!(ui.text_input_area().unwrap(), TextInputArea::Area(_)), !open);
+    }
+}
+
+/// A native surface setter has to place the root before the already-consumed press routes.
+#[test]
+fn begin_window_rect_edit_settles_before_routing() {
+    #[com_object(interfaces(IApplicationDispatcher), ownership = exclusive)]
+    struct MoveOnBegin(ComPtr<IWindowAbi>, Rect);
+
+    impl IApplicationDispatcher for MoveOnBegin {
+        fn input_boundary(&mut self, boundary: InputBoundary) -> Result<(), NcStatus> {
+            if matches!(boundary, InputBoundary::Begin { .. }) {
+                self.0.set_rect(self.1)?;
+            }
+            Ok(())
+        }
+        fn dispatch_next(&mut self) -> Result<ApplicationDispatch, NcStatus> {
+            Ok(ApplicationDispatch::Idle)
+        }
+    }
+
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let probe = Rc::new(WidgetProbe::default());
+    let root = RetainingWidget::into_box(RetainingWidget { button: button(&rt), runtime: rt, probe: probe.clone() });
+    let original = Rect { x: 20, y: 20, width: 100, height: 100 };
+    let moved = Rect { x: 240, y: 20, ..original };
+    let window = ui.window("move before routing", original, root.query::<IWidgetAbi>().unwrap()).unwrap();
+    window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING).unwrap();
+    ui.update(SIZE).unwrap();
+    ui.input(UiInput::Down { position: Point { x: moved.x + 15, y: moved.y + 15 }, buttons: 1 }, "").unwrap();
+    let owner = MoveOnBegin::into_box(MoveOnBegin(window, moved)).query::<IApplicationDispatcherAbi>().unwrap();
+    ui.update_with_events(SIZE, owner.as_com_ref()).unwrap();
+    assert!(probe.events.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { buttons: 1, .. })), "{:?}", probe.events.borrow());
+}
+
 /// A widget dispatcher returning Ok(false) after revoking focus flushes FocusLost before later dispatchers run.
 #[test]
 fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
@@ -1834,6 +1925,7 @@ fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
         layout: WeakComBox<IContainerLayoutAbi>,
         armed: Rc<Cell<bool>>,
         window: Rc<RefCell<Option<ComPtr<IWindowAbi>>>>,
+        choice: Option<ComPtr<IChoiceMenuAbi>>,
         trace: Rc<RefCell<Vec<&'static str>>>,
     }
     impl IWidget for IdleWidgetRevoker {
@@ -1884,11 +1976,13 @@ fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
     }
     impl IWidgetDispatcher for IdleWidgetRevoker {
         fn dispatch_next(&mut self) -> Result<bool, NcStatus> {
-            if self.armed.replace(false)
-                && let Some(window) = self.window.borrow_mut().as_mut()
-            {
+            if self.armed.replace(false) {
                 self.trace.borrow_mut().push("revoker");
-                window.set_options(WindowOptions::FRAME | WindowOptions::DISABLED)?;
+                if let Some(menu) = self.choice.as_mut() {
+                    menu.show_at(Rect { x: RECT.x + 10, y: RECT.y + 80, width: 100, height: 24 })?;
+                } else if let Some(window) = self.window.borrow_mut().as_mut() {
+                    window.set_options(WindowOptions::FRAME | WindowOptions::DISABLED)?;
+                }
             }
             Ok(false)
         }
@@ -1902,44 +1996,51 @@ fn idle_widget_dispatcher_revoking_focus_flushes_before_later_dispatchers() {
         }
     }
 
-    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
-    let trace = Rc::new(RefCell::new(Vec::new()));
-    let armed = Rc::new(Cell::new(false));
-    let window_slot = Rc::new(RefCell::new(None));
+    for open_choice in [false, true] {
+        let rt = runtime();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+        let trace = Rc::new(RefCell::new(Vec::new()));
+        let armed = Rc::new(Cell::new(false));
+        let window_slot = Rc::new(RefCell::new(None));
+        let col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+        let mut column = col.handle();
+        let window = ui.window("Idle widget revoke", RECT, col).unwrap();
+        let choice = open_choice.then(|| {
+            let entries = [ChoiceMenuEntry::Choice { id: 1, label: MenuTextRange { first: 0, count: 1 } }];
+            rt.query::<IChoiceMenusAbi>().unwrap().create_choice_menu(
+                window.as_com_ref(),
+                NcCopyFromBufferOffset::new(0, b"a"),
+                NcCopyFromBufferOffset::new(0, &entries),
+                ChoiceSelection::Selected(1),
+                neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+            ).unwrap()
+        });
+        *window_slot.borrow_mut() = Some(window);
 
-    let shell = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
-    let layout = shell.node_interface().unwrap().query().unwrap();
-    let first = IdleWidgetRevoker::into_local_box(IdleWidgetRevoker {
-        shell,
-        layout,
-        armed: armed.clone(),
-        window: window_slot.clone(),
-        trace: trace.clone(),
-    });
+        let shell = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+        let layout = shell.node_interface().unwrap().query().unwrap();
+        let first = IdleWidgetRevoker::into_local_box(IdleWidgetRevoker {
+            shell, layout, armed: armed.clone(), window: window_slot, choice, trace: trace.clone(),
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (second, mut second_handle) = super::composite_fixture::Composite::build(&ui, LaterDispatch(trace.clone()), rx);
+        let leaf = ui.widgets().leaf(FocusTraceLeaf(trace.clone()), WidgetOptions::NONE).unwrap();
+        second_handle.insert(0, leaf, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+        column.insert(0, first.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
+        column.insert(1, second.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
+        ui.update(SIZE).unwrap();
 
-    let (tx, rx) = std::sync::mpsc::channel();
-    let (second, mut second_handle) = super::composite_fixture::Composite::build(&ui, LaterDispatch(trace.clone()), rx);
-    let leaf = ui.widgets().leaf(FocusTraceLeaf(trace.clone()), WidgetOptions::NONE).unwrap();
-    second_handle.insert(0, leaf, LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
-
-    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
-    col.insert(0, first.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 20 })).unwrap();
-    col.insert(1, second.into_interface::<IWidgetAbi>().unwrap(), LinearEdge::new(LayoutTrack::Fixed { extent: 30 })).unwrap();
-    let window = ui.window("Idle widget revoke", RECT, col).unwrap();
-    *window_slot.borrow_mut() = Some(window);
-    ui.update(SIZE).unwrap();
-
-    let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
-    ui.input(UiInput::Pointer(pos), "").unwrap();
-    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
-    ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
-    ui.update(SIZE).unwrap();
-    assert!(trace.borrow().is_empty());
-
-    armed.set(true);
-    tx.send(()).unwrap();
-    ui.update(SIZE).unwrap();
-    assert_eq!(*trace.borrow(), vec!["revoker", "focus_lost", "later_dispatch"]);
+        let pos = Point { x: RECT.x + 30, y: RECT.y + 60 };
+        ui.input(UiInput::Pointer(pos), "").unwrap();
+        ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+        ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
+        ui.update(SIZE).unwrap();
+        assert!(trace.borrow().is_empty());
+        armed.set(true);
+        tx.send(()).unwrap();
+        ui.update(SIZE).unwrap();
+        assert_eq!(*trace.borrow(), vec!["revoker", "focus_lost", "later_dispatch"]);
+    }
 }
 
 /// An idle widget dispatcher mutating NO_INTERACT on a focused/captured leaf settles FocusLost and CaptureLost before later dispatchers.

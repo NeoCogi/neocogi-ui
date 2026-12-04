@@ -389,12 +389,21 @@ impl WindowManager {
         self.invalidate_input_commit();
     }
 
-    /// Returns whether dimensions, input, and visible widget state match the last complete update.
-    pub(crate) fn can_render(&self, dimensions: Dimensioni) -> Result<bool, neocogi_com_sdk::NcStatus> {
-        // Rendering is observational and therefore requires exact dimensions, an empty FIFO, and
-        // no context-free measurement mutation in a tree that the committed frame would paint.
-        let expected = (dimensions.width, dimensions.height);
-        if !self.ui_commit.is_some_and(|committed| (committed.width, committed.height) == expected) || self.input.has_pending() {
+    /// Detects raw input left by an application callback after it returns engine ownership.
+    pub(crate) fn has_pending_input(&self) -> bool {
+        self.input.has_pending()
+    }
+
+    /// Shares committed frame admission between observations. Only a render specifies a target size.
+    pub(crate) fn frame_ready(&self, dimensions: Option<Dimensioni>) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        let Some(committed) = self.ui_commit else {
+            return Ok(false);
+        };
+        if dimensions.is_some_and(|size| (size.width, size.height) != (committed.width, committed.height))
+            || self.has_pending_input()
+            || self.has_pending_revoked_targets()
+            || self.has_abandoned_dialogs()
+        {
             return Ok(false);
         }
         Ok(!self.surfaces.has_visible_measurement_dirty()?)

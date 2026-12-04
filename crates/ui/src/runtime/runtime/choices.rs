@@ -24,13 +24,13 @@ pub(crate) fn create_choice_menu(
     let parent = storage.parent(parent)?;
     let definition = copied_menu(menu_text, entries)?;
     let selection = decoded_selection(selection);
-    let state = ChoiceMenuState::create(definition, selection, queue)?;
+    let mut context = storage.context()?;
+    let state = ChoiceMenuState::create(definition, selection, queue, context.choice_work())?;
     let menu = choice_menu(&state)?;
     let revision = state.revision()?;
 
     // Register the compact choice menu only after the entire foreign model was validated and
     // copied. The root forest owns generic menu rows, popup, and parent relationships only.
-    let mut context = storage.context()?;
     storage.prune_mounts(&context.window_manager);
     context.window_manager.window_visible(&parent).map_err(super::windows::status)?;
     let popup = context

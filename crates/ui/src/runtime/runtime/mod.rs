@@ -149,9 +149,7 @@ impl RuntimeStorage {
     /// Rebuilds this update's delivery order after topology changes, reusing scratch capacity.
     fn refresh_dispatch_widgets(&self, widgets: &mut DispatchWidgets) -> Result<(), NcStatus> {
         let mut context = self.context()?;
-        if context.window_manager.take_dispatch_order_changed() {
-            self.factory.state.dispatch_order_changed.set(true);
-        }
+        self.observe_surface_edits(&mut context);
         if self.factory.state.dispatcher_count.get() == 0 {
             widgets.clear();
             self.factory.state.dispatch_order_changed.set(false);
@@ -162,6 +160,15 @@ impl RuntimeStorage {
             self.factory.state.dispatch_order_changed.set(false);
         }
         Ok(())
+    }
+
+    /// Transfers native surface invalidation into the dispatch snapshot's retained evidence.
+    fn observe_surface_edits(&self, context: &mut RuntimeContext) -> bool {
+        let changed = context.window_manager.take_dispatch_order_changed();
+        if changed {
+            self.factory.state.dispatch_order_changed.set(true);
+        }
+        changed
     }
 
     /// Rejects all operations after logical closure.
@@ -511,6 +518,7 @@ impl Runtime {
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
             storage.pending.set(true);
+            context.window_manager.invalidate_ui_commit();
             storage.retire_expired_modals(&mut context)?;
             storage.collect_changes(&mut context)?;
             context.window_manager.begin_update_cycle(dimensions)?;
@@ -530,6 +538,30 @@ impl Runtime {
                 return Err(UI_E_EVENT_LIMIT);
             }
             let input = storage.context()?.window_manager.next_input_event();
+            if !first && input.is_none() {
+                let mut context = storage.context()?;
+                if context.window_manager.tooltip_needs_update() {
+                    let _observation = Observation::begin(&storage.factory.state);
+                    context.window_manager.commit_tooltip(storage.factory.state.observation_revision.get())?;
+                }
+                // Tooltip providers and retained loss handlers can release the last controller.
+                let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;
+                let flushed = context.window_manager.flush_revoked_targets()?;
+                if retired || flushed || self.has_boundary_work(&mut context) || context.window_manager.has_abandoned_dialogs() {
+                    drop(context);
+                    spend_dispatch_budget(&mut remaining)?;
+                    self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
+                    continue;
+                }
+                // No foreign work remains between the last eligibility check and publication.
+                if context.window_manager.has_pending_input() {
+                    continue;
+                }
+                context.window_manager.finish_update_cycle(dimensions);
+                storage.dimensions.set(size);
+                storage.pending.set(false);
+                return Ok(());
+            }
             // The event owns its text while context is back in storage. A bookkeeping
             // callback never overlaps a traversal borrow, and queued event owners can
             // preserve these markers when a later handler aborts the update.
@@ -547,7 +579,7 @@ impl Runtime {
                         .and_then(|()| storage.context())
                         .map_err(|status| begin.err().unwrap_or(status))?;
                     // Begin can make a managed modal expire after dispatch already settled.
-                    let ready = begin.and_then(|()| storage.layout_after_modal_retirement(&mut context, dimensions).map(|_| ()));
+                    let ready = begin.and_then(|()| storage.settle_before_route(&mut context, dimensions, &mut remaining));
                     let cancelled = if cancelling {
                         // Dequeue cleared the held input. The retained scope must also end
                         // even if Begin or pre-route modal retirement has already failed.
@@ -581,38 +613,27 @@ impl Runtime {
             ended?;
             storage.open()?;
             if updated {
-                let retired_after_end = {
+                let work_after_end = {
                     let mut context = storage.context()?;
-                    storage.layout_after_modal_retirement(&mut context, dimensions)?
+                    let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;
+                    retired || (input.is_some() && dispatcher.is_some() && self.has_boundary_work(&mut context))
                 };
-                if retired_after_end {
+                if work_after_end {
                     self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
                 }
             }
             first = false;
-            if !updated {
-                break;
-            }
         }
-        let final_work = {
-            let mut context = storage.context()?;
-            if context.window_manager.tooltip_needs_update() {
-                // Read the selected foreign provider under the same phase rules as other observations.
-                let _observation = crate::runtime::ui_node::Observation::begin(&storage.factory.state);
-                context.window_manager.commit_tooltip()?;
-            }
-            // A final input End or tooltip provider may release the controller before frame commit.
-            let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;
-            let flushed = context.window_manager.flush_revoked_targets()?;
-            retired || flushed
-        };
-        if final_work {
-            self.dispatch_boundary(dispatcher, dimensions, &mut remaining, widgets)?;
-        }
-        storage.context()?.window_manager.finish_update_cycle(dimensions);
-        storage.dimensions.set(size);
-        storage.pending.set(false);
-        Ok(())
+    }
+
+    /// Detects edits and lifecycle consequences without querying any foreign receiver.
+    fn has_boundary_work(&self, context: &mut RuntimeContext) -> bool {
+        let state = &self.storage.factory.state;
+        self.storage.observe_surface_edits(context);
+        state.changes_pending.get()
+            || state.dispatch_order_changed.get()
+            || context.choice_work_pending()
+            || context.window_manager.has_pending_revoked_targets()
     }
 
     /// Settles descendants and layout before consuming one application message.
@@ -630,7 +651,10 @@ impl Runtime {
             if *remaining == 0 {
                 return Err(UI_E_EVENT_LIMIT);
             }
-            self.storage.layout_boundary(dimensions)?;
+            if self.storage.layout_boundary(dimensions)? {
+                spend_dispatch_budget(remaining)?;
+                continue;
+            }
             let flushed = self.storage.context()?.window_manager.flush_revoked_targets()?;
             if flushed {
                 // Re-run layout before choice-menu reconciliation or widget dispatchers so any
@@ -638,7 +662,10 @@ impl Runtime {
                 spend_dispatch_budget(remaining)?;
                 continue;
             }
-            let reconciled = self.storage.context()?.sync_choice_menus()?;
+            let reconciled = {
+                let mut context = self.storage.context()?;
+                context.sync_choice_menus()? || context.choice_work_pending()
+            };
             if reconciled {
                 // Re-run layout and lifecycle flush so any popup-induced FocusLost/CaptureLost
                 // settles before building or visiting widget dispatchers.
@@ -655,15 +682,7 @@ impl Runtime {
                 self.storage.open()?;
                 let mut context = self.storage.context()?;
                 let retired = self.storage.retire_expired_modals(&mut context)?;
-                if context.window_manager.take_dispatch_order_changed() {
-                    self.storage.factory.state.dispatch_order_changed.set(true);
-                }
-                if handled
-                    || retired
-                    || self.storage.factory.state.changes_pending.get()
-                    || self.storage.factory.state.dispatch_order_changed.get()
-                    || context.window_manager.has_pending_revoked_targets()
-                {
+                if self.has_boundary_work(&mut context) || handled || retired {
                     progressed = true;
                     // Topology-changing or lifecycle-revoking callbacks must also count when they
                     // report no message, so later dispatchers never run before layout/focus-loss settles.
@@ -692,16 +711,7 @@ impl Runtime {
                     // Reconcile and flush it before routing later input or committing the frame.
                     let mut context = self.storage.context()?;
                     let retired = self.storage.retire_expired_modals(&mut context)?;
-                    let surface_changed = context.window_manager.take_dispatch_order_changed();
-                    if surface_changed {
-                        self.storage.factory.state.dispatch_order_changed.set(true);
-                    }
-                    if retired
-                        || surface_changed
-                        || self.storage.factory.state.changes_pending.get()
-                        || self.storage.factory.state.dispatch_order_changed.get()
-                        || context.window_manager.has_pending_revoked_targets()
-                    {
+                    if self.has_boundary_work(&mut context) || retired {
                         spend_dispatch_budget(remaining)?;
                     } else {
                         return Ok(());
@@ -726,11 +736,33 @@ fn spend_dispatch_budget(remaining: &mut u32) -> Result<(), NcStatus> {
 }
 impl RuntimeStorage {
     /// Collects callback edits and publishes layout before any subsequent input can be routed.
-    fn layout_boundary(&self, dimensions: Dimensioni) -> Result<(), NcStatus> {
+    fn layout_boundary(&self, dimensions: Dimensioni) -> Result<bool, NcStatus> {
         self.open()?;
         let mut context = self.context()?;
         self.retire_expired_modals(&mut context)?;
-        self.layout_context(&mut context, dimensions)
+        self.layout_context(&mut context, dimensions)?;
+        // A successful foreign layout can release an independent managed controller.
+        self.retire_expired_modals(&mut context)
+    }
+
+    /// Converges accepted Begin edits before routing, without running queue dispatchers.
+    fn settle_before_route(&self, context: &mut RuntimeContext, dimensions: Dimensioni, remaining: &mut u32) -> Result<(), NcStatus> {
+        self.layout_after_modal_retirement(context, dimensions)?;
+        while self.observe_surface_edits(context)
+            || self.factory.state.changes_pending.get()
+            || context.choice_work_pending()
+            || context.window_manager.has_pending_revoked_targets()
+        {
+            self.layout_context(context, dimensions)?;
+            self.layout_after_modal_retirement(context, dimensions)?;
+            let flushed = context.window_manager.flush_revoked_targets()?;
+            if flushed || (context.choice_work_pending() && context.sync_choice_menus()?) {
+                self.layout_context(context, dimensions)?;
+            }
+            self.layout_after_modal_retirement(context, dimensions)?;
+            spend_dispatch_budget(remaining)?;
+        }
+        Ok(())
     }
 
     /// Rebuilds geometry if an input bookkeeping callback expired a modal outside ordinary dispatch.
