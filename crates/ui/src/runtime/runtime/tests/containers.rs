@@ -1755,6 +1755,76 @@ fn responsive_scroll_cycle_uses_chosen_geometry_and_retained_measurement_cache()
     window.close().unwrap();
 }
 
+/// A newly visible track routes the first queued press using its placed participation.
+#[test]
+fn managed_scrollbar_uses_placed_eligibility_for_first_press_and_zero_range() {
+    struct Content { responsive: bool }
+    impl neocogi_ui::LeafContent for Content {
+        fn measure(&self, limits: LayoutLimits, _: ComRef<'_, ITextMetricsAbi>) -> Result<Size, NcStatus> {
+            let height = if !self.responsive { 170 } else if limits.width.extent >= 100 { 101 } else { 90 };
+            Ok(Size { width: 80, height })
+        }
+        fn update(&mut self, _: WidgetUpdate, _: WidgetEvent, _: &str) -> Result<GeometryChange, NcStatus> {
+            Ok(GeometryChange::NoChange)
+        }
+        fn paint(&mut self, _: WidgetPaint, _: &mut neocogi_ui::Painter<'_>) -> Result<(), NcStatus> {
+            Ok(())
+        }
+    }
+
+    for responsive in [false, true] {
+        let mut data = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]);
+        data.tables.metrics.padding = 0;
+        data.tables.metrics.scrollbar_size = 12;
+        let source = data.into_bundle().unwrap();
+        let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+        let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+        let storage = value.storage.clone();
+        let rt: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+        let ui = neocogi_ui::nodes::bind_builtin_nodes(rt).unwrap();
+        let leaf = ui.widgets().leaf(Content { responsive }, WidgetOptions::NONE).unwrap();
+        let mut scroll = ui.widgets().scroll_area(leaf, true).unwrap();
+        scroll.clear_flags(WidgetOptions::FRAME).unwrap();
+        let mut observable = scroll.handle();
+        let view = observable.node_interface().unwrap().query::<IContainerLayoutAbi>().unwrap().children().unwrap();
+        let identity = view.query::<IUnknown>().unwrap().as_raw().object as usize;
+        let branch = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
+        let mut vertical = view.child(2).unwrap();
+        let initial = Rect { x: 0, y: 0, width: 100, height: 200 };
+        let window = ui.window("first track press", initial, scroll).unwrap();
+        window.set_options(WindowOptions::NO_TITLE | WindowOptions::NO_PADDING | WindowOptions::NO_RESIZE).unwrap();
+        let size = Size { width: 100, height: 200 };
+        ui.update(size).unwrap();
+        assert_eq!(observable.info().unwrap().visible_scrollbars, ScrollbarPresence::None);
+        assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Hidden);
+
+        let press = || {
+            let position = Point { x: 94, y: 94 };
+            ui.input(UiInput::Down { position, buttons: 1 }, "").unwrap();
+            ui.input(UiInput::Up { position, buttons: 1 }, "").unwrap();
+            ui.update(size).unwrap();
+        };
+        window.set_rect(Rect { height: 100, ..initial }).unwrap();
+        press();
+        let after = observable.info().unwrap();
+        assert_eq!(after.visible_scrollbars, ScrollbarPresence::Vertical);
+        assert_eq!((after.viewport.width, after.viewport.height), (88, 100));
+        if responsive {
+            assert_eq!((after.requested.y, after.maximum.y), (0, 0));
+            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Disabled);
+        } else {
+            assert_eq!(after.maximum.y, 70);
+            assert!(after.requested.y > 0);
+            assert_eq!(branch.test_checkout().get(2).unwrap().state.participation, crate::runtime::ChildParticipation::Active);
+            vertical.set_flags(WidgetOptions::NO_INTERACT).unwrap();
+            observable.set_offset(Point { x: 0, y: 0 }).unwrap();
+            press();
+            assert_eq!(observable.info().unwrap().requested.y, 0);
+            assert!(vertical.requested_flags().unwrap().contains(WidgetOptions::NO_INTERACT));
+        }
+    }
+}
+
 /// A refused dismissal consumes the outside press before the revealed filter can run.
 #[test]
 fn rejected_outside_press_settles_dismissal_and_filters_only_its_button() {

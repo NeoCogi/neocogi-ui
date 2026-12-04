@@ -684,6 +684,12 @@ targeted loss event. `HIDDEN` preserves ownership while gating ordinary update,
 paint, input, focus, and descendant overflow. `DISABLED` preserves update and paint
 while excluding input. Setter-change collection visits hidden owned descendants.
 
+Managed scrollbars take their ordinary eligibility from their parent's
+placement. An absent track is hidden. A visible zero-range track paints in the
+disabled state, and a visible positive-range track can receive input in the
+same update that places it. Requested widget flags still apply. A standalone
+scrollbar derives its eligibility from its own range.
+
 Report every changed measurement or placement dependency through a truthful
 update result or sticky setter marker. This includes shared scrolling offsets,
 responsive participation policy, expanded/collapsed state, and layout inputs

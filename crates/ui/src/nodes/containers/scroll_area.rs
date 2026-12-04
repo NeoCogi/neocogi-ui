@@ -271,11 +271,11 @@ impl ScrollModel {
         let horizontal_parameters = ScrollbarParameters::new(ScrollbarAxis::Horizontal);
         let horizontal_options = horizontal_parameters.opt;
         let horizontal_runtime = WidgetRuntime::for_resources(host.clone(), horizontal_options, resources)?;
-        let horizontal = Scrollbar::from_runtime(horizontal_runtime, horizontal_parameters);
+        let horizontal = Scrollbar::managed(horizontal_runtime, horizontal_parameters);
         let vertical_parameters = ScrollbarParameters::new(ScrollbarAxis::Vertical);
         let vertical_options = vertical_parameters.opt;
         let vertical_runtime = WidgetRuntime::for_resources(host.clone(), vertical_options, resources)?;
-        let vertical = Scrollbar::from_runtime(vertical_runtime, vertical_parameters);
+        let vertical = Scrollbar::managed(vertical_runtime, vertical_parameters);
         let model = ScrollModel::new(horizontal.axis_state.clone(), vertical.axis_state.clone(), enabled);
         let horizontal = horizontal.into_com().query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;
         let vertical = vertical.into_com().query::<IWidgetAbi>().map_err(|(status, _unpublished)| status)?;
@@ -473,9 +473,8 @@ impl ScrollModel {
         requested: Vec2i,
     ) -> Result<(), NcStatus> {
         if let Some(vertical_track) = geometry.vertical {
-            // The scrollbar remains a real independently targetable child when active.
             self.vertical.install(geometry.viewport.height, extent.height, requested.y);
-            ctx.set_child_participation(vertical_index, ChildParticipation::Active)?;
+            ctx.set_child_participation(vertical_index, managed_bar_participation(self.vertical.maximum()))?;
             ctx.layout_child(vertical_index, vertical_track)?;
         } else {
             // Hidden participation removes the retained bar from all ordinary runtime phases.
@@ -485,7 +484,7 @@ impl ScrollModel {
 
         if let Some(horizontal_track) = geometry.horizontal {
             self.horizontal.install(geometry.viewport.width, extent.width, requested.x);
-            ctx.set_child_participation(horizontal_index, ChildParticipation::Active)?;
+            ctx.set_child_participation(horizontal_index, managed_bar_participation(self.horizontal.maximum()))?;
             ctx.layout_child(horizontal_index, horizontal_track)?;
         } else {
             self.horizontal.deactivate();
@@ -505,6 +504,11 @@ impl ScrollModel {
     pub(crate) fn take_change(&self) -> bool {
         self.dirty.replace(false) | self.horizontal.take_change() | self.vertical.take_change()
     }
+}
+
+/// A retained track can remain visible at zero range to settle responsive layout cycles.
+fn managed_bar_participation(maximum: i32) -> ChildParticipation {
+    if maximum > 0 { ChildParticipation::Active } else { ChildParticipation::Disabled }
 }
 
 /// Concrete three-child scroll composite; its model owns data but no widget or tree backpointer.

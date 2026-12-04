@@ -115,6 +115,8 @@ pub struct Scrollbar {
     axis: ScrollbarAxis,
     /// One authoritative range/offset allocation, also shared by composed scroll layout when present.
     pub(crate) axis_state: std::rc::Rc<ScrollAxisState>,
+    /// A containing layout controls eligibility with child participation when this is true.
+    managed: bool,
     /// Physical thumb lease; track and arrow presses never become drags.
     gesture: ScrollbarGesture,
 }
@@ -204,8 +206,16 @@ impl Scrollbar {
             runtime,
             axis: parameters.axis,
             axis_state,
+            managed: false,
             gesture: ScrollbarGesture::None,
         }
+    }
+
+    /// Builds a structural track whose parent publishes its placement and interaction eligibility.
+    pub(crate) fn managed(runtime: crate::nodes::widget_object::WidgetRuntime, parameters: ScrollbarParameters) -> Self {
+        let mut bar = Self::from_runtime(runtime, parameters);
+        bar.managed = true;
+        bar
     }
 }
 
@@ -350,9 +360,10 @@ impl crate::nodes::LeafWidget for Scrollbar {
 }
 
 impl crate::nodes::widget_object::WidgetAlgorithm for Scrollbar {
-    /// A zero range paints a full thumb but must not establish meaningless pointer capture.
+    /// Only standalone bars derive ordinary eligibility here. A structural bar cannot make a
+    /// previous range cached by the runtime override its parent's current participation.
     fn effective_options(&self, options: WidgetOption) -> WidgetOption {
-        if self.max_offset() > 0 {
+        if self.managed || self.max_offset() > 0 {
             options
         } else {
             options | WidgetOption::NO_INTERACT
