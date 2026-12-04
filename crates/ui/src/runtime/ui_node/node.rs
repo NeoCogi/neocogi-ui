@@ -34,7 +34,7 @@ use neocogi_com_sdk::NcStatus;
 
 use crate::runtime::{AtlasHandle, Constraints, Dimensioni, Skin};
 
-use super::{ChildParticipation, Children, NodeLayout, RuntimeNodeId};
+use super::{ChildParticipation, NodeLayout, RuntimeNodeId};
 
 /// One preferred-size result associated with an exact installed skin generation.
 struct MeasurementEntry {
@@ -154,7 +154,7 @@ impl NodeRuntime {
 /// Unique owning retained-tree node.
 ///
 /// A `Node` owns one mounted COM widget and its cached layout capability. Successful insertion
-/// transfers this non-cloneable owner into one [`Children`] collection. Its identity and geometry
+/// transfers this non-cloneable owner into one [`super::Children`] collection. Its identity and geometry
 /// remain private to traversal; applications retain checked COM interfaces. Attached nodes cannot be
 /// detached or reparented: topology APIs either keep ownership in place or drop the removed
 /// runtime. Build a replacement node when content must move to another parent.
@@ -269,13 +269,11 @@ impl Node {
     pub(crate) fn synchronize_measurement_invalidation(&mut self) -> Result<bool, neocogi_com_sdk::NcStatus> {
         let collected = (|| {
             let mut measurement_dirty = self.data.take_measurement_dirty()?;
-            self.with_children_mut(|children| {
+            if let Some(mut children) = self.data.try_children()? {
                 for child in children.iter_mut() {
                     measurement_dirty |= child.synchronize_measurement_invalidation()?;
                 }
-                Ok::<(), neocogi_com_sdk::NcStatus>(())
-            })
-            .transpose()?;
+            }
             Ok(measurement_dirty)
         })();
         match collected {
@@ -296,8 +294,18 @@ impl Node {
     }
 
     /// Reports whether this node or any descendant has uncommitted widget measurement state.
-    pub(crate) fn has_measurement_dirty(&self) -> bool {
-        self.data.is_measurement_dirty() || self.with_children(|children| children.iter().any(Self::has_measurement_dirty))
+    pub(crate) fn has_measurement_dirty(&self) -> Result<bool, NcStatus> {
+        if self.data.is_measurement_dirty() {
+            return Ok(true);
+        }
+        if let Some(children) = self.data.try_children()? {
+            for child in children.iter() {
+                if child.has_measurement_dirty()? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// Marks this node as the local source of a preferred-size invalidation.
@@ -308,16 +316,6 @@ impl Node {
     /// Writes layout as the source of truth.
     pub(crate) fn set_layout(&mut self, layout: NodeLayout) {
         self.state.set_layout(layout);
-    }
-
-    /// Runs `f` with this node's opaque authoritative child collection.
-    pub(crate) fn with_children<R>(&self, f: impl FnOnce(&Children) -> R) -> R {
-        self.data.with_children(f)
-    }
-
-    /// Visits authoritative children only while their transaction is alive.
-    pub(crate) fn with_children_mut<R>(&mut self, f: impl FnOnce(&mut Children) -> R) -> Option<R> {
-        self.data.with_children_mut(f)
     }
 
     /// Uses the cached layout capability without querying an interface again.

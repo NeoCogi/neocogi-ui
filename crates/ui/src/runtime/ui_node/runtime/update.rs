@@ -149,22 +149,17 @@ impl UiRuntime {
             // layout remains the sole upward propagation boundary for both paths.
             node.mark_measurement_dirty();
         }
-        let traverse_children = node.is_container();
-        if traverse_children {
-            node.with_children_mut(|children| {
-                for child in children
-                    .iter_mut()
-                    .filter(|child| node_is_visible(child) && child.should_update(child_transform))
-                {
-                    // Forward order is observable by deliberate cross-cell mutation: a later child
-                    // sees successful earlier changes, while an already-updated child is not rerun.
-                    // The mandatory post-event layout observes the final state/topology. Rendering
-                    // enters the tree later through the distinct paint traversal below.
-                    self.update_node_ref(child, child_transform, style, atlas.clone(), input, focused_node, observed_focus)?;
-                }
-                Ok::<(), neocogi_com_sdk::NcStatus>(())
-            })
-            .transpose()?;
+        if let Some(mut children) = node.data.try_children()? {
+            for child in children
+                .iter_mut()
+                .filter(|child| node_is_visible(child) && child.should_update(child_transform))
+            {
+                // Forward order is observable by deliberate cross-cell mutation: a later child
+                // sees successful earlier changes, while an already-updated child is not rerun.
+                // The mandatory post-event layout observes the final state/topology. Rendering
+                // enters the tree later through the distinct paint traversal below.
+                self.update_node_ref(child, child_transform, style, atlas.clone(), input, focused_node, observed_focus)?;
+            }
         }
         Ok(())
     }

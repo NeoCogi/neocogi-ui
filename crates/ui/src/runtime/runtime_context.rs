@@ -69,17 +69,22 @@ impl RuntimeContext {
     }
 
     /// Returns the focused editor's committed drawable rectangle, when one exists.
-    pub(crate) fn text_input_area(&self) -> Option<Recti> {
+    pub(crate) fn text_input_area(&self) -> Result<Option<Recti>, NcStatus> {
         self.window_manager.text_input_area()
     }
 
-    /// Records the last committed UI state without acquiring a compositor or renderer frame.
-    pub(crate) fn paint(&mut self, size: Size) -> Result<(), NcStatus> {
+    /// Validates the complete retained frame before renderer or compositor maintenance.
+    pub(crate) fn check_render(&self, size: Size) -> Result<(), NcStatus> {
         let dimensions = Dimensioni::new(size.width, size.height);
-        if !self.window_manager.can_render(dimensions) {
+        if !self.window_manager.can_render(dimensions)? {
             return Err(neocogi_ui::abi::core::UI_E_UPDATE_REQUIRED);
         }
-        self.window_manager.paint(dimensions)
+        Ok(())
+    }
+
+    /// Records a frame admitted by `check_render` with the same engine checkout.
+    pub(crate) fn paint(&mut self, size: Size) -> Result<(), NcStatus> {
+        self.window_manager.paint(Dimensioni::new(size.width, size.height))
     }
 
     /// Releases commands and their resource references after a rejected paint phase.

@@ -120,6 +120,12 @@ impl ChildStore {
         self.open()?;
         self.take_storage()
     }
+
+    /// Holds the actual traversal checkout while a generated runtime call exercises refusal.
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn test_checkout(self: &Rc<Self>) -> ChildTransaction {
+        self.take().expect("test starts with an idle collection")
+    }
     /// Teardown also uses this path after the host has logically closed.
     fn take_storage(self: &Rc<Self>) -> Result<ChildTransaction, NcStatus> {
         let nodes = self.nodes.try_borrow_mut().map_err(|_| UI_E_BUSY)?.take().ok_or(UI_E_BUSY)?;

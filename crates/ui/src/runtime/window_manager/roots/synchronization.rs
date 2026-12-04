@@ -69,7 +69,7 @@ impl WindowManager {
         let SurfaceBody::Widgets { runtime, root, .. } = &self.root_node(owner)?.surface.body else {
             return Err(SurfaceMutationError::IneligibleWidget);
         };
-        let node = runtime.resolve_focus_widget(root, widget).ok_or(SurfaceMutationError::IneligibleWidget)?;
+        let node = runtime.resolve_focus_widget(root, widget).map_err(SurfaceMutationError::Observation)?.ok_or(SurfaceMutationError::IneligibleWidget)?;
         if self.set_focus(Some(FocusTarget { surface, node })) {
             self.invalidate_ui_commit();
         }

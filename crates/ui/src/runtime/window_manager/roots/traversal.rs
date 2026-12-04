@@ -1002,16 +1002,15 @@ impl WindowManager {
     }
 
     /// Resolves native text input from committed editable focus, excluding active menu commands.
-    pub(crate) fn text_input_area(&self) -> Option<Recti> {
-        self.ui_commit?;
-        let target = self.focused?;
+    pub(crate) fn text_input_area(&self) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
+        let Some(target) = self.ui_commit.and(self.focused) else { return Ok(None) };
         if self.effective_widget_surface() != Some(target.surface) {
-            return None;
+            return Ok(None);
         }
-        let surface = self.surfaces.surface(target.surface)?;
+        let Some(surface) = self.surfaces.surface(target.surface) else { return Ok(None) };
         match &surface.body {
             SurfaceBody::Widgets { root, runtime, .. } => runtime.text_input_area(root, target.node),
-            SurfaceBody::Menu(_) => None,
+            SurfaceBody::Menu(_) => Ok(None),
         }
     }
 

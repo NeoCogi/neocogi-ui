@@ -819,7 +819,7 @@ impl WindowManager {
         let SurfaceBody::Widgets { runtime, root, .. } = &self.root_node(owner)?.surface.body else {
             return Err(SurfaceMutationError::IneligibleWidget);
         };
-        let anchor = runtime.widget_anchor(root, trigger).ok_or(SurfaceMutationError::IneligibleWidget)?;
+        let anchor = runtime.widget_anchor(root, trigger).map_err(SurfaceMutationError::Observation)?.ok_or(SurfaceMutationError::IneligibleWidget)?;
         self.show_anchored_request(popup, anchor, side, true)
     }
 

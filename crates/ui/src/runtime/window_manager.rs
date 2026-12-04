@@ -383,13 +383,14 @@ impl WindowManager {
     }
 
     /// Returns whether dimensions, input, and visible widget state match the last complete update.
-    pub(crate) fn can_render(&self, dimensions: Dimensioni) -> bool {
+    pub(crate) fn can_render(&self, dimensions: Dimensioni) -> Result<bool, neocogi_com_sdk::NcStatus> {
         // Rendering is observational and therefore requires exact dimensions, an empty FIFO, and
         // no context-free measurement mutation in a tree that the committed frame would paint.
-        self.ui_commit
-            .is_some_and(|committed| (committed.width, committed.height) == (dimensions.width, dimensions.height))
-            && !self.input.has_pending()
-            && !self.surfaces.has_visible_measurement_dirty()
+        let expected = (dimensions.width, dimensions.height);
+        if !self.ui_commit.is_some_and(|committed| (committed.width, committed.height) == expected) || self.input.has_pending() {
+            return Ok(false);
+        }
+        Ok(!self.surfaces.has_visible_measurement_dirty()?)
     }
 
     /// Borrows the reusable display list after retained paint has recorded it.

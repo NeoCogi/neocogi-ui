@@ -62,6 +62,8 @@ use super::root_chrome::{
 /// [`SurfaceCreationError`] so the uniquely owned [`Window`] or [`Node`] is not lost.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SurfaceMutationError {
+    /// A read required for admission could not access the authoritative tree.
+    Observation(neocogi_com_sdk::NcStatus),
     /// The operation committed state, but a synchronous notification failed.
     Notification(neocogi_com_sdk::NcStatus),
     /// Removal would destroy a currently executing widget or checked-out child collection.
@@ -92,7 +94,7 @@ impl SurfaceMutationError {
         use neocogi_ui::abi::core::{UI_E_BUSY, UI_E_CLOSED, UI_E_POLICY};
         use neocogi_com_sdk::{NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
         match self {
-            Self::Notification(status) => status,
+            Self::Notification(status) | Self::Observation(status) => status,
             Self::UnknownWindow | Self::UnknownPopup => UI_E_CLOSED,
             Self::Busy => UI_E_BUSY,
             Self::InvalidLayer(_) => NC_E_INVALID_ARG,
@@ -108,6 +110,7 @@ impl fmt::Display for SurfaceMutationError {
         // Keep every public variant independently meaningful so this reason can be displayed both
         // on its own and as the source of an owner-preserving creation error.
         match self {
+            Self::Observation(status) => write!(f, "surface observation failed ({status:?})"),
             Self::Notification(status) => write!(f, "surface notification failed ({status:?})"),
             Self::Busy => f.write_str("a widget in the removed subtree is executing"),
             Self::UnknownWindow => f.write_str("the window handle is stale or belongs to another Context"),
@@ -1299,14 +1302,14 @@ impl SurfaceForest {
     }
 
     /// Reports uncommitted widget measurement state in the surfaces painted by this commit.
-    pub(super) fn has_visible_measurement_dirty(&self) -> bool {
-        self.visible_order.iter().copied().any(|key| {
+    pub(super) fn has_visible_measurement_dirty(&self) -> Result<bool, neocogi_com_sdk::NcStatus> {
+        for key in self.visible_order.iter().copied() {
             let surface = self.surface(key).expect("visible surface must remain retained");
-            match &surface.body {
-                SurfaceBody::Widgets { root, .. } => root.has_measurement_dirty(),
-                SurfaceBody::Menu(_) => false,
+            if let SurfaceBody::Widgets { root, .. } = &surface.body && root.has_measurement_dirty()? {
+                return Ok(true);
             }
-        })
+        }
+        Ok(false)
     }
 
     /// Inserts a root at the newest point in global activation chronology.

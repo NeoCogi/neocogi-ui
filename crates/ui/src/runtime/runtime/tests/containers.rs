@@ -125,6 +125,8 @@ struct ContainerProbe {
     measures: Cell<usize>,
     /// Actual placement invocations, including a failed partial pass.
     placements: Cell<usize>,
+    /// Tracks which providers were reached while collecting widget changes.
+    change_reads: Cell<usize>,
     /// Most recent generated placement input and own widget callback state.
     placement_size: Cell<Option<Size>>,
     /// Logical child extent returned by the generated layout service.
@@ -269,6 +271,7 @@ impl IWidget for TestContainer {
     }
     /// Returns sticky setter changes without exporting its concrete state.
     fn take_change(&mut self) -> Result<GeometryChange, NcStatus> {
+        self.probe.change_reads.set(self.probe.change_reads.get() + 1);
         self.state.take_change()
     }
     /// The fixture has no surface geometry; actual leaf children exercise the renderer.
@@ -1928,6 +1931,57 @@ fn layout_scope_keeps_first_child_failure_across_provider_results() {
             assert!(sibling_probe.placements.get() > 0);
         }
     }
+}
+
+/// A failed collection stops before a later provider and preserves already drained ancestry for retry.
+#[test]
+fn dirty_collection_stops_at_busy_branch_and_retries_earlier_change() {
+    let source = crate::runtime::test_support::test_asset_data_with_font_sizes(&[("body", 10)]).into_bundle().unwrap();
+    let gfx = crate::runtime::test_support::gfx_factory(crate::runtime::test_support::host_runtime());
+    let value = create_runtime_value(source.as_com_ref(), gfx.as_com_ref()).unwrap();
+    let storage = value.storage.clone();
+    let rt: ComPtr<UiRuntimeAbi> = Runtime::from_value(value).query().unwrap();
+    let (parent, editor, parent_probe) = container(&rt, Rc::default());
+    let (first, first_editor, first_probe) = container(&rt, Rc::default());
+    let (busy, busy_editor, _) = container(&rt, Rc::default());
+    let (last, last_editor, last_probe) = container(&rt, Rc::default());
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let textbox = ui.widgets().textbox_unobserved("editable").unwrap();
+    let textbox_handle = textbox.handle();
+    last_editor.insert(0, textbox.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    editor.insert(0, first).unwrap();
+    editor.insert(1, busy).unwrap();
+    editor.insert(2, last).unwrap();
+    let window = mount(&rt, parent).unwrap();
+    rt.update(SIZE).unwrap();
+    let widget = textbox_handle.node_interface().unwrap();
+    window.focus_widget(widget.as_com_ref()).unwrap();
+    rt.update(SIZE).unwrap();
+    let area = rt.text_input_area().unwrap();
+    assert!(matches!(area, TextInputArea::Area(_)));
+
+    let view = busy_editor.view().unwrap();
+    let identity = view.query::<IUnknown>().unwrap().as_raw().object as usize;
+    let branch = storage.factory.children.borrow().get(&identity).unwrap().upgrade().unwrap();
+    let checkout = branch.test_checkout();
+    assert_eq!(window.focus_widget(widget.as_com_ref()), Err(UI_E_BUSY));
+    // The previous observation may have marked a retry. Collection now also has an earlier
+    // geometry mutation to drain before failing.
+    let previous_change_reads = (first_probe.change_reads.get(), last_probe.change_reads.get());
+    let previous_measures = (parent_probe.measures.get(), first_probe.measures.get());
+    first_editor.insert(0, button(&rt).query::<IWidgetAbi>().unwrap()).unwrap();
+
+    assert_eq!(rt.update(SIZE), Err(UI_E_BUSY));
+    assert_eq!(first_probe.change_reads.get(), previous_change_reads.0 + 1);
+    assert_eq!(last_probe.change_reads.get(), previous_change_reads.1);
+    assert_eq!((parent_probe.measures.get(), first_probe.measures.get()), previous_measures);
+
+    drop(checkout);
+    rt.update(SIZE).unwrap();
+    assert!(last_probe.change_reads.get() > previous_change_reads.1);
+    assert!(parent_probe.measures.get() > previous_measures.0);
+    assert!(first_probe.measures.get() > previous_measures.1);
+    assert_eq!(rt.text_input_area(), Ok(area));
 }
 
 /// A rejected mount leaves the frame, focused sibling, and offered owner intact.

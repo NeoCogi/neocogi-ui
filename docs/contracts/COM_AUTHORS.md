@@ -1245,6 +1245,11 @@ after successful updates. Repeated activation preserves an in-progress native
 composition. SDL's process-wide IME is controlled only by the focused native
 window, so synchronizing an unfocused window cannot disable another's editor.
 
+Focus and popup anchor requests distinguish an unavailable tree from a missing
+or ineligible widget. A required child checkout can fail with `UI_E_BUSY` or
+`UI_E_CLOSED`. An unavailable editable rectangle likewise returns the checkout
+status, while a successful lookup can return `TextInputArea::None`.
+
 `KeyStroke` carries a complete modifier snapshot and a `KeyAction`: presses
 carry their repeat flag, and releases carry no repeat payload. `KeyCode::Character`
 contains a validated Unicode scalar; `KeyCode::Function` contains 1 through 24. They never synthesize committed text. SDL TextInput and the DOM text

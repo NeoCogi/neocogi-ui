@@ -77,25 +77,23 @@ impl UiRuntime {
     }
 
     /// Reuses ordinary pointer hit testing after layout without staging a widget update.
-    pub(crate) fn hit_test(&self, root: &Node, point: Vec2i) -> Option<RuntimeNodeId> {
+    pub(crate) fn hit_test(&self, root: &Node, point: Vec2i) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
         self.input_router.hit_test_pointer_node_ref(root, self.root_transform, point)
-            .inspect_err(|&error| root.data.record_observation_error(error))
-            .ok().flatten()
     }
 
     /// Observes one eligible anchor while its child store is borrowed. The caller can
     /// copy geometry or acquire a weak projection, then invoke its methods outside the walk.
-    pub(crate) fn inspect_tooltip_anchor<T>(&self, root: &Node, id: RuntimeNodeId, inspect: impl Fn(&Node, Recti) -> T) -> Option<T> {
+    pub(crate) fn inspect_tooltip_anchor<T>(&self, root: &Node, id: RuntimeNodeId, inspect: impl Fn(&Node, Recti) -> T) -> Result<Option<T>, neocogi_com_sdk::NcStatus> {
         inspect_placed_widget(root, self.root_transform, &|node| node.id() == id, &|node, _, clipped| inspect(node, clipped))
     }
 
     /// Reads the complete outer bounds of a visible interactive widget in this tree.
-    pub(crate) fn widget_anchor(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<Recti> {
+    pub(crate) fn widget_anchor(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
         inspect_placed_widget(root, self.root_transform, &|node| node.data.widget.as_com_ref().same_object(widget), &|_, outer, _| outer)
     }
 
     /// Resolves one eligible focusable widget identity without mutating focus ownership directly.
-    pub(crate) fn resolve_focus_widget(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Option<RuntimeNodeId> {
+    pub(crate) fn resolve_focus_widget(&self, root: &Node, widget: neocogi_com_sdk::ComRef<'_, neocogi_ui::abi::core::IWidgetAbi>) -> Result<Option<RuntimeNodeId>, neocogi_com_sdk::NcStatus> {
         inspect_placed_widget(
             root,
             self.root_transform,
@@ -120,25 +118,32 @@ impl UiRuntime {
     }
 
     /// Projects editable focus through the same transforms and eligibility gates as routing.
-    pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId) -> Option<Recti> {
+    pub(crate) fn text_input_area(&self, root: &Node, target: RuntimeNodeId) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
         Self::text_input_area_from(root, target, self.root_transform)
     }
 
     /// Finds the focused editor's clipped committed content rectangle.
-    fn text_input_area_from(node: &Node, target: RuntimeNodeId, parent: Transform) -> Option<Recti> {
+    fn text_input_area_from(node: &Node, target: RuntimeNodeId, parent: Transform) -> Result<Option<Recti>, neocogi_com_sdk::NcStatus> {
         if !node_accepts_input(node) || !node.intersects_clip(parent) {
-            return None;
+            return Ok(None);
         }
         if node.id() == target {
             let (options, keyboard) = node_interaction_config(node);
             if options.intersects(WidgetOption::NO_INTERACT) || !keyboard.contains(KeyboardBehavior::TEXT_INPUT) {
-                return None;
+                return Ok(None);
             }
             let outer = parent.resolve(node.state.layout.allocation);
-            return node.state.layout.content.translated(Vec2i::new(outer.x, outer.y)).positive_intersection(parent.clip);
+            return Ok(node.state.layout.content.translated(Vec2i::new(outer.x, outer.y)).positive_intersection(parent.clip));
         }
         let child_parent = parent.push(node.state.layout);
-        node.with_children(|children| children.iter().find_map(|child| Self::text_input_area_from(child, target, child_parent)))
+        if child_parent.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
+            for child in children.iter() {
+                if let Some(area) = Self::text_input_area_from(child, target, child_parent)? {
+                    return Ok(Some(area));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Creates an empty runtime.
@@ -292,23 +297,31 @@ impl UiRuntime {
 }
 
 /// Resolves one visible placement, copying complete and clipped bounds under the same tree borrow.
-fn inspect_placed_widget<T>(node: &Node, parent: Transform, matches: &impl Fn(&Node) -> bool, inspect: &impl Fn(&Node, Recti, Recti) -> T) -> Option<T> {
+fn inspect_placed_widget<T>(
+    node: &Node,
+    parent: Transform,
+    matches: &impl Fn(&Node) -> bool,
+    inspect: &impl Fn(&Node, Recti, Recti) -> T,
+) -> Result<Option<T>, neocogi_com_sdk::NcStatus> {
     if !node_accepts_input(node) || !node.intersects_clip(parent) {
-        return None;
+        return Ok(None);
     }
     if matches(node) {
         if node.data.policy().0.intersects(WidgetOption::NO_INTERACT) {
-            return None;
+            return Ok(None);
         }
         let outer = parent.resolve(node.state.layout.allocation);
-        let clip = parent.visible(node.state.layout.allocation)?;
-        return Some(inspect(node, outer, clip));
-    }
-    if !node_children_visible(node) {
-        return None;
+        return Ok(parent.visible(node.state.layout.allocation).map(|clip| inspect(node, outer, clip)));
     }
     let transform = parent.push(node.state.layout);
-    node.with_children(|children| children.iter().find_map(|child| inspect_placed_widget(child, transform, matches, inspect)))
+    if transform.clip.has_positive_area() && let Some(children) = node.data.try_children()? {
+        for child in children.iter() {
+            if let Some(value) = inspect_placed_widget(child, transform, matches, inspect)? {
+                return Ok(Some(value));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Checks that a transient pointer identity remains in the active tree.
@@ -347,12 +360,6 @@ fn contains_input_node_in<'a>(
         }
     }
     Ok(false)
-}
-
-/// Returns whether this node kind can expose retained descendants to any runtime phase.
-fn node_children_visible(node: &Node) -> bool {
-    // Only Container can own children; participation is checked separately by the caller.
-    node.is_container()
 }
 
 /// Returns whether parent layout allows update and paint traversal through this node.

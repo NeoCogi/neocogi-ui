@@ -353,7 +353,7 @@ impl UiRuntime for Runtime {
         self.storage.open()?;
         let mut context = self.storage.context()?;
         self.storage.collect_changes(&mut context)?;
-        let area = if self.storage.pending.get() { None } else { context.text_input_area() };
+        let area = if self.storage.pending.get() { None } else { context.text_input_area()? };
         Ok(match area {
             Some(area) => TextInputArea::Area(Rect {
                 x: area.x,
@@ -388,6 +388,7 @@ impl UiRuntime for Runtime {
             }
             // The complete submission is observational, including calls into the native renderer.
             let _phase = Observation::begin(&storage.factory.state);
+            context.check_render(size)?;
             storage.factory.state.error.set(None);
             context.maintain_render_host()?;
             let gpu_frame = storage.factory.painter.begin_frame()?;
@@ -621,8 +622,7 @@ impl Runtime {
             if context.window_manager.tooltip_needs_update() {
                 // Read the selected foreign provider under the same phase rules as other observations.
                 let _observation = crate::runtime::ui_node::Observation::begin(&storage.factory.state);
-                context.window_manager.commit_tooltip();
-                storage.phase_result()?;
+                context.window_manager.commit_tooltip()?;
             }
             // A final input End or tooltip provider may release the controller before frame commit.
             let retired = storage.layout_after_modal_retirement(&mut context, dimensions)?;

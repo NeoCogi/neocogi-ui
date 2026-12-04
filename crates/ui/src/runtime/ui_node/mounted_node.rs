@@ -204,11 +204,6 @@ impl ComNode {
         self.services.state.fail(error);
     }
 
-    /// Legacy observation defers failed checkout to the host phase guard.
-    pub(crate) fn children(&self) -> Option<ChildTransaction> {
-        self.try_children().inspect_err(|&error| self.record_observation_error(error)).ok().flatten()
-    }
-
     /// Identifies a branch without another COM query or child-count call.
     pub(crate) fn is_container(&self) -> bool {
         matches!(self.layout, NodeLayoutKind::Branch { .. })
@@ -285,18 +280,3 @@ impl Drop for ComNode {
 }
 
 pub(crate) use neocogi_ui::support::frame::local_frame;
-
-impl ComNode {
-    /// Visits branch storage under its transaction; leaves have an empty sequence.
-    pub(crate) fn with_children<R>(&self, f: impl FnOnce(&crate::runtime::Children) -> R) -> R {
-        match self.children() {
-            Some(children) => f(&children),
-            None => f(&crate::runtime::Children::new()),
-        }
-    }
-
-    /// Keeps the owned child transaction alive for exactly this recursive traversal.
-    pub(crate) fn with_children_mut<R>(&self, f: impl FnOnce(&mut crate::runtime::Children) -> R) -> Option<R> {
-        self.children().map(|mut children| f(&mut children))
-    }
-}

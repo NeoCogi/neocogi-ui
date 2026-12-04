@@ -127,29 +127,25 @@ impl UiRuntime {
         }
 
         let traverse_children = node.is_container() && child_transform.clip.has_positive_area();
-        if traverse_children {
+        if traverse_children && let Some(mut children) = node.data.try_children()? {
             // Children paint after their ordinary parent background, matching reverse-order hit tests.
-            node.with_children_mut(|children| {
-                for child in children
-                    .iter_mut()
-                    .filter(|child| node_is_visible(child) && child.intersects_clip(child_transform))
-                {
-                    // Descendants resolve their own role and focus state through the same single
-                    // traversal; no presentation value bubbles back to an out-of-band renderer.
-                    self.paint_node_ref(
-                        child,
-                        child_transform,
-                        display_list,
-                        style,
-                        atlas.clone(),
-                        focused_node,
-                        window_active,
-                        enabled,
-                    )?;
-                }
-                Ok::<(), neocogi_com_sdk::NcStatus>(())
-            })
-            .transpose()?;
+            for child in children
+                .iter_mut()
+                .filter(|child| node_is_visible(child) && child.intersects_clip(child_transform))
+            {
+                // Descendants resolve their own role and focus state through the same single
+                // traversal; no presentation value bubbles back to an out-of-band renderer.
+                self.paint_node_ref(
+                    child,
+                    child_transform,
+                    display_list,
+                    style,
+                    atlas.clone(),
+                    focused_node,
+                    window_active,
+                    enabled,
+                )?;
+            }
         }
         Ok(())
     }

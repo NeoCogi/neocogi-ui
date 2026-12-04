@@ -282,93 +282,96 @@ impl WindowManager {
     }
 
     /// Revalidates one trigger after layout and publishes only owned paint data.
-    pub(crate) fn commit_tooltip(&mut self) {
-        let phase = std::mem::take(&mut self.tooltips.phase);
-        let (trigger, deadline, capability) = match phase {
-            Phase::Waiting(trigger, deadline) => (trigger, Some(deadline), None),
-            Phase::Visible(trigger, capability, _) => (trigger, None, Some(capability)),
-            phase => {
-                self.tooltips.phase = phase;
-                return;
-            }
+    pub(crate) fn commit_tooltip(&mut self) -> Result<(), NcStatus> {
+        let (trigger, deadline) = match &self.tooltips.phase {
+            Phase::Waiting(trigger, deadline) => (*trigger, Some(*deadline)),
+            Phase::Visible(trigger, _, _) => (*trigger, None),
+            _ => return Ok(()),
         };
-        let Some((anchor, clip)) = self.tooltip_geometry(trigger) else {
-            return;
+        let Some((anchor, clip)) = self.tooltip_geometry(trigger)? else {
+            self.tooltips.clear();
+            return Ok(());
         };
         if let Some(deadline) = deadline
             && self.tooltips.now() < deadline
         {
-            self.tooltips.phase = Phase::Waiting(trigger, deadline);
-            return;
+            return Ok(());
         }
-        let capability = capability.or_else(|| self.inspect_tooltip_anchor(trigger, |node, _| node.tooltip_capability()).flatten());
-        self.tooltips.phase = capability
-            .and_then(|capability| {
-                let text = capability.read_tooltip_text().ok()?.to_string_bounded(MAX_TEXT_BYTES).ok()?;
-                if text.is_empty() {
-                    return None;
-                }
-                let tip = TooltipPaint::fit(text, anchor, clip, self.bundle.skin(), self.bundle.atlas())?;
-                if let Source::Pointer(anchor_point) = trigger.source {
+        let capability = match &self.tooltips.phase {
+            Phase::Visible(_, capability, _) => Some(capability.clone()),
+            _ => self.inspect_tooltip_anchor(trigger, |node, _| node.tooltip_capability())?.flatten(),
+        };
+        let presentation = capability.and_then(|capability| {
+            let text = capability.read_tooltip_text().ok()?.to_string_bounded(MAX_TEXT_BYTES).ok()?;
+            if text.is_empty() {
+                return None;
+            }
+            TooltipPaint::fit(text, anchor, clip, self.bundle.skin(), self.bundle.atlas()).map(|tip| (capability, tip))
+        });
+        if let Some((capability, tip)) = presentation {
+            let visible = match trigger.source {
+                Source::Keyboard => true,
+                Source::Pointer(anchor_point) => {
                     let pointer = self.input.snapshot().mouse_pos;
-                    let over_anchor = (pointer.x, pointer.y) == (anchor_point.x, anchor_point.y)
-                        || (anchor.contains_point(pointer) && self.pointer_hits_tooltip_anchor(trigger, pointer));
-                    if !over_anchor
-                        && !(tip.bounds.contains_point(pointer) && self.tooltip_surface_covers_point(trigger.surface, self.input_surface_at(pointer)))
-                    {
-                        return None;
-                    }
+                    (pointer.x, pointer.y) == (anchor_point.x, anchor_point.y)
+                        || (anchor.contains_point(pointer) && self.pointer_hits_tooltip_anchor(trigger, pointer)?)
+                        || (tip.bounds.contains_point(pointer) && self.tooltip_surface_covers_point(trigger.surface, self.input_surface_at(pointer)))
                 }
-                Some(Phase::Visible(trigger, capability, tip))
-            })
-            .unwrap_or(Phase::Dismissed(trigger));
+            };
+            if visible {
+                self.tooltips.phase = Phase::Visible(trigger, capability, tip);
+                return Ok(());
+            }
+        }
+        self.tooltips.phase = Phase::Dismissed(trigger);
+        Ok(())
     }
 
     /// Validates the authoritative widget, its owner, and its current clip.
-    fn tooltip_geometry(&self, trigger: Trigger) -> Option<(Recti, Recti)> {
+    fn tooltip_geometry(&self, trigger: Trigger) -> Result<Option<(Recti, Recti)>, NcStatus> {
         if self.active_popup_owner().is_some() || self.active_menu_root().is_some() {
-            return None;
+            return Ok(None);
         }
         let modal = self.surfaces.active_modal_root();
         if !self.surface_is_eligible(trigger.surface, modal) || !self.surface_accepts_input(trigger.surface) {
-            return None;
+            return Ok(None);
         }
-        let node = self.surfaces.node(trigger.surface)?;
+        let Some(node) = self.surfaces.node(trigger.surface) else { return Ok(None) };
         match trigger.source {
-            Source::Pointer(point) if !self.pointer_hits_tooltip_anchor(trigger, point) => return None,
+            Source::Pointer(point) if !self.pointer_hits_tooltip_anchor(trigger, point)? => return Ok(None),
             Source::Keyboard => {
                 if self.effective_widget_surface() != Some(trigger.surface)
                     || self.focused != Some(FocusTarget { surface: trigger.surface, node: trigger.widget })
                 {
-                    return None;
+                    return Ok(None);
                 }
             }
             Source::Pointer(_) => {}
         }
-        let clip = node.surface.rect.positive_intersection(node.surface.clip)?;
-        let anchor = self.inspect_tooltip_anchor(trigger, |_, bounds| bounds)?.positive_intersection(clip)?;
-        Some((anchor, clip))
+        let Some(clip) = node.surface.rect.positive_intersection(node.surface.clip) else { return Ok(None) };
+        let anchor = self.inspect_tooltip_anchor(trigger, |_, bounds| bounds)?;
+        Ok(anchor.and_then(|bounds| bounds.positive_intersection(clip)).map(|anchor| (anchor, clip)))
     }
 
     /// Rechecks the real hover without accepting a point covered by a sibling or chrome.
-    fn pointer_hits_tooltip_anchor(&self, trigger: Trigger, point: Vec2i) -> bool {
+    fn pointer_hits_tooltip_anchor(&self, trigger: Trigger, point: Vec2i) -> Result<bool, NcStatus> {
         if self.input_surface_at(point) != Some(trigger.surface) {
-            return false;
+            return Ok(false);
         }
-        let Some(node) = self.surfaces.node(trigger.surface) else { return false };
+        let Some(node) = self.surfaces.node(trigger.surface) else { return Ok(false) };
         if node.overlay_contains(point) {
-            return false;
+            return Ok(false);
         }
         let SurfaceBody::Widgets { runtime, root, .. } = &node.surface.body else {
-            return false;
+            return Ok(false);
         };
-        runtime.hit_test(root, point) == Some(trigger.widget)
+        Ok(runtime.hit_test(root, point)? == Some(trigger.widget))
     }
 
     /// Copies geometry or a weak capability while the selected tree is borrowed.
-    fn inspect_tooltip_anchor<T>(&self, trigger: Trigger, inspect: impl Fn(&Node, Recti) -> T) -> Option<T> {
-        let SurfaceBody::Widgets { runtime, root, .. } = &self.surfaces.surface(trigger.surface)?.body else {
-            return None;
+    fn inspect_tooltip_anchor<T>(&self, trigger: Trigger, inspect: impl Fn(&Node, Recti) -> T) -> Result<Option<T>, NcStatus> {
+        let Some(SurfaceBody::Widgets { runtime, root, .. }) = self.surfaces.surface(trigger.surface).map(|surface| &surface.body) else {
+            return Ok(None);
         };
         runtime.inspect_tooltip_anchor(root, trigger.widget, inspect)
     }
