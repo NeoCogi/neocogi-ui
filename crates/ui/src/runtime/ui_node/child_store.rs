@@ -109,6 +109,12 @@ impl ChildStore {
             Ok(())
         }
     }
+    /// Published count stays stable while a layout callback temporarily owns child storage.
+    pub(super) fn child_count(&self) -> Result<u32, NcStatus> {
+        self.open()?;
+        Ok(self.count.get())
+    }
+
     /// Takes exclusive ownership for a traversal or topology transaction.
     pub(super) fn take(self: &Rc<Self>) -> Result<ChildTransaction, NcStatus> {
         self.open()?;
@@ -171,8 +177,7 @@ struct ChildView {
 impl IChildren for ChildView {
     /// Returns stable copied cardinality even when a scoped layout owns the nodes.
     fn child_count(&self) -> Result<u32, NcStatus> {
-        self.store.open()?;
-        Ok(self.store.count.get())
+        self.store.child_count()
     }
     /// Returns one actual child projection; checked-out collections report BUSY.
     fn child(&self, index: u32) -> Result<neocogi_com_sdk::WeakComBox<IWidgetAbi>, NcStatus> {

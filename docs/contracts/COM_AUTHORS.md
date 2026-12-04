@@ -693,7 +693,11 @@ receiving the same rectangle; it does not replace the writer's responsibility to
 request the initial layout. Independent plugins must honor these same ownership,
 phase and invalidation rules.
 
-A failed child measurement cannot become a cached zero preference. Failed
+The first failure from an admitted child operation settles the current layout
+invocation before the enclosing provider's returned status or geometry. Further
+admitted child work on that invocation reports the same failure before entering
+a child. Scope, phase, and argument rejection before child execution keeps its
+own status. A failed child measurement cannot become a cached zero preference. Failed
 container measurement and placement retain invalidation and require a successful
 retry before rendering. An implementation may have placed some children before
 an error, but that partial pass is never a valid renderable frame. Restore owned

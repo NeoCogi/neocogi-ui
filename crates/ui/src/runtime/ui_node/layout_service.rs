@@ -1,6 +1,5 @@
 //! Owned nested layout scopes; neither COM storage nor retained clients borrow a runtime stack.
 use crate::runtime::boundary::local_rect;
-use super::HostState;
 use neocogi_ui::abi::core::*;
 use neocogi_com_sdk::{ComPtr, NcStatus, NC_E_INVALID_ARG, com_object};
 use std::{
@@ -8,7 +7,6 @@ use std::{
     rc::Rc,
 };
 use super::{child_store::ChildStore, SharedAssets};
-use crate::runtime::Dimensioni;
 use crate::runtime::ui_node::LayoutTraversal;
 
 /// One invocation retains collection identity; it never moves children out of their owner.
@@ -16,8 +14,12 @@ struct Frame {
     /// The editor remains the owner. Each service operation takes a short
     /// transaction, returning children before calling parent policy again.
     children: Rc<ChildStore>,
+    /// Scope cardinality stays fixed even if the provider releases its final writer.
+    child_count: u32,
     /// Placement-only recursion; None restricts this scope to measurement.
     placement: Option<LayoutTraversal>,
+    /// First failed child execution admitted by this invocation.
+    failure: Option<NcStatus>,
 }
 
 /// Retainable service storage contains only owned frames, resources and token state.
@@ -30,8 +32,6 @@ struct Storage {
     frame: RefCell<Option<Frame>>,
     /// Current imported assets borrowed consistently while measuring or placing one child.
     resources: SharedAssets,
-    /// First-error authority shared with retained geometry caches.
-    host: Rc<HostState>,
 }
 
 impl Storage {
@@ -42,14 +42,6 @@ impl Storage {
         }
         let frame = self.frame.try_borrow_mut().map_err(|_| UI_E_BUSY)?.take().ok_or(UI_E_BUSY)?;
         Ok(Access { storage: self, frame: Some(frame) })
-    }
-
-    /// Converts private copied geometry only after checking recursive component failures.
-    fn size(&self, size: Dimensioni) -> Result<Size, NcStatus> {
-        if let Some(error) = self.host.error.get() {
-            return Err(error);
-        }
-        Ok(Size { width: size.width, height: size.height })
     }
 }
 
@@ -65,6 +57,30 @@ impl Access<'_> {
     fn frame(&mut self) -> &mut Frame {
         self.frame.as_mut().expect("active layout method owns its frame")
     }
+    /// Validates the index against the last published count before opening a transaction.
+    fn index(&mut self, index: u32) -> Result<usize, NcStatus> {
+        if index >= self.frame().child_count {
+            return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
+        }
+        Ok(index as usize)
+    }
+
+    /// Settles one valid child request without losing a failure at the foreign policy boundary.
+    fn children<T>(
+        &mut self,
+        operation: impl FnOnce(&mut Frame, &mut crate::runtime::Children) -> Result<T, NcStatus>,
+    ) -> Result<T, NcStatus> {
+        let frame = self.frame();
+        if let Some(error) = frame.failure {
+            return Err(error);
+        }
+        let result = frame.children.take().and_then(|mut children| operation(frame, &mut children));
+        if let Err(error) = result {
+            frame.failure = Some(error);
+        }
+        result
+    }
+
     /// Rejects placement methods during a measurement invocation before any derived-state change.
     fn placement(&mut self) -> Result<&mut Frame, NcStatus> {
         let frame = self.frame();
@@ -87,47 +103,55 @@ struct Layout {
 impl ILayoutService for Layout {
     /// Reads cardinality from this invocation's actual child sequence.
     fn child_count(&self, scope: LayoutScope) -> Result<u32, NcStatus> {
-        let mut access = self.storage.take(scope)?;
-        Ok(access.frame().children.take()?.len() as u32)
+        self.storage.take(scope)?.children(|_, children| Ok(children.len() as u32))
     }
+
     /// Measures through the same node cache used by ordinary runtime traversal.
     fn measure_child(&self, scope: LayoutScope, index: u32, limits: LayoutLimits) -> Result<Size, NcStatus> {
         let mut access = self.storage.take(scope)?;
         let constraints = constraints(limits)?;
-        let mut children = access.frame().children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        // Child measurement invokes foreign widgets; retain the local immutable value
-        // and release the cache borrow before descending through their COM gates.
-        let resources = self.storage.resources.borrow().clone();
-        let size = node.measure(resources.bundle().skin(), resources.bundle().atlas(), constraints)?;
-        self.storage.size(size)
+        let index = access.index(index)?;
+        access.children(|_, children| {
+            // Hold only the immutable revision across foreign layout calls.
+            let resources = self.storage.resources.borrow().clone();
+            let node = children.get_mut(index).expect("validated scoped index");
+            let size = node.measure(resources.bundle().skin(), resources.bundle().atlas(), constraints)?;
+            Ok(Size { width: size.width, height: size.height })
+        })
     }
+
     /// Recurses with owned child storage and no runtime or node reference stored in COM.
     fn place_child(&self, scope: LayoutScope, index: u32, rect: Rect) -> Result<Size, NcStatus> {
         let mut access = self.storage.take(scope)?;
         if rect.width < 0 || rect.height < 0 {
             return Err(NC_E_INVALID_ARG);
         }
-        let frame = access.placement()?;
-        let mut children = frame.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        // Placement may recurse into foreign widgets with independent receivers.
-        let resources = self.storage.resources.borrow().clone();
-        let size = frame.placement.as_mut().expect("placement was checked").layout_node_ref(
-            node,
-            resources.bundle().skin(),
-            resources.bundle().atlas(),
-            local_rect(rect),
-        )?;
-        self.storage.size(size)
+        access.placement()?;
+        let index = access.index(index)?;
+        access.children(|frame, children| {
+            let node = children.get_mut(index).expect("validated scoped index");
+            let resources = self.storage.resources.borrow().clone();
+            let size = frame.placement.as_mut().expect("placement was checked").layout_node_ref(
+                node,
+                resources.bundle().skin(),
+                resources.bundle().atlas(),
+                local_rect(rect),
+            )?;
+            Ok(Size { width: size.width, height: size.height })
+        })
     }
+
     /// Exposes only a copied extent, never the child's runtime layout cache.
     fn child_content_size(&self, scope: LayoutScope, index: u32) -> Result<Size, NcStatus> {
         let mut access = self.storage.take(scope)?;
-        let children = access.placement()?.children.take()?;
-        let node = children.get(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        self.storage.size(node.state.layout.content_size)
+        access.placement()?;
+        let index = access.index(index)?;
+        access.children(|_, children| {
+            let size = children.get(index).expect("validated scoped index").state.layout.content_size;
+            Ok(Size { width: size.width, height: size.height })
+        })
     }
+
     /// Publishes responsive participation only during placement of the direct parent.
     fn set_participation(&self, scope: LayoutScope, index: u32, participation: LayoutParticipation) -> Result<(), NcStatus> {
         let mut access = self.storage.take(scope)?;
@@ -137,18 +161,23 @@ impl ILayoutService for Layout {
             LayoutParticipation::Hidden => crate::runtime::ChildParticipation::Hidden,
             _ => return Err(NC_E_INVALID_ARG),
         };
-        let mut children = access.placement()?.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        node.state.participation = participation;
-        Ok(())
+        access.placement()?;
+        let index = access.index(index)?;
+        access.children(|_, children| {
+            children.get_mut(index).expect("validated scoped index").state.participation = participation;
+            Ok(())
+        })
     }
+
     /// Records a changed shared placement dependency without exposing invalidation internals.
     fn child_placement_changed(&self, scope: LayoutScope, index: u32) -> Result<(), NcStatus> {
         let mut access = self.storage.take(scope)?;
-        let mut children = access.placement()?.children.take()?;
-        let node = children.get_mut(index as usize).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        node.state.invalidate_layout();
-        Ok(())
+        access.placement()?;
+        let index = access.index(index)?;
+        access.children(|_, children| {
+            children.get_mut(index).expect("validated scoped index").state.invalidate_layout();
+            Ok(())
+        })
     }
 }
 
@@ -162,13 +191,12 @@ pub(crate) struct LayoutService {
 }
 impl LayoutService {
     /// Allocates one service observing the runtime's single replaceable asset value.
-    pub(crate) fn new(resources: SharedAssets, host: Rc<HostState>) -> Self {
+    pub(crate) fn new(resources: SharedAssets) -> Self {
         let storage = Rc::new(Storage {
             active: Cell::new(0),
             next: Cell::new(0),
             frame: RefCell::new(None),
             resources,
-            host,
         });
         let service = Layout::from_value(Layout { storage: storage.clone() })
             .query()
@@ -179,8 +207,7 @@ impl LayoutService {
     /// Installs an owned nested scope; the previous token/frame is restored even on errors.
     fn begin(&self, children: &Rc<ChildStore>, placement: Option<LayoutTraversal>) -> Result<Invocation<'_>, NcStatus> {
         let token = self.storage.next.get().checked_add(1).ok_or(neocogi_com_sdk::NC_E_OUT_OF_RANGE)?;
-        children.open()?;
-        let frame = Frame { children: children.clone(), placement };
+        let frame = Frame { children: children.clone(), child_count: children.child_count()?, placement, failure: None };
         let previous = self.storage.frame.borrow_mut().replace(frame);
         let previous_token = self.storage.active.replace(token);
         self.storage.next.set(token);
@@ -202,11 +229,9 @@ impl LayoutService {
         let guard = self.begin(children, None)?;
         let mut policy = policy.clone();
         let result = policy.measure(guard.scope, bounds, self.service.as_com_ref());
-        // A component may accidentally ignore a failed child call; its error still prevents caching.
-        result.and_then(|size| {
-            children.open()?;
-            self.storage.size(Dimensioni::new(size.width, size.height))
-        })
+        let size = guard.finish(result)?;
+        children.open()?;
+        Ok(size)
     }
 
     /// Placement returns one copied output instead of exposing parent geometry through service setters.
@@ -219,12 +244,10 @@ impl LayoutService {
     ) -> Result<ContainerGeometry, NcStatus> {
         let guard = self.begin(children, Some(traversal.clone()))?;
         let mut policy = policy.clone();
-        let geometry = policy.place(guard.scope, content, self.service.as_com_ref())?;
+        let result = policy.place(guard.scope, content, self.service.as_com_ref());
+        let geometry = guard.finish(result)?;
         children.open()?;
         geometry.validate()?;
-        if let Some(error) = self.storage.host.error.get() {
-            return Err(error);
-        }
         Ok(geometry)
     }
 }
@@ -240,6 +263,14 @@ struct Invocation<'a> {
     /// Exact token passed to the current external container.
     scope: LayoutScope,
 }
+impl Invocation<'_> {
+    /// Rejects publication when an admitted child failed even if the provider chose another result.
+    fn finish<T>(self, result: Result<T, NcStatus>) -> Result<T, NcStatus> {
+        let failure = self.storage.frame.borrow().as_ref().expect("provider returned its active frame").failure;
+        failure.map_or(result, Err)
+    }
+}
+
 impl Drop for Invocation<'_> {
     /// Expires current authority before releasing collection identity or restoring its parent.
     fn drop(&mut self) {

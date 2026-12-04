@@ -63,7 +63,7 @@ pub(crate) fn create_storage(
         .query()
         .expect("metrics interface");
     let factory = Rc::new(crate::runtime::ui_node::node_factory::NodeFactory {
-        layout: crate::runtime::ui_node::layout_service::LayoutService::new(resources.clone(), state.clone()),
+        layout: crate::runtime::ui_node::layout_service::LayoutService::new(resources.clone()),
         topology_busy: Cell::new(false),
         state: state.clone(),
         host,

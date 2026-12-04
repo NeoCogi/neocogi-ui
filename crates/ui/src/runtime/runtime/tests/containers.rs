@@ -106,6 +106,14 @@ type RetainedScopes = Rc<RefCell<Vec<(ComPtr<ILayoutServiceAbi>, LayoutScope)>>>
 /// Optional adversarial action entered from a real generated mount or owner Drop.
 type TopologyProbe = Box<dyn FnOnce() -> Result<(), NcStatus>>;
 
+/// Provider results that can otherwise replace an admitted child's failure.
+#[derive(Clone, Copy)]
+enum FailedChildOutput {
+    Success,
+    LaterError,
+    InvalidGeometry,
+}
+
 /// Shared observations deliberately retain services and both active and expired authority tokens.
 #[derive(Default)]
 struct ContainerProbe {
@@ -133,10 +141,15 @@ struct ContainerProbe {
     fail_measure: Cell<bool>,
     /// Injects failure after placing children, before publishing parent geometry.
     fail_place: Cell<bool>,
+    /// Overrides what the enclosing provider returns after a real failed child call.
+    failed_child_output: Cell<Option<FailedChildOutput>>,
+    failed_child_overrides: Cell<u32>,
+    child_failure: Cell<Option<NcStatus>>,
     /// Demonstrates responsive parent-controlled subtree participation.
     hidden: Cell<bool>,
     /// Releases the private writer during placement to verify synchronous subtree destruction.
     abandon: Cell<bool>,
+    abandon_then_mask: Cell<bool>,
     /// Optional reentrant edit attempted inside mount validation's foreign call.
     mount_edit: RefCell<Option<WeakComBox<IChildrenEditorAbi>>>,
     /// Records actual input policy and delivery when enabled.
@@ -279,14 +292,26 @@ impl IContainerLayout for TestContainer {
         assert_eq!(layout.set_participation(scope, 0, LayoutParticipation::Active), Err(UI_E_BUSY));
         assert_eq!(layout.child_content_size(scope, 0), Err(UI_E_BUSY));
         if self.probe.fail_measure.get() {
-            return Err(NC_E_INVALID_ARG);
+            return Err(self.probe.child_failure.get().unwrap_or(NC_E_INVALID_ARG));
         }
         let count = layout.child_count(scope)?;
         assert_eq!(self.editor()?.view()?.child_count()?, count);
         let mut size = Size::default();
         for index in 0..count {
             assert!(self.editor()?.view()?.child(index).is_ok());
-            let child = layout.measure_child(scope, index, bounds)?;
+            let child = match layout.measure_child(scope, index, bounds) {
+                Err(error) if let Some(output) = self.probe.failed_child_output.get() => {
+                    assert_eq!(index, 0);
+                    assert_eq!(layout.measure_child(scope, 1, bounds), Err(error));
+                    self.probe.failed_child_overrides.set(self.probe.failed_child_overrides.get() + 1);
+                    return match output {
+                        FailedChildOutput::Success => Ok(Size { width: 10, height: 10 }),
+                        FailedChildOutput::LaterError => Err(NC_E_OUT_OF_RANGE),
+                        FailedChildOutput::InvalidGeometry => Ok(Size { width: -1, height: 10 }),
+                    };
+                }
+                result => result?,
+            };
             // A nested container's newer token must restore this parent token on return.
             assert_eq!(layout.child_count(scope)?, count);
             size.width = size.width.max(child.width);
@@ -311,16 +336,29 @@ impl IContainerLayout for TestContainer {
                 LayoutParticipation::Active
             };
             layout.set_participation(scope, index, participation)?;
-            layout.place_child(
-                scope,
-                index,
-                Rect {
-                    x: padding,
-                    y: padding + index as i32 * 30,
-                    width: (content.width - padding * 2).max(0),
-                    height: 30,
-                },
-            )?;
+            let rect = Rect {
+                x: padding,
+                y: padding + index as i32 * 30,
+                width: (content.width - padding * 2).max(0),
+                height: 30,
+            };
+            match layout.place_child(scope, index, rect) {
+                Err(error) if let Some(output) = self.probe.failed_child_output.get() => {
+                    assert_eq!(index, 0);
+                    assert_eq!(layout.place_child(scope, 1, rect), Err(error));
+                    self.probe.failed_child_overrides.set(self.probe.failed_child_overrides.get() + 1);
+                    let mut geometry = ContainerGeometry::new(content);
+                    return match output {
+                        FailedChildOutput::Success => Ok(geometry),
+                        FailedChildOutput::LaterError => Err(NC_E_OUT_OF_RANGE),
+                        FailedChildOutput::InvalidGeometry => {
+                            geometry.viewport.width = -1;
+                            Ok(geometry)
+                        }
+                    };
+                }
+                result => { result?; }
+            }
             assert_eq!(layout.child_count(scope)?, count);
             let content_size = layout.child_content_size(scope, index)?;
             assert!(content_size.height >= 0);
@@ -333,9 +371,13 @@ impl IContainerLayout for TestContainer {
             drop(editor);
             assert_eq!(view.child_count(), Err(UI_E_CLOSED));
             assert_eq!(child.properties(), Err(neocogi_com_sdk::NC_E_DROPPED));
+            if self.probe.abandon_then_mask.get() {
+                assert_eq!(layout.place_child(scope, 0, Rect::default()), Err(UI_E_CLOSED));
+                return Err(NC_E_OUT_OF_RANGE);
+            }
         }
         if self.probe.fail_place.get() {
-            return Err(NC_E_INVALID_ARG);
+            return Err(self.probe.child_failure.get().unwrap_or(NC_E_INVALID_ARG));
         }
         Ok(ContainerGeometry::new(content))
     }
@@ -638,6 +680,16 @@ fn failed_container_layout_retries_without_caching_failed_parent_geometry() {
 /// Destroying the exclusive writer expires views and destroys children when traversal unwinds.
 #[test]
 fn final_child_writer_release_during_layout_closes_retained_descendants() {
+    assert_final_child_writer_release_during_layout(false);
+}
+
+/// A previously valid index reaches the closed collection and settles ahead of the provider's result.
+#[test]
+fn layout_scope_keeps_closed_checkout_failure_after_final_writer_release() {
+    assert_final_child_writer_release_during_layout(true);
+}
+
+fn assert_final_child_writer_release_during_layout(mask_failure: bool) {
     let runtime = runtime();
     let (root, editor, probe) = container(&runtime, Rc::default());
     let leaf_owner = button(&runtime);
@@ -647,6 +699,7 @@ fn final_child_writer_release_during_layout_closes_retained_descendants() {
     drop(editor);
     let window = mount(&runtime, root).unwrap();
     probe.abandon.set(true);
+    probe.abandon_then_mask.set(mask_failure);
     assert_eq!(runtime.update(SIZE), Err(UI_E_CLOSED));
     assert_eq!(view.child_count(), Err(UI_E_CLOSED));
     assert_eq!(leaf.label().unwrap_err(), neocogi_com_sdk::NC_E_DROPPED);
@@ -1844,6 +1897,37 @@ fn reentrant_child_mount_rejects_update_before_consuming_queued_press() {
 
     ui.update(SIZE).unwrap();
     assert!(parent_probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { buttons: 1, .. })));
+}
+
+/// An outer COM layout provider cannot swallow a child error or continue to a sibling.
+#[test]
+fn layout_scope_keeps_first_child_failure_across_provider_results() {
+    for measuring in [true, false] {
+        for output in [FailedChildOutput::Success, FailedChildOutput::LaterError, FailedChildOutput::InvalidGeometry] {
+            let rt = runtime();
+            let (parent, editor, parent_probe) = container(&rt, Rc::default());
+            let (child, _, child_probe) = container(&rt, Rc::default());
+            let (sibling, _, sibling_probe) = container(&rt, Rc::default());
+            child_probe.fail_measure.set(measuring);
+            child_probe.fail_place.set(!measuring);
+            child_probe.child_failure.set(Some(neocogi_com_sdk::NC_E_DROPPED));
+            parent_probe.failed_child_output.set(Some(output));
+            editor.insert(0, child).unwrap();
+            editor.insert(1, sibling).unwrap();
+            let _window = mount(&rt, parent).unwrap();
+
+            assert_eq!(rt.update(SIZE), Err(neocogi_com_sdk::NC_E_DROPPED));
+            assert_eq!(parent_probe.failed_child_overrides.get(), 1);
+            if measuring {
+                assert_eq!(sibling_probe.measures.get(), 0);
+            }
+            assert_eq!(sibling_probe.placements.get(), 0);
+            child_probe.fail_measure.set(false);
+            child_probe.fail_place.set(false);
+            rt.update(SIZE).unwrap();
+            assert!(sibling_probe.placements.get() > 0);
+        }
+    }
 }
 
 /// A rejected mount leaves the frame, focused sibling, and offered owner intact.

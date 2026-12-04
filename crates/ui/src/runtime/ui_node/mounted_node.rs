@@ -156,9 +156,6 @@ impl ComNode {
             Ok(size) if size.width >= 0 && size.height >= 0 => Ok(Dimensioni::new(size.width, size.height)),
             result => {
                 let error = result.err().unwrap_or(NC_E_INVALID_ARG);
-                // Foreign container policy may ignore this returned failure; preserve the
-                // boundary guard as well as returning it through ordinary traversal.
-                self.services.state.fail(error);
                 // Keep the ancestor path dirty until a successful retry. A
                 // failed measurement must never become a cached zero preference.
                 self.mark_measurement_dirty();
@@ -187,8 +184,6 @@ impl ComNode {
                 Ok(())
             }
             Err(error) => {
-                // Retain the guard for external policy that discards a child Result.
-                self.services.state.fail(error);
                 self.mark_measurement_dirty();
                 current.invalidate_measurement();
                 Err(error)
