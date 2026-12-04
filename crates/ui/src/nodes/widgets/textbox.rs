@@ -294,7 +294,7 @@ pub(crate) fn textbox_update(
     let caret_width = ctx.atlas().get_text_size(font, &buf[..cursor_pos]).width;
     let textx = textbox_text_x(r, padding, text_metrics.width, caret_width);
 
-    let dragging = matches!(input, Some(UiInputEvent::MouseDrag { buttons, .. }) if buttons.intersects(MouseButton::LEFT));
+    let dragging = ctx.active() && matches!(input, Some(UiInputEvent::MouseDrag { buttons, .. }) if buttons.intersects(MouseButton::LEFT));
     if ctx.focused() && (dragging || mouse_pressed.intersects(MouseButton::LEFT) && ctx.mouse_over(r, mouse_pos)) {
         // Convert local click x into a UTF-8 boundary cursor position.
         let click_x = clamp_i64_to_i32(i64::from(mouse_pos.x) - (i64::from(textx) - i64::from(r.x)));
@@ -466,8 +466,9 @@ mod tests {
             if let UiInputEvent::Key { event } = event {
                 modifiers = event.modifiers;
             }
+            let active = matches!(event, UiInputEvent::MouseDown { .. } | UiInputEvent::MouseDrag { .. });
             let mut ctx =
-                WidgetUpdateCtx::new_with_interaction(bounds, bounds, &style, &atlas, true, false, focused, false, false, MouseButton::NONE, modifiers);
+                WidgetUpdateCtx::new_with_interaction(bounds, bounds, &style, &atlas, true, false, focused, false, active, MouseButton::NONE, modifiers);
             textbox.update(&mut ctx, Some(event)).unwrap();
         }
     }

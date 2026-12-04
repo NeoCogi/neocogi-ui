@@ -226,15 +226,11 @@ impl Slider {
         }
         let range = self.high - self.low;
         let pointer_pos = match input {
-            Some(
-                UiInputEvent::MouseMove { pos, .. }
-                | UiInputEvent::MouseDrag { pos, .. }
-                | UiInputEvent::MouseDown { pos, .. }
-                | UiInputEvent::MouseUp { pos, .. },
-            ) => Some(*pos),
+            Some(UiInputEvent::MouseDown { pos, button } ) if button.intersects(MouseButton::LEFT) => Some(*pos),
+            Some(UiInputEvent::MouseDrag { pos, buttons, .. }) if buttons.intersects(MouseButton::LEFT) => Some(*pos),
             _ => None,
         };
-        if ctx.focused()
+        if ctx.active()
             && ctx.mouse_buttons().intersects(MouseButton::LEFT)
             && let Some(pointer_pos) = pointer_pos
             && base.width > 0

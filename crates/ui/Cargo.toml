@@ -69,11 +69,6 @@ path = "tests/runtime/compositor_boundary.rs"
 required-features = ["test-support", "document"]
 
 [[test]]
-name = "image_api"
-path = "tests/runtime/image_api.rs"
-required-features = ["test-support"]
-
-[[test]]
 name = "ui"
 path = "tests/runtime/ui.rs"
 required-features = ["test-support"]

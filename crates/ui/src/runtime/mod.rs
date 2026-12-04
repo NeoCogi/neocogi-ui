@@ -103,7 +103,7 @@ mod guide_doctests {
     mod typography {}
 }
 
-pub use neocogi_ui::support::{assets, atlas, image, theme};
+pub use neocogi_ui::support::{assets, atlas, theme};
 use neocogi_ui::support::{boundary, math};
 #[cfg(all(test, feature = "test-support"))]
 #[path = "assets/tests.rs"]
@@ -127,7 +127,6 @@ pub use neocogi_ui::support::prelude;
 pub use atlas::{AtlasHandle, FontId, IconId};
 pub(crate) use window_manager::{PopupHandle, Window, WindowHandle, WindowOption};
 pub(crate) use menu::{Menu, MenuBar, MenuItem, MenuItemAccessError, MenuItemHandle, MenuItemMark, MenuItemParameters};
-pub use image::{ImageError, ImageSource, ImageStorageError, MAX_DECODED_RGBA_BYTES, load_image_bytes};
 pub use input::{Key, KeyEvent, KeyState, Modifiers, MouseButton};
 pub use math::{expand_rect, rect, vec2};
 pub use render::{NinePatch, NinePatchCell, NinePatchCells, NinePatchContent, NinePatchImage, SliceInsets, TextureError};

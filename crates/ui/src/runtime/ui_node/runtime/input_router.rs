@@ -641,8 +641,12 @@ impl InputRouter {
 
         let (options, keyboard, _) = node.data.policy();
         // Once captured, drag/release delivery cannot be vetoed by changing branch policy.
+        // Localize into content-local space so accepts_event agrees with update and paint.
         let captured_continuation = captured && matches!(&local_event, UiInputEvent::MouseDrag { .. } | UiInputEvent::MouseUp { .. });
-        let accepts_event = captured_continuation || node.data.accepts_event(&local_event);
+        let accepts_event = captured_continuation || {
+            let content_event = super::widget_context::localize_event(Vec2i::new(content_rect.x, content_rect.y), local_event.clone());
+            node.data.accepts_event(&content_event)
+        };
         let (rect, clip) = if node.is_container() {
             (content_rect, content_clip)
         } else {

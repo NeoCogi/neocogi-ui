@@ -247,21 +247,24 @@ impl DisplayList {
         if !vertices.len().is_multiple_of(3) {
             return Err(neocogi_com_sdk::NC_E_INVALID_ARG);
         }
-        for vertex in vertices {
-            translated_position(Vec2f::new(vertex.x, vertex.y), origin)?;
-        }
-        let offset = Vec2f::new(origin.x as f32, origin.y as f32);
+        let mut triangles = Vec::with_capacity(vertices.len() / 3);
         for triangle in vertices.as_chunks::<3>().0 {
-            let triangle = SolidTriangle::from(triangle.map(|vertex| {
+            let mut converted = [SolidVertex {
+                position: Vec2f::new(0.0, 0.0),
+                color: rs_math3d::color4b(0, 0, 0, 0),
+            }; 3];
+            for (slot, vertex) in converted.iter_mut().zip(triangle) {
+                let position = translated_position(Vec2f::new(vertex.x, vertex.y), origin)?;
                 let [r, g, b, a] = vertex.rgba.to_le_bytes();
-                SolidVertex {
-                    position: Vec2f::new(vertex.x, vertex.y),
+                *slot = SolidVertex {
+                    position,
                     color: rs_math3d::color4b(r, g, b, a),
-                }
-            }));
-            if let Some(range) = self.solid_geometry.append_triangles(&[triangle], offset)? {
-                self.push_solid_range(clip, range);
+                };
             }
+            triangles.push(SolidTriangle::from(converted));
+        }
+        if let Some(range) = self.solid_geometry.append_triangles(&triangles, Vec2i::new(0, 0))? {
+            self.push_solid_range(clip, range);
         }
         Ok(())
     }
@@ -317,14 +320,14 @@ impl DisplayList {
     /// Appends strongly typed solid triangles and records their valid contiguous range.
     pub fn push_solid_triangles(&mut self, clip: Recti, triangles: &[SolidTriangle]) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(core::mem::size_of_val(triangles), triangles.len().saturating_mul(3))?;
-        if let Some(range) = self.solid_geometry.append_triangles(triangles, Vec2f::new(0.0, 0.0))? {
+        if let Some(range) = self.solid_geometry.append_triangles(triangles, Vec2i::new(0, 0))? {
             self.push_solid_range(clip, range);
         }
         Ok(())
     }
 
     /// Tessellates and records one translated thick line.
-    pub fn push_line(&mut self, clip: Recti, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
+    pub fn push_line(&mut self, clip: Recti, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2i) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained(2 * core::mem::size_of::<SolidTriangle>(), 6)?;
         if let Some(range) = self.solid_geometry.append_line(from, to, width, color, offset)? {
             self.push_solid_range(clip, range);
@@ -333,7 +336,7 @@ impl DisplayList {
     }
 
     /// Tessellates and records one translated simple polygon.
-    pub fn push_polygon(&mut self, clip: Recti, points: &[Vec2f], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
+    pub fn push_polygon(&mut self, clip: Recti, points: &[Vec2f], color: Color4b, offset: Vec2i) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         if let Some(range) = self.solid_geometry.append_polygon(points, color, offset)? {
             self.push_solid_range(clip, range);
@@ -342,7 +345,7 @@ impl DisplayList {
     }
 
     /// Copies validated integer pixels directly into the one fixed-point polygon workspace.
-    pub fn push_integer_polygon(&mut self, clip: Recti, points: &[neocogi_ui::Point], color: Color4b, offset: Vec2f) -> Result<(), neocogi_com_sdk::NcStatus> {
+    pub fn push_integer_polygon(&mut self, clip: Recti, points: &[neocogi_ui::Point], color: Color4b, offset: Vec2i) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         let points = points.iter().map(|point| Vec2f::new(point.x as f32, point.y as f32));
         if let Some(range) = self.solid_geometry.append_polygon_points(points, color, offset)? {
@@ -357,7 +360,7 @@ impl DisplayList {
         clip: Recti,
         points: &[neocogi_ui::abi::core::PaintPoint],
         color: Color4b,
-        offset: Vec2f,
+        offset: Vec2i,
     ) -> Result<(), neocogi_com_sdk::NcStatus> {
         self.reserve_retained_polygon(points.len())?;
         let points = points.iter().map(|point| Vec2f::new(point.x, point.y));
@@ -426,7 +429,8 @@ fn same_rect(left: Recti, right: Recti) -> bool {
 mod tests {
     use super::*;
     use crate::support::test_support::test_atlas;
-    use crate::support::{color, color4b};
+    use crate::support::color;
+    use rs_math3d::color4b;
 
     fn triangle_at(offset: f32) -> SolidTriangle {
         SolidTriangle::new(
@@ -597,7 +601,7 @@ mod tests {
         );
         let points = vec![Vec2f::new(f32::NAN, 0.0); neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS + 1];
         assert_eq!(
-            list.push_polygon(clip, &points, color4b(1, 2, 3, 255), Vec2f::default()),
+            list.push_polygon(clip, &points, color4b(1, 2, 3, 255), Vec2i::default()),
             Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE)
         );
         assert_eq!(list.text.capacity(), 0);

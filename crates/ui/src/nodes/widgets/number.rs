@@ -166,7 +166,7 @@ impl Number {
             }
         }
         if !number_textbox_update(ctx, input, &mut self.edit, self.precision, font, &mut self.value, self.runtime.state.host())
-            && ctx.focused()
+            && ctx.active()
             && ctx.mouse_buttons().intersects(MouseButton::LEFT)
             && let Some(UiInputEvent::MouseDrag { delta, .. }) = input
         {

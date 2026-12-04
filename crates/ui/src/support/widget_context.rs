@@ -763,8 +763,8 @@ impl<'a> WidgetPaintCtx<'a> {
         }
     }
 
-    /// Draws one menu part using its menu-specific state.
-    pub fn draw_menu_state(&mut self, role: MenuRole, state: MenuState, rect: Recti) -> Option<Recti> {
+    /// Draws one menu part on the frame-backed painter path used by runtime menu rendering.
+    pub(crate) fn draw_menu_state(&mut self, role: MenuRole, state: MenuState, rect: Recti) -> Option<Recti> {
         // The Open state remains confined to menu rendering.
         let patch = self.common.style.menu(role, state).patch;
         let mut painter = self.painter();

@@ -53,7 +53,7 @@ The replacement coverage is organized by observable behavior:
 | Layer order, root families, clipping, modal scopes, popup dismissal, chrome movement/resize and window events | `src/runtime/tests/retained/policies.rs` and pure `root_chrome` geometry tests |
 | Tab order, exclusive capture, removal/replacement, cancellation and visibility | `src/runtime/tests/retained/policies.rs` |
 | Partial-paint cleanup and subsequent successful submission | `src/runtime/tests.rs` and `retained/resources.rs` |
-| Image ownership, failed edits, texture dimensions, stream ordering and clipping | `src/runtime/tests/images.rs`, `src/render/compositor/tests.rs` and `tests/image_api.rs` |
+| Image ownership, failed edits, texture dimensions, stream ordering and clipping | `src/runtime/tests/images.rs` and `src/render/compositor/tests.rs` |
 | Text fallback/newlines, nine-patches, triangle attributes and both windings, hidden draws and extreme integer rectangles | `src/render/compositor/tests.rs` |
 | Atomic asset installation, catalog identity, measurement revision and failed upload | `src/assets/tests.rs` |
 | Shared factory with distinct resource revisions or unrelated catalogs, failed/successful installation, independent closure, and overlapping standalone frames | `tests/compositor_boundary.rs` |

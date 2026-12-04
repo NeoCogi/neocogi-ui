@@ -212,9 +212,8 @@ impl<'a> Painter<'a> {
         if !self.has_visible_bounds([from, to].into_iter(), width)? {
             return Ok(());
         }
-        let offset = Vec2f::new(self.origin.x as f32, self.origin.y as f32);
         self.list
-            .push_line(self.clip, from, to, width, color4b(color.r, color.g, color.b, color.a), offset)?;
+            .push_line(self.clip, from, to, width, color4b(color.r, color.g, color.b, color.a), self.origin)?;
         Ok(())
     }
 
@@ -237,8 +236,7 @@ impl<'a> Painter<'a> {
         if !self.has_visible_bounds(points.iter().copied(), 0.0)? {
             return Ok(());
         }
-        let offset = Vec2f::new(self.origin.x as f32, self.origin.y as f32);
-        self.list.push_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), offset)?;
+        self.list.push_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), self.origin)?;
         Ok(())
     }
 
@@ -256,9 +254,8 @@ impl<'a> Painter<'a> {
         if !self.has_visible_bounds(points.iter().map(|p| Vec2f::new(p.x as f32, p.y as f32)), 0.0)? {
             return Ok(());
         }
-        let offset = Vec2f::new(self.origin.x as f32, self.origin.y as f32);
         self.list
-            .push_integer_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), offset)
+            .push_integer_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), self.origin)
     }
 
     /// Tessellates copied COM polygon points directly into this painter's retained frame storage.
@@ -275,9 +272,8 @@ impl<'a> Painter<'a> {
         if !self.has_visible_bounds(points.iter().map(|p| Vec2f::new(p.x, p.y)), 0.0)? {
             return Ok(());
         }
-        let offset = Vec2f::new(self.origin.x as f32, self.origin.y as f32);
         self.list
-            .push_contract_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), offset)?;
+            .push_contract_polygon(self.clip, points, color4b(color.r, color.g, color.b, color.a), self.origin)?;
         Ok(())
     }
 

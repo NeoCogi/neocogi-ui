@@ -273,7 +273,7 @@ pub(super) fn number_textbox_update(
         && ctx.modifiers().intersects(Modifiers::SHIFT)
         && ctx.hovered();
 
-    if shift_click {
+    if !edit.editing && shift_click {
         edit.editing = true;
         edit.text_editing = super::editing::Editing::default();
         edit.buf.clear();

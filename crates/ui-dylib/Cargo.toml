@@ -22,7 +22,6 @@ builder = ["gfx", "neocogi-ui/builder"]
 font-dialog = ["ui", "neocogi-ui/font-dialog"]
 skin = ["neocogi-ui/skin"]
 theme-json = ["skin", "neocogi-ui/theme-json"]
-document = ["neocogi-ui/document"]
 
 [dependencies]
 neocogi-ui.workspace = true

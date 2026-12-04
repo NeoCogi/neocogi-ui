@@ -9,6 +9,8 @@ mod bindings {
 
 use std::sync::mpsc::Receiver;
 
+use crate::nodes::math::RectExt;
+
 use neocogi_com_sdk::{ComBox, ComPtr, ComStringExt, NcCopyFromBufferOffset, NcStatus, WeakComBox, com_object};
 use neocogi_ui::abi::core::*;
 use neocogi_ui::abi::nodes::{ColorPicker, ColorPickerAbi, ColorPickerValue, ColorPickerVtblFor, TextboxAbi};
@@ -217,8 +219,9 @@ impl ContainerWidget for Picker {
             preview: Recti::new(preview_left, hex_y + 4, preview_right - preview_left, row - 8),
             status_y: hex_y + row + 2,
         };
+        let origin = Vec2i::new(rect.x, rect.y);
         for (index, bounds) in geometry.tracks.into_iter().chain([geometry.hex]).enumerate() {
-            ctx.layout_child(index, bounds)?;
+            ctx.layout_child(index, bounds.translated(origin))?;
         }
         ctx.set_content_size(Dimensioni::new(rect.width, rect.height));
         ctx.set_child_overflow_propagation(false);

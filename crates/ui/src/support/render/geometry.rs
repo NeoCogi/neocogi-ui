@@ -38,7 +38,7 @@ pub static UNCLIPPED_RECT: Recti = Recti {
 };
 use neocogi_com_sdk::{NcStatus, NC_E_INVALID_ARG, NC_E_OUT_OF_RANGE};
 use neocogi_ui::geometry::{self, WidePoint, WideScalar};
-use rs_math3d::{Color4b, RealVector, Recti, Scalar, Vec2f, Vector};
+use rs_math3d::{Color4b, RealVector, Recti, Scalar, Vec2f, Vec2i, Vector};
 use std::ops::Range;
 
 /// Final float vertex produced after checked fixed-point UI geometry calculations.
@@ -141,8 +141,8 @@ impl SolidGeometry {
     }
 
     /// Checks a complete external batch before mutating the arena, then quantizes positions once.
-    pub fn append_triangles(&mut self, triangles: &[SolidTriangle], offset: Vec2f) -> Result<Option<SolidTriangleRange>, NcStatus> {
-        let offset = geometry::wide_fractional_point(offset)?;
+    pub fn append_triangles(&mut self, triangles: &[SolidTriangle], offset: Vec2i) -> Result<Option<SolidTriangleRange>, NcStatus> {
+        let offset = WidePoint::new(geometry::wide_integer(offset.x), geometry::wide_integer(offset.y));
         for triangle in triangles {
             for vertex in triangle.vertices() {
                 translated(geometry::wide_fractional_point(vertex.position)?, offset)?;
@@ -161,11 +161,11 @@ impl SolidGeometry {
     }
 
     /// Normalizes and expands one line entirely in checked fixed-point math.
-    pub fn append_line(&mut self, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2f) -> Result<Option<SolidTriangleRange>, NcStatus> {
+    pub fn append_line(&mut self, from: Vec2f, to: Vec2f, width: f32, color: Color4b, offset: Vec2i) -> Result<Option<SolidTriangleRange>, NcStatus> {
         let Some(points) = Self::line_points(from, to, width)? else {
             return Ok(None);
         };
-        let offset = geometry::wide_fractional_point(offset)?;
+        let offset = WidePoint::new(geometry::wide_integer(offset.x), geometry::wide_integer(offset.y));
         // Validate all expanded/transformed positions before publishing either triangle.
         let [a, b, c, d] = [
             translated(points[0], offset)?,
@@ -180,7 +180,7 @@ impl SolidGeometry {
     }
 
     /// Admits finite, bounded fractional points before shared fixed-point polygon tessellation.
-    pub fn append_polygon(&mut self, points: &[Vec2f], color: Color4b, offset: Vec2f) -> Result<Option<SolidTriangleRange>, NcStatus> {
+    pub fn append_polygon(&mut self, points: &[Vec2f], color: Color4b, offset: Vec2i) -> Result<Option<SolidTriangleRange>, NcStatus> {
         self.append_polygon_points(points.iter().copied(), color, offset)
     }
 
@@ -189,12 +189,12 @@ impl SolidGeometry {
         &mut self,
         points: impl ExactSizeIterator<Item = Vec2f>,
         color: Color4b,
-        offset: Vec2f,
+        offset: Vec2i,
     ) -> Result<Option<SolidTriangleRange>, NcStatus> {
         if points.len() > neocogi_platform_contracts::render::abi::MAX_POLYGON_POINTS {
             return Err(NC_E_OUT_OF_RANGE);
         }
-        let offset = geometry::wide_fractional_point(offset)?;
+        let offset = WidePoint::new(geometry::wide_integer(offset.x), geometry::wide_integer(offset.y));
         let start = self.triangles.len();
         let result = self.triangulate(points, color, offset);
         if !matches!(result, Ok(Some(_))) {
@@ -502,7 +502,7 @@ mod tests {
 
     fn test_polygon(points: &[Vec2f]) -> Vec<SolidTriangle> {
         let mut geometry = SolidGeometry::new();
-        geometry.append_polygon(points, white(), Vec2f::new(0.0, 0.0)).unwrap();
+        geometry.append_polygon(points, white(), Vec2i::new(0, 0)).unwrap();
         geometry.triangles().to_vec()
     }
 
@@ -562,7 +562,7 @@ mod tests {
             .append_polygon(
                 &[Vec2f::new(0.0, 0.0), Vec2f::new(10.0, 0.0), Vec2f::new(10.0, 10.0), Vec2f::new(0.0, 10.0)],
                 white(),
-                Vec2f::new(0.0, 0.0),
+                Vec2i::new(0, 0),
             )
             .unwrap();
         let capacity = geometry.polygon_capacity();
@@ -573,7 +573,7 @@ mod tests {
             .append_polygon(
                 &[Vec2f::new(0.0, 0.0), Vec2f::new(5.0, 0.0), Vec2f::new(0.0, 5.0)],
                 white(),
-                Vec2f::new(0.0, 0.0),
+                Vec2i::new(0, 0),
             )
             .unwrap();
         assert_eq!(geometry.triangles().len(), 1);
@@ -587,12 +587,12 @@ mod tests {
             .append_polygon(
                 &[Vec2f::new(0.0, 0.0), Vec2f::new(10.0, 0.0), Vec2f::new(10.0, 10.0), Vec2f::new(0.0, 10.0)],
                 white(),
-                Vec2f::new(5.0, 7.0),
+                Vec2i::new(5, 7),
             )
             .expect("valid polygon")
             .expect("nondegenerate polygon");
         let line = geometry
-            .append_line(Vec2f::new(0.0, 20.0), Vec2f::new(10.0, 20.0), 2.0, white(), Vec2f::new(5.0, 7.0))
+            .append_line(Vec2f::new(0.0, 20.0), Vec2f::new(10.0, 20.0), 2.0, white(), Vec2i::new(5, 7))
             .expect("valid line")
             .expect("nonzero line");
 
@@ -618,7 +618,7 @@ mod tests {
     fn thick_and_zero_length_lines_emit_complete_quads() {
         for (from, to) in [(Vec2f::new(0.0, 0.0), Vec2f::new(10.0, 0.0)), (Vec2f::new(5.0, 5.0), Vec2f::new(5.0, 5.0))] {
             let mut geometry = SolidGeometry::new();
-            geometry.append_line(from, to, 2.0, white(), Vec2f::new(0.0, 0.0)).unwrap().unwrap();
+            geometry.append_line(from, to, 2.0, white(), Vec2i::new(0, 0)).unwrap().unwrap();
             assert_eq!(geometry.triangles().len(), 2);
             assert!(geometry.triangles().iter().all(|triangle| triangle.vertices().len() == 3));
         }
@@ -650,26 +650,26 @@ mod tests {
         let mut geometry = SolidGeometry::new();
         for x in [i32::MIN as f32, 1e20, f32::MAX] {
             assert!(matches!(
-                geometry.append_line(Vec2f::new(x, 10.0), Vec2f::new(1000.0, 10.0), 2.0, white(), Vec2f::new(0.0, 0.0)),
+                geometry.append_line(Vec2f::new(x, 10.0), Vec2f::new(1000.0, 10.0), 2.0, white(), Vec2i::new(0, 0)),
                 Err(NC_E_OUT_OF_RANGE)
             ));
             assert!(geometry.is_empty());
         }
         assert!(matches!(
-            geometry.append_line(Vec2f::new(131_072.0, 10.0), Vec2f::new(131_072.0, 20.0), 2.0, white(), Vec2f::new(0.0, 0.0)),
+            geometry.append_line(Vec2f::new(131_072.0, 10.0), Vec2f::new(131_072.0, 20.0), 2.0, white(), Vec2i::new(0, 0)),
             Err(NC_E_OUT_OF_RANGE)
         ));
         assert!(matches!(
             geometry.append_polygon(
                 &[Vec2f::new(0.0, 0.0), Vec2f::new(f32::NAN, 0.0), Vec2f::new(1.0, 1.0)],
                 white(),
-                Vec2f::new(0.0, 0.0)
+                Vec2i::new(0, 0)
             ),
             Err(NC_E_INVALID_ARG)
         ));
         assert!(geometry.is_empty());
         geometry
-            .append_line(Vec2f::new(-131_000.0, 10.0), Vec2f::new(131_000.0, 10.0), 1.5, white(), Vec2f::new(0.0, 0.0))
+            .append_line(Vec2f::new(-131_000.0, 10.0), Vec2f::new(131_000.0, 10.0), 1.5, white(), Vec2i::new(0, 0))
             .unwrap()
             .unwrap();
         let ys: Vec<_> = geometry.triangles().iter().flat_map(|t| t.vertices()).map(|v| v.position.y).collect();
@@ -677,5 +677,30 @@ mod tests {
             ys.iter().copied().fold(f32::NEG_INFINITY, f32::max) - ys.iter().copied().fold(f32::INFINITY, f32::min),
             1.5
         );
+    }
+
+    /// Virtual integer origins beyond ±131_072 project valid local geometry back into visible space.
+    #[test]
+    fn virtual_integer_origin_beyond_coordinate_limit_projects_visible_solid_primitives() {
+        let mut geometry = SolidGeometry::new();
+        let origin = Vec2i::new(131_073, -135_000);
+        let line = geometry
+            .append_line(Vec2f::new(-131_000.0, 131_000.0), Vec2f::new(-130_950.0, 131_000.0), 2.0, white(), origin)
+            .expect("projected line is inside visible bounds")
+            .expect("non-empty line");
+        assert_eq!(line.as_range(), 0..2);
+        let poly = geometry
+            .append_polygon(
+                &[
+                    Vec2f::new(-131_000.0, 131_000.0),
+                    Vec2f::new(-130_950.0, 131_000.0),
+                    Vec2f::new(-130_950.0, 131_020.0),
+                ],
+                white(),
+                origin,
+            )
+            .expect("projected polygon is inside visible bounds")
+            .expect("non-empty polygon");
+        assert_eq!(poly.as_range(), 2..3);
     }
 }

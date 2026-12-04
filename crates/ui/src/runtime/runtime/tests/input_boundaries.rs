@@ -2291,3 +2291,111 @@ fn leaf_factory_enforces_mutation_phase_and_validates_properties_at_construction
     ui.update(SIZE).unwrap();
     assert_eq!(measure_status.get(), Some(UI_E_BUSY));
 }
+
+/// Slider with NO_POINTER_FOCUS drags cleanly without stealing focus, and focused sliders ignore uncaptured drags.
+#[test]
+fn slider_no_pointer_focus_drags_and_focused_slider_ignores_uncaptured_drag() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let editor = ui.widgets().textbox_unobserved("hi").unwrap();
+    let editor_handle = editor.handle();
+    let editor_node = editor.node_interface().unwrap();
+    let slider = ui
+        .widgets()
+        .slider_unobserved(neocogi_ui::SliderOptions {
+            value: 0.0,
+            low: 0.0,
+            high: 100.0,
+            step: 1.0,
+            precision: 0,
+        })
+        .unwrap();
+    let slider_handle = slider.handle();
+    let mut slider_node = slider.node_interface().unwrap();
+    slider_node.set_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+
+    let mut col = ui.widgets().linear(FlowDirection::TopToBottom, CrossSize::Stretch).unwrap();
+    col.insert(0, editor, LinearEdge::new(LayoutTrack::Fixed { extent: 28 })).unwrap();
+    col.insert(1, slider, LinearEdge::new(LayoutTrack::Fixed { extent: 28 })).unwrap();
+    let window = ui.window("Slider drag", RECT, col).unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Focus the textbox, then drag the NO_POINTER_FOCUS slider.
+    window.focus_widget(editor_node.as_com_ref()).unwrap();
+    ui.update(SIZE).unwrap();
+    let start = Point { x: RECT.x + 20, y: RECT.y + 66 };
+    let end = Point { x: RECT.x + 100, y: RECT.y + 66 };
+    ui.input(UiInput::Pointer(start), "").unwrap();
+    ui.input(UiInput::Down { position: start, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Pointer(end), "").unwrap();
+    ui.input(UiInput::Up { position: end, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    let after_drag = slider_handle.value().unwrap();
+    assert!(after_drag > 20.0, "NO_POINTER_FOCUS slider must adjust on drag, got {after_drag}");
+
+    // Textbox must still own keyboard focus.
+    ui.input(UiInput::Text, "!").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(editor_handle.text().unwrap(), "hi!");
+
+    // Now allow focus on slider, focus it, press outside on inert background, and drag across slider.
+    slider_node.clear_flags(WidgetOptions::NO_POINTER_FOCUS).unwrap();
+    ui.update(SIZE).unwrap();
+    window.focus_widget(slider_node.as_com_ref()).unwrap();
+    ui.update(SIZE).unwrap();
+    let outside = Point { x: RECT.x + RECT.width + 50, y: RECT.y + 66 };
+    ui.input(UiInput::Pointer(outside), "").unwrap();
+    ui.input(UiInput::Down { position: outside, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Pointer(start), "").unwrap();
+    ui.input(UiInput::Up { position: start, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(slider_handle.value().unwrap(), after_drag, "uncaptured drag must not move focused slider");
+}
+
+/// Shift+Click inside an already-active inline numeric editor preserves the in-progress buffer.
+#[test]
+fn shift_click_inside_active_numeric_edit_preserves_buffer() {
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(runtime()).unwrap();
+    let number = ui
+        .widgets()
+        .number_unobserved(neocogi_ui::NumberOptions {
+            value: 10.0,
+            step: 1.0,
+            precision: 0,
+        })
+        .unwrap();
+    let number_handle = number.handle();
+    let _window = ui.window("Numeric shift click", RECT, number).unwrap();
+    ui.update(SIZE).unwrap();
+
+    let pos = Point { x: RECT.x + 30, y: RECT.y + 40 };
+    // Shift+Click enters inline editing.
+    ui.input(UiInput::Pointer(pos), "").unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Shift,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 4,
+        }),
+        "",
+    )
+    .unwrap();
+    ui.input(UiInput::Down { position: pos, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Up { position: pos, buttons: 1 }, "").unwrap();
+    ui.update(SIZE).unwrap();
+
+    // Type a new digit and Shift+Click again while editing; buffer must NOT reset to "10".
+    ui.input(UiInput::Text, "5").unwrap();
+    ui.input(UiInput::Down { position: Point { x: pos.x - 10, y: pos.y }, buttons: 1 }, "").unwrap();
+    ui.input(UiInput::Up { position: Point { x: pos.x - 10, y: pos.y }, buttons: 1 }, "").unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::Enter,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    ui.update(SIZE).unwrap();
+    assert_eq!(number_handle.value().unwrap(), 105.0);
+}

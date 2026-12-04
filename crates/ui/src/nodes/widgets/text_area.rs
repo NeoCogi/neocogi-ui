@@ -507,7 +507,7 @@ fn textarea_update(ctx: &mut WidgetUpdateCtx<'_>, input: Option<&UiInputEvent>, 
     }
     let pointer = match input {
         Some(UiInputEvent::MouseDown { pos, button }) if button.intersects(MouseButton::LEFT) && ctx.mouse_over(layout.bounds, *pos) => Some((*pos, false)),
-        Some(UiInputEvent::MouseDrag { pos, buttons, .. }) if buttons.intersects(MouseButton::LEFT) => Some((*pos, true)),
+        Some(UiInputEvent::MouseDrag { pos, buttons, .. }) if ctx.active() && buttons.intersects(MouseButton::LEFT) => Some((*pos, true)),
         _ => None,
     };
     if ctx.focused()

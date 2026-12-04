@@ -180,11 +180,21 @@ pub fn build_text_lines(buf: &str, wrap: TextWrap, max_width: i32, font: FontId,
     }
 
     let mut line_start = 0;
-    for (idx, ch) in buf.char_indices() {
-        if ch == '\n' {
-            // `idx` is a UTF-8 boundary from `char_indices`, so slicing remains valid.
-            push_wrapped_line(&mut lines, buf, line_start..idx, wrap, max_width, font, atlas);
-            line_start = idx + ch.len_utf8();
+    let bytes = buf.as_bytes();
+    let mut idx = 0;
+    while idx < bytes.len() {
+        match bytes[idx] {
+            b'\n' => {
+                push_wrapped_line(&mut lines, buf, line_start..idx, wrap, max_width, font, atlas);
+                idx += 1;
+                line_start = idx;
+            }
+            b'\r' => {
+                push_wrapped_line(&mut lines, buf, line_start..idx, wrap, max_width, font, atlas);
+                idx += if bytes.get(idx + 1) == Some(&b'\n') { 2 } else { 1 };
+                line_start = idx;
+            }
+            _ => idx += 1,
         }
     }
 
@@ -201,7 +211,7 @@ pub fn build_text_lines(buf: &str, wrap: TextWrap, max_width: i32, font: FontId,
 /// Builds display lines for read-only text, suppressing the extra visual row after a final newline.
 pub fn build_display_text_lines(buf: &str, wrap: TextWrap, max_width: i32, font: FontId, atlas: &AtlasHandle) -> Vec<TextLine> {
     let mut lines = build_text_lines(buf, wrap, max_width, font, atlas);
-    if buf.ends_with('\n') && lines.last().is_some_and(|last| last.start == buf.len() && last.end == buf.len()) {
+    if (buf.ends_with('\n') || buf.ends_with('\r')) && lines.last().is_some_and(|last| last.start == buf.len() && last.end == buf.len()) {
         lines.pop();
     }
     lines
@@ -408,8 +418,10 @@ mod tests {
                         for (index, line) in lines.iter().enumerate() {
                             let slice = &text[line.start..line.end];
                             assert_eq!(line.width, atlas.get_text_size(font, slice).width, "{text:?}, {wrap:?}, {width}");
-                            if index > 0 && text.as_bytes().get(lines[index - 1].end) == Some(&b'\n') {
-                                restored.push('\n');
+                            if index > 0 {
+                                let gap = &text[lines[index - 1].end..line.start];
+                                assert!(matches!(gap, "" | "\n" | "\r" | "\r\n"), "unexpected line gap {gap:?}");
+                                restored.push_str(gap);
                             }
                             restored.push_str(slice);
                         }
@@ -418,6 +430,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn cr_and_crlf_split_lines_and_suppress_trailing_display_row() {
+        let atlas = metric_atlas(|_| (8, 8));
+        let font = atlas.font_id("body").unwrap();
+        for (input, expected) in [("a\rb", &["a", "b"][..]), ("a\r\nb", &["a", "b"][..]), ("a\r\nb\r", &["a", "b", ""][..])] {
+            let lines = build_text_lines(input, TextWrap::None, i32::MAX, font, &atlas);
+            let slices: Vec<&str> = lines.iter().map(|line| &input[line.start..line.end]).collect();
+            assert_eq!(slices, expected, "input={input:?}");
+            assert!(slices.iter().all(|s| !s.contains('\r') && !s.contains('\n')));
+        }
+        let display_cr = build_display_text_lines("a\r", TextWrap::None, i32::MAX, font, &atlas);
+        assert_eq!(display_cr.len(), 1);
+        let display_crlf = build_display_text_lines("a\r\n", TextWrap::None, i32::MAX, font, &atlas);
+        assert_eq!(display_crlf.len(), 1);
     }
 
     /// A normal word followed by character fallback must use the same pen/extent policy.
