@@ -103,7 +103,14 @@ stateDiagram-v2
 
 A method must not destroy its own owner or an ancestor while executing. The UI
 checks the actual subtree's borrow state before committing removal and reports
-`UI_E_BUSY` on reentry; it does not mark a parent closed first. A widget reports
+`UI_E_BUSY` on reentry before marking a parent closed. A structural edit also
+keeps engine traversal and other edits on the same host busy from attachment
+preparation through publishing child ownership and returning the collection,
+including synchronous destruction of displaced owners. This gate covers
+engine-backed queries, input enqueueing, render, and shutdown. Read-only
+collection count can return its last published copy while indexed access to
+a checked-out collection returns Busy. A provider can still initialize the
+admitted mount and read its host identity and immutable resources. A widget reports
 close intent through its existing parent channel. The parent decides after the
 method returns; the runtime does not automatically approve requests. Cross-thread
 Drop may wait; it must not hold a resource that the

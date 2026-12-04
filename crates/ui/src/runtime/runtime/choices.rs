@@ -11,10 +11,14 @@ pub(crate) fn create_choice_menu(
     menu_text: NcCopyFromBufferOffset<'_, u8>,
     entries: NcCopyFromBufferOffset<'_, ChoiceMenuEntry>,
     selection: ChoiceSelection,
-    queue: Option<ComPtr<neocogi_ui::abi::core::IEventReceiverAbi>>,
+    events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
 ) -> Result<ComPtr<IChoiceMenuAbi>, NcStatus> {
     storage.open()?;
     storage.factory.host.check_mutation()?;
+    storage.factory.check_tree_idle()?;
+    let queue = events.to_owned()?.into_queue();
+    // A foreign retain can close the runtime before ownership is checked out.
+    storage.open()?;
 
     // Copy every foreign input before any manager mutation, leaving validation failure atomic.
     let parent = storage.parent(parent)?;

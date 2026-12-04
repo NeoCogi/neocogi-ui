@@ -76,6 +76,14 @@ enum Placement {
 impl RuntimeStorage {
     /// Resolves an actual manager-owned COM identity without trusting caller-provided numeric IDs.
     pub(super) fn parent(&self, parent: ComRef<'_, IWindowAbi>) -> Result<WindowHandle, NcStatus> {
+        self.factory.check_tree_idle()?;
+        let parent = self.parent_identity(parent)?;
+        self.factory.check_tree_idle()?;
+        Ok(parent)
+    }
+
+    /// Authenticates an identity within an admitted creation or a separately checked read.
+    fn parent_identity(&self, parent: ComRef<'_, IWindowAbi>) -> Result<WindowHandle, NcStatus> {
         let identity: ComPtr<IUnknown> = parent.try_add_ref()?.query()?;
         self.mounts
             .borrow()
@@ -95,7 +103,7 @@ impl RuntimeStorage {
     /// Shares all attachment validation and ownership transfer across concrete creation methods.
     fn create(
         self: &Rc<Self>,
-        placement: Placement,
+        prepare_placement: impl FnOnce() -> Result<Placement, NcStatus>,
         title: NcCopyFromBufferOffset<'_, u8>,
         rect: Rect,
         root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
@@ -105,6 +113,8 @@ impl RuntimeStorage {
             neocogi_ui::geometry::rectangle(rect)?;
             let title = checked_title(title)?;
             let context = self.context()?;
+            let edit = self.factory.begin_topology_edit()?;
+            let placement = prepare_placement()?;
             self.prune_mounts(&context.window_manager);
             match &placement {
                 Placement::Window(WindowPlacement::Root, _) => {}
@@ -127,14 +137,14 @@ impl RuntimeStorage {
                 Err(neocogi_com_sdk::NC_E_NOINTERFACE) => None,
                 Err(status) => return Err(status),
             };
-            Ok((title, context, content_layout))
+            Ok((edit, placement, title, context, content_layout))
         })();
-        let (title, mut context, content_layout) = match prepared {
+        let (edit, placement, title, mut context, content_layout) = match prepared {
             Ok(prepared) => prepared,
             Err(status) => return Err((status, root)),
         };
         // Root windows and child collections use the same checked mount boundary.
-        let node = self.factory.mount_node(root, None)?;
+        let node = self.factory.mount_node(&edit, root, None)?;
         let manager = &mut context.window_manager;
         let (identity, surface) = match placement {
             Placement::Window(placement, queue) => LogicalWindow::create(
@@ -164,21 +174,18 @@ impl RuntimeStorage {
         rect: Rect,
         root: ComBox<IWidgetAbi>,
         events: NcValueRef<'_, EventBinding>,
-        controller: Option<WeakComBox<IModalControllerAbi>>,
+        binding: Option<NcValueRef<'_, ModalControllerBinding>>,
     ) -> Result<ComPtr<IWindowAbi>, (NcStatus, ComBox<IWidgetAbi>)> {
-        let prepared = (|| {
+        let prepare_placement = || {
+            let controller = binding.map(|value| value.to_owned().map(|binding| binding.controller)).transpose()?;
             let queue = events.to_owned()?.into_queue();
             if controller.as_ref().is_some_and(|owner| !owner.is_alive()) {
                 return Err(NC_E_DROPPED);
             }
-            let parent = self.parent(parent)?;
+            let parent = self.parent_identity(parent)?;
             Ok(Placement::Window(WindowPlacement::Dialog { parent, controller }, queue))
-        })();
-        let placement = match prepared {
-            Ok(placement) => placement,
-            Err(status) => return Err((status, root)),
         };
-        let surface = self.create(placement, title, rect, root)?;
+        let surface = self.create(prepare_placement, title, rect, root)?;
         Ok(surface.query::<IWindowAbi>().expect("constructed surface declares its public interface"))
     }
 }
@@ -192,15 +199,11 @@ impl IWindowManager for Runtime {
         root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
-        let prepared = (|| {
+        let prepare_placement = || {
             let queue = events.to_owned()?.into_queue();
             Ok(Placement::Window(WindowPlacement::Root, queue))
-        })();
-        let placement = match prepared {
-            Ok(placement) => placement,
-            Err(status) => return Err((status, root)),
         };
-        let surface = self.storage.create(placement, title, rect, root)?;
+        let surface = self.storage.create(prepare_placement, title, rect, root)?;
         // Construction chose this exact concrete class; publication cannot fail.
         Ok(surface.query::<IWindowAbi>().expect("constructed surface declares its public interface"))
     }
@@ -213,15 +216,11 @@ impl IWindowManager for Runtime {
         root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IWindowAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
-        let prepared = (|| {
+        let prepare_placement = || {
             let queue = events.to_owned()?.into_queue();
-            Ok(Placement::Window(WindowPlacement::Child(self.storage.parent(parent)?), queue))
-        })();
-        let placement = match prepared {
-            Ok(placement) => placement,
-            Err(status) => return Err((status, root)),
+            Ok(Placement::Window(WindowPlacement::Child(self.storage.parent_identity(parent)?), queue))
         };
-        let surface = self.storage.create(placement, title, rect, root)?;
+        let surface = self.storage.create(prepare_placement, title, rect, root)?;
         // Construction chose this exact concrete class; publication cannot fail.
         Ok(surface.query::<IWindowAbi>().expect("constructed surface declares its public interface"))
     }
@@ -244,15 +243,11 @@ impl IWindowManager for Runtime {
         root: neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IPopupAbi>, (NcStatus, neocogi_com_sdk::ComBox<neocogi_ui::abi::core::IWidgetAbi>)> {
-        let prepared = (|| {
+        let prepare_placement = || {
             let queue = events.to_owned()?.into_queue();
-            Ok(Placement::Popup(self.storage.parent(parent)?, queue))
-        })();
-        let placement = match prepared {
-            Ok(placement) => placement,
-            Err(status) => return Err((status, root)),
+            Ok(Placement::Popup(self.storage.parent_identity(parent)?, queue))
         };
-        let surface = self.storage.create(placement, title, Rect::default(), root)?;
+        let surface = self.storage.create(prepare_placement, title, Rect::default(), root)?;
         // Construction chose this exact concrete class; publication cannot fail.
         Ok(surface.query::<IPopupAbi>().expect("constructed surface declares its public interface"))
     }
@@ -276,11 +271,7 @@ impl IModalWindows for Runtime {
         events: NcValueRef<'_, EventBinding>,
         binding: NcValueRef<'_, ModalControllerBinding>,
     ) -> Result<ComPtr<IWindowAbi>, (NcStatus, ComBox<IWidgetAbi>)> {
-        let controller = match binding.to_owned() {
-            Ok(binding) => binding.controller,
-            Err(status) => return Err((status, root)),
-        };
-        self.storage.create_modal(parent, title, rect, root, events, Some(controller))
+        self.storage.create_modal(parent, title, rect, root, events, Some(binding))
     }
 
     /// Returns the first refused dismissal before showing the dialog in the same context transaction.

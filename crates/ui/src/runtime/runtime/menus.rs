@@ -267,6 +267,7 @@ impl IFontStyle for Item {
 impl RuntimeStorage {
     /// Authenticates a root builder by canonical COM identity and live weak registration before taking native data.
     fn menu_declaration(&self, menu: ComRef<'_, IMenuBuilderAbi>) -> Result<Rc<Declaration>, NcStatus> {
+        self.factory.check_tree_idle()?;
         let identity: ComPtr<IUnknown> = menu.try_add_ref()?.query()?;
         let key = identity.as_raw().object as usize;
         self.menus
@@ -336,6 +337,7 @@ impl IMenus for Runtime {
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IPopupAbi>, NcStatus> {
         self.storage.factory.host.check_mutation()?;
+        self.storage.factory.check_tree_idle()?;
         let queue = events.to_owned()?.into_queue();
         let parent = self.storage.parent(window)?;
         let declaration = self.storage.menu_declaration(menu)?;

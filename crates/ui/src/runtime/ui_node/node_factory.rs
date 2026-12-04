@@ -16,8 +16,8 @@ use super::{
 /// Runtime-bound services shared by root attachment and owned child collections.
 /// Nothing in this allocation retains a runtime, root tree or application handler.
 pub(crate) struct NodeFactory {
-    /// Attachment validation calls foreign interfaces; nested topology edits must wait for it to finish.
-    pub(crate) attaching: Cell<bool>,
+    /// True while a structural edit or synchronous child destruction excludes public tree access.
+    pub(crate) topology_busy: Cell<bool>,
     /// Weak authentication map for the read-only views issued by this exact host.
     pub(crate) children: RefCell<super::child_store::ChildRegistry>,
     /// Common phase, lifetime and first-error authority.
@@ -38,13 +38,12 @@ impl NodeFactory {
     /// Validates every fallible capability query before claiming the sole attachment.
     pub(crate) fn mount_node(
         self: &Rc<Self>,
+        edit: &TopologyEdit<'_>,
         mount: neocogi_com_sdk::ComBox<IWidgetAbi>,
         parent: Option<&Rc<ChildStore>>,
     ) -> Result<crate::runtime::Node, (NcStatus, neocogi_com_sdk::ComBox<IWidgetAbi>)> {
+        debug_assert!(std::ptr::eq(edit.busy, &self.topology_busy));
         let prepared = (|| {
-            self.check_edit()?;
-            self.attaching.set(true);
-            let _attachment = Attachment(&self.attaching);
             let mut widget = mount.as_com_ref();
             let owner: ComPtr<IUnknown> = widget.host()?.query()?;
             if owner.as_raw().object != self.host.query::<IUnknown>()?.as_raw().object {
@@ -144,17 +143,36 @@ impl NodeFactory {
         Ok(())
     }
 
-    /// Rejects reentrant topology changes while another attachment is validating foreign policy.
-    pub(super) fn check_edit(&self) -> Result<(), NcStatus> {
-        if self.attaching.get() { Err(UI_E_BUSY) } else { Ok(()) }
+    /// Rejects public work that could observe an incomplete native tree edit.
+    pub(crate) fn check_tree_idle(&self) -> Result<(), NcStatus> {
+        if self.topology_busy.get() { Err(UI_E_BUSY) } else { Ok(()) }
+    }
+
+    /// Admits one owner-facing edit before checkout or any foreign callback.
+    pub(crate) fn begin_topology_edit(&self) -> Result<TopologyEdit<'_>, NcStatus> {
+        self.check_tree_idle()?;
+        Ok(self.begin_topology_drop())
+    }
+
+    /// Fences synchronous owner destruction, including nested child-editor drops.
+    pub(super) fn begin_topology_drop(&self) -> TopologyEdit<'_> {
+        TopologyEdit {
+            busy: &self.topology_busy,
+            previous: self.topology_busy.replace(true),
+        }
     }
 }
 
-/// One host-wide attachment transaction forbids reentrant edge edits without blocking WidgetState::mount.
-struct Attachment<'a>(&'a Cell<bool>);
-impl Drop for Attachment<'_> {
-    /// Restores topology authority after success or any fallible capability query.
+/// Restores the enclosing topology phase after the caller returns child storage and finishes Drop.
+pub(crate) struct TopologyEdit<'a> {
+    /// Host-wide admission observed by all tree entry points.
+    busy: &'a Cell<bool>,
+    /// An infallible descendant drop can run within an already-admitted edit.
+    previous: bool,
+}
+
+impl Drop for TopologyEdit<'_> {
     fn drop(&mut self) {
-        self.0.set(false);
+        self.busy.set(self.previous);
     }
 }

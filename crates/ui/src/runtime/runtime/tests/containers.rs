@@ -1,6 +1,7 @@
 //! Independent container policy exercises the same boundary available to a separate plugin.
 use super::*;
 mod grid;
+use neocogi_com_sdk::NC_E_OUT_OF_RANGE;
 use neocogi_ui::com::widget::WidgetState;
 
 /// Disclosure placement must remain finite even when its structural header consumes the panel.
@@ -102,6 +103,9 @@ fn disclosure_tiny_allocations_survive_initial_layout_resize_and_keyboard_expans
 /// Deliberately retained service/token pairs probe expiry after their real nested invocation.
 type RetainedScopes = Rc<RefCell<Vec<(ComPtr<ILayoutServiceAbi>, LayoutScope)>>>;
 
+/// Optional adversarial action entered from a real generated mount or owner Drop.
+type TopologyProbe = Box<dyn FnOnce() -> Result<(), NcStatus>>;
+
 /// Shared observations deliberately retain services and both active and expired authority tokens.
 #[derive(Default)]
 struct ContainerProbe {
@@ -146,6 +150,10 @@ struct ContainerProbe {
     update_failure: Cell<Option<NcStatus>>,
     /// Reenters update during foreign attachment before the child store is returned.
     mount_update: RefCell<Option<ComPtr<UiRuntimeAbi>>>,
+    /// Can refuse the mount without taking the offered owner's claim.
+    mount_probe: RefCell<Option<TopologyProbe>>,
+    /// Attempts a public operation while ownership is being destroyed synchronously.
+    drop_probe: RefCell<Option<TopologyProbe>>,
     /// Events observed by the foreign input filter.
     filtered: RefCell<Vec<WidgetEvent>>,
     /// Routed events delivered through IWidget.
@@ -180,6 +188,15 @@ impl TestContainer {
         }
     }
 }
+impl Drop for TestContainer {
+    fn drop(&mut self) {
+        let probe = self.probe.drop_probe.borrow_mut().take();
+        if let Some(probe) = probe {
+            assert_eq!(probe(), Ok(()));
+        }
+    }
+}
+
 impl IWidget for TestContainer {
     /// Common authority carries no runtime tree pointer.
     fn host(&self) -> Result<ComPtr<IWidgetHostAbi>, NcStatus> {
@@ -194,6 +211,10 @@ impl IWidget for TestContainer {
         let runtime = self.probe.mount_update.borrow_mut().take();
         if let Some(runtime) = runtime {
             assert_eq!(runtime.update(SIZE), Err(UI_E_BUSY));
+        }
+        let probe = self.probe.mount_probe.borrow_mut().take();
+        if let Some(probe) = probe {
+            probe()?;
         }
         self.state.mount()
     }
@@ -1823,6 +1844,164 @@ fn reentrant_child_mount_rejects_update_before_consuming_queued_press() {
 
     ui.update(SIZE).unwrap();
     assert!(parent_probe.delivered.borrow().iter().any(|event| matches!(event, WidgetEvent::Down { buttons: 1, .. })));
+}
+
+/// A rejected mount leaves the frame, focused sibling, and offered owner intact.
+#[test]
+fn topology_admission_rejects_engine_access_during_root_and_child_mounts() {
+    let rt = runtime();
+    let ui = neocogi_ui::nodes::bind_builtin_nodes(rt.clone()).unwrap();
+    let (parent, children, _) = container(&rt, Rc::default());
+    let textbox = ui.widgets().textbox_unobserved("kept").unwrap();
+    let text = textbox.handle();
+    children.insert(0, textbox.into_interface().query::<IWidgetAbi>().unwrap()).unwrap();
+    let window = mount(&rt, parent).unwrap();
+    let (other, _, _) = container(&rt, Rc::default());
+    let other = mount(&rt, other).unwrap();
+    window.raise().unwrap();
+    rt.update(SIZE).unwrap();
+    window.focus_widget(text.node_interface().unwrap().as_com_ref()).unwrap();
+    ui.input(
+        UiInput::Key(KeyStroke {
+            key: KeyCode::End,
+            action: neocogi_ui::KeyAction::Pressed { repeat: false },
+            modifiers: 0,
+        }),
+        "",
+    )
+    .unwrap();
+    rt.update(SIZE).unwrap();
+    let area = rt.text_input_area().unwrap();
+    assert!(matches!(area, TextInputArea::Area(_)));
+
+    for as_root in [false, true] {
+        let (widget, _, probe) = container(&rt, Rc::default());
+        let identity = widget.as_com_ref().as_raw().object;
+        let inner_rt = rt.clone();
+        let focused = window.clone();
+        let unrelated = other.clone();
+        let (nested, _, _) = container(&rt, Rc::default());
+        let manager = rt.query::<IWindowManagerAbi>().unwrap();
+        *probe.mount_probe.borrow_mut() = Some(Box::new(move || {
+            assert_eq!(focused.raise(), Err(UI_E_BUSY));
+            assert_eq!(unrelated.close(), Err(UI_E_BUSY));
+            assert_eq!(inner_rt.close(), Err(UI_E_BUSY));
+            let identity = nested.as_com_ref().as_raw().object;
+            let title = NcCopyFromBufferOffset::new(0, b"nested");
+            let events = EventBinding::Unobserved;
+            let unobserved = || neocogi_com_sdk::NcValueRef::new(&events).unwrap();
+            let invalid = Rect { width: -1, ..RECT };
+            let (status, nested) = manager.create_window(title, invalid, nested, unobserved()).unwrap_err();
+            assert_eq!(status, NC_E_INVALID_ARG);
+            assert_eq!(nested.as_com_ref().as_raw().object, identity);
+            let (status, nested) = manager.create_window(title, RECT, nested, unobserved()).unwrap_err();
+            assert_eq!(status, UI_E_BUSY);
+            assert_eq!(nested.as_com_ref().as_raw().object, identity);
+            assert_eq!(inner_rt.text_input_area(), Err(UI_E_BUSY));
+            let (renderer, backend) = renderer();
+            assert_eq!(inner_rt.render(SIZE, renderer.as_com_ref()).map_err(|error| error.status), Err(UI_E_BUSY));
+            assert_eq!(backend.calls.get(), 0);
+            assert_eq!(
+                inner_rt.input(UiInput::Text, NcCopyFromBufferOffset::new(0, b"discarded")),
+                Err(UI_E_BUSY)
+            );
+            Err(NC_E_OUT_OF_RANGE)
+        }));
+
+        let (error, returned) = if as_root {
+            rt.query::<IWindowManagerAbi>()
+                .unwrap()
+                .create_window(
+                    NcCopyFromBufferOffset::new(0, b"rejected"),
+                    RECT,
+                    widget,
+                    neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+                )
+                .unwrap_err()
+        } else {
+            children.insert(1, widget).unwrap_err()
+        };
+        assert_eq!(error, NC_E_OUT_OF_RANGE);
+        assert_eq!(returned.as_com_ref().as_raw().object, identity);
+        assert_eq!(rt.text_input_area(), Ok(area));
+        assert!(other.snapshot().is_ok());
+        children.insert(1, returned).unwrap();
+        children.remove(1).unwrap();
+        rt.update(SIZE).unwrap();
+        assert_eq!(rt.text_input_area(), Ok(area));
+    }
+    ui.input(UiInput::Text, "+").unwrap();
+    rt.update(SIZE).unwrap();
+    assert_eq!(text.text().unwrap(), "kept+");
+}
+
+/// Synchronous Drop can access a projection of its own store while the old count is still published.
+#[test]
+fn topology_admission_spans_replacement_removal_clear_and_final_writer_drop() {
+    for operation in ["replace", "remove", "clear", "drop"] {
+        let rt = runtime();
+        let (parent, children, _) = container(&rt, Rc::default());
+        let (control, _, _) = container(&rt, Rc::default());
+        let window = mount(&rt, control).unwrap();
+        let (child, _, probe) = container(&rt, Rc::default());
+        let life = child.downgrade();
+        children.insert(0, child).unwrap();
+        let view = children.view().unwrap();
+        let retained = view.clone();
+        let unrelated = window.clone();
+        *probe.drop_probe.borrow_mut() = Some(Box::new(move || {
+            assert_eq!(unrelated.raise(), Err(UI_E_BUSY));
+            if operation == "drop" {
+                assert_eq!(retained.child_count(), Err(UI_E_CLOSED));
+                assert_eq!(retained.child(0).unwrap_err(), UI_E_CLOSED);
+            } else {
+                assert_eq!(retained.child_count(), Ok(1));
+                assert_eq!(retained.child(0).unwrap_err(), UI_E_BUSY);
+            }
+            Ok(())
+        }));
+        match operation {
+            "replace" => children.replace(0, container(&rt, Rc::default()).0).unwrap(),
+            "remove" => children.remove(0).unwrap(),
+            "clear" => children.clear().unwrap(),
+            "drop" => drop(parent),
+            _ => unreachable!(),
+        }
+        assert!(!life.is_alive());
+        assert!(probe.drop_probe.borrow().is_none());
+        assert!(window.raise().is_ok());
+        if operation != "drop" {
+            assert_eq!(view.child_count(), Ok(u32::from(operation == "replace")));
+        }
+    }
+}
+
+/// Terminal shutdown wins over nested structural admission in a child destructor.
+#[test]
+fn topology_admission_preserves_closed_status_during_runtime_shutdown() {
+    let rt = runtime();
+    let choices = rt.query::<IChoiceMenusAbi>().unwrap();
+    let (parent, children, _) = container(&rt, Rc::default());
+    let (child, _, probe) = container(&rt, Rc::default());
+    children.insert(0, child).unwrap();
+    let window = mount(&rt, parent).unwrap();
+    *probe.drop_probe.borrow_mut() = Some(Box::new(move || {
+        assert_eq!(
+            choices
+                .create_choice_menu(
+                    window.as_com_ref(),
+                    NcCopyFromBufferOffset::new(0, &[]),
+                    NcCopyFromBufferOffset::new(0, &[]),
+                    ChoiceSelection::None,
+                    neocogi_com_sdk::NcValueRef::new(&EventBinding::Unobserved).unwrap(),
+                )
+                .unwrap_err(),
+            UI_E_CLOSED,
+        );
+        Ok(())
+    }));
+    rt.close().unwrap();
+    assert!(probe.drop_probe.borrow().is_none());
 }
 
 /// Begin can reject a press before routing. Its continuation still excludes the abandoned bit.

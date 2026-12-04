@@ -64,7 +64,7 @@ pub(crate) fn create_storage(
         .expect("metrics interface");
     let factory = Rc::new(crate::runtime::ui_node::node_factory::NodeFactory {
         layout: crate::runtime::ui_node::layout_service::LayoutService::new(resources.clone(), state.clone()),
-        attaching: Cell::new(false),
+        topology_busy: Cell::new(false),
         state: state.clone(),
         host,
         metrics,
@@ -170,6 +170,7 @@ impl RuntimeStorage {
     }
     /// Takes exclusive engine ownership while allowing foreign calls to reenter safely.
     fn context(&self) -> Result<ContextTransaction<'_>, NcStatus> {
+        self.factory.check_tree_idle()?;
         let value = self.context.try_borrow_mut().map_err(|_| UI_E_BUSY)?.take().ok_or(UI_E_BUSY)?;
         Ok(ContextTransaction { slot: &self.context, value: Some(value) })
     }
@@ -272,7 +273,7 @@ impl IChoiceMenus for Runtime {
         selection: ChoiceSelection,
         events: neocogi_com_sdk::NcValueRef<'_, neocogi_ui::abi::core::EventBinding>,
     ) -> Result<ComPtr<IChoiceMenuAbi>, NcStatus> {
-        choices::create_choice_menu(&self.storage, parent, menu_text, entries, selection, events.to_owned()?.into_queue())
+        choices::create_choice_menu(&self.storage, parent, menu_text, entries, selection, events)
     }
 }
 
@@ -298,6 +299,7 @@ impl UiRuntime for Runtime {
     /// Publishes a platform service only through the runtime's exclusive mutation boundary.
     fn set_clipboard(&mut self, clipboard: ComRef<'_, neocogi_ui::abi::core::ITextClipboardAbi>) -> Result<(), NcStatus> {
         self.storage.factory.host.check_mutation()?;
+        self.storage.factory.check_tree_idle()?;
         let clipboard = Rc::new(clipboard.try_add_ref()?);
         let _context = self.storage.context()?;
         let previous = self.storage.factory.state.clipboard.replace(Some(clipboard));
@@ -496,8 +498,11 @@ impl Runtime {
         }
         neocogi_ui::geometry::integer(size.width)?;
         neocogi_ui::geometry::integer(size.height)?;
-        // Foreign attachment callbacks can run while their parent store is checked out.
-        if storage.factory.attaching.get() || storage.updating.replace(true) {
+        // Reject incomplete structural edits before consuming update scratch or input.
+        // Preflight the context itself as well: paint and other engine calls can
+        // reenter update without setting its recursion flag.
+        drop(storage.context()?);
+        if storage.updating.replace(true) {
             return Err(UI_E_BUSY);
         }
         let _guard = UpdateGuard(&storage.updating);
@@ -514,10 +519,10 @@ impl Runtime {
     /// Performs one guarded update; the outer operation releases weak dispatch snapshots.
     fn run_update_cycle(&self, size: Size, dispatcher: Option<ComRef<'_, IApplicationDispatcherAbi>>, widgets: &mut DispatchWidgets) -> Result<(), NcStatus> {
         let storage = &self.storage;
-        storage.factory.state.error.set(None);
         let dimensions = Dimensioni::new(size.width, size.height);
         {
             let mut context = storage.context()?;
+            storage.factory.state.error.set(None);
             // A rejected call during paint/another context transaction must not
             // invalidate the caller's already committed frame.
             storage.pending.set(true);

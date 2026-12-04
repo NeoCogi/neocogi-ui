@@ -121,6 +121,7 @@ impl ChildStore {
     }
     /// Final writer release destroys the complete idle collection synchronously.
     fn abandon(&self) {
+        let _edit = self.factory.begin_topology_drop();
         self.closed.set(true);
         self.dirty.set(false);
         let nodes = self.nodes.borrow_mut().take().expect("removal requires an idle child collection");
@@ -229,7 +230,7 @@ impl IChildrenEditor for ChildEditor {
         // Validation borrows the destination only; rejection returns the candidate.
         let prepared = (|| {
             self.store.factory.host.check_mutation()?;
-            self.store.factory.check_edit()?;
+            let edit = self.store.factory.begin_topology_edit()?;
             let mut nodes = self.store.take()?;
             if index as usize > nodes.len() || nodes.len() == u32::MAX as usize {
                 return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
@@ -237,13 +238,13 @@ impl IChildrenEditor for ChildEditor {
             // The metadata provider has prepared its state. Reserve the owning
             // list too, so no Vec growth remains after mount_node consumes the token.
             nodes.deref_mut().nodes.try_reserve(1).map_err(|_| neocogi_com_sdk::NC_E_OUT_OF_MEMORY)?;
-            Ok(nodes)
+            Ok((edit, nodes))
         })();
-        let mut nodes = match prepared {
-            Ok(nodes) => nodes,
+        let (edit, mut nodes) = match prepared {
+            Ok(prepared) => prepared,
             Err(status) => return Err((status, widget)),
         };
-        let node = self.store.factory.mount_node(widget, Some(&self.store))?;
+        let node = self.store.factory.mount_node(&edit, widget, Some(&self.store))?;
         nodes
             .insert(index as usize, node)
             .unwrap_or_else(|_| unreachable!("validated index cannot change during an owned transaction"));
@@ -256,19 +257,19 @@ impl IChildrenEditor for ChildEditor {
         // Validation borrows the destination only; rejection returns the candidate.
         let prepared = (|| {
             self.store.factory.host.check_mutation()?;
-            self.store.factory.check_edit()?;
+            let edit = self.store.factory.begin_topology_edit()?;
             let nodes = self.store.take()?;
             if index as usize >= nodes.len() {
                 return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
             }
             nodes.get(index as usize).expect("validated index").data.ensure_idle()?;
-            Ok(nodes)
+            Ok((edit, nodes))
         })();
-        let mut nodes = match prepared {
-            Ok(nodes) => nodes,
+        let (edit, mut nodes) = match prepared {
+            Ok(prepared) => prepared,
             Err(status) => return Err((status, widget)),
         };
-        let node = self.store.factory.mount_node(widget, Some(&self.store))?;
+        let node = self.store.factory.mount_node(&edit, widget, Some(&self.store))?;
         let previous = std::mem::replace(nodes.get_mut(index as usize).expect("validated index"), node);
         self.store.dirty.set(true);
         self.store.factory.state.changes_pending.set(true);
@@ -278,7 +279,7 @@ impl IChildrenEditor for ChildEditor {
     /// Removes and destroys the indexed owner; no fallible close phase follows.
     fn remove(&self, index: u32) -> Result<(), NcStatus> {
         self.store.factory.host.check_mutation()?;
-        self.store.factory.check_edit()?;
+        let _edit = self.store.factory.begin_topology_edit()?;
         let mut nodes = self.store.take()?;
         if index as usize >= nodes.len() {
             return Err(neocogi_com_sdk::NC_E_OUT_OF_RANGE);
@@ -294,7 +295,7 @@ impl IChildrenEditor for ChildEditor {
     /// Clears ordinary child ownership without closing the collection itself.
     fn clear(&self) -> Result<(), NcStatus> {
         self.store.factory.host.check_mutation()?;
-        self.store.factory.check_edit()?;
+        let _edit = self.store.factory.begin_topology_edit()?;
         let mut nodes = self.store.take()?;
         // Validate every child before dropping any, preserving the collection
         // unchanged if one descendant is executing a recursive removal attempt.
