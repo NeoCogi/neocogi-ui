@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-asset-tools"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-ui",
  "png",
@@ -768,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-cargo-runtime-probe"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-idl",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-assets"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-com-serialization",
@@ -842,7 +842,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-basic"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-host",
  "neocogi-com-sdk",
@@ -854,7 +854,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-full"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "js-sys",
  "neocogi-com-host",
@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-host"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-com-serialization",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-plugins"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "libloading",
  "neocogi-cargo-runtime-probe",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-demo-smoke"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-host",
  "neocogi-com-sdk",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-example-ui-extension"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-com-serialization",
@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-example-ui-extension-dylib"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-example-ui-extension",
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-runtime-ui-example"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-host",
  "neocogi-com-sdk",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "bitflags 2.13.2",
  "fontdue",
@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui-contracts"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "neocogi-com-host",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui-dylib"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-ui",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui-native-artifacts"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-platform-contracts",
  "quote",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui-platform-tests"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-host",
  "neocogi-com-sdk",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "neocogi-ui-samples"
-version = "0.3.0-alpha.1"
+version = "0.3.0"
 dependencies = [
  "neocogi-com-sdk",
  "neocogi-idl",

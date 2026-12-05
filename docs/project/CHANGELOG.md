@@ -1,7 +1,12 @@
 # Changelog
 
-## 0.3.0-alpha.1
+## 0.3.0
 
+- Release the contracts, static UI and UI dylib together at `0.3.0`.
+- Settle keyboard focus, pointer capture and popup retirement at the owning
+  runtime boundary. Deliver `FocusLost` and `CaptureLost` as separate events.
+- Place framed children and managed scrollbars in the committed content space.
+  Anchor Combo popups to the committed widget allocation.
 - Add `RichTextArea` and the full demo's Writer window with inline formatting,
   paragraph alignment, directed selection, and undo and redo.
 - Add a reusable color picker for text and highlight formatting. Enable

@@ -1,9 +1,8 @@
 # Support and compatibility
 
-NeoCogi UI **0.2.0** is the published stable release. The **0.3.0-alpha.1**
-checkout uses COM and Platform **0.4.0**. Rebuild hosts and providers together
-for COM ABI v3. The
-[dependency guide](../guides/COM_DEPENDENCY.md) records its source and build constraints.
+NeoCogi UI **0.3.0** uses COM and Platform **0.4.0**. Rebuild hosts and
+providers together for COM ABI v3. The
+[dependency guide](../guides/COM_DEPENDENCY.md) records the source and build constraints.
 
 ## Rust toolchain
 
@@ -44,12 +43,10 @@ checks. GitHub Pages publication is a separate trusted deployment workflow.
 
 ## API compatibility
 
-The stable `0.2.0` release preserves the public APIs, data formats and schemas
-from `0.2.0-alpha.2`. Pin the same exact release for your application and every
-plugin, and review the [changelog](CHANGELOG.md) before upgrading. The manifest
-version alone does not establish binary compatibility between independently built
-hosts and providers or identify the contents of an unreleased checkout. No
-long-term-support period is defined.
+Pin the same exact `0.3.0` release for your application and every plugin.
+Review the [changelog](CHANGELOG.md) for the COM ABI migration and the changes
+to editable UI files, themes and plugin catalogs. Use the release tag or the
+published crates to identify the source for an independently built host or provider.
 
 The COM SDK, host implementation and IDL compiler use the exact crates.io
 release `0.4.0`. The [COM ABI v3 specification](https://github.com/NeoCogi/neocogi-com/blob/v0.4.0/docs/abi-v3.md)
