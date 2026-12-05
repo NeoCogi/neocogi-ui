@@ -70,6 +70,9 @@ The script creates real archives in a private Cargo target using the
 selected source manifest and its top-level Cargo config. It checks safe regular
 members, exact schema ownership, normalized registry dependencies, README and
 license presence, and checks the embedded commit and member path on clean runs.
+Cargo copies the workspace README into both UI implementation crates. The
+release check compares those copies with the source README and verifies that
+both normalized manifests select it as their crates.io README.
 It extracts those same packages into a temporary workspace outside the checkout.
 Temporary source patches resolve same-version unpublished packages. Cargo creates
 the normalized archives without compiling the checkout. The script copies the
@@ -118,10 +121,11 @@ including every native/backend, macOS/Windows, browser, feature and archive job.
 The annotated release tag must identify that validated commit. Record those
 workflow/job results outside Cargo targets alongside the archive receipts.
 
-Both UI crate READMEs pin their screenshot URLs to the Git commit that introduced
-the images. Keep that commit reachable from a public branch or tag and check that
-all screenshot URLs return PNGs before publishing. After upload, open the two
-crates.io front pages and check that each image renders.
+The shared README uses absolute links for crate readers and pins its screenshots
+to a public Git commit. When refreshing the gallery, use a public revision that
+contains the new images. Check that all screenshot URLs return PNGs before
+publishing. After upload, open both crates.io pages and check that each image
+renders.
 
 The macOS native jobs use `macos-15-intel` after hosted ARM64 capacity prevented
 jobs from starting. Native execution is qualified on x86_64; a separate ARM64

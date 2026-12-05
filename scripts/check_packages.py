@@ -25,7 +25,8 @@ RELEASE = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package
 SCHEMA_OWNER = "neocogi-ui-contracts"
 PROVIDER = "neocogi-ui-dylib"
 CONSUMER = "neocogi-ui-package-consumer"
-PUBLIC_PACKAGES = {SCHEMA_OWNER, "neocogi-ui", PROVIDER}
+SHARED_README_PACKAGES = {"neocogi-ui", PROVIDER}
+PUBLIC_PACKAGES = {SCHEMA_OWNER, *SHARED_README_PACKAGES}
 PRIVATE_CHOICE_SCHEMA = "neocogi/ui/runtime/internal/choice_menu.ncidl"
 PRIVATE_CHOICE_PARTS = PurePosixPath(PRIVATE_CHOICE_SCHEMA).parts
 PRIVATE_CHOICE_PATH = PurePosixPath("schemas/runtime") / PRIVATE_CHOICE_SCHEMA
@@ -101,8 +102,8 @@ def schema_inventory(package):
     return {path.relative_to(root).as_posix() for path in (root / "schemas").rglob("*.ncidl") if path.is_file()}
 
 
-def archive_manifest(archive, package, workspace, *, provenance=None):
-    """Admit safe normalized contents and verify the release commit and member path when supplied."""
+def archive_manifest(archive, package, workspace, *, shared_readme, provenance=None):
+    """Verify safe normalized contents, the shared README and optional source provenance."""
     package_name = package["name"]
     prefix = package_name + "-" + package["version"]
     with tarfile.open(archive) as bundle:
@@ -136,6 +137,11 @@ def archive_manifest(archive, package, workspace, *, provenance=None):
         identity = manifest["package"]
         if identity["name"] != package["name"] or identity["version"] != RELEASE:
             raise ValueError("archive identity differs from selected release")
+        if package_name in SHARED_README_PACKAGES:
+            readme = bundle.getmember(f"{prefix}/README.md")
+            if (identity.get("readme") != "README.md" or not readme.isfile()
+                    or bundle.extractfile(readme).read() != shared_readme):
+                raise ValueError(f"archive README differs from the workspace README: {package_name}")
         if provenance is not None:
             commit, path = provenance
             vcs_entry = f"{prefix}/.cargo_vcs_info.json"
@@ -308,11 +314,13 @@ def qualify(*, offline=False, allow_dirty=False, stable=None, output=None, publi
         if publish_dry_run: archive_directory /= "tmp-crate"
         locations = {}
         inventory = {}
+        shared_readme = (source / "README.md").read_bytes()
         for name, package in sorted(packages.items()):
             archive = archive_directory / f"{name}-{RELEASE}.crate"
             relative = Path(package["manifest_path"]).parent.relative_to(source)
             provenance = (commit, relative.as_posix()) if commit is not None else None
-            prefix = archive_manifest(archive, package, workspace, provenance=provenance)
+            prefix = archive_manifest(archive, package, workspace, shared_readme=shared_readme,
+                                      provenance=provenance)
             parent = outside / relative.parent
             parent.mkdir(parents=True, exist_ok=True)
             with tarfile.open(archive) as bundle:

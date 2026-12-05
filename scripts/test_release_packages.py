@@ -264,6 +264,7 @@ class ArchiveReceipt(unittest.TestCase):
                 executed = []
                 built_consumers = []
                 inputs = {"rust-toolchain.toml": '[toolchain]\nchannel="test-toolchain"\n',
+                          "README.md": "tested package",
                           "Cargo.lock": "committed lock", "scripts/package-consumer/Cargo.toml": "committed consumer",
                           ".cargo/config.toml": "[unstable]\nbindeps = true\n"}
                 for name, contents in inputs.items():
@@ -302,7 +303,7 @@ class ArchiveReceipt(unittest.TestCase):
                         relative = Path(entry["manifest_path"]).relative_to(original_root).parent
                         prefix = f"{name}-{packages.RELEASE}"
                         archive = directory / f"{prefix}.crate"
-                        files = {"Cargo.toml": f'[package]\nname="{name}"\nversion="{packages.RELEASE}"\n',
+                        files = {"Cargo.toml": f'[package]\nname="{name}"\nversion="{packages.RELEASE}"\nreadme="README.md"\n',
                                  "README.md": readme, "LICENSE": "notice",
                                  ".cargo_vcs_info.json": json.dumps({"git": {"sha1": commit}, "path_in_vcs": relative.as_posix()})}
                         for schema in (source / relative / "schemas").rglob("*.ncidl"):
@@ -344,10 +345,10 @@ class ArchiveReceipt(unittest.TestCase):
                         self.assertNotEqual(target, shared_target)
                         self.assertEqual(command[2] == "publish", preflight)
                         # Live checkout changes after capture cannot leak into the external fixture.
-                        for filename in ("Cargo.lock", "scripts/package-consumer/Cargo.toml"):
+                        for filename in ("Cargo.lock", "README.md", "scripts/package-consumer/Cargo.toml"):
                             (checkout / filename).write_text("changed after snapshot")
                         candidates = candidate_directory(target)
-                        write_candidates(candidates, source, "tested package")
+                        write_candidates(candidates, source, (source / "README.md").read_text())
                         private_hashes.update({path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                                                for path in candidates.glob("*.crate")})
                     if command[2] == "build":
@@ -414,12 +415,13 @@ class ArchiveReceipt(unittest.TestCase):
 class ArchiveAdmission(unittest.TestCase):
     """Malformed archives are rejected through valid tar storage before extraction."""
     def inspect(self, *, name=packages.SCHEMA_OWNER, dependency="", extra=None, schemas=None, omit_license=False,
-                provenance=None, vcs=None):
+                readme=b"readme", readme_path="README.md", provenance=None, vcs=None):
         """Build bounded tar inputs with actual normalized manifest text and arbitrary member kinds."""
         workspace = packages.workspace_packages(metadata())
         package = workspace[name]
         prefix = package["name"] + "-" + packages.RELEASE
-        manifest = '[package]\nname="' + package["name"] + '"\nversion="' + packages.RELEASE + '"\n' + dependency
+        manifest = (f'[package]\nname="{name}"\nversion="{packages.RELEASE}"\n'
+                    f'readme={json.dumps(readme_path)}\n' + dependency)
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "release.crate"
             with tarfile.open(archive, "w:gz") as bundle:
@@ -428,16 +430,27 @@ class ArchiveAdmission(unittest.TestCase):
                     member.size = len(data)
                     bundle.addfile(member, io.BytesIO(data))
                 add("Cargo.toml", manifest.encode())
-                add("README.md", b"readme")
+                add("README.md", readme)
                 if not omit_license: add("LICENSE", b"notices")
                 if vcs is not None: add(".cargo_vcs_info.json", json.dumps(vcs).encode())
                 for schema in packages.schema_inventory(package) if schemas is None else schemas:
                     add(schema, b"declaration")
                 if extra is not None: bundle.addfile(extra)
-            return packages.archive_manifest(archive, package, workspace, provenance=provenance)
+            return packages.archive_manifest(archive, package, workspace, shared_readme=b"readme",
+                                             provenance=provenance)
 
     def test_complete_owner_archive_is_accepted(self):
         self.assertEqual(self.inspect(), packages.SCHEMA_OWNER + "-" + packages.RELEASE)
+
+    def test_ui_archives_use_the_workspace_readme_as_the_registry_readme(self):
+        for name in ("neocogi-ui", packages.PROVIDER):
+            with self.subTest(name=name):
+                self.inspect(name=name)
+                with self.assertRaisesRegex(ValueError, "archive README differs"):
+                    self.inspect(name=name, readme=b"stale crate README")
+                with self.assertRaisesRegex(ValueError, "archive README differs"):
+                    self.inspect(name=name, readme_path="../../README.md")
+        self.inspect(readme=b"contracts-specific README")
 
     def test_clean_archive_requires_the_exact_commit_member_path_and_dirty_state(self):
         commit = "a" * 40

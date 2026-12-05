@@ -27,6 +27,7 @@ authors = ["Raja Lehtihet", "Wael El Oraiby"]
 edition = "2024"
 license = "BSD-3-Clause AND MIT AND OFL-1.1 AND Apache-2.0 AND CC0-1.0"
 repository = "https://github.com/NeoCogi/neocogi-ui"
+readme = "README.md"
 
 [workspace.dependencies]
 neocogi-ui-contracts = { path = "crates/ui-contracts", version = "=0.3.0", default-features = false }
