@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive package-owned notices and test inputs from their canonical repository sources.
+"""Derive package READMEs, notices and test inputs from repository sources.
 
 Normal builds never copy or modify source files. This explicit preparation step
 keeps checked-in archive inputs reproducible, and --check rejects stale or extra
@@ -40,15 +40,21 @@ def fixture_sources(root=ROOT):
 def reconcile(*, check, root=ROOT):
     """Repair or check only derived outputs, pruning stale members inside owned fixture roots."""
     differences = []
+    readme = (root / "README.md").read_bytes()
     notices = (root / "LICENSE").read_text()
     for source in sorted((root / "LICENSES").iterdir()):
         if source.is_file():
             notices += "\n\n----- " + source.name + " -----\n\n" + source.read_text()
     for directory in release_directories(root):
-        destination = directory / "LICENSE"
-        if not destination.exists() or destination.read_text() != notices:
-            differences.append(str(destination.relative_to(root)))
-            if not check: destination.write_text(notices)
+        files = {"LICENSE": notices.encode()}
+        if directory.name in {"ui", "ui-dylib"}:
+            files["README.md"] = readme
+        for name, expected in files.items():
+            destination = directory / name
+            if not destination.exists() or destination.read_bytes() != expected:
+                differences.append(str(destination.relative_to(root)))
+                if not check:
+                    destination.write_bytes(expected)
     for directory, sources in fixture_sources(root).items():
         for source in directory.rglob("*") if directory.exists() else []:
             if source.is_file() and str(source.relative_to(directory)) not in sources:

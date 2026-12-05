@@ -6,9 +6,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = ["crates-io"]
-readme.workspace = true
+readme = "README.md"
 description = "NeoCogi static UI runtime, widgets, graphics, appearance and document implementation"
-include = ["Cargo.toml", "LICENSE", "src/**", "schemas/**", "build.rs", "tests/**", "docs/**", "examples/**"]
+include = ["Cargo.toml", "README.md", "LICENSE", "src/**", "schemas/**", "build.rs", "tests/**", "docs/**", "examples/**"]
 
 [lib]
 crate-type = ["rlib"]

@@ -593,7 +593,10 @@ class DerivedInputs(unittest.TestCase):
                      "examples/assets/src/recipe.rs": "recipe", "examples/assets/src/recipe_data.rs": "data",
                      "scripts/com_dependencies.rs": "helper", "crates/ui-contracts/docs/button_events.rs": "walkthrough",
                      "crates/ui/docs/document.md": "document", "examples/ui-samples/schemas/neocogi/demo.ncidl": "schema", "crates/ui/tests/document/fixtures/view.rs": "binding",
-                     "crates/ui/Cargo.toml": '[package]\nname="fixture"\npublish=["crates-io"]\n'}
+                     "crates/ui/Cargo.toml": '[package]\nname="neocogi-ui"\npublish=["crates-io"]\n',
+                     "crates/ui-dylib/Cargo.toml": '[package]\nname="neocogi-ui-dylib"\npublish=["crates-io"]\n',
+                     "crates/ui-contracts/Cargo.toml": '[package]\nname="neocogi-ui-contracts"\npublish=["crates-io"]\n',
+                     "crates/ui-contracts/README.md": "contracts guide"}
             for name, contents in files.items():
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -604,12 +607,20 @@ class DerivedInputs(unittest.TestCase):
             stale = owned / "stale"
             stale.write_text("unclaimed")
             (root / "assets/WHITE.png").write_text("new pixels")
+            (root / "README.md").write_text("updated application")
             untouched = root / "crates/ui/unrelated"
             untouched.write_text("keep")
-            with self.assertRaisesRegex(ValueError, "stale derived"): package_inputs.reconcile(check=True, root=root)
+            with self.assertRaisesRegex(ValueError, "stale derived") as error:
+                package_inputs.reconcile(check=True, root=root)
+            for name in ("ui", "ui-dylib"):
+                self.assertIn(f"crates/{name}/README.md", str(error.exception))
+                self.assertEqual((root / "crates" / name / "README.md").read_text(), "application")
             package_inputs.reconcile(check=False, root=root)
             self.assertFalse(stale.exists())
             self.assertEqual((owned / "assets/WHITE.png").read_text(), "new pixels")
+            for name in ("ui", "ui-dylib"):
+                self.assertEqual((root / "crates" / name / "README.md").read_text(), "updated application")
+            self.assertEqual((root / "crates/ui-contracts/README.md").read_text(), "contracts guide")
             self.assertEqual(untouched.read_text(), "keep")
 
 

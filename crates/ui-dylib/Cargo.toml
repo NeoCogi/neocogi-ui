@@ -6,9 +6,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = ["crates-io"]
-readme.workspace = true
+readme = "README.md"
 description = "Thin final COM shared-library entrypoint for the NeoCogi UI implementation"
-include = ["Cargo.toml", "LICENSE", "src/**", "tests/**"]
+include = ["Cargo.toml", "README.md", "LICENSE", "src/**", "tests/**"]
 
 [lib]
 name = "nc_ui"

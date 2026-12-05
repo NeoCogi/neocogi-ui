@@ -70,8 +70,9 @@ The script creates real archives in a private Cargo target using the
 selected source manifest and its top-level Cargo config. It checks safe regular
 members, exact schema ownership, normalized registry dependencies, README and
 license presence, and checks the embedded commit and member path on clean runs.
-Cargo copies the workspace README into both UI implementation crates. The
-release check compares those copies with the source README and verifies that
+Edit the workspace `README.md` and run `python3 scripts/package_inputs.py` to
+refresh the checked-in copies in both UI implementation crates. The release
+check compares the archived copies with the workspace README and verifies that
 both normalized manifests select it as their crates.io README.
 It extracts those same packages into a temporary workspace outside the checkout.
 Temporary source patches resolve same-version unpublished packages. Cargo creates
