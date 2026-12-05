@@ -10,7 +10,7 @@ loading. Applications use typed COM interfaces.
 | [`neocogi-ui-dylib`](https://crates.io/crates/neocogi-ui-dylib) | Load the same implementation as the native `nc_ui` shared library. |
 | [`neocogi-ui-contracts`](https://crates.io/crates/neocogi-ui-contracts) | Use typed clients, shared values and NCIDL schemas for hosts, plugins and code generation. |
 
-NeoCogi UI `0.3.0` uses COM ABI v3 with COM, IDL, serialization and Platform
+NeoCogi UI `0.3.1` uses COM ABI v3 with COM, IDL, serialization and Platform
 `0.4.0`. Platform supplies native and browser services, graphics resources, shader
 compilation and renderer backends. Rebuild hosts and providers together when
 changing versions. [NeoCogi Platform](https://github.com/NeoCogi/neocogi-platform)
@@ -25,7 +25,7 @@ empty default features.
 
 ```toml
 [dependencies]
-neocogi-ui = { version = "=0.3.0", features = ["ui", "gfx", "skin"] }
+neocogi-ui = { version = "=0.3.1", features = ["ui", "gfx", "skin"] }
 neocogi-com-sdk = "=0.4.0"
 ```
 
@@ -212,7 +212,7 @@ SDL2 and the libraries for their selected graphics backend.
 
 Platform, COM, and IDL packages use exact `=0.4.0` requirements, and
 `rs-math3d` uses `=0.21.0`. Internal production/build dependencies
-use the exact UI version `=0.3.0`. The checked-in lockfile pins the registry
+use the exact UI version `=0.3.1`. The checked-in lockfile pins the registry
 dependencies for checkout builds.
 
 ```sh

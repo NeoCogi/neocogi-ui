@@ -15,5 +15,5 @@ crate-type = ["cdylib"]
 default = []
 
 [dependencies]
-provider = { package = "neocogi-example-ui-extension", path = "..", default-features = false, version = "=0.3.0" }
+provider = { package = "neocogi-example-ui-extension", path = "..", default-features = false, version = "=0.3.1" }
 neocogi-com-sdk = { workspace = true, default-features = false, features = ["std"] }

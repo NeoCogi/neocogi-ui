@@ -1,6 +1,6 @@
 # Support and compatibility
 
-NeoCogi UI **0.3.0** uses COM and Platform **0.4.0**. Rebuild hosts and
+NeoCogi UI **0.3.1** uses COM and Platform **0.4.0**. Rebuild hosts and
 providers together for COM ABI v3. The
 [dependency guide](../guides/COM_DEPENDENCY.md) records the source and build constraints.
 
@@ -43,7 +43,7 @@ checks. GitHub Pages publication is a separate trusted deployment workflow.
 
 ## API compatibility
 
-Pin the same exact `0.3.0` release for your application and every plugin.
+Pin the same exact `0.3.1` release for your application and every plugin.
 Review the [changelog](CHANGELOG.md) for the COM ABI migration and the changes
 to editable UI files, themes and plugin catalogs. Use the release tag or the
 published crates to identify the source for an independently built host or provider.

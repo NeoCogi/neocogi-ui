@@ -1,6 +1,6 @@
 # Releasing NeoCogi UI
 
-The coordinated UI version is **0.3.0**. The three packages eligible
+The coordinated UI version is **0.3.1**. The three packages eligible
 for publication are `neocogi-ui-contracts`, `neocogi-ui` and `neocogi-ui-dylib`.
 All workspace packages inherit one version. Each internal production, build and
 test dependency of a publishable crate has an exact matching registry version

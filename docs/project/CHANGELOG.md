@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- Share one README across the repository, `neocogi-ui` and
+  `neocogi-ui-dylib`, with static and dynamic setup instructions and all six
+  screenshots of the bundled themes and Writer tools.
+- Release the three coordinated UI crates at `0.3.1`. The UI implementation
+  and schemas match `0.3.0`, with the same COM, IDL, serialization and Platform
+  `0.4.0` dependencies.
+
 ## 0.3.0
 
 - Release the contracts, static UI and UI dylib together at `0.3.0`.

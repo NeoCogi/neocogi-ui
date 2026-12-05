@@ -2,7 +2,7 @@
 
 Non-plugin Rust support for portable NeoCogi GFX bundles.
 
-This module belongs to the contracts crate in UI `0.3.0`.
+This module belongs to the contracts crate in UI `0.3.1`.
 Use matching UI and Platform packages when building hosts and providers.
 The packaged sources build independently of the repository checkout.
 
